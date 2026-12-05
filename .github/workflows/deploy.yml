@@ -37,7 +37,7 @@ jobs:
 
       - name: Build with VitePress
         env:
-          SITE_BASE: /${{ github.event.repository.name }}/
+          SITE_BASE: /
         run: npm run build
 
       - name: Upload artifact
