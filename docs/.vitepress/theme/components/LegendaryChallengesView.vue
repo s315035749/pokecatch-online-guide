@@ -563,6 +563,15 @@ function winClass(winRate: number) {
   return winRate >= 80 ? 'wr-hi' : winRate >= 25 ? 'wr-mid' : 'wr-lo';
 }
 
+function formatTurns(turns?: number): string {
+  return turns !== undefined && Number.isFinite(turns) ? String(Number(turns.toFixed(1))) : '';
+}
+
+function turnsSuffix(avgTurns?: number): string {
+  const turns = formatTurns(avgTurns);
+  return turns ? ` · ${tf('平均 {n} 回合', 'Avg {n} turns', { n: turns })}` : '';
+}
+
 // 队伍卡结论标签：最多 1 个
 function conclusionBadge(isLowest: boolean, zeroLegend?: boolean): string {
   if (isLowest) return t('最低首通', 'Min Cost');
@@ -570,12 +579,9 @@ function conclusionBadge(isLowest: boolean, zeroLegend?: boolean): string {
   return '';
 }
 
-// 队伍卡养成要求：全 0 时直接写结论，否则用配置摘要
-function requirementText(build: SquadVariant | ChallengeTeam, costSummary?: string): string {
-  if (isBuildZeroShiny(build) && isZeroTaste(build) && isZeroRank(build)) {
-    return t('0 异色 · 0 口味 · R0', '0 Shiny · 0 Taste · R0');
-  }
-  return trCostStr(costSummary || '-');
+function slotCaption(b: MonBuild): string {
+  const label = b.s === 1 ? b.lbl.replace(/^闪·?/, '') : b.lbl;
+  return trCostStr(label || 'R0');
 }
 
 function compactVariantCost(v: SquadVariant): string {
@@ -617,7 +623,7 @@ function jumpToBaseBoss(foeId: number) {
   selectedDiff.value = '1';
 }
 
-async function copyBuild(key: string, ids: number[], namesZh: string[], monBuilds: MonBuild[] | undefined, summaryRaw: string, winRate: number) {
+async function copyBuild(key: string, ids: number[], namesZh: string[], monBuilds: MonBuild[] | undefined, summaryRaw: string, winRate: number, avgTurns?: number) {
   const bossName = currentBoss.value ? pokeName(currentBoss.value.foeId, currentBoss.value.nameZh) : '';
   const diffMeta = DIFF_META.find((d) => d.key === selectedDiff.value);
   const diffLabel = diffMeta ? (isEn.value ? diffMeta.en : diffMeta.zh) : '';
@@ -628,7 +634,7 @@ async function copyBuild(key: string, ids: number[], namesZh: string[], monBuild
       return monBuilds?.[i] ? `${n}(${trCostStr(monBuilds[i].lbl)})` : n;
     })
     .join(' / ');
-  const text = `${bossName} (${diffLabel} · ${summary} · ${tf('胜率 {r}%', 'Win {r}%', { r: winRate })}): ${members}`;
+  const text = `${bossName} (${diffLabel} · ${summary} · ${tf('胜率 {r}%', 'Win {r}%', { r: winRate })}${turnsSuffix(avgTurns)}): ${members}`;
   try {
     await navigator.clipboard.writeText(text);
     copiedKey.value = key;
@@ -881,6 +887,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                       <span class="tr-wr" :class="winClass(row.activeVariant.winRate)">
                         {{ tf('胜率 {r}%', 'Win {r}%', { r: row.activeVariant.winRate }) }}
                       </span>
+                      <span v-if="formatTurns(row.activeVariant.avgTurns)" class="tr-turns">{{ tf('平均 {n} 回合', 'Avg {n} turns', { n: formatTurns(row.activeVariant.avgTurns) }) }}</span>
                       <span
                         v-if="conclusionBadge(row.isLowestFirstClear, row.squad.isZeroLegend)"
                         class="pc-badge"
@@ -899,7 +906,8 @@ const UNIVERSAL_GROUPS = computed(() => [
                           row.squad.namesZh,
                           row.activeVariant.monBuilds,
                           row.activeVariant.costSummary,
-                          row.activeVariant.winRate
+                          row.activeVariant.winRate,
+                          row.activeVariant.avgTurns
                         )
                       "
                     >
@@ -910,8 +918,6 @@ const UNIVERSAL_GROUPS = computed(() => [
                       }}
                     </button>
                   </div>
-
-                  <div v-if="row.eligibleVariants.length <= 1" class="tr-req">{{ requirementText(row.activeVariant, row.activeVariant.costSummary) }}</div>
 
                   <!-- 同阵容养成档位切换（仅当存在 >=2 个满足条件的变体时展示） -->
                   <div v-if="row.eligibleVariants.length > 1" class="variant-bar" role="tablist" :aria-label="t('切换同阵容养成档位', 'Select Build Tier')">
@@ -924,7 +930,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                       :aria-selected="v.variantIdx === row.activeVariant.variantIdx"
                       class="vb-pill"
                       :class="{ active: v.variantIdx === row.activeVariant.variantIdx }"
-                      :title="trCostStr(v.costSummary)"
+                      :title="trCostStr(v.costSummary) + turnsSuffix(v.avgTurns)"
                       @click="selectVariant(row.squad.compKey, v.variantIdx)"
                     >
                       <span class="vb-wr" :class="winClass(v.winRate)">{{ v.winRate }}%</span>
@@ -935,7 +941,8 @@ const UNIVERSAL_GROUPS = computed(() => [
                   <TeamAvatarStrip
                     :ids="row.squad.ids"
                     :names="row.squad.ids.map((id, i) => pokeName(id, row.squad.namesZh[i]))"
-                    :captions="row.activeVariant.monBuilds.map((b) => trCostStr(b.lbl))"
+                    :captions="row.activeVariant.monBuilds.map(slotCaption)"
+                    :shinies="row.activeVariant.monBuilds.map((b) => b.s === 1)"
                     :highlights="row.activeVariant.monBuilds.map((b) => b.r > 0 || b.s === 1 || b.t > 0)"
                     size="md"
                     show-order
@@ -955,6 +962,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                     <div class="tr-meta">
                       <span class="tr-rank">#{{ tIdx + 1 }}</span>
                       <span class="tr-wr" :class="winClass(tm.winRate)">{{ tf('胜率 {r}%', 'Win {r}%', { r: tm.winRate }) }}</span>
+                      <span v-if="formatTurns(tm.avgTurns)" class="tr-turns">{{ tf('平均 {n} 回合', 'Avg {n} turns', { n: formatTurns(tm.avgTurns) }) }}</span>
                       <span
                         v-if="conclusionBadge(tm === lowestFallbackTeam, tm.isZeroLegend)"
                         class="pc-badge"
@@ -966,18 +974,17 @@ const UNIVERSAL_GROUPS = computed(() => [
                     <button
                       type="button"
                       class="pc-btn pc-btn-sm"
-                      @click="copyBuild(`${currentBoss.foeId}-${selectedDiff}-${tm.rank}`, tm.ids, tm.namesZh, tm.monBuilds, tm.costSummary || tm.tierLabel, tm.winRate)"
+                      @click="copyBuild(`${currentBoss.foeId}-${selectedDiff}-${tm.rank}`, tm.ids, tm.namesZh, tm.monBuilds, tm.costSummary || tm.tierLabel, tm.winRate, tm.avgTurns)"
                     >
                       {{ copiedKey === `${currentBoss.foeId}-${selectedDiff}-${tm.rank}` ? t('已复制', 'Copied') : t('复制', 'Copy') }}
                     </button>
                   </div>
 
-                  <div class="tr-req">{{ requirementText(tm, tm.costSummary || tm.tierLabel) }}</div>
-
                   <TeamAvatarStrip
                     :ids="tm.ids"
                     :names="tm.ids.map((id, i) => pokeName(id, tm.namesZh[i]))"
-                    :captions="tm.monBuilds?.map((b) => trCostStr(b.lbl))"
+                    :captions="tm.monBuilds?.map(slotCaption)"
+                    :shinies="tm.monBuilds?.map((b) => b.s === 1)"
                     :highlights="tm.monBuilds?.map((b) => b.r > 0 || b.s === 1 || b.t > 0)"
                     size="md"
                     show-order
@@ -1004,6 +1011,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                     <div class="tr-meta">
                       <span class="tr-rank">#{{ u.rank }}</span>
                       <span class="pc-badge pc-badge-ok">{{ tf('最低 {m}% · 平均 {a}%', 'Min {m}% · Avg {a}%', { m: u.minWinRate, a: u.avgWinRate }) }}</span>
+                      <span v-if="formatTurns(u.avgTurns)" class="tr-turns">{{ tf('平均 {n} 回合', 'Avg {n} turns', { n: formatTurns(u.avgTurns) }) }}</span>
                     </div>
                   </div>
                   <TeamAvatarStrip :ids="u.ids" :names="u.ids.map((id: number, i: number) => pokeName(id, u.namesZh[i]))" size="md" show-order />
@@ -1640,11 +1648,41 @@ const UNIVERSAL_GROUPS = computed(() => [
   font-variant-numeric: tabular-nums;
 }
 
-.tr-req {
-  margin-top: -4px;
+.tr-turns {
   font-size: var(--pc-fs-sm);
+  font-weight: 500;
   color: var(--pc-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .lc-layout {
+    margin-inline: -12px;
+  }
+
+  .lc-main > .pc-panel,
+  .team-row {
+    padding-inline: 8px;
+  }
+
+  .tr-head,
+  .tr-meta {
+    column-gap: 4px;
+  }
+
+  .tr-rank {
+    min-width: 0;
+  }
+
+  .tr-wr {
+    font-size: var(--pc-fs-md);
+  }
+
+  .tr-head .pc-badge,
+  .tr-head .pc-btn {
+    padding-inline: 5px;
+  }
 }
 
 /* 普通难度通刷参考 */

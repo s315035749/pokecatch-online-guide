@@ -56,6 +56,7 @@ const v2 = route.schemaVersion >= 2 || route.gates != null;
 const v3 = route.schemaVersion >= 3;
 const v4 = route.schemaVersion >= 4;
 const v5 = route.schemaVersion >= 5;
+const v6 = route.schemaVersion >= 6;
 
 if (v4) {
   const { v4Meta, prerequisites } = route;
@@ -78,6 +79,24 @@ if (v5) {
   const value = route.baseline?.ugDailyRealShards;
   check(Number.isFinite(value) && value >= 0,
     `baseline.ugDailyRealShards must be a nonnegative finite number; got ${value}`);
+}
+
+if (v6) {
+  const { v6Meta } = route;
+  check(typeof v6Meta?.tasteConfigVersion === 'string' && v6Meta.tasteConfigVersion.length > 0,
+    'v6Meta.tasteConfigVersion must be a non-empty string');
+  check(v6Meta?.discreteLedger === true, 'v6Meta.discreteLedger must be true');
+  check(v6Meta?.shopOfferModeled === true, 'v6Meta.shopOfferModeled must be true');
+  check(v6Meta?.fullCandidateScan === true, 'v6Meta.fullCandidateScan must be true');
+  check(v6Meta?.towerWeeksCount === 6, `v6Meta.towerWeeksCount must be 6; got ${v6Meta?.towerWeeksCount}`);
+  if (v6Meta?.certificates) {
+    check(v6Meta.certificates.ug?.uniqueUids === 36,
+      `v6Meta.certificates.ug.uniqueUids must be 36; got ${v6Meta.certificates.ug?.uniqueUids}`);
+    check(v6Meta.certificates.bloc?.leaksRemaining === 0,
+      `v6Meta.certificates.bloc.leaksRemaining must be 0; got ${v6Meta.certificates.bloc?.leaksRemaining}`);
+    check(v6Meta.certificates.candy?.leaksRemaining === 0,
+      `v6Meta.certificates.candy.leaksRemaining must be 0; got ${v6Meta.certificates.candy?.leaksRemaining}`);
+  }
 }
 
 const impactTagKinds = new Set(['gate', 'bloc_r5', 'bloc_push', 'ug', 'candy', 'relevel', 'tower']);
@@ -153,6 +172,12 @@ for (const [mode, spec] of Object.entries({
   baseline[mode] = entries.length;
 }
 
+if (v6) {
+  const baseUgIds = (route.baseline?.ugDetails ?? []).flatMap(entry => (entry.team ?? []).map(m => m.id));
+  check(baseUgIds.length === 36 && new Set(baseUgIds).size === 36,
+    `baseline.ugDetails must contain 36 unique Pokémon IDs; got ${new Set(baseUgIds).size}/${baseUgIds.length}`);
+}
+
 const blocTotalCount = route.baseline?.blocTotalCount;
 check(blocTotalCount === baseline.blocDetails,
   `baseline.blocTotalCount must match the number of Bloc bosses (${baseline.blocDetails}); got ${blocTotalCount}`);
@@ -226,6 +251,7 @@ const expLevelIds = new Set();
 let expRelevelNodes = 0;
 let expTowerNodes = 0;
 let expEliteNodes = 0;
+let expBenchNodes = 0;
 let lastNode;
 let finalSteadyR5 = route.baseline?.blocSteadyR5Count;
 const tracks = ['gem', 'rainbow', 'spicy', 'dry'];
@@ -269,11 +295,13 @@ for (const track of tracks) {
         }
         check(Number.isInteger(node.targetRank) && node.targetRank >= 1 && node.targetRank <= 5,
           `${node.uid}.targetRank must be an integer from 1 to 5; got ${node.targetRank}`);
-      } else if (expKind === 'tower_level' || (v5 && expKind === 'elite_level')) {
+      } else if (expKind === 'tower_level' || (v5 && expKind === 'elite_level') || (v6 && expKind === 'bench_level')) {
         if (expKind === 'elite_level') {
           expEliteNodes++;
           check(Number.isInteger(node.forGate) && node.forGate > 0,
             `${node.uid}.forGate must be a positive integer; got ${node.forGate}`);
+        } else if (expKind === 'bench_level') {
+          expBenchNodes++;
         } else {
           expTowerNodes++;
         }
@@ -284,7 +312,8 @@ for (const track of tracks) {
           `${node.uid} trains prerequisite Pokémon ${node.id} from Lv.1`);
         expLevelIds.add(node.id);
       } else {
-        const kinds = v5 ? 'rank_relevel, tower_level or elite_level' : 'rank_relevel or tower_level';
+        const kinds = v6 ? 'rank_relevel, tower_level, elite_level or bench_level'
+          : v5 ? 'rank_relevel, tower_level or elite_level' : 'rank_relevel or tower_level';
         check(false, `${node.uid}.expKind must be ${kinds}; got ${expKind}`);
       }
     }
@@ -396,6 +425,43 @@ for (const node of nodesByUid.values()) {
   }
 }
 
+let rebalanceCount = 0;
+let snapshotCount = 0;
+if (v6) {
+  const rebalances = list(route.rebalances, 'rebalances');
+  rebalanceCount = rebalances.length;
+  for (const [idx, reb] of rebalances.entries()) {
+    checkChanges(reb.squadChanges, `rebalances[${idx}].squadChanges`, true);
+  }
+  const snapshots = list(route.stageSnapshots, 'stageSnapshots');
+  snapshotCount = snapshots.length;
+  check(snapshots.length >= 2, `stageSnapshots must have at least opening and final snapshots; got ${snapshots.length}`);
+  for (const [idx, snap] of snapshots.entries()) {
+    const ug = list(snap.ugDetails, `stageSnapshots[${idx}].ugDetails`);
+    const candy = list(snap.candyDetails, `stageSnapshots[${idx}].candyDetails`);
+    const bloc = list(snap.blocDetails, `stageSnapshots[${idx}].blocDetails`);
+    check(ug.length === 12, `stageSnapshots[${idx}].ugDetails must have 12 teams`);
+    check(candy.length === 18, `stageSnapshots[${idx}].candyDetails must have 18 teams`);
+    check(bloc.length === 16, `stageSnapshots[${idx}].blocDetails must have 16 teams`);
+    const ugIds = ug.flatMap(u => u.ids ?? []);
+    check(ugIds.length === 36 && new Set(ugIds).size === 36,
+      `stageSnapshots[${idx}] UG lineup must have 36 unique IDs; got ${new Set(ugIds).size}/${ugIds.length}`);
+  }
+  // 终态三副本快照与顶部 KPI 守恒校验（杜绝冻结节点 0 卡片）
+  const finalSnap = snapshots.at(-1);
+  if (finalSnap && lastNode?.kpi) {
+    const snapUgSum = (finalSnap.ugDetails ?? []).reduce((s, u) => s + (u.dailyShards ?? 0), 0);
+    const snapCandyAvg = Math.round((finalSnap.candyDetails ?? []).reduce((s, c) => s + (c.dailyXp ?? 0), 0) / Math.max(1, finalSnap.candyDetails?.length ?? 1));
+    const snapSteadyR5 = (finalSnap.blocDetails ?? []).filter(b => b.status === 'steady').length;
+    check(Math.abs(snapUgSum - lastNode.kpi.ugDailyShards) <= 20,
+      `Final snapshot UG sum (${snapUgSum}) must match final KPI ugDailyShards (${lastNode.kpi.ugDailyShards})`);
+    check(Math.abs(snapCandyAvg - lastNode.kpi.candyDailyXp) <= 5000,
+      `Final snapshot Candy avg (${snapCandyAvg}) must match final KPI candyDailyXp (${lastNode.kpi.candyDailyXp})`);
+    check(snapSteadyR5 === lastNode.kpi.blocSteadyR5Count,
+      `Final snapshot steady R5 count (${snapSteadyR5}) must match final KPI blocSteadyR5Count (${lastNode.kpi.blocSteadyR5Count})`);
+  }
+}
+
 function validateSidecar() {
   if (!existsSync(new URL('growth-gates.json', dataDir))) return { present: false };
   const sidecar = readJson('growth-gates.json');
@@ -459,7 +525,8 @@ const summary = {
       towerEndFloor: (lastNode ? lastNode.kpi : route.baseline)?.towerAvgFloor ?? null,
       towerEggsEnd: (lastNode ? lastNode.kpi : route.baseline)?.towerEggs ?? null
     } : {}),
-    ...(v5 ? { expEliteNodes } : {})
+    ...(v5 ? { expEliteNodes } : {}),
+    ...(v6 ? { expBenchNodes, rebalanceCount, snapshotCount } : {})
   },
   sidecar,
   errors

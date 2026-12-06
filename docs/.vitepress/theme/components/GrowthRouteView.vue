@@ -106,7 +106,9 @@ interface TrackNode {
   clears: number[];
   eliteUses: number[];
   kpi?: NodeKpi | null;
-  expKind?: 'rank_relevel' | 'tower_level' | 'elite_level';
+  expKind?: 'rank_relevel' | 'tower_level' | 'elite_level' | 'bench_level';
+  backfill?: boolean;
+  benchJointAction?: boolean;
   forGate?: number;
   afterGemUid?: string;
   targetRank?: number;
@@ -177,6 +179,7 @@ interface RouteStage {
 
 const data = growthRouteData as any;
 const isV5 = data.schemaVersion >= 5;
+const isV6 = data.schemaVersion >= 6;
 const prerequisites = data.prerequisites as Prerequisites | undefined;
 const PREREQ_STORAGE_KEY = 'pco-growth-prereq-lv100-v1';
 const markedPrereqIds = ref<Set<number>>(new Set());
@@ -353,6 +356,7 @@ function benefitLabel(mode: string) {
 }
 
 function expBadgeLabel(node: TrackNode) {
+  if (node.expKind === 'bench_level') return isEn.value ? 'Bench Lv.100' : '替补练满';
   if (node.expKind !== 'rank_relevel') return benefitLabel('tower');
   const rank = node.rankLabel || `R${node.targetRank}`;
   return isEn.value ? `${rank} Re-level` : `${rank} 重练`;
@@ -399,7 +403,16 @@ function nodeBadges(node: TrackNode) {
     const name = monDisplayName(node.forGate, forms.get(node.forGate)?.nameZh);
     return [{ kind: 'elite', label: isEn.value ? `Elite · ${name}` : `精英·${name}` }];
   }
-  if (node.impactTags) return node.impactTags.slice(0, 2).map(impactBadge);
+  if (node.expKind === 'bench_level') {
+    return [{ kind: 'relevel', label: isEn.value ? 'Bench Lv.100' : '替补练满' }];
+  }
+  if (node.impactTags) {
+    const base = node.impactTags.slice(0, 2).map(impactBadge);
+    if (node.backfill && base.length < 2) {
+      base.push({ kind: 'ug', label: isEn.value ? '0-Shard Fill' : '0碎片回填' });
+    }
+    return base;
+  }
   const badges = node.track === 'exp'
     ? [{ kind: node.expKind === 'rank_relevel' ? 'relevel' : 'tower', label: expBadgeLabel(node) }]
     : node.benefits.map(mode => ({ kind: mode, label: benefitLabel(mode) }));
@@ -700,32 +713,79 @@ const progressSnapshot = computed(() => {
     }
   }
 
-  // 3. Clone baseline teams for all 3 modes
-  const ug = data.baseline.ugDetails.map((u: any) => ({
-    ...u,
-    openingIds: u.team.map((m: any) => m.id) as number[],
-    currentIds: u.team.map((m: any) => m.id) as number[],
-    currentShards: u.dailyShards as number,
-    updated: false,
-    unlockedBy: null as number | null
-  }));
-  const candy = data.baseline.candyDetails.map((c: any) => ({
-    ...c,
-    openingIds: c.team.map((m: any) => m.id) as number[],
-    currentIds: c.team.map((m: any) => m.id) as number[],
-    currentXp: c.dailyXp as number,
-    updated: false,
-    unlockedBy: null as number | null
-  }));
-  const bloc = data.baseline.blocDetails.map((b: any) => ({
-    ...b,
-    openingIds: b.team.map((m: any) => m.id) as number[],
-    currentIds: b.team.map((m: any) => m.id) as number[],
-    currentCubes: b.avgCubesPerDay as number,
-    updated: false,
-    unlockedBy: null as number | null,
-    reachedR5Milestone: null as number | null
-  }));
+  // 3. Clone baseline teams for all 3 modes (v6 drives live yields/floors/lineups directly from stageSnapshots!)
+  const stageSnapshots: any[] = data.stageSnapshots ?? [];
+  const activeStageSnap = !isInitial && stageSnapshots.length
+    ? (isFullSnapshot
+        ? stageSnapshots[stageSnapshots.length - 1]
+        : [...stageSnapshots].reverse().find((s: any) => s.col <= activeCol) ?? stageSnapshots[0])
+    : null;
+
+  const ugBaseBySlot = new Map<number, any>();
+  data.baseline.ugDetails.forEach((u: any, idx: number) => ugBaseBySlot.set(u.slot ?? idx, u));
+
+  const ug = activeStageSnap?.ugDetails?.length
+    ? activeStageSnap.ugDetails.map((snapU: any, idx: number) => {
+        const baseU = ugBaseBySlot.get(snapU.slot ?? idx) ?? data.baseline.ugDetails[idx];
+        const openingIds = (baseU?.team ?? []).map((m: any) => m.id) as number[];
+        const currentIds = [...(snapU.ids ?? openingIds)] as number[];
+        return {
+          ...baseU,
+          theme: snapU.theme,
+          startFloor: snapU.startFloor ?? baseU?.startFloor ?? 1,
+          avgClearedFloors: snapU.avgClearedFloors ?? baseU?.avgClearedFloors ?? 0,
+          openingIds,
+          currentIds,
+          currentShards: snapU.dailyShards ?? baseU?.dailyShards ?? 0,
+          updated: currentIds.join(',') !== openingIds.join(','),
+          unlockedBy: null as number | null
+        };
+      })
+    : data.baseline.ugDetails.map((u: any) => ({
+        ...u,
+        openingIds: u.team.map((m: any) => m.id) as number[],
+        currentIds: u.team.map((m: any) => m.id) as number[],
+        currentShards: u.dailyShards as number,
+        updated: false,
+        unlockedBy: null as number | null
+      }));
+
+  const candySnapMap = new Map<string, any>((activeStageSnap?.candyDetails ?? []).map((c: any) => [c.type, c]));
+  const candy = data.baseline.candyDetails.map((c: any) => {
+    const openingIds = c.team.map((m: any) => m.id) as number[];
+    const snapC = candySnapMap.get(c.type);
+    const currentIds = snapC?.ids ? ([...snapC.ids] as number[]) : [...openingIds];
+    return {
+      ...c,
+      avgFloors: snapC?.avgFloors ?? c.avgFloors,
+      openingIds,
+      currentIds,
+      currentXp: snapC?.dailyXp ?? (c.dailyXp as number),
+      updated: currentIds.join(',') !== openingIds.join(','),
+      unlockedBy: null as number | null
+    };
+  });
+
+  const blocSnapMap = new Map<number, any>((activeStageSnap?.blocDetails ?? []).map((b: any) => [Number(b.bossId), b]));
+  const bloc = data.baseline.blocDetails.map((b: any) => {
+    const openingIds = b.team.map((m: any) => m.id) as number[];
+    const snapB = blocSnapMap.get(Number(b.bossId));
+    const currentIds = snapB?.ids ? ([...snapB.ids] as number[]) : [...openingIds];
+    return {
+      ...b,
+      weekdayAvgStep: snapB?.weekdayAvgStep ?? b.weekdayAvgStep,
+      weekdayR5Pct: snapB?.weekdayR5Pct ?? b.weekdayR5Pct,
+      weekendR5Pct: snapB?.weekendR5Pct ?? b.weekendR5Pct,
+      avgRainbowPerDay: snapB?.avgRainbowPerDay ?? b.avgRainbowPerDay,
+      status: snapB?.status ?? b.status,
+      openingIds,
+      currentIds,
+      currentCubes: snapB?.avgCubesPerDay ?? (b.avgCubesPerDay as number),
+      updated: currentIds.join(',') !== openingIds.join(','),
+      unlockedBy: null as number | null,
+      reachedR5Milestone: null as number | null
+    };
+  });
 
   const appliedClears = isInitial
     ? []
@@ -735,35 +795,44 @@ const progressSnapshot = computed(() => {
 
   const sigOf = (ids: number[]) => [...ids].sort((a, b) => a - b).join(',');
 
-  for (const clear of appliedClears) {
-    for (const ch of clear.squadChanges ?? []) {
-      const [mode, key] = ch.bucket.split('/');
-      if (mode === 'ug') {
-        const beforeSig = sigOf(ch.beforeIds);
-        const slot = ug.find((u: any) => u.theme === key && sigOf(u.currentIds) === beforeSig);
-        if (slot) {
-          slot.currentIds = [...ch.afterIds];
-          slot.currentShards = ch.afterVal;
-          slot.updated = sigOf(slot.currentIds) !== sigOf(slot.openingIds);
-          slot.unlockedBy = clear.id;
-        }
-      } else if (mode === 'candy') {
-        const slot = candy.find((c: any) => c.type === key);
-        if (slot) {
-          slot.currentIds = [...ch.afterIds];
-          slot.currentXp = ch.afterVal;
-          slot.updated = sigOf(slot.currentIds) !== sigOf(slot.openingIds);
-          slot.unlockedBy = clear.id;
-        }
-      } else if (mode === 'bloc') {
-        const slot = bloc.find((b: any) => String(b.bossId) === key);
-        if (slot) {
-          slot.currentIds = [...ch.afterIds];
-          slot.currentCubes = ch.afterVal;
-          slot.updated = sigOf(slot.currentIds) !== sigOf(slot.openingIds);
-          slot.unlockedBy = clear.id;
+  if (!activeStageSnap) {
+    for (const clear of appliedClears) {
+      for (const ch of clear.squadChanges ?? []) {
+        const [mode, key] = ch.bucket.split('/');
+        if (mode === 'ug') {
+          const beforeSig = sigOf(ch.beforeIds);
+          const slot = ug.find((u: any) => u.theme === key && sigOf(u.currentIds) === beforeSig);
+          if (slot) {
+            slot.currentIds = [...ch.afterIds];
+            slot.currentShards = ch.afterVal;
+            slot.updated = slot.currentIds.join(',') !== slot.openingIds.join(',');
+            slot.unlockedBy = clear.id;
+          }
+        } else if (mode === 'candy') {
+          const slot = candy.find((c: any) => c.type === key);
+          if (slot) {
+            slot.currentIds = [...ch.afterIds];
+            slot.currentXp = ch.afterVal;
+            slot.updated = slot.currentIds.join(',') !== slot.openingIds.join(',');
+            slot.unlockedBy = clear.id;
+          }
+        } else if (mode === 'bloc') {
+          const slot = bloc.find((b: any) => String(b.bossId) === key);
+          if (slot) {
+            slot.currentIds = [...ch.afterIds];
+            slot.currentCubes = ch.afterVal;
+            slot.updated = slot.currentIds.join(',') !== slot.openingIds.join(',');
+            slot.unlockedBy = clear.id;
+          }
         }
       }
+    }
+  } else {
+    // Annotate which clear introduced newly unlocked forms in the active snapshot
+    for (const clear of appliedClears) {
+      for (const u of ug) if (u.currentIds.includes(clear.id)) u.unlockedBy = clear.id;
+      for (const c of candy) if (c.currentIds.includes(clear.id)) c.unlockedBy = clear.id;
+      for (const b of bloc) if (b.currentIds.includes(clear.id)) b.unlockedBy = clear.id;
     }
   }
 
@@ -856,7 +925,7 @@ function bpConversion(kpi: NodeKpi) {
     parts.push(isEn.value ? `${kpi.bpWeeklyCubes} mono blocks` : `${kpi.bpWeeklyCubes} 颗单色方块`);
   }
   if (kpi.bpWeeklyCandy != null) {
-    parts.push(isEn.value ? `${kpi.bpWeeklyCandy} Rare Candy` : `${kpi.bpWeeklyCandy} 颗神奇糖果`);
+    parts.push(isEn.value ? `${kpi.bpWeeklyCandy} Mystery Candy` : `${kpi.bpWeeklyCandy} 颗神秘糖果`);
   }
   return parts.length ? (isEn.value ? `BP/week → ${parts.join(' · ')}` : `周 BP → ${parts.join(' · ')}`) : '';
 }
@@ -878,21 +947,26 @@ const resourceOptions = computed<ResourceOption[]>(() => {
   const { ugGroups, candy, bloc } = progressSnapshot.value;
   switch (baselineTab.value) {
     case 'ug':
-      return ugGroups.map(cavern => ({
-        key: cavern.theme,
-        label: isEn.value ? cavern.themeEn : cavern.themeZh,
-        types: cavernTypes[cavern.theme],
-        summary: isEn.value
-          ? `2 teams · ${cavern.totalShards.toLocaleString()} eq./d`
-          : `2 队合计 ${cavern.totalShards.toLocaleString()} 等效/天`,
-        teams: cavern.teams.map(team => ({
-          ...team,
-          detail: isEn.value
-            ? `${team.avgClearedFloors} F · ${team.currentShards} eq./d`
-            : `${team.avgClearedFloors} 层 · ${team.currentShards} 等效/天`
-        })),
-        updated: cavern.anyUpdated
-      }));
+      return ugGroups.map(cavern => {
+        const avgCavernFloor = cavern.teams.length
+          ? Math.round(cavern.teams.reduce((s: number, t: any) => s + (t.avgClearedFloors || 0), 0) / cavern.teams.length)
+          : 0;
+        return {
+          key: cavern.theme,
+          label: isEn.value ? cavern.themeEn : cavern.themeZh,
+          types: cavernTypes[cavern.theme],
+          summary: isEn.value
+            ? `2 teams · avg ${avgCavernFloor}F · ${cavern.totalShards.toLocaleString()} eq./d`
+            : `2 队均 ${avgCavernFloor} 层 · ${cavern.totalShards.toLocaleString()} 等效/天`,
+          teams: cavern.teams.map((team: any) => ({
+            ...team,
+            detail: isEn.value
+              ? `${team.startFloor && team.startFloor > 1 ? `${team.startFloor}→` : ''}${team.avgClearedFloors} F · ${team.currentShards} eq./d`
+              : `${team.startFloor && team.startFloor > 1 ? `${team.startFloor}→` : ''}${team.avgClearedFloors} 层 · ${team.currentShards} 等效/天`
+          })),
+          updated: cavern.anyUpdated
+        };
+      });
     case 'candy':
       return candy.map((stage: any) => ({
         key: stage.type,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, h, ref, watch } from 'vue';
 import pokemonIndex from '../../data/pokemon-index.json';
 import metaData from '../../data/meta.json';
 import { getTypeTextColor } from '../utils/typeColor';
@@ -48,6 +48,7 @@ const props = withDefaults(
     variant?: 'card' | 'compact' | 'inline' | 'mini' | 'avatar';
     size?: 'sm' | 'md' | 'lg';
     highlight?: boolean;
+    shiny?: boolean;
     caption?: string;
     buddyRank?: number | null;
     buddyTip?: string;
@@ -60,12 +61,26 @@ const props = withDefaults(
     size: 'md',
     badgeTone: 'neutral',
     highlight: false,
+    shiny: false,
     buddyRank: null,
     showBuddySkip: false,
     disableDexLink: false,
     spriteLink: true
   }
 );
+
+function pixelRect(x: number, y: number, width: number, height: number) {
+  return h('rect', { x, y, width, height });
+}
+
+const ShinyIcon = () => h('svg', {
+  class: 'ps-shiny-icon', viewBox: '0 0 11 11', width: 13, height: 13,
+  'shape-rendering': 'crispEdges', 'aria-hidden': 'true'
+}, [
+  h('g', { fill: '#181c24' }, [pixelRect(4, 0, 3, 11), pixelRect(0, 4, 11, 3), pixelRect(3, 3, 5, 5)]),
+  h('g', { fill: '#facc15' }, [pixelRect(5, 1, 1, 9), pixelRect(1, 5, 9, 1), pixelRect(4, 4, 3, 3)]),
+  h('g', { fill: '#ffffff' }, [pixelRect(5, 4, 1, 3), pixelRect(4, 5, 3, 1)])
+]);
 
 const CIRCLED_NUMS = ['①', '②', '③', '④', '⑤', '⑥'];
 const buddyCircled = computed(() =>
@@ -185,7 +200,10 @@ function onDexClick() {
       </span>
     </div>
 
-    <div class="ps-name" :title="displayName">{{ displayName }}</div>
+    <div class="ps-name" :title="displayName">
+      <span class="ps-avatar-name-text">{{ displayName }}</span>
+      <ShinyIcon v-if="shiny" />
+    </div>
 
     <div class="ps-types">
       <span
@@ -263,7 +281,10 @@ function onDexClick() {
     </template>
     <div class="ps-compact-body">
       <div class="ps-compact-name">
-        <span class="ps-compact-title">{{ displayName }}</span>
+        <span class="ps-compact-title">
+          <span class="ps-avatar-name-text">{{ displayName }}</span>
+          <ShinyIcon v-if="shiny" />
+        </span>
         <span v-if="badgeText" class="ps-inline-badge" :class="`tone-${badgeTone}`">
           {{ badgeText }}
         </span>
@@ -322,7 +343,10 @@ function onDexClick() {
     </template>
     <div class="ps-compact-body">
       <div class="ps-compact-name">
-        <span class="ps-compact-title">{{ displayName }}</span>
+        <span class="ps-compact-title">
+          <span class="ps-avatar-name-text">{{ displayName }}</span>
+          <ShinyIcon v-if="shiny" />
+        </span>
         <span v-if="badgeText" class="ps-inline-badge" :class="`tone-${badgeTone}`">
           {{ badgeText }}
         </span>
@@ -337,7 +361,7 @@ function onDexClick() {
     class="ps-avatar-chip"
     :class="[`av-${size}`, { highlight }]"
     :style="{ '--ps-accent': primaryColor }"
-    :title="buddyTip ? `${displayName} · ${buddyTip}` : caption ? `${displayName} · ${caption}` : displayName"
+    :title="[displayName, buddyTip || caption, shiny && t('异色', 'Shiny')].filter(Boolean).join(' · ')"
   >
     <span v-if="slotNo" class="ps-avatar-idx">{{ slotNo }}</span>
     <span
@@ -405,7 +429,10 @@ function onDexClick() {
         {{ displayName.slice(0, 1) }}
       </span>
     </template>
-    <span v-if="size !== 'sm'" class="ps-avatar-name">{{ displayName }}</span>
+    <span v-if="size !== 'sm'" class="ps-avatar-name">
+      <span class="ps-avatar-name-text">{{ displayName }}</span>
+      <ShinyIcon v-if="shiny" />
+    </span>
     <span v-if="caption" class="ps-avatar-cap">{{ caption }}</span>
   </span>
 
@@ -451,7 +478,10 @@ function onDexClick() {
         {{ displayName.slice(0, 1) }}
       </span>
     </template>
-    <span class="ps-mini-name">{{ displayName }}</span>
+    <span class="ps-mini-name">
+      <span class="ps-avatar-name-text">{{ displayName }}</span>
+      <ShinyIcon v-if="shiny" />
+    </span>
     <button
       v-if="!disableDexLink"
       type="button"
@@ -604,12 +634,6 @@ function onDexClick() {
   font-weight: 700;
   color: var(--vp-c-text-1);
   line-height: 1.35;
-  max-width: 100%;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  word-break: break-word;
 }
 
 .ps-types {
@@ -697,10 +721,6 @@ function onDexClick() {
   line-height: 1.35;
   color: var(--vp-c-text-1);
   min-width: 0;
-}
-
-.ps-compact-title {
-  word-break: break-word;
 }
 
 .ps-inline-badge {
@@ -818,16 +838,44 @@ function onDexClick() {
   justify-content: center;
 }
 
+.ps-name,
+.ps-compact-title,
+.ps-mini-name,
+.ps-avatar-name {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  max-width: 100%;
+  min-width: 0;
+}
+
 .ps-avatar-name {
   font-size: var(--pc-fs-xs);
   font-weight: 600;
   line-height: 1.3;
   color: var(--vp-c-text-1);
   max-width: 96px;
+  width: 100%;
+}
+
+.ps-avatar-name-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: center;
+  min-width: 0;
+}
+
+.ps-shiny-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  vertical-align: -1px;
+  filter: drop-shadow(0 0 2px rgba(250, 204, 21, 0.45));
+}
+
+:global(.dark .ps-shiny-icon) {
+  filter: drop-shadow(0 0 2px rgba(250, 204, 21, 0.7));
 }
 
 .av-lg .ps-avatar-name {
@@ -852,6 +900,8 @@ function onDexClick() {
 /* Mini（简短配置行） */
 .ps-mini {
   display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
   align-items: center;
   gap: 5px;
   padding: 2px 9px 2px 5px;
@@ -897,10 +947,6 @@ function onDexClick() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-
-.ps-mini-name {
-  white-space: nowrap;
 }
 
 /* 设为伙伴顺序徽标（大卡 + 头像条） */

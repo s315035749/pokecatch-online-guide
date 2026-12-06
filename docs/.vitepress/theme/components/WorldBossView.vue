@@ -272,9 +272,7 @@ function shieldSlotCaption(team: ShieldTeam, idx: number) {
   const pow = team.powers[idx];
   const stat = team.offStats[idx] === 'spa' ? t('特', 'SpA') : t('物', 'Atk');
   const base = team.maxOffs[idx];
-  const isLeg = team.isLegendFlags[idx];
-  const shinyTag = !isLeg && shieldTier.value !== 'r0' ? t('闪·', 'S·') : '';
-  return `${shinyTag}${t('力', 'P')}${pow} (${stat}${base})`;
+  return `${t('力', 'P')}${pow} (${stat}${base})`;
 }
 
 function isShieldSlotShiny(team: ShieldTeam, idx: number) {
@@ -571,11 +569,10 @@ const filteredCounters = computed(() =>
 
 function speedMonCaption(group: SpeedTeamGroup, idx: number) {
   const fl = trFlavor(group.flavors[idx] || '辣');
-  const isLeg = group.isLegendFlags[idx];
   if (speedTier.value === 'r0') return t('裸 R0', 'Bare R0');
   if (speedTier.value === 't20') return `${fl}+20%·R0`;
   const r = speedTier.value === 'r5' ? 'R5' : 'R2';
-  return isLeg ? `${fl}+20%·${r}` : `${t('闪·', 'Shiny·')}${fl}+20%·${r}`;
+  return `${fl}+20%·${r}`;
 }
 
 function isSpeedSlotShiny(group: SpeedTeamGroup, idx: number) {
@@ -583,7 +580,8 @@ function isSpeedSlotShiny(group: SpeedTeamGroup, idx: number) {
 }
 
 function formatBuildLabel(b: MonBuild) {
-  return isEn.value ? trCostText(b.lbl) : b.lbl;
+  const label = b.lbl.replace(/^闪·?/, '') || 'R0';
+  return isEn.value ? trCostText(label) : label;
 }
 
 function winRateBadgeClass(wr: number) {
@@ -812,6 +810,7 @@ function copyCustomSplit() {
                 :id="id"
                 :name="pokeName(id, shortName(team.namesZh[idx]))"
                 :caption="shieldSlotCaption(team, idx)"
+                :shiny="isShieldSlotShiny(team, idx)"
                 :slot-no="idx + 1"
                 :highlight="isShieldSlotShiny(team, idx)"
                 variant="avatar"
@@ -1155,6 +1154,7 @@ function copyCustomSplit() {
                 :id="id"
                 :name="pokeName(id, shortName(entry.namesZh[idx]))"
                 :caption="entry.monBuilds[idx] ? formatBuildLabel(entry.monBuilds[idx]) : ''"
+                :shiny="!!entry.monBuilds[idx]?.s"
                 :slot-no="idx + 1"
                 :highlight="!!entry.monBuilds[idx]?.s"
                 variant="avatar"
@@ -1231,6 +1231,7 @@ function copyCustomSplit() {
             :id="id"
             :name="pokeName(id, shortName(activeSpeedGroup.namesZh[idx]))"
             :caption="speedMonCaption(activeSpeedGroup, idx)"
+            :shiny="isSpeedSlotShiny(activeSpeedGroup, idx)"
             :slot-no="idx + 1"
             :highlight="isSpeedSlotShiny(activeSpeedGroup, idx)"
             variant="avatar"

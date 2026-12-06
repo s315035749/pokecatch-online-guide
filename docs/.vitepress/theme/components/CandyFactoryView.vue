@@ -225,14 +225,13 @@ function shortName(name: string) {
     .replace(/^洛托姆[（(]加热形态[）)]$/, '加热洛托姆');
 }
 
-function buildCaptions(flavors: string[], isLegendFlags: boolean[], tk: TierKey) {
-  return flavors.map((fl, i) => {
-    const isLeg = isLegendFlags[i];
+function buildCaptions(flavors: string[], tk: TierKey) {
+  return flavors.map((fl) => {
     const fLbl = trFlavor(fl);
     if (tk === 'r0') return t('裸 R0', 'Bare R0');
     if (tk === 't20') return `${fLbl}+20%·R0`;
     const r = tk === 'r5' ? 'R5' : 'R2';
-    return isLeg ? `${fLbl}+20%·${r}` : `${t('闪·', 'Shiny·')}${fLbl}+20%·${r}`;
+    return `${fLbl}+20%·${r}`;
   });
 }
 
@@ -398,7 +397,8 @@ function perTypeCellClass(pt: UnivPerType) {
             <TeamAvatarStrip
               :ids="bt.ids"
               :names="bt.ids.map((id, i) => pokeName(id, shortName(bt.namesZh[i])))"
-              :captions="buildCaptions(bt.flavors, bt.isLegendFlags, baseTier)"
+              :captions="buildCaptions(bt.flavors, baseTier)"
+              :shinies="bt.isLegendFlags.map((isLeg) => !isLeg && (baseTier === 'r2' || baseTier === 'r5'))"
               show-order
               size="md"
             />
@@ -603,7 +603,8 @@ function perTypeCellClass(pt: UnivPerType) {
             <TeamAvatarStrip
               :ids="activeHighTeam.ids"
               :names="activeHighTeam.ids.map((id, i) => pokeName(id, shortName(activeHighTeam.namesZh[i])))"
-              :captions="buildCaptions(activeHighTeam.flavors, activeHighTeam.isLegendFlags, highTier)"
+              :captions="buildCaptions(activeHighTeam.flavors, highTier)"
+              :shinies="activeHighTeam.isLegendFlags.map((isLeg) => !isLeg && (highTier === 'r2' || highTier === 'r5'))"
               show-order
               size="md"
             />

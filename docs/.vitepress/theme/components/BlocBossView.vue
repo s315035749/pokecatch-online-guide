@@ -96,11 +96,10 @@ function shortName(name: string) {
 
 function monCaption(team: BossTeam, idx: number) {
   const fl = trFlavor(team.flavors[idx] || '辣');
-  const isLeg = team.isLegendFlags[idx];
   if (tierKey.value === 'r0') return t('裸R0', 'Bare R0');
   if (tierKey.value === 't20') return `${fl}+20%·R0`;
   const r = tierKey.value === 'r5' ? 'R5' : 'R2';
-  return isLeg ? `${fl}+20%·${r}` : `${t('闪·', 'Shiny·')}${fl}+20%·${r}`;
+  return `${fl}+20%·${r}`;
 }
 
 async function copyNames(key: string, label: string, ids: number[], names: string[]) {
@@ -282,6 +281,7 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
           :id="id"
           :name="pokeName(id, shortName(activeTeam.namesZh[idx]))"
           :caption="monCaption(activeTeam, idx)"
+          :shiny="!activeTeam.isLegendFlags[idx] && (tierKey === 'r2' || tierKey === 'r5')"
           :slot-no="idx + 1"
           :highlight="tierKey !== 'r0' && !activeTeam.isLegendFlags[idx] && tierKey !== 't20'"
           variant="avatar"
@@ -369,6 +369,7 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
           :id="id"
           :name="pokeName(id, shortName(activeUniv.namesZh[idx]))"
           :caption="monCaption(activeUniv, idx)"
+          :shiny="!activeUniv.isLegendFlags[idx] && (tierKey === 'r2' || tierKey === 'r5')"
           :slot-no="idx + 1"
           variant="avatar"
           size="md"

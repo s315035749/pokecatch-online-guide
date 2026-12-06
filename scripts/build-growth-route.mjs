@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ELITE_TRIALS,
+  TASTE_CONFIG_VERSION,
   TASTE_PCT_LABELS,
   UNLOCK_MIN_WINS,
   candyPerPair,
@@ -94,6 +95,9 @@ function buildImpactTags(node, byId) {
     if (node.expKind === 'elite_level' && node.forGate) {
       return [{ kind: 'gate', key: node.forGate, nameZh: byId.get(node.forGate)?.nameZh || String(node.forGate) }];
     }
+    if (node.expKind === 'bench_level') {
+      return [{ kind: 'relevel', key: '替补Lv100' }];
+    }
     return [{ kind: 'tower', key: 'tower' }];
   }
   const tags = [];
@@ -164,8 +168,9 @@ function optionGapScore(builds, stateMap) {
 }
 
 function main() {
-  const baseline = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8'));
   const timeline = JSON.parse(fs.readFileSync(TIMELINE_PATH, 'utf8'));
+  const isV6 = Boolean(timeline.v6Meta);
+  const baseline = fs.existsSync(BASELINE_PATH) ? JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8')) : {};
   const pokedex = JSON.parse(fs.readFileSync(POKEDEX_PATH, 'utf8')).list;
   const gateData = JSON.parse(fs.readFileSync(GATES_PATH, 'utf8'));
 
@@ -189,13 +194,15 @@ function main() {
   const ugDetails = initTeams
     ? initTeams
         .filter((t) => t.mode === 'ug')
-        .map((t) => ({
+        .map((t, slot) => ({
+          slot,
           theme: t.bucket,
           themeZh: UG_THEME_META[t.bucket]?.zh || t.bucket,
           themeEn: UG_THEME_META[t.bucket]?.en || t.bucket,
-          startFloor: t.start,
+          startFloor: t.output?.startFloor ?? t.start,
           avgClearedFloors: round1(t.output?.avgFloor ?? 100),
           dailyShards: Math.round(t.output?.val ?? 0),
+          realShardsDaily: round1(t.output?.realShards ?? 0),
           team: enrichIds(t.ids)
         }))
         .sort((a, b) => b.dailyShards - a.dailyShards)
@@ -285,10 +292,49 @@ function main() {
   let lastEvent = null;
   let lastClear = null;
   const clears = [];
+  const rebalances = [];
+  const rawSnapshots = [];
+  const nodeByEventIndex = new Map();
   const towerMilestoneRecords = new Map();
   const ugMilestoneRecords = new Map();
   const lv1TrainedIds = new Set();
   let milestoneNumber = 0;
+
+  const formatStageSnapshot = (snap) => {
+    if (!snap?.ugDetails?.length || !snap?.candyDetails?.length || !snap?.blocDetails?.length) return null;
+    return {
+      ugDetails: snap.ugDetails.map((u, slot) => ({
+        slot,
+        theme: u.theme,
+        startFloor: u.startFloor ?? 1,
+        avgClearedFloors: round1(u.avgFloor ?? u.avgClearedFloors ?? 0),
+        dailyShards: Math.round(u.dailyShards ?? u.val ?? 0),
+        realShardsDaily: round1(u.realShardsDaily ?? 0),
+        ids: [...(u.ids || u.team?.map((m) => m.id) || [])]
+      })),
+      candyDetails: snap.candyDetails.map((c) => ({
+        type: c.type,
+        avgFloors: round1(c.avgFloor ?? c.avgFloors ?? 0),
+        dailyXp: Math.round(c.dailyXp ?? c.val ?? 0),
+        ids: [...(c.ids || c.team?.map((m) => m.id) || [])]
+      })),
+      blocDetails: snap.blocDetails.map((b) => {
+        const weekdayR5Pct = round1(b.weekdayR5Pct ?? 0);
+        const weekendR5Pct = round1(b.weekendR5Pct ?? 0);
+        const weekdayAvgStep = round2(b.weekdayAvgStep ?? 0);
+        return {
+          bossId: Number(b.bossId),
+          weekdayAvgStep,
+          weekdayR5Pct,
+          weekendR5Pct,
+          avgCubesPerDay: round2(b.avgCubesPerDay ?? 0),
+          avgRainbowPerDay: round2(b.avgRainbowPerDay ?? 0),
+          status: weekdayR5Pct >= 80 ? 'steady' : weekdayR5Pct > 0 ? 'partial' : weekdayAvgStep >= 6.9 ? 'stuck7' : 'stuck6',
+          ids: [...(b.ids || b.team?.map((m) => m.id) || [])]
+        };
+      })
+    };
+  };
 
   // 逐节点同步累计 5 项实时 KPI（与仿真周结算对齐，含对战塔、真实日碎片与 BP 折算）
   const weeksByNum = new Map((timeline.weeks || []).map((w) => [w.week, w]));
@@ -357,14 +403,54 @@ function main() {
       nextTrack === 'milestone_ug' ||
       nextTrack === 'milestone_ug_floor' ||
       nextTrack === 'unlock' ||
-      nextTrack === 'milestone_tower';
+      nextTrack === 'milestone_tower' ||
+      nextTrack === 'ug_rebalance' ||
+      nextTrack === 'team_rebalance';
+
+    const maybeEmitBenchLevel = (actionEv, idx) => {
+      if (!actionEv.benchJointAction || actionEv.levelCost?.fromLevel !== 1 || lv1TrainedIds.has(actionEv.id)) return;
+      lv1TrainedIds.add(actionEv.id);
+      const benchNode = {
+        uid: `exp_${trackLists.exp.length + 1}`,
+        track: 'exp',
+        expKind: 'bench_level',
+        seq: trackLists.exp.length + 1,
+        id: actionEv.id,
+        nameZh: actionEv.name || byId.get(actionEv.id)?.nameZh || String(actionEv.id),
+        fromLabel: 'Lv.1',
+        toLabel: 'Lv.100',
+        expCostM: round1((actionEv.levelCost.expUsed || 0) / 1e6),
+        rareCandies: actionEv.levelCost.rcUsed || 0,
+        startDay: actionEv.day,
+        endDay: actionEv.day,
+        order: idx - 0.1,
+        stepCount: 1,
+        benefits: { relevel: 1 },
+        milestones: [],
+        clears: [],
+        eliteUses: []
+      };
+      stampKpi(benchNode);
+      trackLists.exp.push(benchNode);
+    };
 
     if (ev.track === 'gem') {
+      maybeEmitBenchLevel(ev, eventIndex);
       finalStates.set(ev.id, { r: ev.toRank, t: finalStates.get(ev.id)?.t || 0 });
       const prev = trackLists.gem[trackLists.gem.length - 1];
       const [fromLbl, toLbl] = ev.actionLabel.split('→');
       let gemRef = null;
-      if (prev && prev.id === ev.id && !triggersReward && !prev.milestones.length && !prev.clears.length) {
+      const canMergeGem =
+        prev &&
+        prev.id === ev.id &&
+        !triggersReward &&
+        !ev.benchJointAction &&
+        !prev.benchJointAction &&
+        !ev.backfill &&
+        !prev.backfill &&
+        !prev.milestones.length &&
+        !prev.clears.length;
+      if (canMergeGem) {
         prev.toLabel = toLbl;
         prev.toRank = ev.toRank;
         prev.endDay = ev.day;
@@ -397,6 +483,8 @@ function main() {
           toLabel: toLbl,
           fromRank: ev.fromRank,
           toRank: ev.toRank,
+          ...(ev.backfill ? { backfill: true } : {}),
+          ...(ev.benchJointAction ? { benchJointAction: true } : {}),
           relevelCost: ev.relevelCost || null,
           startDay: ev.day,
           endDay: ev.day,
@@ -436,6 +524,17 @@ function main() {
           stampKpi(relevelNode);
           trackLists.exp.push(relevelNode);
         }
+      }
+      if (gemRef) nodeByEventIndex.set(ev.eventIndex ?? eventIndex, gemRef);
+      if (ev.benchJointAction && ev.squadChanges?.length) {
+        rebalances.push({
+          afterUid: gemRef?.uid ?? null,
+          track: 'bench_swap',
+          week: ev.week,
+          day: ev.day,
+          order: eventIndex + 0.1,
+          squadChanges: ev.squadChanges
+        });
       }
     } else if (ev.track === 'exp') {
       if (ev.kind === 'elite_level' && Array.isArray(ev.ids) && ev.ids.length) {
@@ -495,10 +594,29 @@ function main() {
       }
     } else if (ev.track === 'milestone_ug' || ev.track === 'milestone_ug_floor') {
       if (!ugMilestoneRecords.has(ev.floor)) {
+        const relatedIdx = ev.relatedAction?.eventIndex;
+        const causalNode = (relatedIdx != null ? nodeByEventIndex.get(relatedIdx) : null) ?? lastActionRef;
         ugMilestoneRecords.set(ev.floor, {
           floor: ev.floor,
           achieved: true,
-          atUid: lastActionRef?.uid ?? null
+          atUid: causalNode?.uid ?? null
+        });
+      }
+    } else if (ev.track === 'ug_rebalance' || ev.track === 'team_rebalance') {
+      if (lastActionRef) nodeByEventIndex.set(ev.eventIndex ?? eventIndex, lastActionRef);
+      if (ev.squadChanges?.length) {
+        rebalances.push({
+          afterUid: lastActionRef?.uid ?? null,
+          track: ev.track,
+          week: ev.week,
+          day: ev.day,
+          order: eventIndex,
+          triggers: ev.triggers ?? null,
+          bucket: ev.bucket ?? null,
+          holdoutLower95: ev.holdoutLower95 != null ? round2(ev.holdoutLower95) : null,
+          bucketGainPct: ev.bucketGainPct != null ? round2(ev.bucketGainPct) : null,
+          milestoneBypass: Boolean(ev.milestoneBypass),
+          squadChanges: ev.squadChanges
         });
       }
     } else if (ev.track === 'milestone_tower') {
@@ -518,6 +636,7 @@ function main() {
         });
       }
     } else if (ev.track === 'taste' && ev.kind === 'open') {
+      maybeEmitBenchLevel(ev, eventIndex);
       finalStates.set(ev.id, { r: finalStates.get(ev.id)?.r || 0, t: 1 });
       const node = {
         uid: `rainbow_${trackLists.rainbow.length + 1}`,
@@ -528,6 +647,7 @@ function main() {
         main: ev.main,
         fromLabel: '无口味',
         toLabel: '+10.0%',
+        ...(ev.benchJointAction ? { benchJointAction: true } : {}),
         startDay: ev.day,
         endDay: ev.day,
         stepCount: 1,
@@ -537,14 +657,26 @@ function main() {
       };
       trackLists.rainbow.push(node);
       lastActionRef = node;
+      nodeByEventIndex.set(ev.eventIndex ?? eventIndex, node);
+      if (ev.benchJointAction && ev.squadChanges?.length) {
+        rebalances.push({
+          afterUid: node.uid,
+          track: 'bench_swap',
+          week: ev.week,
+          day: ev.day,
+          order: eventIndex + 0.1,
+          squadChanges: ev.squadChanges
+        });
+      }
     } else if (ev.track === 'taste' && ev.kind === 'feed') {
+      maybeEmitBenchLevel(ev, eventIndex);
       const tr = ev.main === 'atk' ? 'spicy' : 'dry';
       const [fromLbl, toLbl] = ev.actionLabel.split('→');
       const toLv = TASTE_PCT_LABELS.indexOf(toLbl);
       if (toLv >= 0) finalStates.set(ev.id, { r: finalStates.get(ev.id)?.r || 0, t: toLv });
       const list = trackLists[tr];
       const prev = list[list.length - 1];
-      if (prev && prev.id === ev.id && !triggersReward && !prev.milestones.length && !prev.clears.length) {
+      if (prev && prev.id === ev.id && !triggersReward && !ev.benchJointAction && !prev.benchJointAction && !prev.milestones.length && !prev.clears.length) {
         prev.toLabel = toLbl;
         prev.endDay = ev.day;
         prev.stepCount++;
@@ -559,6 +691,7 @@ function main() {
           main: ev.main,
           fromLabel: fromLbl,
           toLabel: toLbl,
+          ...(ev.benchJointAction ? { benchJointAction: true } : {}),
           startDay: ev.day,
           endDay: ev.day,
           stepCount: 1,
@@ -568,6 +701,17 @@ function main() {
         };
         list.push(node);
         lastActionRef = node;
+      }
+      if (lastActionRef) nodeByEventIndex.set(ev.eventIndex ?? eventIndex, lastActionRef);
+      if (ev.benchJointAction && ev.squadChanges?.length) {
+        rebalances.push({
+          afterUid: lastActionRef?.uid ?? null,
+          track: 'bench_swap',
+          week: ev.week,
+          day: ev.day,
+          order: eventIndex + 0.1,
+          squadChanges: ev.squadChanges
+        });
       }
     } else if (ev.track === 'milestone_bloc_r5' && lastActionRef) {
       curSteadyR5++;
@@ -601,8 +745,13 @@ function main() {
         builds: ev.builds
       });
       if (lastActionRef) lastActionRef.clears.push(ev.id);
+      if (lastActionRef) nodeByEventIndex.set(ev.eventIndex ?? eventIndex, lastActionRef);
     }
 
+    if (ev.snapshot) {
+      const formatted = formatStageSnapshot(ev.snapshot);
+      if (formatted) rawSnapshots.push({ afterUid: lastActionRef?.uid ?? null, day: ev.day ?? 0, order: eventIndex, snap: formatted });
+    }
     if (ev.kind && lastActionRef) {
       lastEvent = ev;
       lastClear = null;
@@ -849,8 +998,7 @@ function main() {
         left.tier - right.tier
     );
 
-  // 5. 构造方案 B 节点 0 前 Lv.100 必备名单（常规 84 + 上阵传说 37 + 从零神兽满级板凳 17）
-  const snowball = JSON.parse(fs.readFileSync(SNOWBALL_PATH, 'utf8'));
+  // 5. 构造节点 0 前 Lv.100 必备名单（v6 严格以解耦 node0-v6.json 契约的 selectedRegularIds + freeLegendIds 为准，零依赖 snowball.json）
   const prereqModes = new Map();
   const addPrereq = (id, mode) => {
     if (!id) return;
@@ -867,36 +1015,58 @@ function main() {
   }
   const regularIds = [];
   const legendIds = [];
-  const modeOrder = ['ug', 'candy', 'bloc', 'open'];
-  for (const [id, mSet] of prereqModes.entries()) {
-    const p = byId.get(id);
-    const isLeg = p?.catchKind === 'legend' || p?.cat === 'legendary' || p?.cat === 'mythical';
-    const entry = {
-      id,
-      nameZh: p?.nameZh || String(id),
-      modes: modeOrder.filter((k) => mSet.has(k))
-    };
-    if (isLeg) legendIds.push(entry);
-    else regularIds.push(entry);
-  }
+  const benchLegendIds = [];
+  const modeOrder = ['ug', 'candy', 'bloc', 'open', 'tower'];
   const sortPrereq = (a, b) =>
     b.modes.length - a.modes.length ||
     (byId.get(b.id)?.bst || 0) - (byId.get(a.id)?.bst || 0) ||
     a.id - b.id;
-  regularIds.sort(sortPrereq);
-  legendIds.sort(sortPrereq);
 
-  const activePrereqSet = new Set([...regularIds.map((x) => x.id), ...legendIds.map((x) => x.id)]);
-  const benchLegendSeen = new Set();
-  const benchLegendIds = [];
-  for (const st of snowball.mainSteps || []) {
-    const id = st.foeId;
-    if (!id || activePrereqSet.has(id) || benchLegendSeen.has(id)) continue;
-    benchLegendSeen.add(id);
-    const p = byId.get(id);
-    benchLegendIds.push({ id, nameZh: p?.nameZh || String(id) });
+  if (isV6 && Array.isArray(timeline.baseline?.selectedRegularIds) && Array.isArray(timeline.baseline?.freeLegendIds)) {
+    for (const id of timeline.baseline.selectedRegularIds) {
+      const p = byId.get(id);
+      const mSet = prereqModes.get(id) ?? new Set(['tower']);
+      regularIds.push({ id, nameZh: p?.nameZh || String(id), modes: modeOrder.filter((k) => mSet.has(k)) });
+    }
+    for (const id of timeline.baseline.freeLegendIds) {
+      const p = byId.get(id);
+      const mSet = prereqModes.get(id);
+      if (mSet?.size) {
+        legendIds.push({ id, nameZh: p?.nameZh || String(id), modes: modeOrder.filter((k) => mSet.has(k)) });
+      } else {
+        benchLegendIds.push({ id, nameZh: p?.nameZh || String(id) });
+      }
+    }
+    regularIds.sort(sortPrereq);
+    legendIds.sort(sortPrereq);
+    benchLegendIds.sort((a, b) => (byId.get(b.id)?.bst || 0) - (byId.get(a.id)?.bst || 0) || a.id - b.id);
+  } else {
+    const snowball = JSON.parse(fs.readFileSync(SNOWBALL_PATH, 'utf8'));
+    for (const [id, mSet] of prereqModes.entries()) {
+      const p = byId.get(id);
+      const isLeg = p?.catchKind === 'legend' || p?.cat === 'legendary' || p?.cat === 'mythical';
+      const entry = {
+        id,
+        nameZh: p?.nameZh || String(id),
+        modes: modeOrder.filter((k) => mSet.has(k))
+      };
+      if (isLeg) legendIds.push(entry);
+      else regularIds.push(entry);
+    }
+    regularIds.sort(sortPrereq);
+    legendIds.sort(sortPrereq);
+
+    const activePrereqSet = new Set([...regularIds.map((x) => x.id), ...legendIds.map((x) => x.id)]);
+    const benchLegendSeen = new Set();
+    for (const st of snowball.mainSteps || []) {
+      const id = st.foeId;
+      if (!id || activePrereqSet.has(id) || benchLegendSeen.has(id)) continue;
+      benchLegendSeen.add(id);
+      const p = byId.get(id);
+      benchLegendIds.push({ id, nameZh: p?.nameZh || String(id) });
+    }
+    benchLegendIds.sort((a, b) => (byId.get(b.id)?.bst || 0) - (byId.get(a.id)?.bst || 0) || a.id - b.id);
   }
-  benchLegendIds.sort((a, b) => (byId.get(b.id)?.bst || 0) - (byId.get(a.id)?.bst || 0) || a.id - b.id);
 
   const prerequisites = {
     totalCount: regularIds.length + legendIds.length,
@@ -997,6 +1167,8 @@ function main() {
       ...(imp ? { impactDetails: imp } : {}),
       ...(n.forGate ? { forGate: n.forGate } : {}),
       ...(n.bundleKind ? { bundleKind: n.bundleKind } : {}),
+      ...(n.backfill ? { backfill: true } : {}),
+      ...(n.benchJointAction ? { benchJointAction: true } : {}),
       clears: n.clears,
       eliteUses: n.eliteUses,
       fromLabel: n.fromLabel,
@@ -1029,8 +1201,35 @@ function main() {
     ? timeline.baseline.r5BossesCount
     : baseline.blocSteadyR5Count;
 
+  // 8. 整理 v6 动态阶段三副本快照（col -> 实时 12 地下 + 18 工厂 + 16 方块，消除前端冻结节点0数值问题）
+  const stageSnapshotMap = new Map();
+  const baseStageSnap = formatStageSnapshot(timeline.baseline);
+  if (baseStageSnap) stageSnapshotMap.set(0, { col: 0, ...baseStageSnap });
+  for (const wk of timeline.weeks || []) {
+    const formatted = formatStageSnapshot(wk);
+    if (!formatted) continue;
+    const wkEndDay = wk.week * 7 + 1e-6;
+    let col = 0;
+    for (const n of allNodes) {
+      if (n.startDay <= wkEndDay) col = Math.max(col, n.col);
+    }
+    stageSnapshotMap.set(col, { col, ...formatted });
+  }
+  for (const entry of rawSnapshots) {
+    const col = entry.afterUid ? (byUid.get(entry.afterUid)?.col ?? 0) : 0;
+    stageSnapshotMap.set(col, { col, ...entry.snap });
+  }
+  const finalStageSnap = formatStageSnapshot(timeline.final || (timeline.weeks || []).at(-1));
+  if (finalStageSnap) stageSnapshotMap.set(totalCols, { col: totalCols, ...finalStageSnap });
+  const stageSnapshots = [...stageSnapshotMap.values()].sort((a, b) => a.col - b.col);
+
+  const mappedRebalances = rebalances.map((r) => ({
+    ...r,
+    col: r.afterUid ? (byUid.get(r.afterUid)?.col ?? 0) : 0
+  }));
+
   const payload = {
-    schemaVersion: 5,
+    schemaVersion: isV6 ? 6 : 5,
     gameVersion: gateData.gameVersion || 'v0.5.21',
     generatedAt: new Date().toISOString(),
     v4Meta: timeline.v4Meta || null,
@@ -1041,9 +1240,34 @@ function main() {
       r5AllDay: timeline.r5AllDay ?? null,
       maxWeeks: timeline.assumptions?.maxWeeks ?? (timeline.weeks?.length || 16)
     },
+    ...(isV6 ? {
+      v6Meta: {
+        tasteConfigVersion: timeline.v6Meta.tasteConfigVersion || TASTE_CONFIG_VERSION,
+        ugRule: timeline.v6Meta.ugRule || timeline.assumptions?.ugRule || 'uid',
+        discreteLedger: Boolean(timeline.v6Meta.discreteLedger),
+        shopOfferModeled: Boolean(timeline.v6Meta.shopOfferModeled),
+        fullCandidateScan: Boolean(timeline.v6Meta.fullCandidateScan),
+        ugRebalanceEnabled: Boolean(timeline.v6Meta.ugRebalanceEnabled),
+        ugRebalanceCount: timeline.v6Meta.ugRebalanceCount ?? 0,
+        teamRebalanceEnabled: Boolean(timeline.v6Meta.teamRebalanceEnabled),
+        teamRebalanceCount: mappedRebalances.filter((r) => r.track === 'team_rebalance').length,
+        gemBackfillEnabled: Boolean(timeline.v6Meta.gemBackfillEnabled),
+        backfillCount: timeline.v6Meta.backfillCount ?? 0,
+        ugClaimCount: timeline.v6Meta.ugClaims?.length ?? 0,
+        shopPurchaseCount: timeline.v6Meta.shopPurchases?.length ?? 0,
+        towerWeeksCount: timeline.v6Meta.towerWeeksCount ?? 6,
+        bestUgFloor: timeline.bestUgFloor ?? 0,
+        r5AllWeek: timeline.r5AllWeek ?? null,
+        r5AllDay: timeline.r5AllDay ?? null,
+        maxWeeks: timeline.assumptions?.maxWeeks ?? (timeline.weeks?.length || 16),
+        towerCertificate: timeline.v6Meta.towerCertificate ?? null,
+        certificates: timeline.v6Meta.certificates ?? null
+      }
+    } : {}),
     startingForms,
     prerequisites,
     clears,
+    ...(isV6 ? { rebalances: mappedRebalances, stageSnapshots } : {}),
     tastePairs: Object.fromEntries(pokedex.filter((mon) => mon.tasteRec).map((mon) => [mon.id, tastePair(mon.id, byId)])),
     baseline: {
       ugTotalDailyShards,
@@ -1090,7 +1314,7 @@ function main() {
 
   fs.writeFileSync(OUT_PATH, JSON.stringify(payload, null, 2), 'utf8');
   console.log(
-    `Generated growth-route.json (v5, ${payload.gameVersion}) -> totalCols=${totalCols}, gem=${trackLists.gem.length}, rainbow=${trackLists.rainbow.length}, spicy=${trackLists.spicy.length}, dry=${trackLists.dry.length}, exp=${trackLists.exp.length}, prereq=${prerequisites.regularCount}reg+${prerequisites.legendCount}leg+${prerequisites.benchLegendCount}bench, milestones=${milestones.length}, clears=${clears.length}, ugRule=${payload.v5Meta.ugRule}`
+    `Generated growth-route.json (v${payload.schemaVersion}, ${payload.gameVersion}) -> totalCols=${totalCols}, gem=${trackLists.gem.length}, rainbow=${trackLists.rainbow.length}, spicy=${trackLists.spicy.length}, dry=${trackLists.dry.length}, exp=${trackLists.exp.length}, prereq=${prerequisites.regularCount}reg+${prerequisites.legendCount}leg+${prerequisites.benchLegendCount}bench, milestones=${milestones.length}, clears=${clears.length}, rebalances=${mappedRebalances.length}, snapshots=${stageSnapshots.length}, ugRule=${payload.v5Meta.ugRule}`
   );
 }
 
