@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      deploy_ref:
+        type: string
 
 permissions:
   contents: read
@@ -21,6 +25,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.deploy_ref || github.sha }}
           fetch-depth: 0
 
       - name: Setup Node

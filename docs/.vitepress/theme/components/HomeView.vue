@@ -5,6 +5,7 @@ import metaData from '../../data/meta.json';
 import { version as siteVersion } from '../../../../package.json';
 import { useLocale } from '../utils/i18n';
 import { openQuickDex } from '../utils/quickDex';
+import DailyShinyRaidBanner from './DailyShinyRaidBanner.vue';
 import SiteFooterLine from './SiteFooterLine.vue';
 
 interface HomeCard {
@@ -291,6 +292,8 @@ const versionLabel = computed(() =>
         </div>
       </div>
     </header>
+
+    <DailyShinyRaidBanner />
 
     <!-- 阵容配队：8 项在 4 列 Bento 网格中（4+4 完美满行） -->
     <section class="home-group">

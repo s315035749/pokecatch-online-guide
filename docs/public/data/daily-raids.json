@@ -1,0 +1,260 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-07T03:40:00.000Z",
+  "source": "live-raid_today",
+  "latestDate": "2026-12-07",
+  "days": {
+    "2026-12-07": {
+      "kanto": 84,
+      "johto": 165,
+      "hoenn": 278,
+      "sinnoh": 396,
+      "unova": 629
+    },
+    "2026-12-06": {
+      "kanto": 147,
+      "johto": 246,
+      "hoenn": 371,
+      "sinnoh": 443,
+      "unova": 633
+    },
+    "2026-12-05": {
+      "kanto": 12,
+      "johto": 212,
+      "hoenn": 292,
+      "sinnoh": 416,
+      "unova": 545
+    },
+    "2026-12-04": {
+      "kanto": 40,
+      "johto": 162,
+      "hoenn": 264,
+      "sinnoh": 400,
+      "unova": 505
+    },
+    "2026-12-03": {
+      "kanto": 100,
+      "johto": 172,
+      "hoenn": 311,
+      "sinnoh": 417,
+      "unova": 522
+    },
+    "2026-12-02": {
+      "kanto": 22,
+      "johto": 188,
+      "hoenn": 291,
+      "sinnoh": 426,
+      "unova": 520
+    },
+    "2026-12-01": {
+      "kanto": 39,
+      "johto": 206,
+      "hoenn": 333,
+      "sinnoh": 427,
+      "unova": 572
+    },
+    "2026-11-30": {
+      "kanto": 29,
+      "johto": 167,
+      "hoenn": 316,
+      "sinnoh": 453,
+      "unova": 590
+    },
+    "2026-11-29": {
+      "kanto": 4,
+      "johto": 155,
+      "hoenn": 255,
+      "sinnoh": 390,
+      "unova": 498
+    },
+    "2026-11-28": {
+      "kanto": 131,
+      "johto": 211,
+      "hoenn": 349,
+      "sinnoh": 458,
+      "unova": 594
+    },
+    "2026-11-27": {
+      "kanto": 53,
+      "johto": 164,
+      "hoenn": 294,
+      "sinnoh": 397,
+      "unova": 573
+    },
+    "2026-11-26": {
+      "kanto": 46,
+      "johto": 204,
+      "hoenn": 313,
+      "sinnoh": 401,
+      "unova": 540
+    },
+    "2026-11-25": {
+      "kanto": 110,
+      "johto": 168,
+      "hoenn": 317,
+      "sinnoh": 435,
+      "unova": 591
+    },
+    "2026-11-24": {
+      "kanto": 63,
+      "johto": 223,
+      "hoenn": 297,
+      "sinnoh": 447,
+      "unova": 570
+    },
+    "2026-11-23": {
+      "kanto": 16,
+      "johto": 193,
+      "hoenn": 261,
+      "sinnoh": 396,
+      "unova": 597
+    },
+    "2026-11-22": {
+      "kanto": 50,
+      "johto": 178,
+      "hoenn": 273,
+      "sinnoh": 400,
+      "unova": 608
+    },
+    "2026-11-21": {
+      "kanto": 66,
+      "johto": 179,
+      "hoenn": 311,
+      "sinnoh": 456,
+      "unova": 563
+    },
+    "2026-11-20": {
+      "kanto": 111,
+      "johto": 188,
+      "hoenn": 332,
+      "sinnoh": 453,
+      "unova": 568
+    },
+    "2026-11-19": {
+      "kanto": 20,
+      "johto": 173,
+      "hoenn": 285,
+      "sinnoh": 436,
+      "unova": 552
+    },
+    "2026-11-18": {
+      "kanto": 105,
+      "johto": 192,
+      "hoenn": 333,
+      "sinnoh": 431,
+      "unova": 525
+    },
+    "2026-11-17": {
+      "kanto": 29,
+      "johto": 166,
+      "hoenn": 366,
+      "sinnoh": 438,
+      "unova": 619
+    },
+    "2026-11-16": {
+      "kanto": 48,
+      "johto": 173,
+      "hoenn": 308,
+      "sinnoh": 455,
+      "unova": 532
+    },
+    "2026-11-15": {
+      "kanto": 14,
+      "johto": 191,
+      "hoenn": 263,
+      "sinnoh": 401,
+      "unova": 577
+    },
+    "2026-11-14": {
+      "kanto": 27,
+      "johto": 177,
+      "hoenn": 301,
+      "sinnoh": 423,
+      "unova": 559
+    },
+    "2026-11-13": {
+      "kanto": 100,
+      "johto": 183,
+      "hoenn": 300,
+      "sinnoh": 427,
+      "unova": 554
+    },
+    "2026-11-12": {
+      "kanto": 35,
+      "johto": 176,
+      "hoenn": 268,
+      "sinnoh": 425,
+      "unova": 596
+    },
+    "2026-11-11": {
+      "kanto": 44,
+      "johto": 218,
+      "hoenn": 270,
+      "sinnoh": 423,
+      "unova": 531
+    },
+    "2026-11-10": {
+      "kanto": 75,
+      "johto": 220,
+      "hoenn": 290,
+      "sinnoh": 431,
+      "unova": 513
+    },
+    "2026-11-09": {
+      "kanto": 93,
+      "johto": 201,
+      "hoenn": 304,
+      "sinnoh": 404,
+      "unova": 511
+    },
+    "2026-11-08": {
+      "kanto": 22,
+      "johto": 215,
+      "hoenn": 294,
+      "sinnoh": 478,
+      "unova": 505
+    },
+    "2026-11-07": {
+      "kanto": 28,
+      "johto": 213,
+      "hoenn": 350,
+      "sinnoh": 435,
+      "unova": 599
+    },
+    "2026-11-06": {
+      "kanto": 49,
+      "johto": 232,
+      "hoenn": 288,
+      "sinnoh": 459,
+      "unova": 569
+    },
+    "2026-11-05": {
+      "kanto": 19,
+      "johto": 194,
+      "hoenn": 368,
+      "sinnoh": 403,
+      "unova": 543
+    },
+    "2026-11-04": {
+      "kanto": 109,
+      "johto": 219,
+      "hoenn": 341,
+      "sinnoh": 426,
+      "unova": 518
+    },
+    "2026-11-03": {
+      "kanto": 55,
+      "johto": 180,
+      "hoenn": 264,
+      "sinnoh": 457,
+      "unova": 574
+    },
+    "2026-11-02": {
+      "kanto": 46,
+      "johto": 162,
+      "hoenn": 356,
+      "sinnoh": 407,
+      "unova": 517
+    }
+  }
+}

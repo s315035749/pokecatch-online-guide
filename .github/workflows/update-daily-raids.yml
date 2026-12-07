@@ -1,0 +1,91 @@
+name: Update Daily Shiny Raids
+
+on:
+  workflow_dispatch:
+    inputs:
+      raid_json:
+        description: "raid_today JSON or a date-to-raids JSON map"
+        type: string
+      date:
+        description: "Single-day date (YYYY-MM-DD). Defaults to today in Paris"
+        type: string
+      ids:
+        description: "Five IDs or names in Kanto, Johto, Hoenn, Sinnoh, Unova order"
+        type: string
+      kanto:
+        description: "Kanto ID or name"
+        type: string
+      johto:
+        description: "Johto ID or name"
+        type: string
+      hoenn:
+        description: "Hoenn ID or name"
+        type: string
+      sinnoh:
+        description: "Sinnoh ID or name"
+        type: string
+      unova:
+        description: "Unova ID or name"
+        type: string
+
+concurrency:
+  group: daily-raids-sync
+  cancel-in-progress: false
+
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Update raid records
+        env:
+          RAID_JSON: ${{ inputs.raid_json }}
+          RAID_DATE: ${{ inputs.date }}
+          RAID_IDS: ${{ inputs.ids }}
+          RAID_KANTO: ${{ inputs.kanto }}
+          RAID_JOHTO: ${{ inputs.johto }}
+          RAID_HOENN: ${{ inputs.hoenn }}
+          RAID_SINNOH: ${{ inputs.sinnoh }}
+          RAID_UNOVA: ${{ inputs.unova }}
+        run: node scripts/update-daily-raids.mjs
+
+      - name: Commit and push updated raid records
+        id: commit
+        run: |
+          file=docs/public/data/daily-raids.json
+          if git diff --quiet -- "$file"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$file"
+          git commit -m "Update daily shiny raids"
+          git push origin HEAD:main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: update-data
+    if: needs.update-data.outputs.changed == 'true'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      deploy_ref: ${{ needs.update-data.outputs.sha }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
