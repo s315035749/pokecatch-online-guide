@@ -1,6 +1,6 @@
 /**
- * 全神兽「普通难度 60 只 Top 10 校验 + 精英 I~V 阶 53 只最低配置 Top 10」多核求解器
- * 输出：site/docs/.vitepress/data/legend-challenges.json
+ * 全神兽「普通难度 67 只 Top 10 校验/求解 + 精英 I~V 阶 60 只最低配置 Top 10」6 核上限求解器
+ * 输出：site/docs/.vitepress/data/legend-challenges.json 与同步更新 legends-lookup.json globalBosses
  */
 
 import fs from 'node:fs';
@@ -19,7 +19,16 @@ const WORKER_PATH = path.resolve(__dirname, 'prune-worker.mjs');
 const LOOKUP_PATH = path.join(SITE_DIR, 'docs', '.vitepress', 'data', 'legends-lookup.json');
 const OUT_PATH = path.join(SITE_DIR, 'docs', '.vitepress', 'data', 'legend-challenges.json');
 
-const NUM_WORKERS = Math.min(18, Math.max(4, os.cpus().length - 2));
+const NUM_WORKERS = Math.min(6, Math.max(2, Math.floor(os.cpus().length / 4)));
+const REGION_ZH_EN = {
+  kanto: ['关都', 'Kanto'],
+  johto: ['城都', 'Johto'],
+  hoenn: ['丰缘', 'Hoenn'],
+  sinnoh: ['神奥', 'Sinnoh'],
+  unova: ['合众', 'Unova'],
+  kalos: ['卡洛斯', 'Kalos']
+};
+const WHEN_ZH = { day: '白天', night: '夜晚' };
 
 class WorkerPool {
   constructor(size) {
@@ -73,52 +82,92 @@ async function main() {
   g.Game.load();
 
   const lookupRaw = JSON.parse(fs.readFileSync(LOOKUP_PATH, 'utf8'));
+  const pokedexRaw = JSON.parse(fs.readFileSync(path.join(SITE_DIR, 'docs', '.vitepress', 'data', 'pokedex-full.json'), 'utf8'));
+  const pdMap = new Map((pokedexRaw.list || []).map((p) => [p.id, p]));
+  const lookupByFoe = new Map((lookupRaw.globalBosses || []).map((b) => [b.foeId, b]));
   const previous = fs.existsSync(OUT_PATH) ? JSON.parse(fs.readFileSync(OUT_PATH, 'utf8')).bosses : [];
   const firstClears = JSON.parse(fs.readFileSync(path.join(path.dirname(OUT_PATH), 'elite-first-clear.json'), 'utf8'));
   const allSpecs = getGlobalLegendBossSpecs(g);
   const specByFoe = new Map(allSpecs.map((s) => [s.foeId, s]));
+  const siteMetaPath = path.join(SITE_DIR, 'docs', '.vitepress', 'data', 'meta.json');
+  const siteMeta = fs.existsSync(siteMetaPath) ? JSON.parse(fs.readFileSync(siteMetaPath, 'utf8')) : {};
 
-  // 确认可挑战精英 I~V 阶的 53 只神兽（45 个非 noElite ZONES，代欧奇希斯以普通形态 386 为准 + 8 个 ROAM_ZONES）
+  // 对齐 getGlobalLegendBossSpecs(g) 全部 67 只全局神兽（保留原 60 只顺序并补入卡洛斯新增 7 只）
+  const orderedSpecs = [
+    ...(lookupRaw.globalBosses || []).map((b) => specByFoe.get(b.foeId)).filter(Boolean),
+    ...allSpecs.filter((s) => !lookupByFoe.has(s.foeId))
+  ];
+  const mergedBossList = orderedSpecs.map((spec) => {
+    const old = lookupByFoe.get(spec.foeId);
+    if (old) return old;
+    const dex = g.Game.DEX[spec.foeId] || {};
+    const pd = pdMap.get(spec.foeId);
+    const [regionZh, regionEn] = REGION_ZH_EN[spec.region] || [spec.region, spec.region];
+    return {
+      key: `${spec.zoneId}_${spec.foeId}`,
+      kind: spec.kind,
+      foeId: spec.foeId,
+      nameZh: eng.getMonName(spec.foeId),
+      nameEn: pd?.nameEn || dex.key || String(spec.foeId),
+      region: spec.region,
+      regionZh,
+      regionEn,
+      weather: spec.weather || 'clear',
+      when: WHEN_ZH[spec.when] || '全天',
+      progressNote: '全 6 个冒险通池（#1~#721 含 Mega，排除目标神兽自身及在线世界 Boss 阿尔宙斯）',
+      progressNoteEn: 'All 6 regions global pool (#1–#721 incl. Mega, excluding target & World Boss Arceus)',
+      legalPoolSize: 0,
+      bossHp: 0,
+      top10: []
+    };
+  });
+
+  // 确认可挑战精英 I~V 阶的 60 只神兽（52 个非 noElite ZONES + 8 个 ROAM_ZONES；排除 3 只代欧奇希斯形态与 4 只盖诺赛克特卡带形态）
   const NO_ELITE_IDS = new Set([64901, 64902, 64903, 64904, 38601, 38602, 38603]);
   const roamZoneById = new Map((g.LegendZones.ROAM_ZONES || []).map((z) => [z.id, z]));
+
+  const onlyArg = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
+  const benchFilter = onlyArg ? new Set(onlyArg.split(',').map((s) => Number(s.trim())).filter(Boolean)) : null;
+  const activeBossList = benchFilter ? mergedBossList.filter((b) => benchFilter.has(b.foeId)) : mergedBossList;
 
   const pool = new WorkerPool(NUM_WORKERS);
 
   try {
-    // Stage 1: 全量校验 60 只神兽「普通难度」Top 10
-    console.log(`=== [1/2] 启动 ${NUM_WORKERS} 核校验全部 ${lookupRaw.globalBosses.length} 只神兽普通难度 Top 10 ===`);
+    // Stage 1: 全量校验/求解全部神兽「普通难度」Top 10
+    console.log(`=== [1/2] 启动 ${NUM_WORKERS} 核校验/求解 ${activeBossList.length} 只神兽普通难度 Top 10 ===`);
     let normDone = 0;
     const normalResults = new Map();
     const driftedBosses = [];
 
     await Promise.all(
-      lookupRaw.globalBosses.map(async (b) => {
+      activeBossList.map(async (b) => {
         const spec = specByFoe.get(b.foeId);
         if (!spec) return;
+        const hasExistingNormal = Array.isArray(b.top10) && b.top10.length > 0;
         const res = await pool.run({
-          kind: 'verify-normal',
+          kind: hasExistingNormal ? 'verify-normal' : 'solve-normal',
           spec,
           existingTop10: b.top10 || [],
           runs: 40
         });
         normalResults.set(b.foeId, res);
-        if (res.maxDrift >= 12) {
+        if (hasExistingNormal && res.maxDrift >= 12) {
           driftedBosses.push(`${b.nameZh}(最大偏差 ${res.maxDrift}%)`);
         }
         normDone++;
-        if (normDone % 15 === 0 || normDone === lookupRaw.globalBosses.length) {
-          console.log(`  普通校验进度 ${normDone}/${lookupRaw.globalBosses.length} (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
+        if (normDone % 15 === 0 || normDone === activeBossList.length) {
+          console.log(`  普通校验进度 ${normDone}/${activeBossList.length} (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
         }
       })
     );
     console.log(
       driftedBosses.length
         ? `  普通校验完成，发现较大波动（已重测刷新）: ${driftedBosses.join('、')}`
-        : '  普通校验完成：全部 60 只神兽原结论一致（最大偏差均 < 12%）'
+        : `  普通校验完成：${activeBossList.length} 只神兽原结论一致（最大偏差均 < 12%）`
     );
 
-    // Stage 2: 求解 53 只神兽 × 精英 I~V 阶（265 场挑战）最低配置 Top 10
-    const eliteTargets = lookupRaw.globalBosses.filter((b) => !NO_ELITE_IDS.has(b.foeId));
+    // Stage 2: 求解含精英 I~V 阶的神兽（全量 60 只 × 5 阶 = 300 难度）最低配置 Top 10
+    const eliteTargets = activeBossList.filter((b) => !NO_ELITE_IDS.has(b.foeId));
     console.log(`\n=== [2/2] 求解 ${eliteTargets.length} 只神兽 × 精英 I~V 阶（共 ${eliteTargets.length * 5} 难度）最低配置 Top 10 ===`);
     let eliteDone = 0;
     const eliteResults = new Map();
@@ -146,7 +195,7 @@ async function main() {
         const tiers = Object.fromEntries(buckets.map(result => [result.elite, result.bucket]));
         eliteResults.set(b.foeId, tiers);
         eliteDone++;
-        if (eliteDone % 5 === 0 || eliteDone === eliteTargets.length) {
+        if (eliteDone % 2 === 0 || eliteDone === eliteTargets.length) {
           const e1 = tiers['1'].minTierLabel;
           const e5 = tiers['5'].minTierLabel;
           console.log(`  精英进度 ${eliteDone}/${eliteTargets.length} · ${b.nameZh} (E1:${e1} → E5:${e5}) [${((Date.now() - t0) / 1000).toFixed(1)}s]`);
@@ -154,8 +203,33 @@ async function main() {
       })
     );
 
-    // 汇总输出 legend-challenges.json
-    const bosses = lookupRaw.globalBosses.map((b) => {
+    if (benchFilter) {
+      for (const b of activeBossList) {
+        const tiers = eliteResults.get(b.foeId);
+        const nr = normalResults.get(b.foeId);
+        console.log(`[BENCH] #${b.foeId} ${b.nameZh}: normalTop1=${nr?.top10?.[0]?.winRate ?? 0}% E1=${tiers?.['1']?.minCostSummary} (${tiers?.['1']?.top10?.[0]?.winRate}%) E5=${tiers?.['5']?.minCostSummary} (${tiers?.['5']?.top10?.[0]?.winRate}%)`);
+      }
+      return;
+    }
+
+    // 汇总输出 legends-lookup.json（globalBosses 同步至 67 只）与 legend-challenges.json
+    const updatedGlobalBosses = mergedBossList.map((b) => {
+      const nRes = normalResults.get(b.foeId);
+      return {
+        ...b,
+        bossHp: nRes?.bossHp || b.bossHp || 0,
+        top10: nRes?.top10 || b.top10 || []
+      };
+    });
+    const updatedLookup = {
+      ...lookupRaw,
+      gameVersion: siteMeta.gameVersion || lookupRaw.gameVersion,
+      build: siteMeta.build || lookupRaw.build,
+      globalBosses: updatedGlobalBosses
+    };
+    fs.writeFileSync(LOOKUP_PATH, JSON.stringify(updatedLookup), 'utf8');
+
+    const bosses = mergedBossList.map((b) => {
       const nRes = normalResults.get(b.foeId);
       const eRes = eliteResults.get(b.foeId) || null;
       return {
@@ -171,7 +245,7 @@ async function main() {
         noEliteReason: NO_ELITE_IDS.has(b.foeId)
           ? b.foeId >= 64901
             ? '卡带形态无独立精英模式（需先通本体精英解锁）'
-            : '精英模式固定对战代欧奇希斯普通形态 (#386)'
+            : '站点统一以普通形态 (#386) 展示精英参考（原版按每周轮换）'
           : null,
         normal: {
           minTierKey: 'raw_R0',
@@ -185,8 +259,6 @@ async function main() {
       };
     });
 
-    const metaPath = path.join(SITE_DIR, 'docs', '.vitepress', 'data', 'meta.json');
-    const siteMeta = fs.existsSync(metaPath) ? JSON.parse(fs.readFileSync(metaPath, 'utf8')) : {};
     const out = {
       generatedAt: new Date().toISOString(),
       gameVersion: siteMeta.gameVersion || lookupRaw.gameVersion,
@@ -198,7 +270,7 @@ async function main() {
         driftedBosses
       },
       rules: {
-        normal: '普通难度（0 阶）：Lv.100 裸面板（无闪 / 无口味 / R0），不限传说数量，全 5 区通池（不含目标自身与世界 Boss 阿尔宙斯）。',
+        normal: '普通难度（0 阶）：Lv.100 裸面板（无闪 / 无口味 / R0），不限传说数量，全 6 区通池（#1–#721 含 Mega，不含目标自身与世界 Boss 阿尔宙斯）。',
         elite: ELITE_RULE
       },
       universal: lookupRaw.universal,

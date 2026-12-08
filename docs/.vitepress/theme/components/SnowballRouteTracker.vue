@@ -98,58 +98,72 @@ const ELITE_PREREQ_SPECS = [
   { key: 'elite_649_1', foeId: 649, diff: '1', diffLabelZh: '精英 I', diffLabelEn: 'Elite I', bossNameZh: '盖诺赛克特', unlockNameZh: '火焰卡带', unlockId: 64903, unlockItemEn: 'Burn Drive' },
   { key: 'elite_649_2', foeId: 649, diff: '2', diffLabelZh: '精英 II', diffLabelEn: 'Elite II', bossNameZh: '盖诺赛克特', unlockNameZh: '水流卡带', unlockId: 64901, unlockItemEn: 'Douse Drive' },
   { key: 'elite_649_3', foeId: 649, diff: '3', diffLabelZh: '精英 III', diffLabelEn: 'Elite III', bossNameZh: '盖诺赛克特', unlockNameZh: '闪电卡带', unlockId: 64902, unlockItemEn: 'Shock Drive' },
-  { key: 'elite_649_4', foeId: 649, diff: '4', diffLabelZh: '精英 IV', diffLabelEn: 'Elite IV', bossNameZh: '盖诺赛克特', unlockNameZh: '冰冻卡带', unlockId: 64904, unlockItemEn: 'Chill Drive' }
+  { key: 'elite_649_4', foeId: 649, diff: '4', diffLabelZh: '精英 IV', diffLabelEn: 'Elite IV', bossNameZh: '盖诺赛克特', unlockNameZh: '冰冻卡带', unlockId: 64904, unlockItemEn: 'Chill Drive' },
+  { key: 'hoopa_720', foeId: 720, diff: '0', diffLabelZh: '高面板壁垒', diffLabelEn: 'Stat Barrier', bossNameZh: '胡帕（本体）', unlockNameZh: '精英 I 胡帕', unlockId: 720, unlockItemEn: 'Unlocks Elite I Hoopa' },
+  { key: 'elite_720_1', foeId: 720, diff: '1', diffLabelZh: '精英 I', diffLabelEn: 'Elite I', bossNameZh: '胡帕', unlockNameZh: '解放胡帕', unlockId: 72001, unlockItemEn: 'Prison Bottle' }
 ] as const;
 
 const challengeBossMap = new Map<number, ChallengeBossEntry>(
   ((challengesData as unknown as { bosses?: ChallengeBossEntry[] }).bosses || []).map((b) => [b.foeId, b])
 );
 
+type SavedElitePrereq = {
+  key: string;
+  team: number[];
+  teamNamesZh: string[];
+  tiers: Record<string, number>;
+};
+
+const savedEliteMap = new Map<string, SavedElitePrereq>(
+  (snowballData.elitePrereqs as SavedElitePrereq[]).map((entry) => [entry.key, entry])
+);
+const eliteTierKeys = ['raw_R0', ...Array.from({ length: 6 }, (_, rank) => `shiny_taste_R${rank}`)];
+
 const liveElitePrereqs = computed(() =>
-  ELITE_PREREQ_SPECS.map((spec) => {
-    const bucket = challengeBossMap.get(spec.foeId)?.elites?.[spec.diff];
-    const top = bucket?.top10?.[0];
-    const rawCost = bucket?.minCostSummary || bucket?.minTierLabel || '-';
+  ELITE_PREREQ_SPECS.filter((spec) => {
+    const targetPool = isFiltering.value ? filteredSpecialSteps.value : currentPlan.value.specialSteps;
+    return targetPool.some((step) => step.foeId === spec.unlockId);
+  }).map((spec) => {
+    const planStep = spec.diff === '0'
+      ? currentPlan.value.specialSteps.find((step) => step.foeId === spec.unlockId)
+      : undefined;
+    const challengeBucket = spec.diff !== '0'
+      ? challengeBossMap.get(spec.foeId)?.elites?.[spec.diff]
+      : undefined;
+    const saved = savedEliteMap.get(spec.key);
+    const tiers = eliteTierKeys.filter((key) => typeof saved?.tiers[key] === 'number');
+    const tier = planStep?.minTierKey || tiers.find((key) => saved!.tiers[key] >= 80) || tiers[tiers.length - 1];
+    const steadyCost = tier === 'raw_R0'
+      ? t('裸面板 R0', 'Bare R0')
+      : tier ? tf('闪光+2项满口味 {rank}', 'Shiny + 2 Max Tastes {rank}', { rank: tier.split('_').pop()! }) : '-';
+    const unlockName = isEn.value ? spec.unlockItemEn || pokeName(spec.unlockId) : spec.unlockNameZh;
     return {
       ...spec,
       diffLabel: isEn.value ? spec.diffLabelEn : spec.diffLabelZh,
       bossName: pokeName(spec.foeId, spec.bossNameZh),
-      unlockName: isEn.value ? spec.unlockItemEn || pokeName(spec.unlockId) : spec.unlockNameZh,
-      minCost: trCostText(rawCost),
-      winRate: top?.winRate ?? 0,
-      avgTurns: top?.avgTurns ?? 0,
-      isZeroLegend: Boolean(top?.isZeroLegend),
-      ids: top?.ids ?? [],
-      namesZh: top?.namesZh ?? [],
-      captions: (top?.monBuilds?.map((b) => trCostText(b.lbl)) ?? [])
+      unlockText: spec.diff === '0'
+        ? t(`解锁 ${spec.unlockNameZh}`, spec.unlockItemEn)
+        : tf('解锁 {u}', 'Unlocks {u}', { u: unlockName }),
+      minCost: steadyCost,
+      winRate: planStep?.winRate ?? (tier ? saved!.tiers[tier] : null),
+      avgTurns: planStep?.avgTurns ?? null,
+      isZeroLegend: false,
+      ids: planStep?.teamIds ?? saved?.team ?? [],
+      namesZh: planStep?.teamNamesZh ?? saved?.teamNamesZh ?? [],
+      hasChallengeData: Boolean(challengeBucket?.top10?.length),
+      captions: [] as string[]
     };
   })
 );
 
 const STORAGE_KEY = 'pc-snowball-caught-v1';
-const REGION_KEYS = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'] as const;
+const REGION_KEYS = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos'] as const;
 
-const STARTER_NOTES: Record<number, { zh: string; en: string }> = {
-  212: {
-    zh: '飞天螳螂（关都狩猎地带全季节常驻）金属膜进化；同为虫/钢，完美无季节平替骑士蜗牛',
-    en: 'Scyther (Kanto Safari Zone year-round) + Metal Coat; year-round Bug/Steel swap for Escavalier'
-  },
-  589: {
-    zh: '季节限定虫/钢高爆发（仅秋季盖盖虫）；普通季节请直接用全季节常驻方案',
-    en: 'Seasonal Bug/Steel burst (Autumn-only Karrablast); use All-Season plan otherwise'
-  },
-  625: {
-    zh: '第 1 波破冰核心：恶系免疫超能，稳压超能游走与湖神',
-    en: 'Wave 1 icebreaker: Dark immunity shuts down Psychic roamers and Lake Trio'
-  },
-  248: {
-    zh: '前期破冰 + 凤王主力，后期复用精英 I 骑拉帝纳 / 莱希拉姆',
-    en: 'Early icebreaker + Ho-Oh carry; reused for Elite I Giratina / Reshiram'
-  },
-  464: {
-    zh: '把凤王与雷电系胜率拉满，后期复用精英 I 捷克罗姆 / 莱希拉姆',
-    en: 'Locks Ho-Oh & Electric bosses at high win rate; reused for Elite I Zekrom / Reshiram'
-  }
+type SpecialStep = (typeof snowballData.specialSteps)[number] & {
+  tierLabel?: string;
+  tierLabelEn?: string;
+  prereqNote?: string;
+  prereqNoteEn?: string;
 };
 
 type PlanEntry = {
@@ -160,8 +174,18 @@ type PlanEntry = {
   noteEn?: string;
   starters: { ids: number[]; namesZh: string[]; minStepWinRate: number };
   mainSteps: typeof snowballData.mainSteps;
-  specialSteps: typeof snowballData.specialSteps;
+  specialSteps: SpecialStep[];
 };
+
+function specialWinRateLabel(step: SpecialStep) {
+  return (isEn.value ? step.tierLabelEn || step.tierLabel : step.tierLabel)
+    || tf('裸面板 {r}%', 'Bare {r}%', { r: step.winRate });
+}
+
+function specialPrereqLabel(step: SpecialStep) {
+  return (isEn.value ? step.prereqNoteEn || step.prereqNote : step.prereqNote)
+    || t('需先过上方精英前置', 'Clear Elite Prereq First');
+}
 
 const plans = computed<PlanEntry[]>(() => {
   const rawPlans = (snowballData as unknown as { plans?: PlanEntry[] }).plans;
@@ -183,19 +207,18 @@ const currentPlan = computed<PlanEntry>(
   () => plans.value.find((p) => p.id === selectedPlanId.value) || plans.value[0]
 );
 
-watch(selectedPlanId, () => {
-  waveFilter.value = 'all';
-  expandedWaves.value = new Set();
-});
-
 const caughtSet = ref<Set<number>>(new Set());
-const waveFilter = ref('all');
 const regionFilter = ref('all');
 const statusFilter = ref<'all' | 'ready' | 'uncaught'>('all');
 const query = ref('');
 const confirmReset = ref(false);
-const expandedWaves = ref<Set<string>>(new Set());
-const expandAllOverride = ref(false);
+const selectedSection = ref('w-1');
+
+watch(selectedPlanId, () => {
+  selectedSection.value = isFiltering.value
+    ? 'filtered-all'
+    : (allWaveNumbers.value.length ? `w-${allWaveNumbers.value[0]}` : 'stage-3');
+});
 
 onMounted(() => {
   try {
@@ -269,7 +292,6 @@ const normalizedQuery = computed(() => query.value.trim().toLowerCase());
 
 const isFiltering = computed(() => {
   return (
-    waveFilter.value !== 'all' ||
     regionFilter.value !== 'all' ||
     statusFilter.value !== 'all' ||
     Boolean(normalizedQuery.value)
@@ -278,7 +300,6 @@ const isFiltering = computed(() => {
 
 const filteredMainSteps = computed(() => {
   return currentPlan.value.mainSteps.filter((s) => {
-    if (waveFilter.value !== 'all' && waveFilter.value !== `w-${s.wave}`) return false;
     if (regionFilter.value !== 'all' && s.region !== regionFilter.value) return false;
     if (statusFilter.value === 'uncaught' && caughtSet.value.has(s.foeId)) return false;
     if (
@@ -297,7 +318,7 @@ const filteredMainSteps = computed(() => {
   });
 });
 
-// 按波次分组，计算每波已捕获数与可打数
+// 按波次分组，计算每波步骤范围、已捕获数与可打数
 const waveGroups = computed(() => {
   const map = new Map<number, typeof filteredMainSteps.value>();
   for (const s of filteredMainSteps.value) {
@@ -317,63 +338,12 @@ const waveGroups = computed(() => {
         steps,
         caught,
         ready,
-        allDone: caught === steps.length
+        allDone: steps.length > 0 && caught === steps.length
       };
     });
 });
 
-// 初始化与进度变化时，默认展开“当前可打”的波次
-watch(
-  [waveGroups, isFiltering],
-  ([groups, filtering]) => {
-    if (filtering || expandAllOverride.value) return;
-    if (expandedWaves.value.size === 0) {
-      const next = new Set<string>();
-      for (const g of groups) {
-        if (g.ready > 0) next.add(g.key);
-      }
-      if (next.size === 0 && groups.length) next.add(groups[0].key);
-      expandedWaves.value = next;
-    }
-  },
-  { immediate: true }
-);
-
-function isWaveOpen(key: string) {
-  if (isFiltering.value || expandAllOverride.value) return true;
-  return expandedWaves.value.has(key);
-}
-
-function toggleWave(key: string) {
-  if (expandAllOverride.value) {
-    expandAllOverride.value = false;
-    const all = new Set(waveGroups.value.map((g) => g.key));
-    all.delete(key);
-    expandedWaves.value = all;
-    return;
-  }
-  const next = new Set(expandedWaves.value);
-  if (next.has(key)) next.delete(key);
-  else next.add(key);
-  expandedWaves.value = next;
-}
-
-function toggleExpandAll() {
-  if (expandAllOverride.value) {
-    expandAllOverride.value = false;
-    const next = new Set<string>();
-    for (const g of waveGroups.value) {
-      if (g.ready > 0) next.add(g.key);
-    }
-    if (next.size === 0 && waveGroups.value.length) next.add(waveGroups.value[0].key);
-    expandedWaves.value = next;
-  } else {
-    expandAllOverride.value = true;
-  }
-}
-
 const filteredSpecialSteps = computed(() => {
-  if (waveFilter.value !== 'all' && waveFilter.value !== 'stage-3') return [];
   if (statusFilter.value === 'ready') return [];
   return currentPlan.value.specialSteps.filter((s) => {
     if (regionFilter.value !== 'all' && s.region !== regionFilter.value) return false;
@@ -388,19 +358,79 @@ const filteredSpecialSteps = computed(() => {
   });
 });
 
-const showStage3Block = computed(() => {
-  if (waveFilter.value !== 'all' && waveFilter.value !== 'stage-3') return false;
-  if (statusFilter.value === 'ready') return false;
-  return waveFilter.value === 'stage-3' || filteredSpecialSteps.value.length > 0;
+const specialCaughtCount = computed(
+  () => filteredSpecialSteps.value.filter((s) => caughtSet.value.has(s.foeId)).length
+);
+
+const totalFilteredCount = computed(
+  () => filteredMainSteps.value.length + filteredSpecialSteps.value.length
+);
+
+const orderedNavKeys = computed(() => {
+  const keys = waveGroups.value.map((g) => g.key);
+  if (filteredSpecialSteps.value.length > 0 || !isFiltering.value) keys.push('stage-3');
+  return keys;
 });
 
-const stage3Open = ref(false);
+watch(isFiltering, (filtering) => {
+  if (filtering) {
+    selectedSection.value = 'filtered-all';
+  } else if (selectedSection.value === 'filtered-all') {
+    selectedSection.value = orderedNavKeys.value[0] || 'w-1';
+  }
+});
+
+watch(orderedNavKeys, (keys) => {
+  if (!keys.length) return;
+  if (selectedSection.value === 'filtered-all') {
+    if (!isFiltering.value) selectedSection.value = keys[0];
+    return;
+  }
+  if (!keys.includes(selectedSection.value)) {
+    selectedSection.value = isFiltering.value ? 'filtered-all' : keys[0];
+  }
+}, { immediate: true });
+
+const activeWaveGroup = computed(() =>
+  waveGroups.value.find((g) => g.key === selectedSection.value) || null
+);
+
+const visibleWaveGroups = computed(() => {
+  if (selectedSection.value === 'filtered-all') return waveGroups.value;
+  return activeWaveGroup.value ? [activeWaveGroup.value] : [];
+});
+
+const showStage3Detail = computed(() => {
+  if (selectedSection.value === 'stage-3') return true;
+  if (selectedSection.value === 'filtered-all') return filteredSpecialSteps.value.length > 0;
+  return false;
+});
+
+const currentNavIndex = computed(() => orderedNavKeys.value.indexOf(selectedSection.value));
+const prevSectionKey = computed(() =>
+  currentNavIndex.value > 0 ? orderedNavKeys.value[currentNavIndex.value - 1] : null
+);
+const nextSectionKey = computed(() =>
+  currentNavIndex.value >= 0 && currentNavIndex.value < orderedNavKeys.value.length - 1
+    ? orderedNavKeys.value[currentNavIndex.value + 1]
+    : null
+);
+
+function sectionNavLabel(key: string) {
+  if (key === 'stage-3') return t('第三阶段 · 突破与特殊形态', 'Stage 3 · Finale');
+  const w = Number(key.replace(/^w-/, ''));
+  return tf('第 {w} 波', 'Wave {w}', { w });
+}
+
+function selectSection(key: string) {
+  selectedSection.value = key;
+}
 
 function clearFilters() {
-  waveFilter.value = 'all';
   regionFilter.value = 'all';
   statusFilter.value = 'all';
   query.value = '';
+  selectedSection.value = orderedNavKeys.value[0] || 'w-1';
 }
 
 function resetProgress() {
@@ -428,18 +458,10 @@ function resetProgress() {
             {{ isEn ? p.labelEn || p.label : p.label }}
           </button>
         </div>
-        <span v-if="currentPlan.note" class="pc-meta">{{ isEn ? currentPlan.noteEn || currentPlan.note : currentPlan.note }}</span>
       </div>
 
       <div class="pc-hero-banner" style="margin-bottom: 14px;">
-        <div>
-          <div class="pc-meta">
-            {{ tf('第 1 阶段 · 零传说起步（共 {w} 波推平 53 只）', 'Stage 1 · 0-Legendary Start ({w} waves for 53 bosses)', { w: allWaveNumbers.length }) }}
-          </div>
-          <h3 class="banner-title">
-            {{ tf('先练满这 {n} 只非传说，即可滚通 53 只无精英锁神兽', 'Train these {n} regular Pokémon to snowball all 53 un-gated Legendaries', { n: currentPlan.starters.ids.length }) }}
-          </h3>
-        </div>
+        <h3 class="banner-title">{{ t('第 1 阶段 · 零传说起步', 'Stage 1 · 0-Legendary Start') }}</h3>
         <div class="pc-kpi-row">
           <div class="pc-kpi">
             <div class="pc-kpi-label">{{ t('起步非传说', 'Starters') }}</div>
@@ -450,13 +472,13 @@ function resetProgress() {
             <div class="pc-kpi-val">{{ tf('{w} 波', '{w}', { w: allWaveNumbers.length }) }}</div>
           </div>
           <div class="pc-kpi">
-            <div class="pc-kpi-label">{{ t('53 步最低胜率', 'Min Win Rate (53)') }}</div>
+            <div class="pc-kpi-label">{{ tf('{n} 步最低胜率', 'Min Win Rate ({n})', { n: currentPlan.mainSteps.length }) }}</div>
             <div class="pc-kpi-val ok">{{ currentPlan.starters.minStepWinRate }}%</div>
           </div>
         </div>
       </div>
 
-      <div class="starter-grid-4">
+      <div class="starter-grid-4" :style="{ '--starter-cols': Math.min(4, currentPlan.starters.ids.length) }">
         <PokemonSlot
           v-for="(id, idx) in currentPlan.starters.ids"
           :key="`${currentPlan.id}-${id}`"
@@ -465,149 +487,203 @@ function resetProgress() {
           :slot-no="idx + 1"
           :badge-text="t('起步必练', 'Core')"
           badge-tone="ok"
-          :sub-text="STARTER_NOTES[id] ? (isEn ? STARTER_NOTES[id].en : STARTER_NOTES[id].zh) : ''"
           variant="card"
         />
       </div>
     </div>
 
-    <!-- 进度条、筛选与波次折叠列表 -->
-    <div class="pc-panel">
-      <div class="progress-head">
-        <div class="progress-kpi">
-          <span class="progress-main">
-            {{ tf('捕获进度 {c} / {tot}（{pct}%）', 'Caught {c} / {tot} ({pct}%)', { c: caughtCount, tot: totalTargets, pct: progressPct }) }}
-          </span>
-          <span class="pc-badge pc-badge-ok">{{ tf('当前可打 {n} 只', '{n} Ready Now', { n: readyNowCount }) }}</span>
-        </div>
-
-        <div class="reset-box">
-          <template v-if="!confirmReset">
-            <button
-              type="button"
-              class="pc-btn pc-btn-sm pc-btn-danger"
-              :disabled="caughtCount === 0"
-              @click="confirmReset = true"
-            >
-              {{ t('重置进度', 'Reset Progress') }}
-            </button>
-          </template>
-          <template v-else>
-            <span class="reset-warn">{{ t('清空本地捕获记录，无法恢复', 'Clears local progress — cannot undo') }}</span>
-            <button type="button" class="pc-btn pc-btn-sm pc-btn-danger" @click="resetProgress">
-              {{ t('确认重置', 'Confirm Reset') }}
-            </button>
-            <button type="button" class="pc-btn pc-btn-sm" @click="confirmReset = false">
-              {{ t('取消', 'Cancel') }}
-            </button>
-          </template>
-        </div>
-      </div>
-
-      <div class="progress-track" role="progressbar" :aria-valuenow="progressPct" aria-valuemin="0" aria-valuemax="100">
-        <div class="progress-fill" :style="{ width: `${progressPct}%` }" />
-      </div>
-
-      <div class="filter-bar">
-        <div class="pc-seg" role="tablist" :aria-label="t('按捕获状态筛选', 'Filter by Catch Status')">
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="statusFilter === 'all'"
-            class="pc-seg-btn"
-            :class="{ active: statusFilter === 'all' }"
-            @click="statusFilter = 'all'"
-          >
-            {{ t('全部 60', 'All 60') }}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="statusFilter === 'ready'"
-            class="pc-seg-btn"
-            :class="{ active: statusFilter === 'ready' }"
-            @click="statusFilter = 'ready'"
-          >
-            {{ tf('阵容已齐（{n}）', 'Ready ({n})', { n: readyNowCount }) }}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="statusFilter === 'uncaught'"
-            class="pc-seg-btn"
-            :class="{ active: statusFilter === 'uncaught' }"
-            @click="statusFilter = 'uncaught'"
-          >
-            {{ tf('未捕获（{n}）', 'Uncaught ({n})', { n: totalTargets - caughtCount }) }}
-          </button>
-        </div>
-
-        <select v-model="waveFilter" class="pc-select" :aria-label="t('按波次筛选', 'Filter by Wave')">
-          <option value="all">{{ t('全部波次（#1~#60）', 'All Waves (#1–#60)') }}</option>
-          <option v-for="w in allWaveNumbers" :key="w" :value="`w-${w}`">
-            {{ tf('第 {w} 波', 'Wave {w}', { w }) }}
-          </option>
-          <option value="stage-3">{{ t('第 3 阶段（#54~#60 特殊形态）', 'Stage 3 (#54–#60 Special Forms)') }}</option>
-        </select>
-
-        <select v-model="regionFilter" class="pc-select" :aria-label="t('按地区筛选', 'Filter by Region')">
+    <!-- 进度条与左栏分波索引 + 右栏详情（仿精英挑战双栏结构） -->
+    <div class="sn-layout">
+      <!-- 左栏：波次与阶段分级导航 -->
+      <aside class="pc-panel sn-side" :aria-label="t('波次与阶段导航', 'Wave & Stage Navigation')">
+        <input
+          v-model="query"
+          class="pc-input sn-search"
+          type="search"
+          :placeholder="t('搜索神兽或队员名', 'Search boss or member')"
+          :aria-label="t('搜索神兽或队员名', 'Search boss or member')"
+        />
+        <select v-model="regionFilter" class="pc-select sn-region-select" :aria-label="t('按地区筛选', 'Filter by Region')">
           <option value="all">{{ t('全部地区', 'All Regions') }}</option>
           <option v-for="key in REGION_KEYS" :key="key" :value="key">
             {{ regionName(key) }}
           </option>
         </select>
 
-        <input
-          v-model="query"
-          class="pc-input"
-          type="search"
-          :placeholder="t('筛选路线中的神兽或队员名', 'Search boss or team member')"
-          :aria-label="t('筛选路线中的神兽或队员名', 'Search boss or team member')"
-        />
+        <div class="sn-nav-list">
+          <button
+            v-if="isFiltering"
+            type="button"
+            class="sn-nav-item sn-nav-all"
+            :class="{ active: selectedSection === 'filtered-all' }"
+            :aria-current="selectedSection === 'filtered-all' ? 'true' : undefined"
+            @click="selectSection('filtered-all')"
+          >
+            <div class="sn-nav-main">
+              <span class="sn-nav-title">{{ t('全部匹配结果', 'All Matches') }}</span>
+              <span class="sn-nav-sub">{{ tf('跨波次共 {n} 项', '{n} total', { n: totalFilteredCount }) }}</span>
+            </div>
+            <span class="sn-nav-pill">{{ totalFilteredCount }}</span>
+          </button>
 
-        <button v-if="isFiltering" type="button" class="pc-btn" @click="clearFilters">
-          {{ t('清空筛选', 'Clear') }}
-        </button>
+          <div v-if="waveGroups.length" class="sn-nav-group" role="group" :aria-label="t('第二阶段 · 裸面板路线', 'Stage 2 · Bare Route')">
+            <div class="sn-group-title" aria-hidden="true">{{ tf('第二阶段 · 裸面板（{n} 波）', 'Stage 2 · Bare ({n} Waves)', { n: waveGroups.length }) }}</div>
+            <div class="sn-group-items">
+              <button
+                v-for="grp in waveGroups"
+                :key="grp.key"
+                type="button"
+                class="sn-nav-item"
+                :class="{ active: selectedSection === grp.key, done: grp.allDone }"
+                :aria-current="selectedSection === grp.key ? 'true' : undefined"
+                @click="selectSection(grp.key)"
+              >
+                <div class="sn-nav-main">
+                  <span class="sn-nav-title">{{ tf('第 {w} 波', 'Wave {w}', { w: grp.wave }) }}</span>
+                </div>
+                <span class="sn-nav-pill" :class="{ ok: grp.allDone }">{{ grp.caught }}/{{ grp.steps.length }}</span>
+              </button>
+            </div>
+          </div>
 
-        <button
-          v-else-if="waveGroups.length > 1"
-          type="button"
-          class="pc-btn"
-          @click="toggleExpandAll"
-        >
-          {{ expandAllOverride ? t('仅展开阵容已齐波次', 'Expand Ready Waves Only') : t('展开全部波次', 'Expand All Waves') }}
-        </button>
-      </div>
+          <div
+            v-if="filteredSpecialSteps.length > 0 || !isFiltering"
+            class="sn-nav-group"
+            role="group"
+            :aria-label="t('第三阶段 · 高门槛与精英前置', 'Stage 3 · Finale')"
+          >
+            <div class="sn-group-title" aria-hidden="true">{{ t('第三阶段 · 收官突破', 'Stage 3 · Finale') }}</div>
+            <div class="sn-group-items">
+              <button
+                type="button"
+                class="sn-nav-item"
+                :class="{
+                  active: selectedSection === 'stage-3',
+                  done: filteredSpecialSteps.length > 0 && specialCaughtCount === filteredSpecialSteps.length
+                }"
+                :aria-current="selectedSection === 'stage-3' ? 'true' : undefined"
+                @click="selectSection('stage-3')"
+              >
+                <div class="sn-nav-main">
+                  <span class="sn-nav-title">{{ t('高门槛与精英前置', 'Barriers & Elites') }}</span>
+                </div>
+                <span class="sn-nav-pill" :class="{ ok: filteredSpecialSteps.length > 0 && specialCaughtCount === filteredSpecialSteps.length }">
+                  {{ specialCaughtCount }}/{{ filteredSpecialSteps.length }}
+                </span>
+              </button>
+            </div>
+          </div>
 
-      <!-- 第二阶段：按波次折叠的 53 步表格式清单 -->
-      <div v-if="waveFilter !== 'stage-3'" class="stage-block">
-        <div class="stage-head">
-          <div class="stage-head-left">
-            <span class="stage-title">{{ t('第二阶段：53 只无精英锁神兽分波路线', 'Stage 2: 53 Un-gated Legendaries by Wave') }}</span>
-            <span class="pc-meta">{{ tf('显示 {n} 步', 'Showing {n}', { n: filteredMainSteps.length }) }}</span>
+          <div v-if="!waveGroups.length && !filteredSpecialSteps.length" class="sn-nav-empty">
+            {{ t('没有匹配的波次。', 'No matching waves.') }}
           </div>
         </div>
+      </aside>
 
-        <div v-if="!waveGroups.length" class="pc-empty">
-          {{ t('没有符合条件的神兽步骤。清空筛选条件后可查看全部 53 步路线。', 'No matching steps. Clear filters to view all 53 steps.') }}
-        </div>
+      <!-- 右栏：当前波次 / 阶段详情 -->
+      <section class="sn-main">
+        <div class="pc-panel">
+          <div class="progress-head">
+            <div class="progress-kpi">
+              <span class="progress-main">
+                {{ tf('捕获进度 {c} / {tot}（{pct}%）', 'Caught {c} / {tot} ({pct}%)', { c: caughtCount, tot: totalTargets, pct: progressPct }) }}
+              </span>
+              <span class="pc-badge pc-badge-ok">{{ tf('当前可打 {n} 只', '{n} Ready Now', { n: readyNowCount }) }}</span>
+            </div>
 
-        <div v-else class="wave-list">
-          <div v-for="grp in waveGroups" :key="grp.key" class="wave-group">
-            <button
-              type="button"
-              class="wave-header"
-              :aria-expanded="isWaveOpen(grp.key)"
-              @click="toggleWave(grp.key)"
-            >
-              <span class="wave-caret" :class="{ open: isWaveOpen(grp.key) }">▸</span>
-              <span class="wave-name">{{ tf('第 {w} 波', 'Wave {w}', { w: grp.wave }) }}</span>
-              <span class="pc-meta">{{ tf('{c} / {tot} 已捕获', '{c} / {tot} caught', { c: grp.caught, tot: grp.steps.length }) }}</span>
-              <span v-if="grp.allDone" class="pc-badge pc-badge-ok">{{ t('本波完成', 'Complete') }}</span>
-              <span v-else-if="grp.ready > 0" class="pc-badge pc-badge-ok">{{ tf('阵容已齐 {n} 只', '{n} Ready', { n: grp.ready }) }}</span>
+            <div class="reset-box">
+              <template v-if="!confirmReset">
+                <button
+                  type="button"
+                  class="pc-btn pc-btn-sm pc-btn-danger"
+                  :disabled="caughtCount === 0"
+                  @click="confirmReset = true"
+                >
+                  {{ t('重置进度', 'Reset Progress') }}
+                </button>
+              </template>
+              <template v-else>
+                <span class="reset-warn">{{ t('清空本地捕获记录，无法恢复', 'Clears local progress — cannot undo') }}</span>
+                <button type="button" class="pc-btn pc-btn-sm pc-btn-danger" @click="resetProgress">
+                  {{ t('确认重置', 'Confirm Reset') }}
+                </button>
+                <button type="button" class="pc-btn pc-btn-sm" @click="confirmReset = false">
+                  {{ t('取消', 'Cancel') }}
+                </button>
+              </template>
+            </div>
+          </div>
+
+          <div class="progress-track" role="progressbar" :aria-valuenow="progressPct" aria-valuemin="0" aria-valuemax="100">
+            <div class="progress-fill" :style="{ width: `${progressPct}%` }" />
+          </div>
+
+          <div class="filter-bar">
+            <div class="pc-seg" role="tablist" :aria-label="t('按捕获状态筛选', 'Filter by Catch Status')">
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="statusFilter === 'all'"
+                class="pc-seg-btn"
+                :class="{ active: statusFilter === 'all' }"
+                @click="statusFilter = 'all'"
+              >
+                {{ tf('全部 {n}', 'All {n}', { n: totalTargets }) }}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="statusFilter === 'ready'"
+                class="pc-seg-btn"
+                :class="{ active: statusFilter === 'ready' }"
+                @click="statusFilter = 'ready'"
+              >
+                {{ tf('阵容已齐（{n}）', 'Ready ({n})', { n: readyNowCount }) }}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="statusFilter === 'uncaught'"
+                class="pc-seg-btn"
+                :class="{ active: statusFilter === 'uncaught' }"
+                @click="statusFilter = 'uncaught'"
+              >
+                {{ tf('未捕获（{n}）', 'Uncaught ({n})', { n: totalTargets - caughtCount }) }}
+              </button>
+            </div>
+
+            <button v-if="isFiltering" type="button" class="pc-btn" @click="clearFilters">
+              {{ t('清空筛选', 'Clear') }}
             </button>
+          </div>
 
-            <div v-if="isWaveOpen(grp.key)" class="wave-rows">
+          <!-- 空态 -->
+          <div v-if="!visibleWaveGroups.length && !showStage3Detail" class="pc-empty" style="margin-top: 14px;">
+            {{ tf('没有符合条件的神兽步骤。清空筛选条件后可查看全部 {n} 步路线。', 'No matching steps. Clear filters to view all {n} steps.', { n: totalTargets }) }}
+          </div>
+
+          <!-- 第二阶段：选中波次（或筛选态跨波次匹配） -->
+          <div v-if="visibleWaveGroups.length" class="stage-block">
+            <div class="wave-list">
+              <div v-for="grp in visibleWaveGroups" :key="grp.key" class="wave-group">
+                <div class="wave-detail-head">
+                  <div class="wave-detail-left">
+                    <span class="wave-name">{{ tf('第 {w} 波', 'Wave {w}', { w: grp.wave }) }}</span>
+                    <span class="pc-meta">{{ tf('{c} / {tot} 已捕获', '{c} / {tot} caught', { c: grp.caught, tot: grp.steps.length }) }}</span>
+                    <span v-if="grp.allDone" class="pc-badge pc-badge-ok">{{ t('本波完成', 'Complete') }}</span>
+                    <span v-else-if="grp.ready > 0" class="pc-badge pc-badge-ok">{{ tf('阵容已齐 {n} 只', '{n} Ready', { n: grp.ready }) }}</span>
+                  </div>
+                  <div v-if="selectedSection !== 'filtered-all'" class="wave-pager">
+                    <button v-if="prevSectionKey" type="button" class="pc-btn pc-btn-sm" @click="selectSection(prevSectionKey)">
+                      ← {{ sectionNavLabel(prevSectionKey) }}
+                    </button>
+                    <button v-if="nextSectionKey" type="button" class="pc-btn pc-btn-sm" @click="selectSection(nextSectionKey)">
+                      {{ sectionNavLabel(nextSectionKey) }} →
+                    </button>
+                  </div>
+                </div>
+
+                <div class="wave-rows">
               <div
                 v-for="s in grp.steps"
                 :key="s.step"
@@ -688,11 +764,6 @@ function resetProgress() {
                         {{ t('到达地点即可遇敌', 'Available on arrival') }}
                       </span>
                     </div>
-
-                    <div class="spawn-links">
-                      <button type="button" class="spawn-link" @click="openQuickDex(s.foeId)">{{ t('图鉴 ↗', 'Dex ↗') }}</button>
-                      <a :href="challengeHref(s.foeId)" class="spawn-link primary">{{ t('挑战配队 →', 'Teams →') }}</a>
-                    </div>
                   </div>
 
                   <div class="step-team-row">
@@ -705,6 +776,7 @@ function resetProgress() {
                         size="md"
                       />
                     </div>
+                    <a :href="challengeHref(s.foeId)" class="spawn-link primary team-challenge-link">{{ t('挑战配队 →', 'Teams →') }}</a>
                   </div>
                 </template>
               </div>
@@ -713,24 +785,25 @@ function resetProgress() {
         </div>
       </div>
 
-      <!-- 第三阶段：精英前置 + 7 特殊形态 -->
-      <div v-if="showStage3Block" class="stage-block">
+      <!-- 第三阶段 · 高门槛突破与精英前置特殊形态 -->
+      <div v-if="showStage3Detail" class="stage-block">
         <div class="wave-group">
-          <button
-            type="button"
-            class="wave-header"
-            :aria-expanded="stage3Open || isFiltering || expandAllOverride"
-            @click="stage3Open = !stage3Open"
-          >
-            <span class="wave-caret" :class="{ open: stage3Open || isFiltering || expandAllOverride }">▸</span>
-            <span class="wave-name">{{ t('第三阶段：精英前置与 7 个特殊形态（#54~#60）', 'Stage 3: Elite Prereqs & 7 Special Forms (#54–#60)') }}</span>
-            <span class="pc-meta">{{ tf('显示 {n} 项', 'Showing {n}', { n: filteredSpecialSteps.length }) }}</span>
-          </button>
+          <div class="wave-detail-head">
+            <div class="wave-detail-left">
+              <span class="wave-name">{{ tf('第三阶段 · 高门槛与精英前置目标（{n} 个）', 'Stage 3 · Stat Barriers & Elite-Gated Forms ({n} Targets)', { n: currentPlan.specialSteps.length }) }}</span>
+              <span class="pc-meta">{{ tf('{c} / {tot} 已捕获', '{c} / {tot} caught', { c: specialCaughtCount, tot: filteredSpecialSteps.length }) }}</span>
+            </div>
+            <div v-if="selectedSection === 'stage-3' && prevSectionKey" class="wave-pager">
+              <button type="button" class="pc-btn pc-btn-sm" @click="selectSection(prevSectionKey)">
+                ← {{ sectionNavLabel(prevSectionKey) }}
+              </button>
+            </div>
+          </div>
 
-          <div v-if="stage3Open || isFiltering || expandAllOverride" class="stage3-body">
+          <div class="stage3-body">
             <div class="elite-prereq-block">
               <div class="elite-prereq-head">
-                <strong>{{ t('精英前置战最低首通配置（7 战）', 'Lowest-cost first clears for the 7 Elite prerequisites') }}</strong>
+                <strong>{{ tf('高门槛突破与精英前置配置（{n} 战）', 'Stat Barrier & Elite Prerequisite Teams ({n} Fights)', { n: liveElitePrereqs.length }) }}</strong>
               </div>
 
               <div class="elite-prereq-list">
@@ -739,14 +812,14 @@ function resetProgress() {
                     <div class="ep-title">
                       <span class="pc-badge pc-badge-purple">{{ e.diffLabel }}</span>
                       <strong>{{ e.bossName }}</strong>
-                      <span class="pc-meta">→ {{ tf('解锁 {u}', 'Unlocks {u}', { u: e.unlockName }) }}</span>
+                      <span class="pc-meta">→ {{ e.unlockText }}</span>
                       <span v-if="e.isZeroLegend" class="pc-badge pc-badge-ok">{{ t('0 传说', '0 Legend') }}</span>
                     </div>
                     <div class="ep-meta">
-                      <span class="pc-badge" :class="e.winRate >= 80 ? 'pc-badge-ok' : e.winRate >= 25 ? 'pc-badge-warn' : 'pc-badge-neutral'">{{ tf('胜率 {r}%', 'Win {r}%', { r: e.winRate }) }}</span>
-                      <span class="pc-meta">{{ tf('{n} 回合', '{n} turns', { n: e.avgTurns }) }}</span>
+                      <span v-if="e.winRate !== null" class="pc-badge" :class="e.winRate >= 80 ? 'pc-badge-ok' : e.winRate >= 25 ? 'pc-badge-warn' : 'pc-badge-neutral'">{{ tf('胜率 {r}%', 'Win {r}%', { r: e.winRate }) }}</span>
+                      <span v-if="e.avgTurns !== null" class="pc-meta">{{ tf('{n} 回合', '{n} turns', { n: e.avgTurns }) }}</span>
                       <span class="pc-badge pc-badge-warn ep-cost">{{ e.minCost }}</span>
-                      <a :href="challengeHref(e.foeId, e.diff)" class="spawn-link primary">
+                      <a v-if="e.hasChallengeData" :href="challengeHref(e.foeId, e.diff)" class="spawn-link primary">
                         {{ t('查看首通配队 →', 'View first-clear teams →') }}
                       </a>
                     </div>
@@ -763,7 +836,7 @@ function resetProgress() {
             </div>
 
             <div v-if="!filteredSpecialSteps.length" class="pc-empty">
-              {{ t('没有符合条件的第 3 阶段神兽。清空筛选条件后可查看全部 7 个特殊形态。', 'No matching Stage 3 entries. Clear filters to view all 7 special forms.') }}
+              {{ tf('没有符合条件的第 3 阶段目标。清空筛选条件后可查看全部 {n} 个目标。', 'No matching Stage 3 entries. Clear filters to view all {n} targets.', { n: currentPlan.specialSteps.length }) }}
             </div>
 
             <div v-else class="wave-rows">
@@ -783,7 +856,7 @@ function resetProgress() {
                     />
                     <span class="caught-name">#{{ s.step }} {{ pokeName(s.foeId, s.nameZh) }}</span>
                     <span class="pc-badge pc-badge-ok">{{ t('已捕获', 'Caught') }}</span>
-                    <span class="pc-meta">{{ regionName(s.region) }} · {{ tf('裸面板 {r}%', 'Bare {r}%', { r: s.winRate }) }}</span>
+                    <span class="pc-meta">{{ regionName(s.region) }} · {{ specialWinRateLabel(s) }}</span>
                   </label>
                 </template>
                 <template v-else>
@@ -804,7 +877,7 @@ function resetProgress() {
                       />
                     </div>
                     <div class="col-stat">
-                      <span class="pc-badge pc-badge-ok">{{ tf('裸面板 {r}%', 'Bare {r}%', { r: s.winRate }) }}</span>
+                      <span class="pc-badge pc-badge-ok">{{ specialWinRateLabel(s) }}</span>
                       <span class="pc-meta">{{ tf('{n} 回合', '{n} turns', { n: s.avgTurns }) }}</span>
                     </div>
                     <div
@@ -825,19 +898,16 @@ function resetProgress() {
                         <strong>{{ spawnCond(getSpawnInfo(s.foeId)!) }}</strong>
                       </span>
                     </div>
-                    <div class="spawn-links">
-                      <button type="button" class="spawn-link" @click="openQuickDex(s.foeId)">{{ t('图鉴 ↗', 'Dex ↗') }}</button>
-                      <a :href="challengeHref(s.foeId)" class="spawn-link primary">{{ t('挑战配队 →', 'Teams →') }}</a>
-                    </div>
                   </div>
 
                   <div class="step-team-row">
                     <div class="col-prereq">
-                      <span class="pc-badge pc-badge-warn">{{ t('需先过上方精英前置', 'Clear Elite Prereq First') }}</span>
+                      <span class="pc-badge pc-badge-warn">{{ specialPrereqLabel(s) }}</span>
                     </div>
                     <div class="col-team">
                       <TeamAvatarStrip :ids="s.teamIds" :names="s.teamIds.map((id, i) => pokeName(id, s.teamNamesZh[i]))" show-order size="md" />
                     </div>
+                    <a :href="challengeHref(s.foeId)" class="spawn-link primary team-challenge-link">{{ t('挑战配队 →', 'Teams →') }}</a>
                   </div>
                 </template>
               </div>
@@ -845,6 +915,18 @@ function resetProgress() {
           </div>
         </div>
       </div>
+          <!-- 底部波次翻页条 -->
+          <div v-if="selectedSection !== 'filtered-all' && (prevSectionKey || nextSectionKey)" class="sn-bottom-pager">
+            <button v-if="prevSectionKey" type="button" class="pc-btn" @click="selectSection(prevSectionKey)">
+              ← {{ sectionNavLabel(prevSectionKey) }}
+            </button>
+            <span v-else />
+            <button v-if="nextSectionKey" type="button" class="pc-btn" @click="selectSection(nextSectionKey)">
+              {{ sectionNavLabel(nextSectionKey) }} →
+            </button>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 </template>
@@ -870,13 +952,229 @@ function resetProgress() {
 
 .starter-grid-4 {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--starter-cols, 4), minmax(0, 1fr));
   gap: 10px;
 }
 
 @media (max-width: 820px) {
   .starter-grid-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 仿精英挑战双栏结构：左栏波次分级导航 + 右栏当前波次详情 */
+.sn-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.sn-main {
+  min-width: 0;
+}
+
+.sn-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.sn-side .sn-search,
+.sn-side .sn-region-select {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: 32px;
+  font-size: var(--pc-fs-sm);
+}
+
+.sn-side .sn-region-select {
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.sn-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sn-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sn-group-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 5px 4px 3px;
+  background: var(--pc-card-bg);
+  font-size: var(--pc-fs-xs);
+  font-weight: 700;
+  color: var(--pc-muted);
+}
+
+.sn-group-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 4px;
+}
+
+.sn-nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: var(--pc-r-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--vp-c-text-2);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.sn-nav-item:hover {
+  background: var(--vp-c-bg);
+  color: var(--vp-c-text-1);
+}
+
+.sn-nav-item.active {
+  background: var(--vp-c-brand-soft);
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1);
+}
+
+.sn-nav-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.sn-nav-title {
+  font-size: var(--pc-fs-sm);
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sn-nav-sub {
+  font-size: 11px;
+  color: var(--pc-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sn-nav-item.active .sn-nav-sub {
+  color: var(--vp-c-brand-1);
+  opacity: 0.85;
+}
+
+.sn-nav-pill {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: var(--pc-r-pill);
+  background: var(--vp-c-bg-soft);
+  border: 1px solid var(--pc-border);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--vp-c-text-2);
+}
+
+.sn-nav-pill.ok {
+  background: var(--pc-ok-soft, rgba(16, 185, 129, 0.14));
+  border-color: var(--pc-ok);
+  color: var(--pc-ok);
+}
+
+.sn-nav-item.active .sn-nav-pill:not(.ok) {
+  background: var(--vp-c-bg);
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1);
+}
+
+.sn-nav-empty {
+  padding: 10px 4px;
+  font-size: var(--pc-fs-sm);
+  color: var(--pc-muted);
+}
+
+.wave-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  background: var(--vp-c-bg);
+}
+
+.wave-detail-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.wave-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sn-bottom-pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pc-border);
+}
+
+@media (min-width: 960px) {
+  .sn-layout {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .sn-side {
+    position: sticky;
+    top: calc(var(--vp-nav-height, 64px) + 16px);
+    max-height: calc(100vh - var(--vp-nav-height, 64px) - 32px);
+    margin-bottom: 12px;
+  }
+
+  .sn-nav-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .sn-group-items {
+    display: flex;
+    flex-direction: column;
   }
 }
 
@@ -1111,6 +1409,11 @@ function resetProgress() {
 .col-team {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.team-challenge-link {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .spawn-chip {

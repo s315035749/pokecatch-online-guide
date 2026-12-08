@@ -43,7 +43,8 @@ for (const k of ['uncommon', 'rare', 'legend']) {
   for (const it of rp.pools[k].items) rpTier.set(it.id, it.gemTier);
 }
 
-const NO_EGG_SET = new Set(cfg.PENSION?.NO_EGG || []);
+const QUEST_EGG_SET = new Set(cfg.PENSION?.QUEST_EGG || []);
+const NO_EGG_SET = new Set((cfg.PENSION?.NO_EGG || []).filter((id) => !QUEST_EGG_SET.has(id)));
 const FOSSIL_IDS = new Set(
   Object.values(cfg.UNDERGROUND?.LOOT?.FOSSILS || {})
     .flat()
@@ -95,6 +96,9 @@ function getBreedInfo(id) {
     seen.add(cur.evoFrom.id);
     rootId = cur.evoFrom.id;
     cur = fullById.get(rootId);
+  }
+  if (QUEST_EGG_SET.has(id) || QUEST_EGG_SET.has(rootId)) {
+    return { kind: 'breed', label: '任务后可孵蛋' };
   }
   if (NO_EGG_SET.has(id) || NO_EGG_SET.has(rootId)) {
     return { kind: 'no-egg', label: '不可生蛋·野生闪' };

@@ -14,7 +14,7 @@ import os from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { createEngine } from '../../sim/core/engine.mjs';
-import { getGlobalLegendBossSpecs } from '../../sim/core/pools.mjs';
+import { getGlobalLegendBossSpecs, hasUniqueTeamSpecies } from '../../sim/core/pools.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.resolve(__dirname, '../docs/.vitepress/data');
@@ -75,12 +75,13 @@ function solveBlocBossTop20(g, bbData, pokedexTasteMap) {
   for (const d of Object.values(g.Game.DEX || {})) {
     if (!d?.id) continue;
     const base = g.FORMS?.baseOf?.(d.id) ?? d.id;
+    if (base < 1 || base > 721) continue;
     if (base === 493 || d.id === 493 || Math.floor(d.id / 100) === 493) continue;
-    if (d.id >= 90000 || g.SPECIALS?.has?.(d.id) || d.isUnown || Math.floor(d.id / 100) === 201) continue;
-    if (d.num > 649) continue;
+    if (d.id >= 90000 || g.SPECIALS?.has?.(d.id) || d.isUnown || base === 201 || Math.floor(d.id / 100) === 201) continue;
+    const isMega = Boolean(g.FORMS?.isMega?.(d.id));
     const evos = g.EVOLUTIONS?.[d.id];
-    if (evos?.length && !d.legendary && !d.mythical) continue;
-    if (d.legendary || d.mythical) LEGEND_SET.add(d.id);
+    if (evos?.length && !d.legendary && !d.mythical && !isMega) continue;
+    if (Boolean(g.Game.isLegend?.(d.id) ?? (d.legendary || d.mythical))) LEGEND_SET.add(d.id);
     ALL_CANDIDATES.push(d.id);
   }
 
@@ -105,11 +106,10 @@ function solveBlocBossTop20(g, bbData, pokedexTasteMap) {
   };
 
   const canAdd = (picked, id) => {
-    if (picked.includes(id)) return false;
+    if (!hasUniqueTeamSpecies(g, [...picked, id])) return false;
     const fam = g.Game.candyFamily?.(id) ?? id;
     for (const p of picked) {
       if ((g.Game.candyFamily?.(p) ?? p) === fam) return false;
-      if ((g.FORMS?.single?.(p) || `sp:${p}`) === (g.FORMS?.single?.(id) || `sp:${id}`)) return false;
     }
     for (const [a, blist] of g.CONFIG.TEAM_APART || []) {
       if ((id === a && picked.some((p) => blist.includes(p))) || (blist.includes(id) && picked.includes(a))) return false;

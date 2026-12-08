@@ -8,7 +8,26 @@ import { openQuickDex } from '../utils/quickDex';
 import { useLocale } from '../utils/i18n';
 import { getTypeTextColor } from '../utils/typeColor';
 
-const { isEn, pokeName, typeName, localePath } = useLocale();
+const { isEn, pokeName, typeName, regionName, localePath } = useLocale();
+
+const LEADER_EN: Record<string, string> = {
+  科拿: 'Lorelei', 希巴: 'Bruno', 菊子: 'Agatha', 阿渡: 'Lance', 青绿: 'Blue',
+  一树: 'Will', 阿桔: 'Koga', 梨花: 'Karen',
+  花月: 'Sidney', 芙蓉: 'Phoebe', 波妮: 'Glacia', 源治: 'Drake', 大吾: 'Steven',
+  阿柳: 'Aaron', 菊野: 'Bertha', 大叶: 'Flint', 悟松: 'Lucian', 竹兰: 'Cynthia',
+  婉龙: 'Shauntal', 越橘: 'Grimsley', 嘉德丽雅: 'Caitlin', 连武: 'Marshal', N: 'N', 魁奇思: 'Ghetsis'
+};
+const leaderName = (zh: string) => (isEn.value ? (LEADER_EN[zh] || zh) : zh);
+
+const ITEM_LABELS: Record<string, [string, string]> = {
+  'dna-splicers': ['基因之楔', 'DNA Splicers'],
+  'griseous-orb': ['白金宝珠', 'Griseous Orb'],
+  'burn-drive': ['火焰卡带', 'Burn Drive'],
+  'douse-drive': ['水流卡带', 'Douse Drive'],
+  'shock-drive': ['闪电卡带', 'Shock Drive'],
+  'chill-drive': ['冰冻卡带', 'Chill Drive']
+};
+const itemLabel = (key: string) => (ITEM_LABELS[key] ? ITEM_LABELS[key][Number(isEn.value)] : key);
 
 const FORM_SPRITE_ID: Record<number, number> = {
   38601: 10001, 38602: 10002, 38603: 10003,
@@ -20,6 +39,8 @@ const FORM_SPRITE_ID: Record<number, number> = {
 interface NodeKpi {
   ugDailyShards: number;
   ugDailyRealShards?: number;
+  ugSlots?: number;
+  ugDailyTripCap?: number;
   candyDailyXp: number;
   blocDailyCubes: number;
   blocDailyRainbow: number;
@@ -29,6 +50,12 @@ interface NodeKpi {
   towerEggs?: number;
   bpWeeklyCubes?: number;
   bpWeeklyCandy?: number;
+  eliteZoneCleared?: number;
+  eliteZoneTotal?: number;
+  eliteZoneGemClears?: number;
+  eliteLeagueCleared?: number;
+  eliteLeagueTotal?: number;
+  eliteGemsEarned?: number;
 }
 
 interface PrerequisiteMon {
@@ -54,10 +81,218 @@ interface TowerMilestone {
 }
 
 interface UgMilestone {
-  floor: 350 | 500;
+  floor: 150 | 200 | 350 | 500;
   achieved: boolean;
   atUid: string | null;
   atCol: number | null;
+  reachedFloor?: number;
+}
+
+interface UgSlotMilestone {
+  slot: number;
+  fromSlots: number;
+  fromTrips: number;
+  toTrips: number;
+  realShardsSpent: number;
+  week: number;
+  day: number;
+  atUid: string | null;
+  atCol: number;
+  beforeDailyShards: number | null;
+  afterDailyShards: number | null;
+  beforeRealShardsDaily: number | null;
+  afterRealShardsDaily: number | null;
+}
+
+interface UgBreakthrough {
+  uid?: string;
+  eventIndex: number;
+  week: number;
+  day: number;
+  afterUid: string | null;
+  col: number;
+  target: number;
+  theme: CavernTheme;
+  start: number;
+  ids: number[];
+  probHitTarget: number;
+  netValue: number;
+  dailyTripCap: number;
+  reachedFloor: number | null;
+  succeeded: boolean;
+}
+
+interface V7StageAnchor {
+  kind: 'unlock' | 'ug_slot' | 'ug_floor' | 'bloc_r5' | 'tower' | 'first_r5' | 'league_all';
+  formId?: number;
+  id?: number;
+  nameZh?: string;
+  nameEn?: string;
+  slot?: number;
+  floor?: number;
+  reachedFloor?: number;
+  count?: number;
+  bossNameZh?: string;
+}
+
+interface V7InlineMilestone {
+  kind: 'bloc_r5';
+  bossId: number;
+  nameZh: string;
+  steadyR5Count: number;
+  afterNodeUid: string | null;
+}
+
+interface V7StageStep {
+  stepNo: number;
+  type: 'battle_wave' | 'unlock_battle' | 'training_wave' | 'ug_action' | 'milestone';
+  actionUids: string[];
+  phase?: 'pre' | 'mid' | 'post_unlock' | 'post';
+  clearKeys?: string[];
+  zoneCount?: number;
+  leagueCount?: number;
+  gemsEarned?: number;
+  gemTypeCounts?: Record<string, number>;
+  leagueCompleted25?: boolean;
+  clearKey?: string;
+  formId?: number;
+  replacedCount?: number;
+  nodeUids?: string[];
+  inlineMilestones?: V7InlineMilestone[];
+  subType?: 'ug_slot' | 'ug_breakthrough';
+  slot?: number;
+  fromSlots?: number;
+  fromTrips?: number;
+  toTrips?: number;
+  realShardsSpent?: number;
+  btUid?: string;
+  target?: number;
+  theme?: CavernTheme;
+  start?: number;
+  reachedFloor?: number | null;
+  succeeded?: boolean;
+  achievedFloor?: number | null;
+  milestoneKind?: 'ug' | 'tower' | 'bloc_r5';
+  ref?: string;
+  floor?: number | null;
+  avgFloor?: number | null;
+  weeklyBp?: number | null;
+  eggs?: number | null;
+  bossId?: number | null;
+  nameZh?: string | null;
+  steadyR5Count?: number | null;
+}
+
+interface V7Stage {
+  id: string;
+  number: number;
+  titleZh: string;
+  titleEn: string;
+  startEventIndex: number;
+  endEventIndex: number;
+  startActionUid: string;
+  endActionUid: string;
+  startCol: number;
+  endCol: number;
+  weekRange: [number, number];
+  anchors: V7StageAnchor[];
+  beforeSnapshotIdx: number;
+  afterSnapshotIdx: number;
+  beforeKpi: NodeKpi;
+  afterKpi: NodeKpi;
+  summary: {
+    trainActions: number;
+    rawTrainEvents: number;
+    battleCount: number;
+    zoneClears: number;
+    leagueClears: number;
+    gemsEarned: number;
+    gemTypeCounts: Record<string, number>;
+    unlocks: number[];
+    ugSlotBought: boolean;
+    ugFloorsHit: number[];
+    towerFloorsHit: number[];
+    blocR5Gained: number;
+    r5Reached: number[];
+    maxTasteReached: number[];
+  };
+  steps: V7StageStep[];
+}
+
+interface EliteClearEntry extends BattleResult {
+  key: string;
+  mode: 'zone' | 'league';
+  eventIndex: number;
+  week: number;
+  day: number;
+  afterUid: string | null;
+  col: number;
+  tier: number;
+  foeId: number | null;
+  region: string | null;
+  nameZh: string;
+  rewardType: string;
+  gemKey: string | null;
+  gemType: string | null;
+  item: string | null;
+  frame: boolean;
+  window: { when: string | null; moon: string | null };
+  builds: ClearBuild[];
+  unlockFormId: number | null;
+}
+
+interface LeagueMetaEntry {
+  region: string;
+  regionZh: string;
+  regionEn: string;
+  battleCount: number;
+  members: { leader: string; type: string | null; champion: boolean }[];
+}
+
+interface ArceusEvalEntry {
+  week: number;
+  day: number;
+  ids: number[];
+  builds: { id: number; rank: number; taste: number }[];
+  wins: number;
+  trials: number;
+  winRate: number;
+  catchProbPerStart: number;
+  expectedStarts: number;
+  p50Starts: number;
+  p90Starts: number;
+  p95Starts: number;
+}
+
+interface ArceusBranch {
+  readOnly: boolean;
+  catchRatePerWin: number;
+  note: string;
+  latest: ArceusEvalEntry | null;
+  history: ArceusEvalEntry[];
+}
+
+interface OpeningProvenance {
+  planId: string;
+  startingForms: number[];
+  boxCount: number;
+  regularCount: number;
+  legendCount: number;
+  ugSlots: number;
+  dailyTripCap: number;
+  ugSlot4Cost: number;
+  realShardBank: number;
+  expBankM: number;
+  rareCandyBank: number;
+  bpBank: number;
+  candyBank: number;
+  spicyBank: number;
+  dryBank: number;
+  rawGeodes: number[];
+  itemizedExpCandies?: {
+    candyFactory: { runs: number; xl: number; big: number; kantoEqXpM: number; rc: number };
+    underground: { trips: number; s: number; m: number; xl: number; big: number; kantoEqXpM: number; rc: number };
+  } | null;
 }
 
 interface MilestoneBadge {
@@ -105,6 +340,7 @@ interface TrackNode {
   bundleKind?: 'rank2' | 'rank3';
   clears: number[];
   eliteUses: number[];
+  eliteClearKeys?: string[];
   kpi?: NodeKpi | null;
   expKind?: 'rank_relevel' | 'tower_level' | 'elite_level' | 'bench_level';
   backfill?: boolean;
@@ -113,6 +349,8 @@ interface TrackNode {
   afterGemUid?: string;
   targetRank?: number;
   rankLabel?: string;
+  expCostM?: number | null;
+  rareCandies?: number | null;
   relevelCost?: { expM: number; rareCandies: number };
 }
 
@@ -174,12 +412,35 @@ interface RouteStage {
   r5BossIds: number[];
   towerFloors: number[];
   ugFloors: number[];
+  hasUgSlot: boolean;
   swapCount: number;
 }
 
 const data = growthRouteData as any;
 const isV5 = data.schemaVersion >= 5;
 const isV6 = data.schemaVersion >= 6;
+const isV7 = data.schemaVersion >= 7;
+const opening = data.opening as OpeningProvenance | undefined;
+const ugSlotMilestone = (data.ugSlotMilestone ?? null) as UgSlotMilestone | null;
+const ugBreakthroughs = (data.ugBreakthroughs ?? []) as UgBreakthrough[];
+const ugBreakthroughByUid = new Map<string, UgBreakthrough>(
+  ugBreakthroughs.filter(bt => bt.uid).map(bt => [bt.uid!, bt])
+);
+const v7Stages = (data.stages ?? []) as V7Stage[];
+const useChapterFlow = isV7 && v7Stages.length > 0;
+const v7StageById = new Map<string, V7Stage>(v7Stages.map(st => [st.id, st]));
+const eliteClears = (data.eliteClears ?? []) as EliteClearEntry[];
+const eliteClearsByKey = new Map<string, EliteClearEntry>(eliteClears.map(entry => [entry.key, entry]));
+const stageNumberByClearKey = new Map<string, number>();
+for (const st of v7Stages) {
+  for (const step of st.steps) {
+    if (step.clearKey) stageNumberByClearKey.set(step.clearKey, st.number);
+    for (const key of step.clearKeys ?? []) stageNumberByClearKey.set(key, st.number);
+  }
+}
+const leagueMetaList = (data.v7Meta?.leagueMeta ?? []) as LeagueMetaEntry[];
+const leagueMetaByRegion = new Map<string, LeagueMetaEntry>(leagueMetaList.map(entry => [entry.region, entry]));
+const arceusBranch = data.arceusBranch as ArceusBranch | undefined;
 const prerequisites = data.prerequisites as Prerequisites | undefined;
 const PREREQ_STORAGE_KEY = 'pco-growth-prereq-lv100-v1';
 const markedPrereqIds = ref<Set<number>>(new Set());
@@ -313,9 +574,20 @@ interface ResourceOption {
 }
 
 const baselineTab = ref<ResourceMode>('ug');
-const previewExpanded = ref(true);
+const previewExpanded = ref(!useChapterFlow);
 const openingClearExpanded = ref(false);
-const activeStageKey = ref<string>('opening'); // 'opening' | 'all' | stage.key
+const openingCarryoverExpanded = ref(false);
+const eliteDrawerOpen = ref(false);
+const eliteDrawerMode = ref<'zone' | 'league'>('zone');
+const eliteDrawerScope = ref<'stage' | 'cumulative'>('stage');
+const eliteLookupStage = ref<string>('all');
+const eliteOddsFilter = ref<'all' | 'high' | 'mid' | 'low'>('all');
+const focusedEliteNodeUid = ref<string | null>(null);
+const activeStageKey = ref<string>(useChapterFlow ? v7Stages[0].id : 'opening'); // 'opening' | 'all' | stage.id / stage.key
+const chapterSnapMode = ref<'after' | 'before'>('after');
+const expandedStepKeys = ref<Set<string>>(new Set());
+const stepWaveFilters = ref<Record<string, { mode: 'all' | 'zone' | 'league'; odds: 'all' | 'high' | 'mid' | 'low' }>>({});
+const fullTrackOverviewOpen = ref(false);
 const selectedStep = ref<TrackNode | null>(null);
 const hoveredMonId = ref<number | null>(null);
 const scrollEl = ref<HTMLElement | null>(null);
@@ -374,7 +646,7 @@ const cavernShortNames: Record<CavernTheme, [string, string]> = {
 const cavernShortName = (theme: CavernTheme) => cavernShortNames[theme][Number(isEn.value)];
 const candyImpactLabel = (type: string) => isEn.value ? `Candy · ${typeName(type)}` : `工厂·${typeName(type)}`;
 
-function impactBadge(tag: ImpactTag): { kind: string; label: string } {
+function impactBadge(tag: ImpactTag, node?: TrackNode): { kind: string; label: string; bossId?: number } {
   switch (tag.kind) {
     case 'gate': {
       const name = monDisplayName(tag.key, tag.nameZh);
@@ -383,9 +655,16 @@ function impactBadge(tag: ImpactTag): { kind: string; label: string } {
     case 'bloc_r5':
     case 'bloc_push': {
       const name = monDisplayName(tag.key, tag.nameZh);
-      const reached = tag.kind === 'bloc_r5';
-      const status = isEn.value ? (reached ? 'R5' : 'Push') : (reached ? '稳5阶' : '冲5阶');
-      return { kind: 'bloc', label: isEn.value ? `${name} · ${status}` : `${name}·${status}` };
+      const bossId = Number(tag.key);
+      if (tag.kind === 'bloc_r5') {
+        return { kind: 'bloc', bossId, label: isEn.value ? `${name} · R5` : `${name}·稳5阶` };
+      }
+      const detail = node?.impactDetails?.bloc?.find(b => Number(b.bossId) === bossId);
+      if (detail && detail.beforePct >= 80) {
+        const pct = Math.round(detail.afterPct);
+        return { kind: 'bloc', bossId, label: isEn.value ? `${name} · ${pct}% R5` : `${name}·5阶${pct}%` };
+      }
+      return { kind: 'bloc', bossId, label: isEn.value ? `${name} · Push R5` : `${name}·冲5阶` };
     }
     case 'ug':
       return { kind: 'ug', label: cavernShortName(tag.key) };
@@ -398,7 +677,7 @@ function impactBadge(tag: ImpactTag): { kind: string; label: string } {
   }
 }
 
-function nodeBadges(node: TrackNode) {
+function nodeBadges(node: TrackNode, skipR5BossIds?: Set<number>) {
   if (node.expKind === 'elite_level' && node.forGate != null) {
     const name = monDisplayName(node.forGate, forms.get(node.forGate)?.nameZh);
     return [{ kind: 'elite', label: isEn.value ? `Elite · ${name}` : `精英·${name}` }];
@@ -407,7 +686,10 @@ function nodeBadges(node: TrackNode) {
     return [{ kind: 'relevel', label: isEn.value ? 'Bench Lv.100' : '替补练满' }];
   }
   if (node.impactTags) {
-    const base = node.impactTags.slice(0, 2).map(impactBadge);
+    const base = node.impactTags
+      .filter(tag => !(skipR5BossIds?.size && tag.kind === 'bloc_r5' && skipR5BossIds.has(Number(tag.key))))
+      .slice(0, 2)
+      .map(tag => impactBadge(tag, node));
     if (node.backfill && base.length < 2) {
       base.push({ kind: 'ug', label: isEn.value ? '0-Shard Fill' : '0碎片回填' });
     }
@@ -417,6 +699,10 @@ function nodeBadges(node: TrackNode) {
     ? [{ kind: node.expKind === 'rank_relevel' ? 'relevel' : 'tower', label: expBadgeLabel(node) }]
     : node.benefits.map(mode => ({ kind: mode, label: benefitLabel(mode) }));
   return [...badges, ...node.eliteUses.map(id => ({ kind: 'elite', label: monDisplayName(id) }))].slice(0, 2);
+}
+
+function inlineMilestoneBossSet(step: V7StageStep, uid: string) {
+  return new Set(inlineMilestonesForNode(step, uid).map(m => Number(m.bossId)));
 }
 
 const expNodes: TrackNode[] = data.grid.tracks.exp ?? [];
@@ -467,11 +753,55 @@ const openingForms: number[] = [
 ];
 const gateEntries = (data.gates ?? data.eliteSprints) as Gate[];
 const forms = new Map(gateEntries.map(gate => [gate.id, gate]));
-const openingGate = gateEntries.find(gate => gate.opening)!;
+const openingGate = gateEntries.find(gate => gate.opening) ?? null;
 const clearTastePcts = ['', '+10.0%', '+13.4%', '+16.2%', '+18.4%', '+20.0%'];
 
 function eliteLabel(tier: number) {
-  return `${isEn.value ? 'Elite' : '精英'} ${['I', 'II', 'III', 'IV'][tier - 1]}`;
+  return `${isEn.value ? 'Elite' : '精英'} ${['I', 'II', 'III', 'IV', 'V'][tier - 1] ?? tier}`;
+}
+
+function retryBand(winRate: number): 'high' | 'mid' | 'low' {
+  if (winRate >= 20) return 'high';
+  if (winRate >= 5) return 'mid';
+  return 'low';
+}
+
+function retryBandLabel(band: 'high' | 'mid' | 'low') {
+  if (band === 'high') return isEn.value ? 'Higher odds' : '较高胜率';
+  if (band === 'mid') return isEn.value ? 'Light retries' : '轻度凹脸';
+  return isEn.value ? 'Low odds' : '低胜率凹脸';
+}
+
+function windowLabel(w?: { when: string | null; moon: string | null }) {
+  if (!w) return '';
+  const parts: string[] = [];
+  if (w.when === 'day') parts.push(isEn.value ? 'Day (08–20h)' : '白天');
+  else if (w.when === 'night') parts.push(isEn.value ? 'Night (20–08h)' : '夜晚');
+  if (w.moon === 'full') parts.push(isEn.value ? 'Full Moon' : '满月');
+  else if (w.moon === 'new') parts.push(isEn.value ? 'New Moon' : '新月');
+  return parts.join(' · ');
+}
+
+function eliteChallengeUrl(entry: EliteClearEntry) {
+  const base = withBase(localePath('/guide/legendary-challenges'));
+  const params = new URLSearchParams();
+  if (entry.mode === 'league' && entry.region) {
+    params.set('mode', 'league');
+    params.set('region', entry.region);
+    params.set('diff', String(entry.tier));
+  } else if (entry.foeId != null) {
+    params.set('boss', String(entry.foeId));
+    params.set('diff', String(entry.tier));
+  }
+  return `${base}?${params.toString()}`;
+}
+
+function nodeEliteGemCount(node: TrackNode) {
+  let count = 0;
+  for (const key of node.eliteClearKeys ?? []) {
+    if (eliteClearsByKey.get(key)?.gemType) count++;
+  }
+  return count;
 }
 
 function bossLabel(gate: Gate) {
@@ -494,7 +824,7 @@ function clearTraining(rank: number, taste: string, pair: string[]) {
   return [rank ? `R${rank}` : (isEn.value ? 'Bare R0' : '裸 R0')];
 }
 
-const openingClearTeam = computed(() => openingGate.members.map(member => ({
+const openingClearTeam = computed(() => (openingGate?.members ?? []).map(member => ({
   id: member.id,
   training: clearTraining(member.reqRank, member.reqTastePct === '无口味' ? '' : member.reqTastePct, member.pair)
 })));
@@ -530,7 +860,10 @@ const rawMilestones = [
   }))),
   ...[...ugFloorsByUid].flatMap(([uid, floors]) => floors.map(floor => ({
     number: null, kind: 'ug', id: floor, node: nodesByUid.get(uid)!, swapCount: 0
-  })))
+  }))),
+  ...(ugSlotMilestone?.atUid && nodesByUid.has(ugSlotMilestone.atUid) ? [{
+    number: null, kind: 'ug_slot', id: ugSlotMilestone.slot, node: nodesByUid.get(ugSlotMilestone.atUid)!, swapCount: 0
+  }] : [])
 ].sort((a, b) => a.node.col - b.node.col || (a.number ?? Infinity) - (b.number ?? Infinity));
 
 const stages: RouteStage[] = [];
@@ -558,6 +891,7 @@ const stages: RouteStage[] = [];
       r5BossIds: items.filter(item => item.kind === 'bloc').map(item => item.id),
       towerFloors: items.filter(item => item.kind === 'tower').map(item => item.id),
       ugFloors: items.filter(item => item.kind === 'ug').map(item => item.id),
+      hasUgSlot: items.some(item => item.kind === 'ug_slot'),
       swapCount: items.reduce((s, i) => s + i.swapCount, 0)
     });
     prevEnd = endCol;
@@ -567,7 +901,7 @@ const stages: RouteStage[] = [];
     stages.push({
       key: 'endgame', startCol: prevEnd + 1, endCol: maxCol, endNode: lastNode,
       milestoneNodeUids: new Set(allTrackNodes.filter(node => node.col === maxCol).map(node => node.uid)),
-      numbers: [], unlockIds: [], r5BossIds: [], towerFloors: [], ugFloors: [], swapCount: 0
+      numbers: [], unlockIds: [], r5BossIds: [], towerFloors: [], ugFloors: [], hasUgSlot: false, swapCount: 0
     });
   }
 }
@@ -579,6 +913,9 @@ function stageR5Label(ids: number[]) {
 
 function stageTitleText(stage: RouteStage, detailed = false) {
   const parts: string[] = [];
+  if (stage.hasUgSlot) {
+    parts.push(isEn.value ? 'Unlock 4th UG Slot (10→12 trips/d)' : '解锁地下第 4 槽（10→12 趟/日）');
+  }
   if (stage.r5BossIds.length) {
     parts.push(detailed ? stage.r5BossIds.map(id => `${monDisplayName(id)} R5`).join(', ') : stageR5Label(stage.r5BossIds));
   }
@@ -588,38 +925,105 @@ function stageTitleText(stage: RouteStage, detailed = false) {
       : stage.unlockIds.map(id => monDisplayName(id)).join(', ');
     parts.push(isEn.value ? `Unlock ${forms}` : `解锁 ${forms}`);
   }
-  if (stage.numbers.length && stage.ugFloors.length) parts.push(ugLabel(stage.ugFloors));
+  if ((stage.numbers.length || stage.hasUgSlot) && stage.ugFloors.length) parts.push(ugLabel(stage.ugFloors));
   return parts.join(' · ');
 }
 
 function stageLabel(stage: RouteStage) {
   if (stage.numbers.length) return checkpointLabel(stage.numbers[0], stage.numbers.at(-1)!);
+  if (stage.hasUgSlot) return isEn.value ? 'UG Slot 4' : '地下第 4 槽';
   if (stage.ugFloors.length) return ugLabel(stage.ugFloors);
   if (stage.towerFloors.length) return towerLabel(stage.towerFloors);
   return isEn.value ? 'Further Training' : '后续养成';
 }
 
-const stageChoices = computed(() => [
-  {
-    key: 'opening', label: isEn.value ? 'Initial Node: Bare R0' : '初始节点：裸 R0',
-    target: '', detail: '', status: '', towerFloors: openingTowerFloors
-  },
-  ...stages.map(stage => ({
-    key: stage.key,
-    label: stageLabel(stage),
-    target: stageTitleText(stage),
-    detail: stageTitleText(stage, true),
-    towerFloors: stage.numbers.length || stage.ugFloors.length ? stage.towerFloors : [],
-    status: stage.swapCount
-      ? (isEn.value ? `${stage.swapCount} swaps` : `${stage.swapCount} 队换人`)
-      : ''
-  })),
-  { key: 'all', label: isEn.value ? 'Full Route' : '全程总览', target: '', detail: '', status: '', towerFloors: [] }
-]);
+const activeV7Stage = computed<V7Stage | null>(() =>
+  useChapterFlow ? (v7StageById.get(activeStageKey.value) ?? null) : null
+);
+const activeV7Index = computed(() =>
+  activeV7Stage.value ? v7Stages.findIndex(s => s.id === activeV7Stage.value!.id) : -1
+);
+const prevV7Stage = computed<V7Stage | null>(() =>
+  activeV7Index.value > 0 ? v7Stages[activeV7Index.value - 1] : null
+);
+const nextV7Stage = computed<V7Stage | null>(() =>
+  activeV7Index.value >= 0 && activeV7Index.value < v7Stages.length - 1
+    ? v7Stages[activeV7Index.value + 1]
+    : null
+);
 
-const activeStageChoice = computed(() => stageChoices.value.find(stage => stage.key === activeStageKey.value)!);
+function stageTitle(st: V7Stage) {
+  return isEn.value ? st.titleEn : st.titleZh;
+}
+
+const stageChoices = computed(() => {
+  if (useChapterFlow) {
+    const totalClears = eliteClears.length;
+    return [
+      {
+        key: 'opening',
+        label: isEn.value ? 'Baseline · 54 Pokémon Bare R0' : '初始状态 · 54 宠裸 R0',
+        target: isEn.value ? 'Opening 3-slot teams & carryover' : '开局 3 槽基线阵容',
+        detail: '',
+        status: '',
+        towerFloors: openingTowerFloors
+      },
+      ...v7Stages.map(st => ({
+        key: st.id,
+        label: isEn.value ? `Chapter ${st.number}` : `章节 ${st.number}`,
+        target: stageTitle(st),
+        detail: stageTitle(st),
+        towerFloors: st.summary.towerFloorsHit,
+        status: isEn.value
+          ? `${st.summary.battleCount} clears · +${st.summary.gemsEarned} gems`
+          : `${st.summary.battleCount} 首通 · +${st.summary.gemsEarned} 宝石`
+      })),
+      {
+        key: 'all',
+        label: isEn.value ? `Full Route (${v7Stages.length} Chapters)` : `全程总览（${v7Stages.length} 章）`,
+        target: isEn.value ? `All ${totalClears} elite clears & 5-track matrix` : `全部 ${totalClears} 场首通与 5 轨总览`,
+        detail: '',
+        status: '',
+        towerFloors: []
+      }
+    ];
+  }
+  return [
+    {
+      key: 'opening', label: isEn.value ? 'Initial Node: Bare R0' : '初始节点：裸 R0',
+      target: '', detail: '', status: '', towerFloors: openingTowerFloors
+    },
+    ...stages.map(stage => ({
+      key: stage.key,
+      label: stageLabel(stage),
+      target: stageTitleText(stage),
+      detail: stageTitleText(stage, true),
+      towerFloors: stage.numbers.length || stage.ugFloors.length ? stage.towerFloors : [],
+      status: stage.swapCount
+        ? (isEn.value ? `${stage.swapCount} swaps` : `${stage.swapCount} 队换人`)
+        : ''
+    })),
+    { key: 'all', label: isEn.value ? 'Full Route' : '全程总览', target: '', detail: '', status: '', towerFloors: [] }
+  ];
+});
+
+const activeStageChoice = computed(() => stageChoices.value.find(stage => stage.key === activeStageKey.value) ?? stageChoices.value[0]);
 const activeStageLabel = computed(() => activeStageChoice.value.label);
 const resourceHeading = computed(() => {
+  if (useChapterFlow) {
+    if (activeStageKey.value === 'opening') {
+      return isEn.value ? 'Baseline — Resource Yields & Opening Teams' : '初始状态——开局收益与阵容';
+    }
+    if (activeStageKey.value === 'all') {
+      return isEn.value ? 'Full Route — Final Yields & Teams' : '全程总览——终态收益与阵容';
+    }
+    const st = activeV7Stage.value;
+    if (st) {
+      return chapterSnapMode.value === 'before'
+        ? (isEn.value ? `Chapter ${st.number} — Before Chapter` : `章节 ${st.number}——章节前状态`)
+        : (isEn.value ? `Chapter ${st.number} — After Chapter` : `章节 ${st.number}——完成后状态`);
+    }
+  }
   let label = activeStageLabel.value;
   if (selectedStep.value) {
     label = stepLabel(selectedStep.value);
@@ -630,6 +1034,7 @@ const resourceHeading = computed(() => {
 });
 
 const viewedStage = computed<RouteStage | null>(() => {
+  if (useChapterFlow) return null;
   if (activeStageKey.value === 'all') return null;
   if (activeStageKey.value === 'opening') return stages[0] ?? null;
   return stages.find(s => s.key === activeStageKey.value) ?? stages[0] ?? null;
@@ -641,14 +1046,25 @@ const stageClearTeams = computed(() => (viewedStage.value?.unlockIds ?? []).map(
   const gate = forms.get(id)!;
   const team = clear.builds.map(build => {
     const taste = clearTastePcts[build.t];
-    const pair = gate.members.find(member => member.id === build.id)!.pair;
+    const pair = gate.members.find(member => member.id === build.id)?.pair ?? data.tastePairs?.[build.id] ?? ['atk', 'spa'];
     return { id: build.id, training: clearTraining(build.r, taste, pair) };
   });
   return { clear, team };
 }));
 
-// Active progress node driving Top KPIs & Resource Mode Squads
+// Active progress node / column driving Top KPIs & Resource Mode Squads
 const activeProgressNode = computed<TrackNode | null>(() => {
+  if (useChapterFlow) {
+    if (activeStageKey.value === 'opening') return null;
+    if (activeStageKey.value === 'all') return allTrackNodes[allTrackNodes.length - 1] ?? null;
+    const st = activeV7Stage.value;
+    if (!st) return null;
+    const colLimit = chapterSnapMode.value === 'before'
+      ? (st.number === 1 ? 0 : v7Stages[st.number - 2].endCol)
+      : st.endCol;
+    if (colLimit <= 0) return null;
+    return [...allTrackNodes].reverse().find(n => n.col <= colLimit) ?? null;
+  }
   if (selectedStep.value) return selectedStep.value;
   if (activeStageKey.value === 'opening') return null;
   if (activeStageKey.value === 'all') return allTrackNodes[allTrackNodes.length - 1] ?? null;
@@ -663,37 +1079,67 @@ const ugMilestoneStatus = computed(() => ugMilestones.map(milestone => ({
 const weekendCount = data.baseline.blocDetails.filter((boss: any) => boss.weekendR5Pct >= 80).length;
 const formatXp = (xp: number) => (isEn.value ? `${(xp / 1e6).toFixed(2)}M` : `${(xp / 1e4).toFixed(0)}万`);
 
-// Live progress snapshot: updates ALL 4 KPIs + all 3 resource modes (with Underground paired by cavern)
+// Live progress snapshot: updates ALL KPIs + all 3 resource modes (supports Chapter Before/After toggle in v7)
 const progressSnapshot = computed(() => {
   const activeNode = activeProgressNode.value;
   const activeCol = activeNode?.col ?? 0;
-  const isInitial = activeNode === null;
-  const isFullSnapshot = activeStageKey.value === 'all' && !selectedStep.value;
+  const v7St = activeV7Stage.value;
+  const isChapterBefore = Boolean(useChapterFlow && v7St && chapterSnapMode.value === 'before');
+  const isInitial = useChapterFlow
+    ? (activeStageKey.value === 'opening' || (isChapterBefore && v7St?.number === 1))
+    : activeNode === null;
+  const isFullSnapshot = activeStageKey.value === 'all' && (!selectedStep.value || useChapterFlow);
   const stageMilestones = selectedStep.value ? null : viewedStage.value?.milestoneNodeUids;
   const includesNode = (node: TrackNode) =>
-    node.col < activeCol || node.uid === activeNode?.uid ||
-    (node.col === activeCol && (isFullSnapshot || stageMilestones?.has(node.uid)));
+    useChapterFlow
+      ? node.col <= activeCol
+      : (node.col < activeCol || node.uid === activeNode?.uid ||
+        (node.col === activeCol && (isFullSnapshot || stageMilestones?.has(node.uid))));
 
-  // 1. Live KPIs (from node.kpi when available, falling back to baseline)
-  const baseKpi: NodeKpi = {
+  const openingBaseKpi: NodeKpi = {
     ugDailyShards: data.baseline.ugTotalDailyShards,
     ugDailyRealShards: data.baseline.ugDailyRealShards,
+    ugSlots: data.baseline.ugSlots,
+    ugDailyTripCap: data.baseline.ugDailyTripCap,
     candyDailyXp: data.baseline.candyAvgDailyXp,
     blocDailyCubes: data.baseline.blocAvgDailyCubes,
     blocDailyRainbow: data.baseline.blocAvgDailyRainbow,
     blocSteadyR5Count: data.baseline.blocSteadyR5Count,
     towerAvgFloor: data.baseline.towerAvgFloor,
     towerWeeklyBp: data.baseline.towerWeeklyBp,
-    towerEggs: data.baseline.towerEggs
+    towerEggs: data.baseline.towerEggs,
+    eliteZoneCleared: data.baseline.eliteZoneCleared,
+    eliteZoneTotal: data.baseline.eliteZoneTotal,
+    eliteZoneGemClears: data.baseline.eliteZoneGemClears,
+    eliteLeagueCleared: data.baseline.eliteLeagueCleared,
+    eliteLeagueTotal: data.baseline.eliteLeagueTotal,
+    eliteGemsEarned: data.baseline.eliteGemsEarned
   };
-  const nodeKpi = activeNode?.kpi ?? baseKpi;
-  const kpi = isFullSnapshot ? {
-    ...nodeKpi,
-    blocSteadyR5Count: allTrackNodes.reduce((count, node) =>
-      Math.max(count, node.kpi?.blocSteadyR5Count ?? 0), baseKpi.blocSteadyR5Count)
-  } : nodeKpi;
+
+  let baseKpi: NodeKpi = openingBaseKpi;
+  let kpi: NodeKpi;
+  if (useChapterFlow) {
+    if (activeStageKey.value === 'opening') {
+      kpi = openingBaseKpi;
+    } else if (activeStageKey.value === 'all') {
+      kpi = v7Stages[v7Stages.length - 1].afterKpi;
+    } else if (v7St) {
+      baseKpi = v7St.beforeKpi;
+      kpi = chapterSnapMode.value === 'before' ? v7St.beforeKpi : v7St.afterKpi;
+    } else {
+      kpi = openingBaseKpi;
+    }
+  } else {
+    const nodeKpi = activeNode?.kpi ?? openingBaseKpi;
+    kpi = isFullSnapshot ? {
+      ...nodeKpi,
+      blocSteadyR5Count: allTrackNodes.reduce((count, node) =>
+        Math.max(count, node.kpi?.blocSteadyR5Count ?? 0), openingBaseKpi.blocSteadyR5Count)
+    } : nodeKpi;
+  }
+
   const realShards = kpi.ugDailyRealShards ?? (data.schemaVersion === 4
-    ? Math.round((kpi.ugDailyShards / Math.max(1, baseKpi.ugDailyShards)) * 197)
+    ? Math.round((kpi.ugDailyShards / Math.max(1, openingBaseKpi.ugDailyShards)) * 197)
     : undefined);
 
   // 2. Per-Pokémon cumulative Rank & Taste state up to activeCol
@@ -713,21 +1159,38 @@ const progressSnapshot = computed(() => {
     }
   }
 
-  // 3. Clone baseline teams for all 3 modes (v6 drives live yields/floors/lineups directly from stageSnapshots!)
+  // 3. Drive live yields/floors/lineups directly from stageSnapshots (Before vs After in v7!)
   const stageSnapshots: any[] = data.stageSnapshots ?? [];
-  const activeStageSnap = !isInitial && stageSnapshots.length
-    ? (isFullSnapshot
-        ? stageSnapshots[stageSnapshots.length - 1]
-        : [...stageSnapshots].reverse().find((s: any) => s.col <= activeCol) ?? stageSnapshots[0])
-    : null;
+  let activeStageSnap: any = null;
+  let compareSnap: any = null;
+  if (useChapterFlow && stageSnapshots.length) {
+    if (activeStageKey.value === 'opening') {
+      activeStageSnap = stageSnapshots[0];
+      compareSnap = stageSnapshots[0];
+    } else if (activeStageKey.value === 'all') {
+      activeStageSnap = stageSnapshots[stageSnapshots.length - 1];
+      compareSnap = stageSnapshots[0];
+    } else if (v7St) {
+      const idx = chapterSnapMode.value === 'before' ? v7St.beforeSnapshotIdx : v7St.afterSnapshotIdx;
+      activeStageSnap = stageSnapshots[idx] ?? stageSnapshots[0];
+      compareSnap = stageSnapshots[v7St.beforeSnapshotIdx] ?? stageSnapshots[0];
+    }
+  } else if (!isInitial && stageSnapshots.length) {
+    activeStageSnap = isFullSnapshot
+      ? stageSnapshots[stageSnapshots.length - 1]
+      : [...stageSnapshots].reverse().find((s: any) => s.col <= activeCol) ?? stageSnapshots[0];
+  }
 
   const ugBaseBySlot = new Map<number, any>();
   data.baseline.ugDetails.forEach((u: any, idx: number) => ugBaseBySlot.set(u.slot ?? idx, u));
+  const ugCompareBySlot = new Map<number, any>();
+  (compareSnap?.ugDetails ?? []).forEach((u: any, idx: number) => ugCompareBySlot.set(u.slot ?? idx, u));
 
   const ug = activeStageSnap?.ugDetails?.length
     ? activeStageSnap.ugDetails.map((snapU: any, idx: number) => {
         const baseU = ugBaseBySlot.get(snapU.slot ?? idx) ?? data.baseline.ugDetails[idx];
-        const openingIds = (baseU?.team ?? []).map((m: any) => m.id) as number[];
+        const compU = ugCompareBySlot.get(snapU.slot ?? idx);
+        const openingIds = (compU?.ids ?? (baseU?.team ?? []).map((m: any) => m.id)) as number[];
         const currentIds = [...(snapU.ids ?? openingIds)] as number[];
         return {
           ...baseU,
@@ -751,8 +1214,9 @@ const progressSnapshot = computed(() => {
       }));
 
   const candySnapMap = new Map<string, any>((activeStageSnap?.candyDetails ?? []).map((c: any) => [c.type, c]));
+  const candyCompMap = new Map<string, any>((compareSnap?.candyDetails ?? []).map((c: any) => [c.type, c]));
   const candy = data.baseline.candyDetails.map((c: any) => {
-    const openingIds = c.team.map((m: any) => m.id) as number[];
+    const openingIds = (candyCompMap.get(c.type)?.ids ?? c.team.map((m: any) => m.id)) as number[];
     const snapC = candySnapMap.get(c.type);
     const currentIds = snapC?.ids ? ([...snapC.ids] as number[]) : [...openingIds];
     return {
@@ -767,8 +1231,9 @@ const progressSnapshot = computed(() => {
   });
 
   const blocSnapMap = new Map<number, any>((activeStageSnap?.blocDetails ?? []).map((b: any) => [Number(b.bossId), b]));
+  const blocCompMap = new Map<number, any>((compareSnap?.blocDetails ?? []).map((b: any) => [Number(b.bossId), b]));
   const bloc = data.baseline.blocDetails.map((b: any) => {
-    const openingIds = b.team.map((m: any) => m.id) as number[];
+    const openingIds = (blocCompMap.get(Number(b.bossId))?.ids ?? b.team.map((m: any) => m.id)) as number[];
     const snapB = blocSnapMap.get(Number(b.bossId));
     const currentIds = snapB?.ids ? ([...snapB.ids] as number[]) : [...openingIds];
     return {
@@ -828,7 +1293,6 @@ const progressSnapshot = computed(() => {
       }
     }
   } else {
-    // Annotate which clear introduced newly unlocked forms in the active snapshot
     for (const clear of appliedClears) {
       for (const u of ug) if (u.currentIds.includes(clear.id)) u.unlockedBy = clear.id;
       for (const c of candy) if (c.currentIds.includes(clear.id)) c.unlockedBy = clear.id;
@@ -858,11 +1322,11 @@ const progressSnapshot = computed(() => {
       return {
         id,
         nameZh: pIndex[String(id)]?.nameZh || String(id),
-        isNew: !isInitial && !openSet.has(id),
+        isNew: !isInitial && !isChapterBefore && !openSet.has(id),
         training
       };
     });
-    const replaced = isInitial ? [] : openingIds.filter(id => !curSet.has(id));
+    const replaced = isInitial || isChapterBefore ? [] : openingIds.filter(id => !curSet.has(id));
     return { team, replaced };
   };
 
@@ -912,12 +1376,403 @@ const progressSnapshot = computed(() => {
   };
 });
 
+// Chapter Execution Flow Helpers (v7)
+function stepUiKey(stageId: string, stepNo: number) {
+  return `${stageId}:${stepNo}`;
+}
+
+function isStepExpanded(stageId: string, stepNo: number) {
+  return expandedStepKeys.value.has(stepUiKey(stageId, stepNo));
+}
+
+function toggleStepExpanded(stageId: string, stepNo: number) {
+  const key = stepUiKey(stageId, stepNo);
+  const next = new Set(expandedStepKeys.value);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  expandedStepKeys.value = next;
+}
+
+function getStepFilter(stageId: string, stepNo: number) {
+  return stepWaveFilters.value[stepUiKey(stageId, stepNo)] ?? { mode: 'all' as const, odds: 'all' as const };
+}
+
+function setStepFilter(stageId: string, stepNo: number, patch: Partial<{ mode: 'all' | 'zone' | 'league'; odds: 'all' | 'high' | 'mid' | 'low' }>) {
+  const key = stepUiKey(stageId, stepNo);
+  const prev = getStepFilter(stageId, stepNo);
+  stepWaveFilters.value = { ...stepWaveFilters.value, [key]: { ...prev, ...patch } };
+}
+
+function battlePhaseLabel(phase?: string) {
+  switch (phase) {
+    case 'pre': return isEn.value ? 'Pre-Training' : '战前首通';
+    case 'post_unlock': return isEn.value ? 'Post-Unlock Sweep' : '解锁后扫荡';
+    case 'post': return isEn.value ? 'Post-Training Sweep' : '战后扫荡';
+    default: return isEn.value ? 'Mid-Chapter' : '阶段首通';
+  }
+}
+
+function waveGemEntries(counts?: Record<string, number>) {
+  return Object.entries(counts ?? {})
+    .map(([type, count]) => ({ type, count }))
+    .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+}
+
+function stepClearsList(step: V7StageStep): EliteClearEntry[] {
+  return (step.clearKeys ?? [])
+    .map(k => eliteClearsByKey.get(k))
+    .filter((e): e is EliteClearEntry => Boolean(e));
+}
+
+function filteredWaveClears(stageId: string, step: V7StageStep): EliteClearEntry[] {
+  const list = stepClearsList(step);
+  const f = getStepFilter(stageId, step.stepNo);
+  return list.filter(e => {
+    if (f.mode !== 'all' && e.mode !== f.mode) return false;
+    if (f.odds !== 'all' && retryBand(e.winRate) !== f.odds) return false;
+    return true;
+  });
+}
+
+function shortClearTitle(entry: EliteClearEntry) {
+  const tierRoman = ['I', 'II', 'III', 'IV', 'V'][entry.tier - 1] ?? String(entry.tier);
+  if (entry.mode === 'league' && entry.region) {
+    const meta = leagueMetaByRegion.get(entry.region);
+    const rName = meta ? (isEn.value ? `${meta.regionEn} League` : `${meta.regionZh}联盟`) : regionName(entry.region);
+    return `${rName} ${tierRoman}`;
+  }
+  return entry.foeId != null ? `${monDisplayName(entry.foeId)} ${tierRoman}` : entry.nameZh;
+}
+
+function unlockBattleEntry(step: V7StageStep): EliteClearEntry | null {
+  return step.clearKey ? (eliteClearsByKey.get(step.clearKey) ?? null) : null;
+}
+
+function stepTrainingNodes(step: V7StageStep): TrackNode[] {
+  return (step.nodeUids ?? [])
+    .map(uid => nodesByUid.get(uid))
+    .filter((n): n is TrackNode => Boolean(n));
+}
+
+function trackIcon(track: TrackNode['track']) {
+  const icons: Record<TrackNode['track'], string> = {
+    gem: '💎', rainbow: '🌈', spicy: '🌶️', dry: '🍇', exp: '🍬'
+  };
+  return icons[track];
+}
+
+function trackShortName(track: TrackNode['track']) {
+  const names: Record<TrackNode['track'], [string, string]> = {
+    gem: ['升阶', 'Rank'], rainbow: ['开味', 'Open'], spicy: ['辣味', 'Spicy'], dry: ['涩味', 'Dry'], exp: ['练满', 'Lv.100']
+  };
+  return names[track][Number(isEn.value)];
+}
+
+function waveTrackCounts(step: V7StageStep) {
+  const order: TrackNode['track'][] = ['exp', 'gem', 'rainbow', 'spicy', 'dry'];
+  const map = new Map<TrackNode['track'], number>();
+  for (const n of stepTrainingNodes(step)) {
+    map.set(n.track, (map.get(n.track) ?? 0) + 1);
+  }
+  return order.filter(k => map.has(k)).map(k => ({ track: k, icon: trackIcon(k), label: trackShortName(k), count: map.get(k)! }));
+}
+
+function inlineMilestonesForNode(step: V7StageStep, uid: string) {
+  return (step.inlineMilestones ?? []).filter(m => m.afterNodeUid === uid);
+}
+
+function stepBreakthrough(step: V7StageStep): UgBreakthrough | null {
+  return step.btUid ? (ugBreakthroughByUid.get(step.btUid) ?? null) : null;
+}
+
+function v7StageOfNode(node: TrackNode): V7Stage | null {
+  return v7Stages.find(st => node.col >= st.startCol && node.col <= st.endCol) ?? null;
+}
+
+function toggleFlowNode(node: TrackNode) {
+  if (selectedStep.value?.uid === node.uid) {
+    selectedStep.value = null;
+  } else {
+    selectedStep.value = node;
+  }
+}
+
+const chapterDeltaBadges = computed(() => {
+  const st = activeV7Stage.value;
+  if (!st) return [];
+  const list: { key: string; label: string; tone?: string }[] = [];
+  const ugDiff = st.afterKpi.ugDailyShards - st.beforeKpi.ugDailyShards;
+  list.push({
+    key: 'ug',
+    label: isEn.value
+      ? `UG ${st.beforeKpi.ugDailyShards.toLocaleString()}→${st.afterKpi.ugDailyShards.toLocaleString()} eq./d${ugDiff > 0 ? ` (+${ugDiff.toLocaleString()})` : ''}`
+      : `地下 ${st.beforeKpi.ugDailyShards.toLocaleString()}→${st.afterKpi.ugDailyShards.toLocaleString()} 等效/日${ugDiff > 0 ? ` (+${ugDiff.toLocaleString()})` : ''}`
+  });
+  const r5Before = st.beforeKpi.blocSteadyR5Count;
+  const r5After = st.afterKpi.blocSteadyR5Count;
+  if (r5After > r5Before) {
+    list.push({
+      key: 'r5',
+      tone: 'ok',
+      label: isEn.value
+        ? `Steady R5 ${r5Before}→${r5After}/${data.baseline.blocTotalCount}`
+        : `方块稳 5 阶 ${r5Before}→${r5After}/${data.baseline.blocTotalCount}`
+    });
+  }
+  if (st.summary.unlocks.length) {
+    list.push({
+      key: 'unlocks',
+      tone: 'brand',
+      label: isEn.value
+        ? `Unlock ${st.summary.unlocks.map(id => monDisplayName(id)).join(' & ')}`
+        : `解锁 ${st.summary.unlocks.map(id => monDisplayName(id)).join('、')}`
+    });
+  }
+  if (st.summary.ugSlotBought) {
+    list.push({
+      key: 'slot',
+      tone: 'warn',
+      label: isEn.value ? 'UG Slot 4 (10→12 trips/d)' : '地下第 4 槽（10→12 趟/日）'
+    });
+  }
+  if (st.summary.ugFloorsHit.length) {
+    list.push({
+      key: 'ugf',
+      tone: 'ok',
+      label: isEn.value
+        ? `UG ${st.summary.ugFloorsHit.map(f => `${f}F`).join(' / ')}`
+        : `地下 ${st.summary.ugFloorsHit.map(f => `${f}F`).join(' / ')}`
+    });
+  }
+  if (st.summary.towerFloorsHit.length) {
+    list.push({
+      key: 'tower',
+      tone: 'brand',
+      label: isEn.value
+        ? `Tower ${st.summary.towerFloorsHit.map(f => `${f}F`).join(' / ')}`
+        : `对战塔 ${st.summary.towerFloorsHit.map(f => `${f}F`).join(' / ')}`
+    });
+  }
+  list.push({
+    key: 'elites',
+    label: isEn.value
+      ? `${st.summary.battleCount} clears (+${st.summary.gemsEarned} T3 gems)`
+      : `首通 ${st.summary.battleCount} 场（+${st.summary.gemsEarned} 宝石）`
+  });
+  return list;
+});
+
 const towerDelta = computed(() => {
   const { kpi, baseKpi } = progressSnapshot.value;
   return kpi.towerAvgFloor != null && baseKpi.towerAvgFloor != null
     ? kpi.towerAvgFloor - baseKpi.towerAvgFloor
     : 0;
 });
+
+const ugDeltaPct = computed(() => {
+  const { kpi, baseKpi } = progressSnapshot.value;
+  if (!baseKpi.ugDailyShards || kpi.ugDailyShards <= baseKpi.ugDailyShards) return null;
+  return (((kpi.ugDailyShards - baseKpi.ugDailyShards) / baseKpi.ugDailyShards) * 100).toFixed(1);
+});
+
+const stageBreakthroughs = computed(() => {
+  if (!ugBreakthroughs.length) return [];
+  const activeCol = activeProgressNode.value?.col ?? 0;
+  if (activeStageKey.value === 'opening' && !selectedStep.value) return [];
+  return ugBreakthroughs.filter(bt => bt.col <= activeCol);
+});
+
+const eliteStageRange = computed(() => {
+  if (focusedEliteNodeUid.value) {
+    return { mode: 'node' as const, uid: focusedEliteNodeUid.value, minCol: 0, maxCol };
+  }
+  if (selectedStep.value) {
+    return { mode: 'node' as const, uid: selectedStep.value.uid, minCol: 0, maxCol: selectedStep.value.col };
+  }
+  if (activeStageKey.value === 'opening') {
+    return { mode: 'opening' as const, uid: null, minCol: 0, maxCol: 0 };
+  }
+  if (activeStageKey.value === 'all') {
+    return { mode: 'all' as const, uid: null, minCol: 0, maxCol };
+  }
+  const st = viewedStage.value;
+  if (!st) return { mode: 'all' as const, uid: null, minCol: 0, maxCol };
+  return {
+    mode: 'stage' as const,
+    uid: null,
+    minCol: st.startCol === 1 ? 0 : st.startCol,
+    maxCol: st.endCol
+  };
+});
+
+const eliteStageFiltered = computed(() => {
+  if (!eliteClears.length) return [];
+  if (useChapterFlow) {
+    if (focusedEliteNodeUid.value) {
+      return eliteClears.filter(entry => entry.afterUid === focusedEliteNodeUid.value);
+    }
+    if (eliteLookupStage.value !== 'all') {
+      const targetNo = Number(eliteLookupStage.value);
+      return eliteClears.filter(entry => stageNumberByClearKey.get(entry.key) === targetNo);
+    }
+    return eliteClears;
+  }
+  const range = eliteStageRange.value;
+  if (range.mode === 'node' && range.uid) {
+    return eliteClears.filter(entry => entry.afterUid === range.uid);
+  }
+  if (range.mode === 'opening') {
+    return eliteClears.filter(entry => entry.col === 0);
+  }
+  if (eliteDrawerScope.value === 'cumulative' || range.mode === 'all') {
+    return eliteClears.filter(entry => entry.col <= range.maxCol);
+  }
+  return eliteClears.filter(entry => entry.col >= range.minCol && entry.col <= range.maxCol);
+});
+
+const eliteVisibleEntries = computed(() => {
+  const mode = eliteDrawerMode.value;
+  const odds = eliteOddsFilter.value;
+  return eliteStageFiltered.value.filter(entry => {
+    if (entry.mode !== mode) return false;
+    if (odds !== 'all' && retryBand(entry.winRate) !== odds) return false;
+    return true;
+  });
+});
+
+const eliteStageSummary = computed(() => {
+  const list = eliteStageFiltered.value;
+  const zoneList = list.filter(e => e.mode === 'zone');
+  const leagueList = list.filter(e => e.mode === 'league');
+  const gemMap = new Map<string, number>();
+  let totalGems = 0;
+  for (const e of list) {
+    if (e.gemType) {
+      totalGems++;
+      gemMap.set(e.gemType, (gemMap.get(e.gemType) ?? 0) + 1);
+    }
+  }
+  const gemTypes = [...gemMap.entries()]
+    .map(([type, count]) => ({ type, count }))
+    .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+  return {
+    total: list.length,
+    zoneCount: zoneList.length,
+    leagueCount: leagueList.length,
+    totalGems,
+    gemTypes
+  };
+});
+
+const groupedZoneClears = computed(() => {
+  const byBoss = new Map<number, { foeId: number; entries: EliteClearEntry[]; firstEvent: number }>();
+  for (const entry of eliteVisibleEntries.value) {
+    if (entry.mode !== 'zone' || entry.foeId == null) continue;
+    let group = byBoss.get(entry.foeId);
+    if (!group) {
+      group = { foeId: entry.foeId, entries: [], firstEvent: entry.eventIndex };
+      byBoss.set(entry.foeId, group);
+    }
+    group.entries.push(entry);
+  }
+  return [...byBoss.values()]
+    .map(g => ({ ...g, entries: g.entries.sort((a, b) => a.tier - b.tier) }))
+    .sort((a, b) => a.firstEvent - b.firstEvent);
+});
+
+const groupedLeagueClears = computed(() => {
+  const order = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'];
+  const byRegion = new Map<string, EliteClearEntry[]>();
+  for (const entry of eliteVisibleEntries.value) {
+    if (entry.mode !== 'league' || !entry.region) continue;
+    const list = byRegion.get(entry.region) ?? [];
+    list.push(entry);
+    byRegion.set(entry.region, list);
+  }
+  return order
+    .filter(r => byRegion.has(r))
+    .map(region => ({
+      region,
+      meta: leagueMetaByRegion.get(region) ?? null,
+      entries: (byRegion.get(region) ?? []).sort((a, b) => a.tier - b.tier)
+    }));
+});
+
+function openEliteDrawerFromKpi() {
+  focusedEliteNodeUid.value = null;
+  if (useChapterFlow && activeV7Stage.value) {
+    eliteLookupStage.value = String(activeV7Stage.value.number);
+  } else {
+    eliteLookupStage.value = 'all';
+  }
+  eliteDrawerOpen.value = true;
+  if (eliteStageSummary.value.zoneCount === 0 && eliteStageSummary.value.leagueCount > 0) {
+    eliteDrawerMode.value = 'league';
+  }
+  nextTick(() => {
+    document.getElementById('elite-harvest-drawer')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+}
+
+function openEliteBatchForNode(node: TrackNode) {
+  focusedEliteNodeUid.value = node.uid;
+  eliteOddsFilter.value = 'all';
+  const entries = eliteClears.filter(e => e.afterUid === node.uid);
+  const hasZone = entries.some(e => e.mode === 'zone');
+  const hasLeague = entries.some(e => e.mode === 'league');
+  if (!hasZone && hasLeague) eliteDrawerMode.value = 'league';
+  else if (hasZone) eliteDrawerMode.value = 'zone';
+  eliteDrawerOpen.value = true;
+  nextTick(() => {
+    document.getElementById('elite-harvest-drawer')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+}
+
+async function jumpToV7Chapter(stageNo: number) {
+  const st = v7Stages.find(s => s.number === stageNo);
+  if (!st) return;
+  await selectStage(st.id);
+  nextTick(() => {
+    document.getElementById('chapter-flow-section')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+}
+
+async function jumpToPrepNode(afterUid: string | null) {
+  focusedEliteNodeUid.value = null;
+  if (!afterUid) {
+    await selectStage(useChapterFlow ? v7Stages[0].id : 'opening');
+    document.getElementById(useChapterFlow ? 'chapter-flow-section' : 'resource-squads')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    return;
+  }
+  const node = nodesByUid.get(afterUid);
+  if (!node) return;
+  if (useChapterFlow) {
+    const st = v7StageOfNode(node);
+    if (st) {
+      await selectStage(st.id);
+      selectedStep.value = node;
+      await nextTick();
+      const flowEl = document.getElementById(`flow-node-${node.uid}`);
+      if (flowEl) {
+        flowEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        return;
+      }
+    }
+    fullTrackOverviewOpen.value = true;
+    selectedStep.value = node;
+    await nextTick();
+    document.getElementById(`step-${node.uid}`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+    return;
+  }
+  const targetStage = stages.find(st => node.col >= st.startCol && node.col <= st.endCol);
+  if (targetStage && activeStageKey.value !== targetStage.key && activeStageKey.value !== 'all') {
+    await selectStage(targetStage.key);
+  }
+  selectedStep.value = node;
+  await nextTick();
+  const el = document.getElementById(`step-${node.uid}`);
+  el?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+}
 
 function bpConversion(kpi: NodeKpi) {
   const parts: string[] = [];
@@ -1031,13 +1886,12 @@ function onResourceTabKeydown(event: KeyboardEvent, index: number) {
   document.getElementById(`resource-tab-${key}`)?.focus();
 }
 
-// Local compact 4-track layout for the currently viewed Stage (or full route if 'all')
-// Packs each track densely left-to-right while strictly preserving mono > same-stage rainbow
+// Full 5-track causal layout (v7 always uses strictly causal global cols without local inversion)
 const trackLayout = computed(() => {
   const stage = viewedStage.value;
-  const isFull = activeStageKey.value === 'all';
-  const minCol = stage ? stage.startCol : 1;
-  const maxLocalCol = stage ? stage.endCol : maxCol;
+  const isFull = useChapterFlow || activeStageKey.value === 'all';
+  const minCol = stage && !useChapterFlow ? stage.startCol : 1;
+  const maxLocalCol = stage && !useChapterFlow ? stage.endCol : maxCol;
 
   const filterTrack = (key: 'gem' | 'rainbow' | 'spicy' | 'dry') =>
     (data.grid.tracks[key] as TrackNode[]).filter(n => n.col >= minCol && n.col <= maxLocalCol);
@@ -1055,7 +1909,6 @@ const trackLayout = computed(() => {
     const remap = new Map(used.map((c, idx) => [c, idx + 1]));
     for (const n of allTrackNodes) localCols.set(n.uid, remap.get(n.col)!);
   } else {
-    // Pack each track compactly left-to-right; keep mono strictly right of same-stage rainbow open
     gemNodes.forEach((n, idx) => localCols.set(n.uid, idx + 1));
     const localRainbowCol = new Map<number, number>();
     rainbowNodes.forEach((n, idx) => {
@@ -1116,14 +1969,15 @@ const trackLayout = computed(() => {
     allConfigs.push({
       key: 'exp',
       icon: '🍬',
-      title: isEn.value ? 'EXP & Re-level Track' : '经验练级线',
-      sub: isEn.value ? 'Rank Re-level · Tower Roster' + (isV5 ? ' · Elite Prep' : '')
-        : '升阶重练 · 对战塔扩充' + (isV5 ? ' · 精英备战' : ''),
+      title: isEn.value ? (useChapterFlow ? 'Lv. 1→100 Prep Track' : 'EXP & Re-level Track') : (useChapterFlow ? 'Lv.1→100 拉新线' : '经验练级线'),
+      sub: isEn.value
+        ? (useChapterFlow ? `New Lv. 100 units (${localExpNodes.length})` : 'Rank Re-level · Tower Roster' + (isV5 ? ' · Elite Prep' : ''))
+        : (useChapterFlow ? `新增满级（${localExpNodes.length}）` : '升阶重练 · 对战塔扩充' + (isV5 ? ' · 精英备战' : '')),
       nodes: localExpNodes
     });
   }
 
-  const tracks = allConfigs.filter(track => isFull || track.key === 'exp' || track.nodes.length > 0);
+  const tracks = allConfigs.filter(track => track.nodes.length > 0 || (!useChapterFlow && (isFull || track.key === 'exp')));
   const colCount = Math.max(1, ...[...localCols.values()]);
 
   return {
@@ -1206,6 +2060,14 @@ function clearStep() {
 
 async function selectStage(key: string) {
   activeStageKey.value = key;
+  focusedEliteNodeUid.value = null;
+  if (useChapterFlow) {
+    chapterSnapMode.value = 'after';
+    expandedStepKeys.value = new Set();
+    if (key === 'opening') previewExpanded.value = true;
+    else previewExpanded.value = false;
+    if (key === 'all') fullTrackOverviewOpen.value = true;
+  }
   clearStep();
   isDragging.value = false;
   dragMoved = false;
@@ -1315,11 +2177,24 @@ function scrollToYields() {
 }
 
 async function focusStageClear(form: number) {
-  const stage = stages.find(stage => stage.unlockIds.includes(form))!;
+  if (useChapterFlow) {
+    const st = v7Stages.find(s => s.summary.unlocks.includes(form));
+    if (st) {
+      if (activeStageKey.value !== st.id) await selectStage(st.id);
+      await nextTick();
+      const target = document.getElementById(`flow-unlock-${form}`);
+      if (target) {
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        return;
+      }
+    }
+  }
+  const stage = stages.find(stage => stage.unlockIds.includes(form));
+  if (!stage) return;
   if (activeStageKey.value !== stage.key) await selectStage(stage.key);
-  const target = document.getElementById(`growth-clear-${form}`)!;
-  target.focus({ preventScroll: true });
-  target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  const target = document.getElementById(`growth-clear-${form}`);
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
 function scrollStep(dir: -1 | 1) {
@@ -1396,7 +2271,23 @@ onUnmounted(() => {
 <template>
   <div class="gr-wrap">
     <aside class="gr-eligibility">
-      <div>
+      <div v-if="isV7 && opening">
+        <strong>{{ isEn ? 'Requirements' : '适用条件' }}</strong> ·
+        {{ isEn
+          ? `Lv. 100 · Bare R0 · Non-Shiny · No Taste · ${opening.boxCount} Pokémon (${opening.regularCount} regular + ${opening.legendCount} legendary/mythical, 0 locked forms) · ${opening.ugSlots} UG slots (${opening.dailyTripCap} trips/day) · 0 Real Shards`
+          : `Lv.100 · 全 R0 · 非异色 · 无口味 · ${opening.boxCount} 宠（${opening.regularCount} 常规 + ${opening.legendCount} 传说/幻兽，0 锁定形态） · ${opening.ugSlots} 地下槽（每日 ${opening.dailyTripCap} 趟） · 真碎片 0` }}
+        <button
+          type="button"
+          class="gr-opening-toggle"
+          aria-controls="growth-opening-carryover"
+          :aria-expanded="openingCarryoverExpanded"
+          @click="openingCarryoverExpanded = !openingCarryoverExpanded"
+        >
+          {{ isEn ? 'Opening Carryover' : '查看开局结余' }}
+          <span aria-hidden="true">{{ openingCarryoverExpanded ? '▴' : '▾' }}</span>
+        </button>
+      </div>
+      <div v-else>
         <strong>{{ isEn ? 'Requirements' : '适用条件' }}</strong> ·
         {{ isEn
           ? 'Lv. 100 · Non-Shiny · No Taste · Standard Legendaries +'
@@ -1405,6 +2296,7 @@ onUnmounted(() => {
           {{ index ? (isEn ? ', ' : '、') : '' }}{{ monDisplayName(form) }}
         </template>
         <button
+          v-if="openingGate"
           type="button"
           class="gr-opening-toggle"
           aria-controls="growth-opening-clear"
@@ -1418,11 +2310,48 @@ onUnmounted(() => {
       <nav class="gr-related-links" :aria-label="isEn ? 'Related guides' : '相关指南'">
         <a :href="withBase(localePath('/guide/shiny-priority'))">{{ isEn ? 'Shiny Picks' : '异色推荐' }}</a>
         <span aria-hidden="true">·</span>
-        <a :href="withBase(localePath('/guide/legendary-challenges'))">{{ isEn ? 'Legendary Challenges' : '神兽挑战' }}</a>
+        <a :href="withBase(localePath('/guide/legendary-challenges'))">{{ isEn ? 'Elite Challenges' : '精英挑战' }}</a>
         <span aria-hidden="true">·</span>
         <a :href="withBase(localePath('/guide/legendary-route'))">{{ isEn ? 'Zero-to-All Legendaries' : '从零神兽' }}</a>
+        <template v-if="isV7">
+          <span aria-hidden="true">·</span>
+          <a :href="withBase(localePath('/guide/world-boss'))">{{ isEn ? 'World Boss' : '世界首领' }}</a>
+        </template>
       </nav>
       <section
+        v-if="isV7 && opening"
+        v-show="openingCarryoverExpanded"
+        id="growth-opening-carryover"
+        class="gr-carryover-panel"
+        aria-labelledby="growth-carryover-title"
+      >
+        <h3 id="growth-carryover-title" class="gr-carryover-title">
+          {{ isEn ? 'Opening Carryover Inventory (from Zero-to-All Legendaries)' : '开局结余库存（承接自“从零神兽”）' }}
+        </h3>
+        <div class="gr-carryover-pills">
+          <span class="gr-trace-chip">{{ isEn ? `Net Bankable XP: ${opening.expBankM}M` : `净可用经验：${opening.expBankM}M` }}</span>
+          <span class="gr-trace-chip">{{ isEn ? `Rare Candy: ${opening.rareCandyBank}` : `神奇糖果：${opening.rareCandyBank}` }}</span>
+          <span class="gr-trace-chip">{{ isEn ? `BP: ${opening.bpBank}` : `对战点：${opening.bpBank} BP` }}</span>
+          <span class="gr-trace-chip">{{ isEn ? `Rainbow: ${opening.candyBank}` : `彩虹方块：${opening.candyBank}` }}</span>
+          <span class="gr-trace-chip">{{ isEn ? `Spicy / Dry: ${opening.spicyBank} / ${opening.dryBank}` : `辣 / 涩方块：${opening.spicyBank} / ${opening.dryBank}` }}</span>
+          <span class="gr-trace-chip">{{ isEn ? `Geodes (T1–T4): ${opening.rawGeodes.join(' / ')}` : `待开晶洞（1–4 阶）：${opening.rawGeodes.join(' / ')}` }}</span>
+          <span class="gr-trace-chip">{{ isEn ? `4th UG Slot Cost: ${opening.ugSlot4Cost} Real Shards` : `地下第 4 槽售价：${opening.ugSlot4Cost} 真碎片` }}</span>
+        </div>
+        <div v-if="opening.itemizedExpCandies" class="gr-carryover-audit">
+          <span>
+            {{ isEn
+              ? `Candy Factory (${opening.itemizedExpCandies.candyFactory.runs} runs): ${opening.itemizedExpCandies.candyFactory.xl} XL + ${opening.itemizedExpCandies.candyFactory.big} Big → ${opening.itemizedExpCandies.candyFactory.kantoEqXpM}M Kanto-eq XP`
+              : `糖果工厂（${opening.itemizedExpCandies.candyFactory.runs} 轮）：${opening.itemizedExpCandies.candyFactory.xl} XL + ${opening.itemizedExpCandies.candyFactory.big} Big → ${opening.itemizedExpCandies.candyFactory.kantoEqXpM}M 关都等值经验` }}
+          </span>
+          <span>
+            {{ isEn
+              ? `Underground (${opening.itemizedExpCandies.underground.trips} trips): ${opening.itemizedExpCandies.underground.s} S + ${opening.itemizedExpCandies.underground.m} M + ${opening.itemizedExpCandies.underground.xl} XL + ${opening.itemizedExpCandies.underground.big} Big → ${opening.itemizedExpCandies.underground.kantoEqXpM}M Kanto-eq XP (minus 31.6M for 4 starters)`
+              : `地下通道（${opening.itemizedExpCandies.underground.trips} 趟）：${opening.itemizedExpCandies.underground.s} S + ${opening.itemizedExpCandies.underground.m} M + ${opening.itemizedExpCandies.underground.xl} XL + ${opening.itemizedExpCandies.underground.big} Big → ${opening.itemizedExpCandies.underground.kantoEqXpM}M 关都等值经验（扣 4 起手常规 31.6M）` }}
+          </span>
+        </div>
+      </section>
+      <section
+        v-if="openingGate"
         v-show="openingClearExpanded"
         id="growth-opening-clear"
         class="gr-clear-team gr-opening-clear"
@@ -1541,90 +2470,151 @@ onUnmounted(() => {
       </section>
     </details>
 
-    <section class="gr-card gr-stage-picker">
-      <h2 id="growth-milestones" class="gr-title gr-stage-heading">{{ isEn ? 'Milestones' : '养成节点' }}</h2>
-      <div ref="stageControls" class="gr-stage-controls">
-        <button
-          ref="stageTrigger"
-          type="button"
-          role="combobox"
-          class="gr-stage-trigger"
-          aria-labelledby="growth-milestones growth-current-stage"
-          aria-controls="growth-stage-menu"
-          :aria-expanded="stageMenuOpen"
-          :aria-activedescendant="stageMenuOpen ? `growth-stage-option-${highlightedStageIndex}` : undefined"
-          @click="stagePicker.toggle"
-          @keydown="stagePicker.onKeydown"
-          @blur="stagePicker.close"
-        >
-          <span class="gr-stage-trigger-text">
-            <span id="growth-current-stage" class="gr-stage-name" :title="activeStageChoice.detail || undefined">
-              <strong>{{ activeStageChoice.label }}</strong>
-              <span v-if="activeStageChoice.target">· {{ activeStageChoice.target }}</span>
-            </span>
-            <span v-if="activeStageChoice.towerFloors.length" class="gr-tower-badge">
-              {{ towerLabel(activeStageChoice.towerFloors) }}
-            </span>
-            <span v-if="activeStageChoice.status" class="gr-stage-status">{{ activeStageChoice.status }}</span>
-          </span>
-          <svg class="gr-stage-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </button>
-        <button
-          v-if="!progressSnapshot.isInitial"
-          type="button"
-          class="gr-clear-btn"
-          @click="stagePicker.choose(0)"
-        >
-          ↺ {{ isEn ? 'Reset' : '恢复初始节点' }}
-        </button>
-        <ul
-          v-show="stageMenuOpen"
-          id="growth-stage-menu"
-          ref="stageMenu"
-          class="gr-stage-menu"
-          role="listbox"
-          aria-labelledby="growth-milestones"
-        >
-          <li
-            v-for="(choice, index) in stageChoices"
-            :id="`growth-stage-option-${index}`"
-            :key="choice.key"
-            class="gr-stage-option"
-            role="option"
-            :aria-selected="activeStageKey === choice.key"
-            :class="{ 'is-highlighted': highlightedStageIndex === index }"
-            @mousedown.prevent
-            @click="stagePicker.choose(index)"
+    <section class="gr-card gr-stage-picker" :class="{ 'is-v7-picker': useChapterFlow }">
+      <div class="gr-stage-picker-row">
+        <h2 id="growth-milestones" class="gr-title gr-stage-heading">
+          {{ useChapterFlow ? (isEn ? 'Route Chapters' : '养成章节') : (isEn ? 'Milestones' : '养成节点') }}
+        </h2>
+        <div ref="stageControls" class="gr-stage-controls">
+          <button
+            ref="stageTrigger"
+            type="button"
+            role="combobox"
+            class="gr-stage-trigger"
+            aria-labelledby="growth-milestones growth-current-stage"
+            aria-controls="growth-stage-menu"
+            :aria-expanded="stageMenuOpen"
+            :aria-activedescendant="stageMenuOpen ? `growth-stage-option-${highlightedStageIndex}` : undefined"
+            @click="stagePicker.toggle"
+            @keydown="stagePicker.onKeydown"
+            @blur="stagePicker.close"
           >
-            <span class="gr-stage-check" aria-hidden="true">{{ activeStageKey === choice.key ? '✓' : '' }}</span>
-            <span class="gr-stage-name" :title="choice.detail || undefined">
-              <strong>{{ choice.label }}</strong>
-              <span v-if="choice.target">· {{ choice.target }}</span>
+            <span class="gr-stage-trigger-text">
+              <span id="growth-current-stage" class="gr-stage-name" :title="activeStageChoice.detail || undefined">
+                <strong>{{ activeStageChoice.label }}</strong>
+                <span v-if="activeStageChoice.target">· {{ activeStageChoice.target }}</span>
+              </span>
+              <span v-if="activeStageChoice.towerFloors.length" class="gr-tower-badge">
+                {{ towerLabel(activeStageChoice.towerFloors) }}
+              </span>
+              <span v-if="activeStageChoice.status" class="gr-stage-status">{{ activeStageChoice.status }}</span>
             </span>
-            <span v-if="choice.towerFloors.length" class="gr-tower-badge">{{ towerLabel(choice.towerFloors) }}</span>
-            <span v-if="choice.status" class="gr-stage-status">{{ choice.status }}</span>
-          </li>
-        </ul>
+            <svg class="gr-stage-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div v-if="useChapterFlow" class="gr-chapter-step-btns">
+            <button
+              type="button"
+              class="gr-step-btn"
+              :aria-label="isEn ? 'Previous chapter' : '上一章'"
+              :disabled="!prevV7Stage"
+              @click="prevV7Stage && selectStage(prevV7Stage.id)"
+            >‹</button>
+            <button
+              type="button"
+              class="gr-step-btn"
+              :aria-label="isEn ? 'Next chapter' : '下一章'"
+              :disabled="!nextV7Stage"
+              @click="nextV7Stage && selectStage(nextV7Stage.id)"
+            >›</button>
+          </div>
+          <button
+            v-if="!useChapterFlow && !progressSnapshot.isInitial"
+            type="button"
+            class="gr-clear-btn"
+            @click="stagePicker.choose(0)"
+          >
+            ↺ {{ isEn ? 'Reset' : '恢复初始节点' }}
+          </button>
+          <ul
+            v-show="stageMenuOpen"
+            id="growth-stage-menu"
+            ref="stageMenu"
+            class="gr-stage-menu"
+            role="listbox"
+            aria-labelledby="growth-milestones"
+          >
+            <li
+              v-for="(choice, index) in stageChoices"
+              :id="`growth-stage-option-${index}`"
+              :key="choice.key"
+              class="gr-stage-option"
+              role="option"
+              :aria-selected="activeStageKey === choice.key"
+              :class="{ 'is-highlighted': highlightedStageIndex === index }"
+              @mousedown.prevent
+              @click="stagePicker.choose(index)"
+            >
+              <span class="gr-stage-check" aria-hidden="true">{{ activeStageKey === choice.key ? '✓' : '' }}</span>
+              <span class="gr-stage-name" :title="choice.detail || undefined">
+                <strong>{{ choice.label }}</strong>
+                <span v-if="choice.target">· {{ choice.target }}</span>
+              </span>
+              <span v-if="choice.towerFloors.length" class="gr-tower-badge">{{ towerLabel(choice.towerFloors) }}</span>
+              <span v-if="choice.status" class="gr-stage-status">{{ choice.status }}</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div v-if="useChapterFlow && chapterDeltaBadges.length" class="gr-chapter-delta-bar">
+        <span
+          v-for="badge in chapterDeltaBadges"
+          :key="badge.key"
+          class="gr-delta-chip"
+          :class="badge.tone && `is-${badge.tone}`"
+        >{{ badge.label }}</span>
       </div>
     </section>
 
     <section id="resource-squads" class="gr-card gr-base-card">
-      <h2 class="gr-title">{{ resourceHeading }}</h2>
+      <div class="gr-section-head">
+        <h2 class="gr-title">{{ resourceHeading }}</h2>
+        <div
+          v-if="useChapterFlow && activeV7Stage"
+          class="pc-seg gr-snap-toggle"
+          role="group"
+          :aria-label="isEn ? 'Chapter state snapshot' : '章节前后状态切换'"
+        >
+          <button
+            type="button"
+            class="pc-seg-btn"
+            :class="{ active: chapterSnapMode === 'before' }"
+            :aria-pressed="chapterSnapMode === 'before'"
+            @click="chapterSnapMode = 'before'"
+          >{{ isEn ? 'Before Chapter' : '章节前状态' }}</button>
+          <button
+            type="button"
+            class="pc-seg-btn"
+            :class="{ active: chapterSnapMode === 'after' }"
+            :aria-pressed="chapterSnapMode === 'after'"
+            @click="chapterSnapMode = 'after'"
+          >{{ isEn ? 'After Chapter' : '完成后状态' }}</button>
+        </div>
+      </div>
 
-      <div class="gr-kpi-grid" :class="{ 'has-tower': progressSnapshot.kpi.towerAvgFloor != null }">
+      <div class="gr-kpi-grid" :class="{ 'has-tower': progressSnapshot.kpi.towerAvgFloor != null && !isV7, 'has-elite': isV7 }">
         <div class="gr-kpi">
           <div class="gr-kpi-lbl">{{ isEn ? 'Daily Shard-Equiv' : '地下日等效碎片' }}</div>
           <div class="gr-kpi-val">
             {{ progressSnapshot.kpi.ugDailyShards.toLocaleString() }}
             <span v-if="progressSnapshot.kpi.ugDailyShards > progressSnapshot.baseKpi.ugDailyShards" class="gr-kpi-delta">
-              +{{ (progressSnapshot.kpi.ugDailyShards - progressSnapshot.baseKpi.ugDailyShards).toLocaleString() }}
+              +{{ (progressSnapshot.kpi.ugDailyShards - progressSnapshot.baseKpi.ugDailyShards).toLocaleString() }}<template v-if="ugDeltaPct"> (+{{ ugDeltaPct }}%)</template>
             </span>
           </div>
           <div v-if="progressSnapshot.realShards != null" class="gr-kpi-sub">
             {{ progressSnapshot.kpi.ugDailyRealShards == null ? '≈' : '' }}{{ progressSnapshot.realShards.toLocaleString(isEn ? 'en-US' : 'zh-CN', { maximumFractionDigits: 1 }) }}
             {{ isEn ? 'actual shards/day' : '真实碎片/日' }}
+            <template v-if="isV7 && progressSnapshot.kpi.ugSlots != null">
+              · {{ isEn
+                ? `${progressSnapshot.kpi.ugSlots} slots (${progressSnapshot.kpi.ugDailyTripCap} trips/d)`
+                : `${progressSnapshot.kpi.ugSlots} 槽 · ${progressSnapshot.kpi.ugDailyTripCap} 趟/日` }}
+            </template>
+          </div>
+          <div v-if="isV7 && progressSnapshot.kpi.ugSlots === 3 && data.baseline.ugFullCapacityDailyShards" class="gr-kpi-sub">
+            {{ isEn
+              ? `12-team capacity: ${data.baseline.ugFullCapacityDailyShards.toLocaleString()} eq./d`
+              : `12 队满槽参考：${data.baseline.ugFullCapacityDailyShards.toLocaleString()} 等效/日` }}
           </div>
           <div v-if="ugMilestoneStatus.length" class="gr-kpi-badges">
             <span
@@ -1680,6 +2670,23 @@ onUnmounted(() => {
             <span v-if="progressSnapshot.kpi.towerEggs != null" class="gr-tower-badge">
               {{ towerEggLabel(progressSnapshot.kpi.towerEggs) }}
             </span>
+          </div>
+        </div>
+        <div v-if="isV7 && eliteClears.length" class="gr-kpi gr-kpi-elite">
+          <div class="gr-kpi-lbl">{{ isEn ? 'Elite First-Clear Harvest' : '精英首通收割' }}</div>
+          <div class="gr-kpi-val">
+            +{{ progressSnapshot.kpi.eliteGemsEarned ?? 0 }}
+            <span class="gr-kpi-unit">{{ isEn ? 'Free T3 Gems' : '免费传说宝石' }}</span>
+          </div>
+          <div class="gr-kpi-sub">
+            {{ isEn
+              ? `Zones ${progressSnapshot.kpi.eliteZoneCleared ?? 0}/${progressSnapshot.kpi.eliteZoneTotal ?? 212} (${progressSnapshot.kpi.eliteZoneGemClears ?? 0} gem) · Leagues ${progressSnapshot.kpi.eliteLeagueCleared ?? 0}/${progressSnapshot.kpi.eliteLeagueTotal ?? 25}`
+              : `神兽 ${progressSnapshot.kpi.eliteZoneCleared ?? 0}/${progressSnapshot.kpi.eliteZoneTotal ?? 212}（宝石 ${progressSnapshot.kpi.eliteZoneGemClears ?? 0}） · 联盟 ${progressSnapshot.kpi.eliteLeagueCleared ?? 0}/${progressSnapshot.kpi.eliteLeagueTotal ?? 25}` }}
+          </div>
+          <div class="gr-kpi-badges">
+            <button type="button" class="gr-kpi-jump" @click="openEliteDrawerFromKpi">
+              {{ isEn ? 'View Clears' : '查看首通明细' }}
+            </button>
           </div>
         </div>
       </div>
@@ -1846,233 +2853,1089 @@ onUnmounted(() => {
                 </div>
               </div>
             </div>
+
+            <div v-if="baselineTab === 'ug' && stageBreakthroughs.length" class="gr-bt-strip">
+              <div class="gr-bt-head">
+                <strong>{{ isEn ? 'Single-Trip Depth Breakthroughs' : '地下单趟深度突破记录' }}</strong>
+                <span class="gr-kpi-sub">{{ isEn ? 'Borrow top 3 for 1 trip to unlock deeper start floors' : '单日借调最强 3 宠冲层，拉高后续起始层数' }}</span>
+              </div>
+              <div class="gr-bt-list">
+                <div v-for="bt in stageBreakthroughs" :key="bt.eventIndex" class="gr-bt-item">
+                  <span class="gr-bt-meta">
+                    <strong>W{{ bt.week }} D{{ bt.day }}</strong> · {{ cavernShortName(bt.theme) }} {{ bt.start }}→{{ bt.target }}F
+                  </span>
+                  <span class="gr-bt-squad">
+                    <button v-for="id in bt.ids" :key="id" type="button" class="gr-mini-mon" @click="openQuickDex(id)">
+                      <img :src="spriteUrl(id)" alt="" loading="lazy" />
+                      <span>{{ monDisplayName(id) }}</span>
+                    </button>
+                  </span>
+                  <span class="gr-bt-outcome" :class="bt.succeeded ? 'is-ok' : 'is-miss'">
+                    {{ isEn
+                      ? `Est. ${bt.probHitTarget}% · ${bt.reachedFloor != null ? `Reached ${bt.reachedFloor}F` : 'Pending'}`
+                      : `预估 ${bt.probHitTarget}% · ${bt.reachedFloor != null ? `实达 ${bt.reachedFloor}F` : '待结算'}` }}
+                  </span>
+                </div>
+              </div>
+            </div>
           </template>
         </div>
       </div>
     </section>
 
-    <section class="gr-card">
+    <section
+      v-if="useChapterFlow && activeStageKey === 'opening'"
+      id="chapter-flow-section"
+      class="gr-card gr-baseline-cta"
+    >
+      <div class="gr-section-head">
+        <h2 class="gr-title">{{ isEn ? 'Baseline Opening State' : '开局基线状态' }}</h2>
+        <button type="button" class="gr-flow-primary-btn" @click="selectStage(v7Stages[0].id)">
+          {{ isEn ? `Start Chapter 1: ${v7Stages[0].titleEn} →` : `进入章节 1：${v7Stages[0].titleZh} →` }}
+        </button>
+      </div>
+      <p class="gr-baseline-summary">
+        {{ isEn
+          ? 'All 54 starting Pokémon are Lv. 100, Rank 0, Non-Shiny, No Taste, with 3 Underground slots (10 trips/day) and 0 Real Shards. No upgrades or elite clears have been run yet.'
+          : '当前为开局基线：54 只宝可梦全 Lv.100、裸 R0、非异色、无口味，地下通道 3 槽（每日 10 趟）、真碎片 0，尚未执行任何养成或精英首通。' }}
+      </p>
+    </section>
+
+    <section
+      v-if="useChapterFlow && activeV7Stage"
+      id="chapter-flow-section"
+      class="gr-card gr-flow-card"
+    >
       <div class="gr-section-head">
         <h2 class="gr-title">
-          {{ isEn ? 'Training Order' : '养成顺序' }}
-          <span class="gr-title-context">· {{ activeStageLabel }}</span>
-        </h2>
-        <div class="gr-nav-btns">
-          <button
-            type="button"
-            class="gr-step-btn"
-            :aria-label="isEn ? 'Scroll left' : '向左滚动'"
-            :disabled="!canScrollLeft"
-            @click="scrollStep(-1)"
-          >‹</button>
-          <button
-            type="button"
-            class="gr-step-btn"
-            :aria-label="isEn ? 'Scroll right' : '向右滚动'"
-            :disabled="!canScrollRight"
-            @click="scrollStep(1)"
-          >›</button>
-        </div>
-      </div>
-
-      <div v-if="stageClearTeams.length" class="gr-stage-goal">
-        <section
-          v-for="{ clear, team } in stageClearTeams"
-          :id="`growth-clear-${clear.id}`"
-          :key="clear.id"
-          :aria-labelledby="`growth-clear-title-${clear.id}`"
-          class="gr-clear-team gr-stage-clear"
-          tabindex="-1"
-        >
-          <div class="gr-clear-head">
-            <h3 :id="`growth-clear-title-${clear.id}`">{{ challengeLabel(clear.id) }}</h3>
-            <span class="gr-win-rate">{{ winRateLabel(clear) }}</span>
-            <span
-              v-if="viewedR5BossIds.length && clear.id === viewedStage?.unlockIds[0]"
-              class="gr-st-pill steady"
-              :title="viewedR5BossIds.map(id => monDisplayName(id)).join(', ')"
-            >{{ stageR5Label(viewedR5BossIds) }}</span>
-          </div>
-          <div class="gr-team-grid gr-team-grid-six">
-            <button
-              v-for="member in team"
-              :key="member.id"
-              type="button"
-              class="gr-mon-card"
-              @click="openQuickDex(member.id)"
-            >
-              <span class="gr-mon-sprite"><img :src="spriteUrl(member.id)" alt="" loading="lazy" /></span>
-              <strong class="gr-mon-name">{{ monDisplayName(member.id) }}</strong>
-              <span class="gr-mon-tags">
-                <span v-for="tag in member.training" :key="tag" class="gr-mon-tag">{{ tag }}</span>
-              </span>
-            </button>
-          </div>
-        </section>
-      </div>
-
-      <div v-if="highlightedMonSummary" class="gr-trace-bar">
-        <span class="gr-trace-title">
-          {{ isEn ? 'Selected:' : '当前选中：' }} <strong>{{ highlightedMonSummary.name }}</strong>
-        </span>
-        <span v-if="selectedStep">{{ stepLabel(selectedStep) }} · {{ formatActionShort(selectedStep) }}</span>
-        <span class="gr-trace-chip">💎 {{ highlightedMonSummary.gemText }}</span>
-        <span class="gr-trace-chip">🌈 {{ highlightedMonSummary.openText }}</span>
-        <span class="gr-trace-chip">🧊 {{ highlightedMonSummary.cubeText }}</span>
-        <button type="button" class="gr-sync-jump" @click="scrollToYields">
-          ↑ {{ isEn ? 'View Yields' : '查看收益' }}
-        </button>
-        <button type="button" class="gr-clear-btn" @click="clearStep">
-          ✕ {{ isEn ? 'Clear node' : '取消单点选中' }}
-        </button>
-        <div v-if="selectedGates.length" class="gr-mon-row gr-trace-gates">
-          <span v-for="form in selectedGates" :key="form" class="gr-challenge-pill">
-            {{ challengeLabel(form) }}
+          {{ isEn ? 'Chapter Execution Order' : '本章节执行顺序' }}
+          <span class="gr-title-context">
+            · {{ isEn ? `Chapter ${activeV7Stage.number}: ${activeV7Stage.titleEn}` : `章节 ${activeV7Stage.number} · ${activeV7Stage.titleZh}` }}
           </span>
-        </div>
+        </h2>
+        <span class="gr-flow-count">
+          {{ isEn
+            ? `${activeV7Stage.steps.length} steps · ${activeV7Stage.summary.trainActions} upgrades · ${activeV7Stage.summary.battleCount} clears`
+            : `共 ${activeV7Stage.steps.length} 步 · ${activeV7Stage.summary.trainActions} 项养成 · ${activeV7Stage.summary.battleCount} 场首通` }}
+        </span>
       </div>
-      <ul
-        v-if="selectedImpacts.length"
-        class="gr-trace-impacts"
-        role="list"
-        :aria-label="isEn ? 'Selected node impacts' : '当前节点影响'"
-      >
+
+      <ol class="gr-flow-list">
         <li
-          v-for="impact in selectedImpacts"
-          :key="impact.key"
-          class="gr-trace-chip"
-          :class="impact.tone && `gr-impact-${impact.tone}`"
-          :title="impact.title"
-        >{{ impact.label }}</li>
-      </ul>
-
-      <div class="gr-scroll-frame" :class="{ 'fade-left': canScrollLeft, 'fade-right': canScrollRight }">
-        <div
-          ref="scrollEl"
-          class="gr-scroll-shell"
-          :class="{ 'is-dragging': isDragging }"
-          @scroll="updateScrollHints"
-          @mousedown="onTrackPointerDown"
-          @mousemove="onTrackPointerMove"
+          v-for="(step, sIdx) in activeV7Stage.steps"
+          :key="stepUiKey(activeV7Stage.id, step.stepNo)"
+          class="gr-flow-item"
+          :class="`is-${step.type}`"
         >
+          <div class="gr-flow-rail" aria-hidden="true">
+            <span class="gr-flow-num">{{ step.stepNo }}</span>
+            <span v-if="sIdx < activeV7Stage.steps.length - 1" class="gr-flow-line" />
+          </div>
+
           <div
-            class="gr-grid"
-            :style="{ '--cols': trackLayout.colCount, '--rows': trackLayout.tracks.length }"
+            v-if="step.type === 'battle_wave'"
+            class="gr-step-box gr-step-battle"
+            :class="{ 'is-pre': step.phase === 'pre' }"
           >
-            <div class="gr-sticky-cell gr-corner">
-              {{ isEn ? 'Tracks \\ Order →' : '资源线 \\ 先后次序 →' }}
-            </div>
-            <div
-              v-for="colIdx in trackLayout.colCount"
-              :key="colIdx"
-              class="gr-col-hd"
-              :style="{ gridColumn: colIdx + 1, gridRow: 1 }"
-            >
-              {{ colIdx === 1 || colIdx % 5 === 0 ? `#${colIdx}` : '·' }}
+            <div class="gr-step-head">
+              <span class="gr-step-kind is-battle">⚔️ {{ battlePhaseLabel(step.phase) }}</span>
+              <strong class="gr-step-title">
+                <template v-if="step.zoneCount && step.leagueCount">
+                  {{ isEn
+                    ? `${step.clearKeys?.length ?? 0} Elite Clears (${step.zoneCount} Zones · ${step.leagueCount} Leagues)`
+                    : `${step.clearKeys?.length ?? 0} 场精英首通（${step.zoneCount} 神兽 · ${step.leagueCount} 联盟）` }}
+                </template>
+                <template v-else-if="step.leagueCount">
+                  {{ isEn
+                    ? `${step.leagueCount} Elite League ${step.leagueCount === 1 ? 'Clear' : 'Clears'}`
+                    : `${step.leagueCount} 场区域精英联盟` }}
+                </template>
+                <template v-else>
+                  {{ isEn
+                    ? `${step.zoneCount ?? 0} Legend Zone ${(step.zoneCount ?? 0) === 1 ? 'Clear' : 'Clears'}`
+                    : `${step.zoneCount ?? 0} 场神兽精英` }}
+                </template>
+              </strong>
+              <span v-if="step.gemsEarned" class="gr-step-gem-total">
+                +{{ step.gemsEarned }} {{ isEn ? (step.gemsEarned === 1 ? 'Gem' : 'Gems') : '传说宝石' }}
+              </span>
+              <span v-if="step.leagueCompleted25" class="gr-step-ms-badge">
+                🏆 {{ isEn ? 'All 25/25 Elite Leagues' : '五大精英联盟 25/25 全通' }}
+              </span>
+              <button
+                type="button"
+                class="gr-step-expand-btn"
+                :aria-expanded="isStepExpanded(activeV7Stage.id, step.stepNo)"
+                @click="toggleStepExpanded(activeV7Stage.id, step.stepNo)"
+              >
+                {{ isStepExpanded(activeV7Stage.id, step.stepNo)
+                  ? (isEn ? 'Hide Teams ▴' : '收起阵容 ▴')
+                  : (isEn ? `Show Teams (${step.clearKeys?.length ?? 0}) ▾` : `展开阵容 (${step.clearKeys?.length ?? 0}) ▾`) }}
+              </button>
             </div>
 
-            <template v-for="(tr, rIdx) in trackLayout.tracks" :key="tr.key">
-              <div
-                class="gr-sticky-cell gr-rail-head"
-                :class="'track-' + tr.key"
-                :style="{ gridColumn: 1, gridRow: rIdx + 2 }"
+            <div v-if="waveGemEntries(step.gemTypeCounts).length" class="gr-step-gems">
+              <span
+                v-for="gt in waveGemEntries(step.gemTypeCounts)"
+                :key="gt.type"
+                class="pc-type-pill gr-gem-pill"
+                :style="{ backgroundColor: typeMap[gt.type]?.color, color: getTypeTextColor(gt.type) }"
+              >{{ typeName(gt.type) }} ×{{ gt.count }}</span>
+            </div>
+
+            <div
+              v-if="(step.clearKeys?.length ?? 0) <= 5 && !isStepExpanded(activeV7Stage.id, step.stepNo)"
+              class="gr-wave-preview-chips"
+            >
+              <button
+                v-for="entry in stepClearsList(step)"
+                :key="entry.key"
+                type="button"
+                class="gr-wave-chip"
+                @click="toggleStepExpanded(activeV7Stage.id, step.stepNo)"
               >
-                <div class="gr-rail-title">{{ tr.icon }} {{ tr.title }}</div>
-                <div class="gr-rail-sub">{{ tr.sub }}</div>
+                <img v-if="entry.foeId" :src="spriteUrl(entry.foeId)" alt="" loading="lazy" />
+                <strong>{{ shortClearTitle(entry) }}</strong>
+                <span class="gr-odds-dot" :class="`is-${retryBand(entry.winRate)}`">{{ entry.winRate }}%</span>
+                <span
+                  v-if="entry.gemType"
+                  class="gr-wave-chip-gem"
+                  :style="{ backgroundColor: typeMap[entry.gemType]?.color, color: getTypeTextColor(entry.gemType) }"
+                >+1 {{ typeName(entry.gemType) }}</span>
+                <span v-else-if="entry.frame" class="gr-wave-chip-frame">{{ isEn ? 'Frame→IV' : '相框→IV' }}</span>
+              </button>
+            </div>
+
+            <div v-if="isStepExpanded(activeV7Stage.id, step.stepNo)" class="gr-wave-detail">
+              <div v-if="(step.clearKeys?.length ?? 0) > 5" class="gr-wave-filter-bar">
+                <div v-if="step.zoneCount && step.leagueCount" class="gr-odds-pills">
+                  <button
+                    v-for="m in (['all', 'zone', 'league'] as const)"
+                    :key="m"
+                    type="button"
+                    class="gr-prereq-action"
+                    :class="{ 'is-active': getStepFilter(activeV7Stage.id, step.stepNo).mode === m }"
+                    @click="setStepFilter(activeV7Stage.id, step.stepNo, { mode: m })"
+                  >
+                    {{ m === 'all'
+                      ? (isEn ? `All (${step.clearKeys?.length ?? 0})` : `全部 (${step.clearKeys?.length ?? 0})`)
+                      : m === 'zone'
+                        ? (isEn ? `Zones (${step.zoneCount})` : `神兽区 (${step.zoneCount})`)
+                        : (isEn ? `Leagues (${step.leagueCount})` : `联盟 (${step.leagueCount})`) }}
+                  </button>
+                </div>
+                <div class="gr-odds-pills">
+                  <button
+                    v-for="opt in (['all', 'high', 'mid', 'low'] as const)"
+                    :key="opt"
+                    type="button"
+                    class="gr-prereq-action"
+                    :class="{ 'is-active': getStepFilter(activeV7Stage.id, step.stepNo).odds === opt }"
+                    @click="setStepFilter(activeV7Stage.id, step.stepNo, { odds: opt })"
+                  >
+                    {{ opt === 'all'
+                      ? (isEn ? 'All Odds' : '全部胜率')
+                      : opt === 'high' ? '≥20%' : opt === 'mid' ? '5–20%' : '1–5%' }}
+                  </button>
+                </div>
               </div>
 
-              <div
-                class="gr-rail-bg"
-                :class="'track-' + tr.key"
-                :style="{ gridColumn: `2 / ${tr.railEnd + 2}`, gridRow: rIdx + 2 }"
-              />
+              <div class="gr-wave-rows">
+                <div v-for="entry in filteredWaveClears(activeV7Stage.id, step)" :key="entry.key" class="gr-elite-row">
+                  <div class="gr-elite-row-top">
+                    <button
+                      v-if="entry.foeId"
+                      type="button"
+                      class="gr-boss-link gr-boss-link-sm"
+                      @click="openQuickDex(entry.foeId)"
+                    >
+                      <img :src="spriteUrl(entry.foeId)" alt="" loading="lazy" />
+                      <strong>{{ shortClearTitle(entry) }}</strong>
+                    </button>
+                    <strong v-else class="gr-elite-tier-badge">{{ shortClearTitle(entry) }}</strong>
+                    <span
+                      v-if="entry.gemType"
+                      class="pc-type-pill gr-gem-pill"
+                      :style="{ backgroundColor: typeMap[entry.gemType]?.color, color: getTypeTextColor(entry.gemType) }"
+                    >
+                      {{ entry.mode === 'league'
+                        ? (isEn ? `Picked +1 ${typeName(entry.gemType)}` : `自选 +1 ${typeName(entry.gemType)}`)
+                        : `+1 ${typeName(entry.gemType)}` }}
+                    </span>
+                    <span v-else-if="entry.frame" class="gr-elite-frame-pill">
+                      {{ isEn ? 'Frame · Unlocks Elite IV' : '相框 · 解锁精英 IV' }}
+                    </span>
+                    <span v-if="entry.mode === 'league' && (entry.tier === 3 || entry.tier === 5)" class="gr-elite-frame-pill">
+                      {{ isEn ? '+ Border' : '含边框' }}
+                    </span>
+                    <span v-if="windowLabel(entry.window)" class="gr-elite-win-pill">{{ windowLabel(entry.window) }}</span>
+                    <span class="gr-odds-badge" :class="`is-${retryBand(entry.winRate)}`">
+                      {{ entry.winRate }}% ({{ entry.wins }}/{{ entry.trials }}) · {{ retryBandLabel(retryBand(entry.winRate)) }}
+                    </span>
+                  </div>
+                  <div class="gr-elite-row-mid">
+                    <div class="gr-elite-squad">
+                      <button
+                        v-for="b in entry.builds"
+                        :key="b.id"
+                        type="button"
+                        class="gr-mini-mon"
+                        @click="openQuickDex(b.id)"
+                      >
+                        <img :src="spriteUrl(b.id)" alt="" loading="lazy" />
+                        <span>{{ monDisplayName(b.id) }}</span>
+                        <em>R{{ b.r }}<template v-if="b.t > 0">·{{ clearTastePcts[b.t] }}</template></em>
+                      </button>
+                    </div>
+                    <a :href="eliteChallengeUrl(entry)" class="gr-elite-link">
+                      {{ entry.mode === 'league' ? (isEn ? 'League ↗' : '查看联盟 ↗') : (isEn ? 'Challenge ↗' : '查看挑战 ↗') }}
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
 
-              <div
-                v-for="node in tr.nodes"
-                :key="node.uid"
-                :id="`step-${node.uid}`"
-                class="gr-node"
-                :class="[
-                  'track-' + node.track,
-                  {
-                    'is-relevel': node.expKind === 'rank_relevel',
-                    'is-match': activeHighlightId === node.id,
-                    'is-dim': activeHighlightId !== null && activeHighlightId !== node.id,
-                    'has-ms': node.milestones.length > 0 || node.clears.length > 0 || towerFloorsByUid.has(node.uid) || ugFloorsByUid.has(node.uid),
-                    'is-selected': selectedStep?.uid === node.uid
-                  }
-                ]"
-                :style="{ gridColumn: (trackLayout.localCols.get(node.uid) ?? 1) + 1, gridRow: rIdx + 2 }"
-                @mouseenter="hoveredMonId = node.id"
-                @mouseleave="hoveredMonId = null"
-                @click="onNodeClick(node)"
-              >
-                <div class="gr-node-top">
-                  <span class="gr-seq">{{ node.seq }}</span>
-                  <img
-                    :src="spriteUrl(node.id)"
-                    :alt="monDisplayName(node.id, node.nameZh)"
-                    class="gr-sprite"
-                    loading="lazy"
-                    draggable="false"
-                    @click.stop="openQuickDex(node.id)"
-                  />
-                </div>
-                <button
-                  type="button"
-                  class="gr-node-name"
-                  :title="monDisplayName(node.id, node.nameZh)"
-                  @click.stop="$event.detail ? onNodeClick(node) : selectStep(node)"
-                >
-                  {{ monDisplayName(node.id, node.nameZh) }}
-                </button>
-                <div class="gr-node-act">
-                  {{ formatActionShort(node) }}
-                  <span v-if="node.track === 'gem' && node.bundleKind" class="gr-node-focus">{{ isEn ? 'Focus' : '集中' }}</span>
-                </div>
+          <div
+            v-else-if="step.type === 'unlock_battle'"
+            :id="step.formId ? `flow-unlock-${step.formId}` : undefined"
+            class="gr-step-box gr-step-unlock"
+          >
+            <template v-if="unlockBattleEntry(step)">
+              <div class="gr-step-head">
+                <span class="gr-step-kind is-unlock">★ {{ isEn ? 'Unlock Battle' : '关键解锁战' }}</span>
+                <strong class="gr-step-title">
+                  {{ shortClearTitle(unlockBattleEntry(step)!) }} → {{ isEn ? `Unlock ${monDisplayName(step.formId!)}` : `解锁 ${monDisplayName(step.formId!)}` }}
+                </strong>
                 <span
-                  v-if="node.relevelCost"
-                  class="gr-kpi-sub"
-                  :title="isEn
-                    ? `${node.relevelCost.expM}M XP · ${node.relevelCost.rareCandies} Rare Candy`
-                    : `${node.relevelCost.expM} 百万经验 · ${node.relevelCost.rareCandies} 颗神奇糖果`"
-                >{{ isEn ? 'Retrain Lv. 5 → 100' : '重练 Lv.5 → 100' }}</span>
-                <div v-if="node.expKind === 'elite_level' || node.impactTags?.length !== 0" class="gr-purposes">
-                  <span
-                    v-for="badge in nodeBadges(node)"
-                    :key="`${badge.kind}/${badge.label}`"
-                    class="gr-purpose"
-                    :class="`gr-purpose-${badge.kind}`"
-                    :title="badge.label"
-                  >{{ badge.label }}</span>
-                </div>
-                <button
-                  v-for="form in node.clears"
-                  :key="form"
-                  type="button"
-                  class="gr-ms-tag gr-ms-button"
-                  :aria-label="`${clearLabel(form)} · ${challengeLabel(form)}`"
-                  @click.stop="focusStageClear(form)"
-                >{{ clearLabel(form) }}</button>
-                <div
-                  v-if="node.milestones.length"
-                  class="gr-ms-tag"
-                  :title="node.milestones.map(ms => monDisplayName(ms.bossId)).join(', ')"
-                >
-                  {{ checkpointLabel(node.milestones[0].number, node.milestones.at(-1)!.number) }}
-                </div>
-                <span v-if="towerFloorsByUid.has(node.uid)" class="gr-tower-badge gr-node-tower">
-                  {{ towerLabel(towerFloorsByUid.get(node.uid)!) }}
+                  v-if="unlockBattleEntry(step)!.gemType"
+                  class="pc-type-pill gr-gem-pill"
+                  :style="{ backgroundColor: typeMap[unlockBattleEntry(step)!.gemType!]?.color, color: getTypeTextColor(unlockBattleEntry(step)!.gemType!) }"
+                >+1 {{ typeName(unlockBattleEntry(step)!.gemType!) }}</span>
+                <span v-if="step.replacedCount" class="gr-step-ms-badge">
+                  {{ isEn ? `Updates ${step.replacedCount} squads` : `替换 ${step.replacedCount} 队副本` }}
                 </span>
-                <span v-if="ugFloorsByUid.has(node.uid)" class="gr-tower-badge gr-node-tower">
-                  {{ ugLabel(ugFloorsByUid.get(node.uid)!) }}
+                <span class="gr-odds-badge" :class="`is-${retryBand(unlockBattleEntry(step)!.winRate)}`">
+                  {{ unlockBattleEntry(step)!.winRate }}% ({{ unlockBattleEntry(step)!.wins }}/{{ unlockBattleEntry(step)!.trials }}) · {{ retryBandLabel(retryBand(unlockBattleEntry(step)!.winRate)) }}
+                </span>
+                <a :href="eliteChallengeUrl(unlockBattleEntry(step)!)" class="gr-elite-link">
+                  {{ isEn ? 'Challenge ↗' : '查看挑战 ↗' }}
+                </a>
+              </div>
+              <div class="gr-team-grid gr-team-grid-six gr-unlock-grid">
+                <button
+                  v-for="b in unlockBattleEntry(step)!.builds"
+                  :key="b.id"
+                  type="button"
+                  class="gr-mon-card"
+                  @click="openQuickDex(b.id)"
+                >
+                  <span class="gr-mon-sprite"><img :src="spriteUrl(b.id)" alt="" loading="lazy" /></span>
+                  <strong class="gr-mon-name">{{ monDisplayName(b.id) }}</strong>
+                  <span class="gr-mon-tags">
+                    <span class="gr-mon-tag">{{ b.r ? `R${b.r}` : (isEn ? 'Bare R0' : '裸 R0') }}</span>
+                    <span v-if="b.t > 0" class="gr-mon-tag">{{ clearTastePcts[b.t] }}</span>
+                  </span>
+                </button>
+              </div>
+              <div v-if="step.inlineMilestones?.length" class="gr-inline-ms-strip">
+                <span v-for="ms in step.inlineMilestones" :key="ms.bossId" class="gr-step-ms-badge">
+                  ✓ {{ isEn
+                    ? `Triggered: ${monDisplayName(ms.bossId, ms.nameZh)} Steady R5 (${ms.steadyR5Count}/${data.baseline.blocTotalCount})`
+                    : `解锁即达标：方块首领 ${monDisplayName(ms.bossId, ms.nameZh)} 稳 5 阶（${ms.steadyR5Count}/${data.baseline.blocTotalCount}）` }}
                 </span>
               </div>
             </template>
           </div>
+
+          <div v-else-if="step.type === 'training_wave'" class="gr-step-box gr-step-training">
+            <div class="gr-step-head">
+              <span class="gr-step-kind is-train">🔧 {{ isEn ? 'Training' : '养成' }}</span>
+              <strong class="gr-step-title">
+                {{ isEn
+                  ? `${stepTrainingNodes(step).length} ${stepTrainingNodes(step).length === 1 ? 'Upgrade' : 'Upgrades'}`
+                  : `${stepTrainingNodes(step).length} 项养成` }}
+              </strong>
+              <span v-for="tc in waveTrackCounts(step)" :key="tc.track" class="gr-track-pill" :class="`track-${tc.track}`">
+                {{ tc.icon }} {{ tc.label }} ×{{ tc.count }}
+              </span>
+            </div>
+
+            <div class="gr-train-cards">
+              <template v-for="(node, nIdx) in stepTrainingNodes(step)" :key="node.uid">
+                <div
+                  :id="`flow-node-${node.uid}`"
+                  class="gr-flow-node"
+                  :class="[
+                    'track-' + node.track,
+                    {
+                      'is-match': activeHighlightId === node.id,
+                      'is-dim': activeHighlightId !== null && activeHighlightId !== node.id,
+                      'is-selected': selectedStep?.uid === node.uid
+                    }
+                  ]"
+                  @mouseenter="hoveredMonId = node.id"
+                  @mouseleave="hoveredMonId = null"
+                  @click="toggleFlowNode(node)"
+                >
+                  <div class="gr-flow-node-top">
+                    <span class="gr-flow-node-order">{{ nIdx + 1 }}</span>
+                    <span class="gr-flow-node-icon">{{ trackIcon(node.track) }}</span>
+                    <img
+                      :src="spriteUrl(node.id)"
+                      :alt="monDisplayName(node.id, node.nameZh)"
+                      class="gr-flow-sprite"
+                      loading="lazy"
+                      @click.stop="openQuickDex(node.id)"
+                    />
+                  </div>
+                  <strong class="gr-flow-node-name" :title="monDisplayName(node.id, node.nameZh)">
+                    {{ monDisplayName(node.id, node.nameZh) }}
+                  </strong>
+                  <div class="gr-node-act">{{ formatActionShort(node) }}</div>
+                  <span v-if="node.relevelCost" class="gr-relevel-pill">
+                    {{ isEn
+                      ? `Retrain Lv.5→100 (${node.relevelCost.expM}M · ${node.relevelCost.rareCandies} RC)`
+                      : `重练 Lv.5→100（${node.relevelCost.expM}M · ${node.relevelCost.rareCandies} 糖）` }}
+                  </span>
+                  <span v-else-if="node.track === 'exp' && node.expCostM != null" class="gr-relevel-pill">
+                    {{ isEn
+                      ? `${node.expCostM}M XP${node.rareCandies ? ` · ${node.rareCandies} RC` : ''}`
+                      : `${node.expCostM}M 经验${node.rareCandies ? ` · ${node.rareCandies} 糖` : ''}` }}
+                  </span>
+                  <div v-if="nodeBadges(node, inlineMilestoneBossSet(step, node.uid)).length" class="gr-purposes">
+                    <span
+                      v-for="badge in nodeBadges(node, inlineMilestoneBossSet(step, node.uid))"
+                      :key="`${badge.kind}/${badge.label}`"
+                      class="gr-purpose"
+                      :class="`gr-purpose-${badge.kind}`"
+                      :title="badge.label"
+                    >{{ badge.label }}</span>
+                  </div>
+                  <span
+                    v-for="ms in inlineMilestonesForNode(step, node.uid)"
+                    :key="ms.bossId"
+                    class="gr-step-ms-badge gr-node-inline-ms"
+                  >
+                    ✓ {{ monDisplayName(ms.bossId, ms.nameZh) }} {{ isEn ? 'R5' : '稳5阶' }}
+                  </span>
+                </div>
+                <span v-if="nIdx < stepTrainingNodes(step).length - 1" class="gr-train-arrow" aria-hidden="true">→</span>
+              </template>
+            </div>
+
+            <div v-if="step.inlineMilestones?.length" class="gr-inline-ms-strip">
+              <span v-for="ms in step.inlineMilestones" :key="ms.bossId" class="gr-step-ms-badge">
+                ✓ {{ isEn
+                  ? `Block Boss ${monDisplayName(ms.bossId, ms.nameZh)} Steady R5 (${ms.steadyR5Count}/${data.baseline.blocTotalCount})`
+                  : `方块首领 ${monDisplayName(ms.bossId, ms.nameZh)} 稳 5 阶（${ms.steadyR5Count}/${data.baseline.blocTotalCount}）` }}
+              </span>
+            </div>
+
+            <div
+              v-if="selectedStep && step.nodeUids?.includes(selectedStep.uid) && selectedImpacts.length"
+              class="gr-flow-impact-box"
+            >
+              <div class="gr-flow-impact-head">
+                <strong>{{ monDisplayName(selectedStep.id, selectedStep.nameZh) }} · {{ formatActionShort(selectedStep) }}</strong>
+                <button type="button" class="gr-clear-btn" @click="clearStep">✕ {{ isEn ? 'Close' : '关闭' }}</button>
+              </div>
+              <ul class="gr-trace-impacts" role="list">
+                <li
+                  v-for="impact in selectedImpacts"
+                  :key="impact.key"
+                  class="gr-trace-chip"
+                  :class="impact.tone && `gr-impact-${impact.tone}`"
+                  :title="impact.title"
+                >{{ impact.label }}</li>
+              </ul>
+            </div>
+          </div>
+
+          <div v-else-if="step.type === 'ug_action'" class="gr-step-box gr-step-ug">
+            <template v-if="step.subType === 'ug_slot'">
+              <div class="gr-step-head">
+                <span class="gr-step-kind is-ug">⛏️ {{ isEn ? 'Underground Upgrade' : '地下专项操作' }}</span>
+                <strong class="gr-step-title">
+                  {{ isEn ? `Buy Underground Slot ${step.slot}` : `购入地下第 ${step.slot} 探索槽` }}
+                </strong>
+                <span class="gr-step-cost-pill">
+                  -{{ step.realShardsSpent?.toLocaleString() }} {{ isEn ? 'Real Shards' : '真碎片' }}
+                </span>
+                <span class="gr-step-ms-badge">
+                  {{ isEn
+                    ? `${step.fromSlots}→${step.slot} slots · ${step.fromTrips}→${step.toTrips} trips/day`
+                    : `${step.fromSlots}→${step.slot} 槽 · 每日 ${step.fromTrips}→${step.toTrips} 趟` }}
+                </span>
+              </div>
+              <div v-if="ugSlotMilestone?.beforeDailyShards != null && ugSlotMilestone?.afterDailyShards != null" class="gr-ug-slot-detail">
+                {{ isEn
+                  ? `Daily Shard-Equiv: ${ugSlotMilestone.beforeDailyShards.toLocaleString()} → ${ugSlotMilestone.afterDailyShards.toLocaleString()} eq./d (Real shards: ${ugSlotMilestone.beforeRealShardsDaily} → ${ugSlotMilestone.afterRealShardsDaily}/d)`
+                  : `地下日等效碎片：${ugSlotMilestone.beforeDailyShards.toLocaleString()} → ${ugSlotMilestone.afterDailyShards.toLocaleString()} 等效/日（真实碎片 ${ugSlotMilestone.beforeRealShardsDaily} → ${ugSlotMilestone.afterRealShardsDaily}/日）` }}
+              </div>
+            </template>
+            <template v-else-if="step.subType === 'ug_breakthrough'">
+              <div class="gr-step-head">
+                <span class="gr-step-kind is-ug">⛏️ {{ isEn ? 'Depth Breakthrough' : '地下单趟冲层' }}</span>
+                <strong class="gr-step-title">
+                  {{ step.theme ? cavernShortName(step.theme) : '' }} {{ step.start }}→{{ step.target }}F
+                </strong>
+                <span v-if="stepBreakthrough(step)" class="gr-trace-chip">
+                  {{ isEn ? `Est. ${stepBreakthrough(step)!.probHitTarget}%` : `预估 ${stepBreakthrough(step)!.probHitTarget}%` }}
+                </span>
+                <span class="gr-bt-outcome" :class="step.succeeded ? 'is-ok' : 'is-miss'">
+                  {{ step.reachedFloor != null
+                    ? (step.achievedFloor
+                      ? (isEn ? `Reached ${step.reachedFloor}F · Cleared ${step.achievedFloor}F` : `实达 ${step.reachedFloor}F · 突破 ${step.achievedFloor}F`)
+                      : (isEn ? `Reached ${step.reachedFloor}F · Raises start floor` : `实达 ${step.reachedFloor}F · 积累起始层`))
+                    : (isEn ? 'Pending' : '待结算') }}
+                </span>
+              </div>
+              <div v-if="stepBreakthrough(step)?.ids.length" class="gr-bt-borrow-row">
+                <span class="gr-kpi-sub">{{ isEn ? '1-Trip Borrow Team:' : '单趟借调 3 宠：' }}</span>
+                <div class="gr-elite-squad">
+                  <button
+                    v-for="id in stepBreakthrough(step)!.ids"
+                    :key="id"
+                    type="button"
+                    class="gr-mini-mon"
+                    @click="openQuickDex(id)"
+                  >
+                    <img :src="spriteUrl(id)" alt="" loading="lazy" />
+                    <span>{{ monDisplayName(id) }}</span>
+                  </button>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <div v-else-if="step.type === 'milestone'" class="gr-step-box gr-step-milestone">
+            <div class="gr-step-head">
+              <span class="gr-step-kind is-ms">🏁 {{ isEn ? 'Milestone' : '阶段里程碑' }}</span>
+              <strong v-if="step.milestoneKind === 'ug'" class="gr-step-title">
+                {{ isEn
+                  ? `Underground Reaches ${step.floor}F`
+                  : `地下探索达到 ${step.floor}F` }}
+              </strong>
+              <strong v-else-if="step.milestoneKind === 'tower'" class="gr-step-title">
+                {{ isEn
+                  ? `Battle Tower Clears ${step.floor}F`
+                  : `对战塔稳过 ${step.floor}F` }}
+              </strong>
+              <span v-if="step.milestoneKind === 'tower' && step.avgFloor != null" class="gr-trace-chip">
+                {{ isEn
+                  ? `Avg ${Number(step.avgFloor).toFixed(1)}F · ${step.weeklyBp?.toLocaleString()} BP/wk · ${step.eggs} Shiny Egg/wk`
+                  : `均层 ${Number(step.avgFloor).toFixed(1)} 层 · ${step.weeklyBp?.toLocaleString()} BP/周 · ${step.eggs} 闪蛋/周` }}
+              </span>
+            </div>
+          </div>
+        </li>
+      </ol>
+
+      <nav class="gr-chapter-footer" :aria-label="isEn ? 'Chapter navigation' : '章节翻页'">
+        <button
+          v-if="prevV7Stage"
+          type="button"
+          class="gr-chapter-nav-btn"
+          @click="jumpToV7Chapter(prevV7Stage.number)"
+        >
+          ← {{ isEn ? `Ch ${prevV7Stage.number}: ${prevV7Stage.titleEn}` : `上一章（章节 ${prevV7Stage.number}）：${prevV7Stage.titleZh}` }}
+        </button>
+        <span v-else />
+        <button
+          v-if="nextV7Stage"
+          type="button"
+          class="gr-chapter-nav-btn is-next"
+          @click="jumpToV7Chapter(nextV7Stage.number)"
+        >
+          {{ isEn ? `Ch ${nextV7Stage.number}: ${nextV7Stage.titleEn}` : `下一章（章节 ${nextV7Stage.number}）：${nextV7Stage.titleZh}` }} →
+        </button>
+      </nav>
+    </section>
+
+    <section class="gr-card" :class="{ 'gr-collapsible-card': useChapterFlow }">
+      <div class="gr-section-head">
+        <h2 class="gr-title">
+          {{ useChapterFlow ? (isEn ? 'Full 5-Track Resource Overview' : '全路线 5 轨资源总览') : (isEn ? 'Training Order' : '养成顺序') }}
+          <span v-if="!useChapterFlow" class="gr-title-context">· {{ activeStageLabel }}</span>
+          <span v-else class="gr-title-context">
+            · {{ isEn ? `${allTrackNodes.length} upgrades · ${trackLayout.colCount} causal cols` : `${allTrackNodes.length} 项养成 · ${trackLayout.colCount} 因果列` }}
+          </span>
+        </h2>
+        <div class="gr-nav-btns">
+          <button
+            v-if="useChapterFlow"
+            type="button"
+            class="gr-preview-toggle"
+            aria-controls="growth-full-matrix-body"
+            :aria-expanded="fullTrackOverviewOpen"
+            @click="fullTrackOverviewOpen = !fullTrackOverviewOpen"
+          >
+            {{ fullTrackOverviewOpen ? (isEn ? 'Collapse ▴' : '收起 ▴') : (isEn ? 'Expand ▾' : '展开 ▾') }}
+          </button>
+          <template v-if="!useChapterFlow || fullTrackOverviewOpen">
+            <button
+              type="button"
+              class="gr-step-btn"
+              :aria-label="isEn ? 'Scroll left' : '向左滚动'"
+              :disabled="!canScrollLeft"
+              @click="scrollStep(-1)"
+            >‹</button>
+            <button
+              type="button"
+              class="gr-step-btn"
+              :aria-label="isEn ? 'Scroll right' : '向右滚动'"
+              :disabled="!canScrollRight"
+              @click="scrollStep(1)"
+            >›</button>
+          </template>
+        </div>
+      </div>
+
+      <div v-show="!useChapterFlow || fullTrackOverviewOpen" id="growth-full-matrix-body">
+        <div v-if="stageClearTeams.length" class="gr-stage-goal">
+          <section
+            v-for="{ clear, team } in stageClearTeams"
+            :id="`growth-clear-${clear.id}`"
+            :key="clear.id"
+            :aria-labelledby="`growth-clear-title-${clear.id}`"
+            class="gr-clear-team gr-stage-clear"
+            tabindex="-1"
+          >
+            <div class="gr-clear-head">
+              <h3 :id="`growth-clear-title-${clear.id}`">{{ challengeLabel(clear.id) }}</h3>
+              <span class="gr-win-rate">{{ winRateLabel(clear) }}</span>
+              <span
+                v-if="viewedR5BossIds.length && clear.id === viewedStage?.unlockIds[0]"
+                class="gr-st-pill steady"
+                :title="viewedR5BossIds.map(id => monDisplayName(id)).join(', ')"
+              >{{ stageR5Label(viewedR5BossIds) }}</span>
+            </div>
+            <div class="gr-team-grid gr-team-grid-six">
+              <button
+                v-for="member in team"
+                :key="member.id"
+                type="button"
+                class="gr-mon-card"
+                @click="openQuickDex(member.id)"
+              >
+                <span class="gr-mon-sprite"><img :src="spriteUrl(member.id)" alt="" loading="lazy" /></span>
+                <strong class="gr-mon-name">{{ monDisplayName(member.id) }}</strong>
+                <span class="gr-mon-tags">
+                  <span v-for="tag in member.training" :key="tag" class="gr-mon-tag">{{ tag }}</span>
+                </span>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <div v-if="highlightedMonSummary" class="gr-trace-bar">
+          <span class="gr-trace-title">
+            {{ isEn ? 'Selected:' : '当前选中：' }} <strong>{{ highlightedMonSummary.name }}</strong>
+          </span>
+          <span v-if="selectedStep">{{ stepLabel(selectedStep) }} · {{ formatActionShort(selectedStep) }}</span>
+          <span class="gr-trace-chip">💎 {{ highlightedMonSummary.gemText }}</span>
+          <span class="gr-trace-chip">🌈 {{ highlightedMonSummary.openText }}</span>
+          <span class="gr-trace-chip">🧊 {{ highlightedMonSummary.cubeText }}</span>
+          <button
+            v-if="useChapterFlow && selectedStep && v7StageOfNode(selectedStep)"
+            type="button"
+            class="gr-sync-jump"
+            @click="jumpToPrepNode(selectedStep.uid)"
+          >
+            ↑ {{ isEn ? `Chapter ${v7StageOfNode(selectedStep)!.number}` : `查看章节 ${v7StageOfNode(selectedStep)!.number}` }}
+          </button>
+          <button v-else type="button" class="gr-sync-jump" @click="scrollToYields">
+            ↑ {{ isEn ? 'View Yields' : '查看收益' }}
+          </button>
+          <button type="button" class="gr-clear-btn" @click="clearStep">
+            ✕ {{ isEn ? 'Clear' : '取消选中' }}
+          </button>
+          <div v-if="selectedGates.length" class="gr-mon-row gr-trace-gates">
+            <span v-for="form in selectedGates" :key="form" class="gr-challenge-pill">
+              {{ challengeLabel(form) }}
+            </span>
+          </div>
+        </div>
+        <ul
+          v-if="selectedImpacts.length"
+          class="gr-trace-impacts"
+          role="list"
+          :aria-label="isEn ? 'Selected node impacts' : '当前节点影响'"
+        >
+          <li
+            v-for="impact in selectedImpacts"
+            :key="impact.key"
+            class="gr-trace-chip"
+            :class="impact.tone && `gr-impact-${impact.tone}`"
+            :title="impact.title"
+          >{{ impact.label }}</li>
+        </ul>
+
+        <div class="gr-scroll-frame" :class="{ 'fade-left': canScrollLeft, 'fade-right': canScrollRight }">
+          <div
+            ref="scrollEl"
+            class="gr-scroll-shell"
+            :class="{ 'is-dragging': isDragging }"
+            @scroll="updateScrollHints"
+            @mousedown="onTrackPointerDown"
+            @mousemove="onTrackPointerMove"
+          >
+            <div
+              class="gr-grid"
+              :style="{ '--cols': trackLayout.colCount, '--rows': trackLayout.tracks.length }"
+            >
+              <div class="gr-sticky-cell gr-corner">
+                {{ isEn ? 'Tracks \\ Order →' : '资源线 \\ 先后次序 →' }}
+              </div>
+              <div
+                v-for="colIdx in trackLayout.colCount"
+                :key="colIdx"
+                class="gr-col-hd"
+                :style="{ gridColumn: colIdx + 1, gridRow: 1 }"
+              >
+                {{ colIdx === 1 || colIdx % 5 === 0 ? `#${colIdx}` : '·' }}
+              </div>
+
+              <template v-for="(tr, rIdx) in trackLayout.tracks" :key="tr.key">
+                <div
+                  class="gr-sticky-cell gr-rail-head"
+                  :class="'track-' + tr.key"
+                  :style="{ gridColumn: 1, gridRow: rIdx + 2 }"
+                >
+                  <div class="gr-rail-title">{{ tr.icon }} {{ tr.title }}</div>
+                  <div class="gr-rail-sub">{{ tr.sub }}</div>
+                </div>
+
+                <div
+                  class="gr-rail-bg"
+                  :class="'track-' + tr.key"
+                  :style="{ gridColumn: `2 / ${tr.railEnd + 2}`, gridRow: rIdx + 2 }"
+                />
+
+                <div
+                  v-for="node in tr.nodes"
+                  :key="node.uid"
+                  :id="`step-${node.uid}`"
+                  class="gr-node"
+                  :class="[
+                    'track-' + node.track,
+                    {
+                      'is-relevel': node.expKind === 'rank_relevel',
+                      'is-match': activeHighlightId === node.id,
+                      'is-dim': activeHighlightId !== null && activeHighlightId !== node.id,
+                      'has-ms': node.milestones.length > 0 || node.clears.length > 0 || towerFloorsByUid.has(node.uid) || ugFloorsByUid.has(node.uid) || ugSlotMilestone?.atUid === node.uid,
+                      'is-selected': selectedStep?.uid === node.uid
+                    }
+                  ]"
+                  :style="{ gridColumn: (trackLayout.localCols.get(node.uid) ?? 1) + 1, gridRow: rIdx + 2 }"
+                  @mouseenter="hoveredMonId = node.id"
+                  @mouseleave="hoveredMonId = null"
+                  @click="onNodeClick(node)"
+                >
+                  <div class="gr-node-top">
+                    <span class="gr-seq">{{ node.seq }}</span>
+                    <img
+                      :src="spriteUrl(node.id)"
+                      :alt="monDisplayName(node.id, node.nameZh)"
+                      class="gr-sprite"
+                      loading="lazy"
+                      draggable="false"
+                      @click.stop="openQuickDex(node.id)"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    class="gr-node-name"
+                    :title="monDisplayName(node.id, node.nameZh)"
+                    @click.stop="$event.detail ? onNodeClick(node) : selectStep(node)"
+                  >
+                    {{ monDisplayName(node.id, node.nameZh) }}
+                  </button>
+                  <div class="gr-node-act">
+                    {{ formatActionShort(node) }}
+                    <span v-if="node.track === 'gem' && node.bundleKind" class="gr-node-focus">{{ isEn ? 'Focus' : '集中' }}</span>
+                  </div>
+                  <span
+                    v-if="node.relevelCost"
+                    class="gr-kpi-sub"
+                    :title="isEn
+                      ? `${node.relevelCost.expM}M XP · ${node.relevelCost.rareCandies} Rare Candy`
+                      : `${node.relevelCost.expM} 百万经验 · ${node.relevelCost.rareCandies} 颗神奇糖果`"
+                  >{{ isEn ? 'Retrain Lv. 5 → 100' : '重练 Lv.5 → 100' }}</span>
+                  <div v-if="node.expKind === 'elite_level' || node.impactTags?.length !== 0" class="gr-purposes">
+                    <span
+                      v-for="badge in nodeBadges(node)"
+                      :key="`${badge.kind}/${badge.label}`"
+                      class="gr-purpose"
+                      :class="`gr-purpose-${badge.kind}`"
+                      :title="badge.label"
+                    >{{ badge.label }}</span>
+                  </div>
+                  <button
+                    v-for="form in node.clears"
+                    :key="form"
+                    type="button"
+                    class="gr-ms-tag gr-ms-button"
+                    :aria-label="`${clearLabel(form)} · ${challengeLabel(form)}`"
+                    @click.stop="focusStageClear(form)"
+                  >{{ clearLabel(form) }}</button>
+                  <div
+                    v-if="node.milestones.length"
+                    class="gr-ms-tag"
+                    :title="node.milestones.map(ms => monDisplayName(ms.bossId)).join(', ')"
+                  >
+                    {{ checkpointLabel(node.milestones[0].number, node.milestones.at(-1)!.number) }}
+                  </div>
+                  <span v-if="ugSlotMilestone?.atUid === node.uid" class="gr-tower-badge gr-node-tower">
+                    {{ isEn ? 'UG Slot 4 (10→12)' : '地下第 4 槽' }}
+                  </span>
+                  <span v-if="towerFloorsByUid.has(node.uid)" class="gr-tower-badge gr-node-tower">
+                    {{ towerLabel(towerFloorsByUid.get(node.uid)!) }}
+                  </span>
+                  <span v-if="ugFloorsByUid.has(node.uid)" class="gr-tower-badge gr-node-tower">
+                    {{ ugLabel(ugFloorsByUid.get(node.uid)!) }}
+                  </span>
+                  <button
+                    v-if="node.eliteClearKeys?.length"
+                    type="button"
+                    class="gr-node-elite-btn"
+                    @click.stop="openEliteBatchForNode(node)"
+                  >
+                    ★ {{ isEn
+                      ? `${node.eliteClearKeys.length} Elite${nodeEliteGemCount(node) ? ` (+${nodeEliteGemCount(node)})` : ''}`
+                      : `首通 ${node.eliteClearKeys.length} 场${nodeEliteGemCount(node) ? ` (+${nodeEliteGemCount(node)}宝石)` : ''}` }}
+                  </button>
+                </div>
+              </template>
+            </div>
+          </div>
         </div>
       </div>
     </section>
+
+    <section v-if="isV7 && eliteClears.length" id="elite-harvest-drawer" class="gr-card gr-elite-drawer">
+      <div class="gr-elite-head">
+        <div class="gr-elite-title-row">
+          <h2 class="gr-title gr-stage-heading">
+            {{ useChapterFlow
+              ? (isEn ? `All ${eliteClears.length} Elite First Clears` : `全 ${eliteClears.length} 场精英首通总表`)
+              : (isEn ? 'Elite First-Clear Harvest' : '精英首通收割明细') }}
+          </h2>
+          <span class="gr-elite-count-pill">
+            {{ isEn
+              ? `${eliteStageSummary.total} clears · +${eliteStageSummary.totalGems} Gems`
+              : `${eliteStageSummary.total} 场首通 · +${eliteStageSummary.totalGems} 传说宝石` }}
+          </span>
+          <span v-if="focusedEliteNodeUid && nodesByUid.has(focusedEliteNodeUid)" class="gr-elite-focus-pill">
+            {{ isEn ? 'Filtered:' : '定位节点：' }} {{ stepLabel(nodesByUid.get(focusedEliteNodeUid)!) }}
+            <button type="button" class="gr-elite-clear-focus" @click="focusedEliteNodeUid = null">✕</button>
+          </span>
+        </div>
+        <button
+          type="button"
+          class="gr-preview-toggle"
+          aria-controls="growth-elite-drawer-body"
+          :aria-expanded="eliteDrawerOpen"
+          @click="eliteDrawerOpen = !eliteDrawerOpen"
+        >
+          {{ eliteDrawerOpen ? (isEn ? 'Collapse ▴' : '收起 ▴') : (isEn ? 'Expand ▾' : '展开 ▾') }}
+        </button>
+      </div>
+
+      <div v-show="eliteDrawerOpen" id="growth-elite-drawer-body" class="gr-elite-body">
+        <div class="gr-elite-toolbar">
+          <div class="pc-seg gr-elite-mode-tabs" role="tablist" :aria-label="isEn ? 'Challenge category' : '精英首通分类'">
+            <button
+              type="button"
+              role="tab"
+              class="pc-seg-btn"
+              :class="{ active: eliteDrawerMode === 'zone' }"
+              :aria-selected="eliteDrawerMode === 'zone'"
+              @click="eliteDrawerMode = 'zone'"
+            >
+              {{ isEn ? `Legend Zones I–IV (${eliteStageSummary.zoneCount})` : `神兽精英区 I–IV（${eliteStageSummary.zoneCount}）` }}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="pc-seg-btn"
+              :class="{ active: eliteDrawerMode === 'league' }"
+              :aria-selected="eliteDrawerMode === 'league'"
+              @click="eliteDrawerMode = 'league'"
+            >
+              {{ isEn ? `Regional Leagues I–V (${eliteStageSummary.leagueCount})` : `五大区域精英联盟 I–V（${eliteStageSummary.leagueCount}）` }}
+            </button>
+          </div>
+
+          <div class="gr-elite-filters">
+            <div v-if="useChapterFlow && !focusedEliteNodeUid" class="gr-odds-pills" role="group" :aria-label="isEn ? 'Filter by chapter' : '按章节筛选'">
+              <button
+                type="button"
+                class="gr-prereq-action"
+                :class="{ 'is-active': eliteLookupStage === 'all' }"
+                @click="eliteLookupStage = 'all'"
+              >{{ isEn ? 'All Chapters' : '全部章节' }}</button>
+              <button
+                v-for="st in v7Stages"
+                :key="st.id"
+                type="button"
+                class="gr-prereq-action"
+                :class="{ 'is-active': eliteLookupStage === String(st.number) }"
+                @click="eliteLookupStage = String(st.number)"
+              >{{ isEn ? `Ch ${st.number}` : `章 ${st.number}` }}</button>
+            </div>
+            <button
+              v-else-if="!focusedEliteNodeUid && activeStageKey !== 'opening' && activeStageKey !== 'all'"
+              type="button"
+              class="gr-prereq-action"
+              :class="{ 'is-active': eliteDrawerScope === 'cumulative' }"
+              @click="eliteDrawerScope = eliteDrawerScope === 'stage' ? 'cumulative' : 'stage'"
+            >
+              {{ eliteDrawerScope === 'stage'
+                ? (isEn ? 'Show Cumulative' : '查看截至本阶段全部')
+                : (isEn ? 'Current Stage Only' : '仅看本阶段新增') }}
+            </button>
+            <div class="gr-odds-pills" role="group" :aria-label="isEn ? 'Filter by win rate' : '按胜率档筛选'">
+              <button
+                v-for="opt in (['all', 'high', 'mid', 'low'] as const)"
+                :key="opt"
+                type="button"
+                class="gr-prereq-action"
+                :class="{ 'is-active': eliteOddsFilter === opt }"
+                @click="eliteOddsFilter = opt"
+              >
+                {{ opt === 'all'
+                  ? (isEn ? 'All Odds' : '全部胜率')
+                  : opt === 'high'
+                    ? (isEn ? '≥20%' : '较高 ≥20%')
+                    : opt === 'mid'
+                      ? (isEn ? '5–20%' : '轻度 5–20%')
+                      : (isEn ? '1–5%' : '凹脸 1–5%') }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="eliteStageSummary.gemTypes.length" class="gr-elite-gem-bar">
+          <span
+            v-for="gt in eliteStageSummary.gemTypes"
+            :key="gt.type"
+            class="pc-type-pill gr-gem-pill"
+            :style="{ backgroundColor: typeMap[gt.type]?.color, color: getTypeTextColor(gt.type) }"
+          >{{ typeName(gt.type) }} ×{{ gt.count }}</span>
+        </div>
+
+        <p v-if="!eliteVisibleEntries.length" class="gr-elite-empty">
+          {{ isEn
+            ? 'No first clears match the current filter. Switch chapter, category, or odds filter to view other clears.'
+            : '当前筛选条件下没有对应首通记录，切换章节、分类或胜率档可查看其他首通。' }}
+        </p>
+
+        <div v-else-if="eliteDrawerMode === 'zone'" class="gr-elite-groups">
+          <article v-for="group in groupedZoneClears" :key="group.foeId" class="gr-elite-group">
+            <header class="gr-elite-group-head">
+              <button type="button" class="gr-boss-link" @click="openQuickDex(group.foeId)">
+                <img :src="spriteUrl(group.foeId)" alt="" loading="lazy" />
+                <strong>{{ monDisplayName(group.foeId) }}</strong>
+              </button>
+              <span class="gr-elite-tier-summary">
+                {{ group.entries.map(e => eliteLabel(e.tier)).join(' · ') }}
+              </span>
+            </header>
+            <div class="gr-elite-rows">
+              <div v-for="entry in group.entries" :key="entry.key" class="gr-elite-row">
+                <div class="gr-elite-row-top">
+                  <span class="gr-elite-tier-badge">{{ eliteLabel(entry.tier) }}</span>
+                  <span
+                    v-if="entry.gemType"
+                    class="pc-type-pill gr-gem-pill"
+                    :style="{ backgroundColor: typeMap[entry.gemType]?.color, color: getTypeTextColor(entry.gemType) }"
+                  >+1 {{ typeName(entry.gemType) }}{{ isEn ? ' Gem' : '宝石' }}</span>
+                  <span v-if="entry.unlockFormId" class="gr-elite-unlock-pill">
+                    {{ isEn ? `Unlock ${monDisplayName(entry.unlockFormId)}` : `解锁 ${monDisplayName(entry.unlockFormId)}` }}
+                  </span>
+                  <span v-else-if="entry.item" class="gr-elite-unlock-pill">{{ itemLabel(entry.item) }}</span>
+                  <span v-else-if="entry.frame" class="gr-elite-frame-pill">
+                    {{ isEn ? 'Frame · Unlocks Elite IV' : '相框 · 解锁精英 IV' }}
+                  </span>
+                  <span v-if="windowLabel(entry.window)" class="gr-elite-win-pill">{{ windowLabel(entry.window) }}</span>
+                  <span class="gr-odds-badge" :class="`is-${retryBand(entry.winRate)}`">
+                    {{ entry.winRate }}% ({{ entry.wins }}/{{ entry.trials }}) · {{ retryBandLabel(retryBand(entry.winRate)) }}
+                  </span>
+                </div>
+                <div class="gr-elite-row-mid">
+                  <div class="gr-elite-squad">
+                    <button
+                      v-for="b in entry.builds"
+                      :key="b.id"
+                      type="button"
+                      class="gr-mini-mon"
+                      @click="openQuickDex(b.id)"
+                    >
+                      <img :src="spriteUrl(b.id)" alt="" loading="lazy" />
+                      <span>{{ monDisplayName(b.id) }}</span>
+                      <em>R{{ b.r }}<template v-if="b.t > 0">·{{ clearTastePcts[b.t] }}</template></em>
+                    </button>
+                  </div>
+                  <div class="gr-elite-row-actions">
+                    <button
+                      v-if="useChapterFlow && stageNumberByClearKey.has(entry.key)"
+                      type="button"
+                      class="gr-prereq-action"
+                      @click="jumpToV7Chapter(stageNumberByClearKey.get(entry.key)!)"
+                    >
+                      {{ isEn ? `Ch ${stageNumberByClearKey.get(entry.key)}` : `章节 ${stageNumberByClearKey.get(entry.key)}` }}
+                    </button>
+                    <button v-else type="button" class="gr-prereq-action" @click="jumpToPrepNode(entry.afterUid)">
+                      {{ entry.afterUid && nodesByUid.has(entry.afterUid)
+                        ? (isEn ? `Prep: ${stepLabel(nodesByUid.get(entry.afterUid)!)}` : `前置：${stepLabel(nodesByUid.get(entry.afterUid)!)}`)
+                        : (isEn ? 'Opening R0' : '开局裸 R0') }}
+                    </button>
+                    <a :href="eliteChallengeUrl(entry)" class="gr-elite-link">
+                      {{ isEn ? 'Challenge ↗' : '查看挑战 ↗' }}
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div v-else class="gr-elite-groups">
+          <article v-for="group in groupedLeagueClears" :key="group.region" class="gr-elite-group">
+            <header class="gr-elite-group-head gr-league-head">
+              <strong>
+                {{ group.meta
+                  ? (isEn ? `${group.meta.regionEn} League` : `${group.meta.regionZh}联盟`)
+                  : regionName(group.region) }}
+              </strong>
+              <span v-if="group.meta" class="gr-league-roster">
+                {{ group.meta.members.map(m => m.champion ? `${isEn ? 'Champion ' : '冠军'}${leaderName(m.leader)}` : leaderName(m.leader)).join(' / ') }}
+              </span>
+            </header>
+            <div class="gr-elite-rows">
+              <div v-for="entry in group.entries" :key="entry.key" class="gr-elite-row">
+                <div class="gr-elite-row-top">
+                  <span class="gr-elite-tier-badge">{{ eliteLabel(entry.tier) }}</span>
+                  <span
+                    v-if="entry.gemType"
+                    class="pc-type-pill gr-gem-pill"
+                    :style="{ backgroundColor: typeMap[entry.gemType]?.color, color: getTypeTextColor(entry.gemType) }"
+                  >{{ isEn ? `Picked +1 ${typeName(entry.gemType)} Gem` : `自选 +1 ${typeName(entry.gemType)}宝石` }}</span>
+                  <span v-if="entry.tier === 3 || entry.tier === 5" class="gr-elite-frame-pill">
+                    {{ isEn ? '+ Border' : '含边框' }}
+                  </span>
+                  <span class="gr-odds-badge" :class="`is-${retryBand(entry.winRate)}`">
+                    {{ entry.winRate }}% ({{ entry.wins }}/{{ entry.trials }}) · {{ retryBandLabel(retryBand(entry.winRate)) }}
+                  </span>
+                </div>
+                <div class="gr-elite-row-mid">
+                  <div class="gr-elite-squad">
+                    <button
+                      v-for="b in entry.builds"
+                      :key="b.id"
+                      type="button"
+                      class="gr-mini-mon"
+                      @click="openQuickDex(b.id)"
+                    >
+                      <img :src="spriteUrl(b.id)" alt="" loading="lazy" />
+                      <span>{{ monDisplayName(b.id) }}</span>
+                      <em>R{{ b.r }}<template v-if="b.t > 0">·{{ clearTastePcts[b.t] }}</template></em>
+                    </button>
+                  </div>
+                  <div class="gr-elite-row-actions">
+                    <button
+                      v-if="useChapterFlow && stageNumberByClearKey.has(entry.key)"
+                      type="button"
+                      class="gr-prereq-action"
+                      @click="jumpToV7Chapter(stageNumberByClearKey.get(entry.key)!)"
+                    >
+                      {{ isEn ? `Ch ${stageNumberByClearKey.get(entry.key)}` : `章节 ${stageNumberByClearKey.get(entry.key)}` }}
+                    </button>
+                    <button v-else type="button" class="gr-prereq-action" @click="jumpToPrepNode(entry.afterUid)">
+                      {{ entry.afterUid && nodesByUid.has(entry.afterUid)
+                        ? (isEn ? `Prep: ${stepLabel(nodesByUid.get(entry.afterUid)!)}` : `前置：${stepLabel(nodesByUid.get(entry.afterUid)!)}`)
+                        : (isEn ? 'Opening R0' : '开局裸 R0') }}
+                    </button>
+                    <a :href="eliteChallengeUrl(entry)" class="gr-elite-link">
+                      {{ isEn ? 'League ↗' : '查看联盟 ↗' }}
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <details v-if="isV7 && arceusBranch?.latest" class="gr-card gr-arceus-branch">
+      <summary>
+        <strong>{{ isEn ? 'Optional Side-Track: Arceus World Boss' : '可选支线：阿尔宙斯世界首领' }}</strong>
+        <span class="gr-arceus-tag">{{ isEn ? 'Read-only · Excluded from main Box' : '只读评估 · 不计入主线 Box' }}</span>
+        <span class="gr-arceus-stat">
+          {{ isEn
+            ? `W${arceusBranch.latest.week}: ${(arceusBranch.latest.winRate * 100).toFixed(1)}% win · ~${Math.round(arceusBranch.latest.expectedStarts)} starts expected`
+            : `W${arceusBranch.latest.week} 实测 ${(arceusBranch.latest.winRate * 100).toFixed(1)}% 胜 · 期望 ${Math.round(arceusBranch.latest.expectedStarts)} 战捕获` }}
+        </span>
+        <span class="gr-prereq-toggle gr-prereq-expand">{{ isEn ? 'Expand ▾' : '展开 ▾' }}</span>
+        <span class="gr-prereq-toggle gr-prereq-collapse">{{ isEn ? 'Collapse ▴' : '收起 ▴' }}</span>
+      </summary>
+      <div class="gr-arceus-body">
+        <div class="gr-arceus-top">
+          <div class="gr-arceus-metrics">
+            <span class="gr-trace-chip">
+              {{ isEn
+                ? `Win Rate: ${arceusBranch.latest.wins}/${arceusBranch.latest.trials} (${(arceusBranch.latest.winRate * 100).toFixed(1)}%)`
+                : `实测胜率：${arceusBranch.latest.wins}/${arceusBranch.latest.trials}（${(arceusBranch.latest.winRate * 100).toFixed(1)}%）` }}
+            </span>
+            <span class="gr-trace-chip">
+              {{ isEn
+                ? `Catch / Start: ${(arceusBranch.latest.catchProbPerStart * 100).toFixed(2)}% (1% per win)`
+                : `单次捕获率：${(arceusBranch.latest.catchProbPerStart * 100).toFixed(2)}%（胜后 1%）` }}
+            </span>
+            <span class="gr-trace-chip">
+              {{ isEn
+                ? `Starts P50 / Avg / P90 / P95: ${arceusBranch.latest.p50Starts} / ${Math.round(arceusBranch.latest.expectedStarts)} / ${arceusBranch.latest.p90Starts} / ${arceusBranch.latest.p95Starts}`
+                : `开战次数 P50 / 均值 / P90 / P95：${arceusBranch.latest.p50Starts} / ${Math.round(arceusBranch.latest.expectedStarts)} / ${arceusBranch.latest.p90Starts} / ${arceusBranch.latest.p95Starts}` }}
+            </span>
+          </div>
+          <a :href="withBase(localePath('/guide/world-boss'))" class="gr-elite-link">
+            {{ isEn ? 'World Boss Guide ↗' : '查看世界首领指南 ↗' }}
+          </a>
+        </div>
+
+        <div class="gr-team-grid gr-team-grid-six">
+          <button
+            v-for="member in arceusBranch.latest.builds"
+            :key="member.id"
+            type="button"
+            class="gr-mon-card"
+            @click="openQuickDex(member.id)"
+          >
+            <span class="gr-mon-sprite"><img :src="spriteUrl(member.id)" alt="" loading="lazy" /></span>
+            <strong class="gr-mon-name">{{ monDisplayName(member.id) }}</strong>
+            <span class="gr-mon-tags">
+              <span class="gr-mon-tag">R{{ member.rank }}</span>
+              <span v-if="member.taste > 0" class="gr-mon-tag">{{ clearTastePcts[member.taste] }}</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="gr-arceus-history">
+          <span v-for="h in arceusBranch.history" :key="h.week" class="gr-arceus-week-pill">
+            W{{ h.week }} · {{ (h.winRate * 100).toFixed(1) }}% ({{ h.wins }}/{{ h.trials }}) · {{ isEn ? `Avg ${Math.round(h.expectedStarts)} / P90 ${h.p90Starts}` : `均 ${Math.round(h.expectedStarts)} / P90 ${h.p90Starts}` }}
+          </span>
+        </div>
+
+        <p class="gr-arceus-note">
+          {{ isEn
+            ? 'Note: Arceus opens a 24-hour capture window after the server shield breaks. Defer Poison Plate conversion until the 17th form to avoid diluting the Underground Rank 3 gem pool from 16 to 17 types.'
+            : '注意：阿尔宙斯需等全服破盾开启 24 小时捕获窗口。毒石板建议留到第 17 形态再转化，避免提前将地下 3 阶宝石池从 16 属性稀释为 17 属性。' }}
+        </p>
+      </div>
+    </details>
   </div>
 </template>
 
@@ -2426,15 +4289,21 @@ onUnmounted(() => {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+.gr-kpi-grid.has-elite {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 @media (max-width: 1200px) {
-  .gr-kpi-grid.has-tower {
+  .gr-kpi-grid.has-tower,
+  .gr-kpi-grid.has-elite {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 900px) {
   .gr-kpi-grid,
-  .gr-kpi-grid.has-tower {
+  .gr-kpi-grid.has-tower,
+  .gr-kpi-grid.has-elite {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -3224,7 +5093,7 @@ onUnmounted(() => {
   position: sticky;
   left: 0;
   z-index: 7;
-  background: var(--pc-surface);
+  background: var(--vp-c-bg);
   border-right: 1px solid var(--pc-border);
   padding: 6px 12px;
   display: flex;
@@ -3424,10 +5293,11 @@ onUnmounted(() => {
   margin-top: 5px;
   font-size: var(--pc-fs-xs);
   font-weight: 700;
-  padding: 2px 9px;
+  padding: 2px 6px;
   border-radius: var(--pc-r-sm);
   background: var(--vp-c-bg-soft);
   color: var(--vp-c-text-1);
+  white-space: nowrap;
   border: 1px solid var(--pc-border);
   font-variant-numeric: tabular-nums;
 }
@@ -3462,6 +5332,1071 @@ onUnmounted(() => {
 
   .gr-sticky-cell {
     padding-inline: 6px;
+  }
+}
+
+/* === v7 Carryover, KPI Elite Card, Breakthroughs, Elite Harvest Drawer & Arceus Branch === */
+.gr-carryover-panel {
+  flex-basis: 100%;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-r-md);
+  background: var(--pc-surface);
+}
+
+.gr-carryover-title {
+  margin: 0 0 8px;
+  font-size: var(--pc-fs-sm);
+  font-weight: 700;
+  color: var(--vp-c-text-1);
+}
+
+.gr-carryover-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gr-carryover-audit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: var(--pc-fs-xs);
+  color: var(--pc-muted);
+}
+
+.gr-kpi-unit {
+  font-size: var(--pc-fs-xs);
+  font-weight: 600;
+  color: var(--pc-muted);
+  margin-inline-start: 4px;
+}
+
+.gr-kpi-jump {
+  padding: 2px 8px;
+  border: 1px solid var(--vp-c-brand-1);
+  border-radius: var(--pc-r-sm);
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+  font-size: var(--pc-fs-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gr-kpi-jump:hover {
+  background: var(--vp-c-brand-1);
+  color: #fff;
+}
+
+.gr-bt-strip {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-r-md);
+  background: var(--vp-c-bg-soft);
+}
+
+.gr-bt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 8px;
+  font-size: var(--pc-fs-sm);
+}
+
+.gr-bt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gr-bt-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-r-sm);
+  background: var(--pc-surface);
+  font-size: var(--pc-fs-xs);
+}
+
+.gr-bt-squad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gr-bt-outcome {
+  margin-inline-start: auto;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--pc-r-sm);
+}
+
+.gr-bt-outcome.is-ok {
+  color: var(--pc-ok);
+  background: var(--pc-ok-bg);
+}
+
+.gr-bt-outcome.is-miss {
+  color: var(--pc-warn);
+  background: var(--pc-warn-bg);
+}
+
+.gr-elite-drawer {
+  scroll-margin-top: calc(var(--vp-nav-height) + 20px);
+}
+
+.gr-elite-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.gr-elite-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.gr-elite-count-pill {
+  padding: 2px 8px;
+  border-radius: var(--pc-r-pill);
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+  font-size: var(--pc-fs-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-elite-focus-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--pc-r-pill);
+  background: var(--pc-warn-bg);
+  color: var(--pc-warn);
+  font-size: var(--pc-fs-xs);
+  font-weight: 700;
+}
+
+.gr-elite-clear-focus {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0 2px;
+}
+
+.gr-elite-body {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gr-elite-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-r-md);
+  background: var(--vp-c-bg-soft);
+}
+
+.gr-elite-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.gr-odds-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gr-elite-gem-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.gr-gem-pill {
+  font-size: var(--pc-fs-xs);
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--pc-r-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-elite-empty {
+  margin: 4px 0;
+  font-size: var(--pc-fs-sm);
+  color: var(--pc-muted);
+}
+
+.gr-elite-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .gr-elite-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.gr-elite-group {
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-r-md);
+  background: var(--pc-surface);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gr-elite-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--pc-border);
+}
+
+.gr-league-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.gr-league-roster,
+.gr-elite-tier-summary {
+  font-size: var(--pc-fs-xs);
+  color: var(--pc-muted);
+}
+
+.gr-elite-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gr-elite-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: var(--pc-r-sm);
+  background: var(--vp-c-bg-soft);
+}
+
+.gr-elite-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.gr-elite-tier-badge {
+  font-size: var(--pc-fs-xs);
+  font-weight: 800;
+  color: var(--vp-c-text-1);
+}
+
+.gr-elite-unlock-pill {
+  font-size: var(--pc-fs-xs);
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: var(--pc-r-pill);
+  color: var(--pc-purple);
+  background: var(--pc-purple-bg);
+}
+
+.gr-elite-frame-pill,
+.gr-elite-win-pill {
+  font-size: var(--pc-fs-xs);
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: var(--pc-r-sm);
+  color: var(--pc-muted);
+  background: var(--pc-surface);
+  border: 1px solid var(--pc-border);
+}
+
+.gr-odds-badge {
+  margin-inline-start: auto;
+  font-size: var(--pc-fs-xs);
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: var(--pc-r-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-odds-badge.is-high {
+  color: var(--pc-ok);
+  background: var(--pc-ok-bg);
+}
+
+.gr-odds-badge.is-mid {
+  color: var(--pc-warn);
+  background: var(--pc-warn-bg);
+}
+
+.gr-odds-badge.is-low {
+  color: var(--vp-c-danger-1, #dc2626);
+  background: var(--vp-c-danger-soft, rgba(220, 38, 38, 0.12));
+}
+
+.gr-elite-row-mid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+}
+
+.gr-elite-squad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gr-mini-mon {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 5px;
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-r-sm);
+  background: var(--pc-surface);
+  color: var(--vp-c-text-1);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.gr-mini-mon:hover {
+  border-color: var(--vp-c-brand-1);
+}
+
+.gr-mini-mon img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.gr-mini-mon em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--vp-c-brand-1);
+}
+
+.gr-elite-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gr-elite-link {
+  font-size: var(--pc-fs-xs);
+  font-weight: 700;
+  color: var(--vp-c-brand-1);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.gr-elite-link:hover {
+  text-decoration: underline;
+}
+
+.gr-node-elite-btn {
+  margin-top: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--vp-c-brand-1);
+  border-radius: var(--pc-r-sm);
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  cursor: pointer;
+  max-width: 100%;
+  word-break: break-word;
+}
+
+.gr-node-elite-btn:hover {
+  background: var(--vp-c-brand-1);
+  color: #fff;
+}
+
+.gr-arceus-branch > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  list-style: none;
+  cursor: pointer;
+  font-size: var(--pc-fs-sm);
+}
+
+.gr-arceus-branch > summary::-webkit-details-marker,
+.gr-arceus-branch[open] .gr-prereq-expand,
+.gr-arceus-branch:not([open]) .gr-prereq-collapse {
+  display: none;
+}
+
+.gr-arceus-tag {
+  padding: 2px 8px;
+  border-radius: var(--pc-r-pill);
+  background: var(--pc-purple-bg);
+  color: var(--pc-purple);
+  font-size: var(--pc-fs-xs);
+  font-weight: 700;
+}
+
+.gr-arceus-stat {
+  font-size: var(--pc-fs-xs);
+  color: var(--pc-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-arceus-body {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gr-arceus-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gr-arceus-metrics,
+.gr-arceus-history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gr-arceus-week-pill {
+  padding: 2px 8px;
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-r-sm);
+  background: var(--vp-c-bg-soft);
+  font-size: var(--pc-fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-arceus-note {
+  margin: 0;
+  font-size: var(--pc-fs-xs);
+  color: var(--pc-muted);
+  line-height: 1.5;
+}
+
+/* v7 Chapter Picker, Before/After Toggle & Unified Vertical Execution Flow */
+.gr-card.gr-stage-picker.is-v7-picker {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding-block: 12px;
+}
+
+.gr-stage-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.gr-chapter-step-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.gr-chapter-delta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--pc-border);
+}
+
+.gr-delta-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--pc-r-pill);
+  border: 1px solid var(--pc-border);
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-1);
+  font-size: var(--pc-fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-delta-chip.is-ok {
+  color: var(--pc-ok);
+  background: var(--pc-ok-bg);
+  border-color: color-mix(in srgb, var(--pc-ok) 35%, var(--pc-border));
+}
+
+.gr-delta-chip.is-brand {
+  color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-soft);
+  border-color: color-mix(in srgb, var(--vp-c-brand-1) 35%, var(--pc-border));
+}
+
+.gr-delta-chip.is-warn {
+  color: var(--pc-warn);
+  background: var(--pc-warn-bg);
+  border-color: color-mix(in srgb, var(--pc-warn) 35%, var(--pc-border));
+}
+
+.gr-snap-toggle {
+  flex: none;
+}
+
+.gr-baseline-cta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gr-baseline-summary {
+  margin: 0;
+  font-size: var(--pc-fs-sm);
+  color: var(--pc-muted);
+  line-height: 1.55;
+}
+
+.gr-flow-primary-btn {
+  padding: 6px 14px;
+  border: 1px solid var(--vp-c-brand-1);
+  border-radius: var(--pc-r-md);
+  background: var(--vp-c-brand-1);
+  color: #fff;
+  font-size: var(--pc-fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.16s var(--pc-ease);
+}
+
+.gr-flow-primary-btn:hover {
+  opacity: 0.9;
+}
+
+.gr-flow-card {
+  scroll-margin-top: calc(var(--vp-nav-height) + 20px);
+}
+
+.gr-flow-count {
+  font-size: var(--pc-fs-xs);
+  font-weight: 600;
+  color: var(--pc-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-wrap .gr-flow-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.gr-flow-item {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+  padding-bottom: 12px;
+}
+
+.gr-flow-item:last-child {
+  padding-bottom: 0;
+}
+
+.gr-flow-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.gr-flow-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--pc-fs-xs);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  border: 1.5px solid var(--pc-border-strong);
+  background: var(--pc-surface);
+  color: var(--vp-c-text-1);
+  flex: none;
+}
+
+.gr-flow-item.is-unlock_battle .gr-flow-num {
+  background: var(--vp-c-brand-1);
+  border-color: var(--vp-c-brand-1);
+  color: #fff;
+}
+
+.gr-flow-item.is-battle_wave .gr-flow-num {
+  background: var(--pc-warn-bg);
+  border-color: color-mix(in srgb, var(--pc-warn) 50%, var(--pc-border));
+  color: var(--pc-warn);
+}
+
+.gr-flow-item.is-training_wave .gr-flow-num {
+  background: var(--vp-c-brand-soft);
+  border-color: color-mix(in srgb, var(--vp-c-brand-1) 45%, var(--pc-border));
+  color: var(--vp-c-brand-1);
+}
+
+.gr-flow-item.is-ug_action .gr-flow-num {
+  background: var(--vp-c-indigo-soft);
+  border-color: color-mix(in srgb, var(--vp-c-indigo-1) 45%, var(--pc-border));
+  color: var(--vp-c-indigo-1);
+}
+
+.gr-flow-item.is-milestone .gr-flow-num {
+  background: var(--pc-ok-bg);
+  border-color: color-mix(in srgb, var(--pc-ok) 45%, var(--pc-border));
+  color: var(--pc-ok);
+}
+
+.gr-flow-line {
+  width: 2px;
+  flex: 1;
+  margin-top: 4px;
+  min-height: 14px;
+  background: var(--pc-border);
+  border-radius: 2px;
+}
+
+.gr-step-box {
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-r-md);
+  background: var(--pc-surface);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gr-step-battle.is-pre {
+  border-color: color-mix(in srgb, var(--pc-warn) 50%, var(--pc-border));
+  background: color-mix(in srgb, var(--pc-warn-bg) 35%, var(--pc-surface));
+}
+
+.gr-step-unlock {
+  border-color: color-mix(in srgb, var(--vp-c-brand-1) 55%, var(--pc-border));
+  background: color-mix(in srgb, var(--vp-c-brand-soft) 45%, var(--pc-surface));
+}
+
+.gr-step-ug {
+  border-color: color-mix(in srgb, var(--vp-c-indigo-1) 45%, var(--pc-border));
+  background: color-mix(in srgb, var(--vp-c-indigo-soft) 35%, var(--pc-surface));
+}
+
+.gr-step-milestone {
+  border-color: color-mix(in srgb, var(--pc-ok) 45%, var(--pc-border));
+  background: color-mix(in srgb, var(--pc-ok-bg) 40%, var(--pc-surface));
+}
+
+.gr-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.gr-step-kind {
+  font-size: var(--pc-fs-xs);
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: var(--pc-r-pill);
+  white-space: nowrap;
+}
+
+.gr-step-kind.is-battle { color: var(--pc-warn); background: var(--pc-warn-bg); }
+.gr-step-kind.is-unlock { color: #fff; background: var(--vp-c-brand-1); }
+.gr-step-kind.is-train { color: var(--vp-c-brand-1); background: var(--vp-c-brand-soft); }
+.gr-step-kind.is-ug { color: var(--vp-c-indigo-1); background: var(--vp-c-indigo-soft); }
+.gr-step-kind.is-ms { color: var(--pc-ok); background: var(--pc-ok-bg); }
+
+.gr-step-title {
+  font-size: var(--pc-fs-sm);
+  color: var(--vp-c-text-1);
+}
+
+.gr-step-gem-total {
+  font-size: var(--pc-fs-xs);
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: var(--pc-r-pill);
+  background: var(--pc-ok-bg);
+  color: var(--pc-ok);
+  white-space: nowrap;
+}
+
+.gr-step-ms-badge {
+  font-size: var(--pc-fs-xs);
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--pc-r-pill);
+  background: var(--pc-ok-bg);
+  color: var(--pc-ok);
+}
+
+.gr-step-cost-pill {
+  font-size: var(--pc-fs-xs);
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--pc-r-pill);
+  background: var(--pc-warn-bg);
+  color: var(--pc-warn);
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-step-expand-btn {
+  margin-inline-start: auto;
+  padding: 3px 9px;
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-r-sm);
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-1);
+  font-size: var(--pc-fs-xs);
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.gr-step-expand-btn:hover {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1);
+}
+
+.gr-step-gems,
+.gr-wave-preview-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.gr-wave-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-r-sm);
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-1);
+  font-size: var(--pc-fs-xs);
+  cursor: pointer;
+}
+
+.gr-wave-chip:hover {
+  border-color: var(--vp-c-brand-1);
+}
+
+.gr-wave-chip img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.gr-odds-dot {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-odds-dot.is-high { color: var(--pc-ok); }
+.gr-odds-dot.is-mid { color: var(--pc-warn); }
+.gr-odds-dot.is-low { color: var(--vp-c-danger-1, #dc2626); }
+
+.gr-wave-chip-gem {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: var(--pc-r-pill);
+}
+
+.gr-wave-chip-frame {
+  font-size: 11px;
+  color: var(--pc-muted);
+}
+
+.gr-wave-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--pc-border);
+}
+
+.gr-wave-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.gr-wave-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gr-boss-link-sm {
+  font-size: var(--pc-fs-xs);
+}
+
+.gr-boss-link-sm img {
+  width: 24px;
+  height: 24px;
+}
+
+.gr-unlock-grid {
+  margin-top: 2px;
+}
+
+.gr-track-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: var(--pc-r-pill);
+  border: 1px solid var(--pc-border);
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-1);
+  white-space: nowrap;
+}
+
+.gr-train-cards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.gr-train-arrow {
+  align-self: center;
+  font-size: var(--pc-fs-sm);
+  font-weight: 800;
+  color: var(--vp-c-text-3);
+  user-select: none;
+}
+
+.gr-flow-node {
+  width: 146px;
+  padding: 8px 8px 9px;
+  border: 1.5px solid var(--pc-border);
+  border-radius: var(--pc-r-md);
+  background: var(--vp-c-bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: border-color 0.16s var(--pc-ease), box-shadow 0.16s var(--pc-ease), opacity 0.16s var(--pc-ease);
+}
+
+.gr-flow-node.track-gem { border-top: 3px solid #3b82f6; }
+.gr-flow-node.track-rainbow { border-top: 3px solid #f59e0b; }
+.gr-flow-node.track-spicy { border-top: 3px solid #ef4444; }
+.gr-flow-node.track-dry { border-top: 3px solid #6366f1; }
+.gr-flow-node.track-exp { border-top: 3px solid var(--vp-c-brand-1); }
+
+.gr-flow-node.is-match,
+.gr-flow-node.is-selected {
+  border-color: var(--vp-c-brand-1);
+  box-shadow: 0 0 0 2px var(--vp-c-brand-soft);
+}
+
+.gr-flow-node.is-dim {
+  opacity: 0.45;
+}
+
+.gr-flow-node-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.gr-flow-node-order {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--pc-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-flow-node-icon {
+  position: absolute;
+  right: 0;
+  top: 0;
+  font-size: 12px;
+}
+
+.gr-flow-sprite {
+  width: 44px;
+  height: 44px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--vp-c-bg-soft);
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.gr-flow-node-name {
+  font-size: var(--pc-fs-xs);
+  line-height: 1.25;
+  color: var(--vp-c-text-1);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gr-relevel-pill {
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--pc-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-node-inline-ms {
+  margin-top: 2px;
+  font-size: 10px;
+  padding: 1px 6px;
+}
+
+.gr-inline-ms-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.gr-flow-impact-box {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: var(--pc-r-sm);
+  border: 1px solid color-mix(in srgb, var(--vp-c-brand-1) 40%, var(--pc-border));
+  background: var(--vp-c-bg-soft);
+}
+
+.gr-flow-impact-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--pc-fs-xs);
+}
+
+.gr-ug-slot-detail {
+  font-size: var(--pc-fs-xs);
+  color: var(--pc-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-bt-borrow-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.gr-chapter-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pc-border);
+}
+
+.gr-chapter-nav-btn {
+  padding: 6px 12px;
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-r-md);
+  background: var(--pc-surface);
+  color: var(--vp-c-text-1);
+  font-size: var(--pc-fs-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gr-chapter-nav-btn:hover {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1);
+}
+
+.gr-chapter-nav-btn.is-next {
+  border-color: color-mix(in srgb, var(--vp-c-brand-1) 50%, var(--pc-border));
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+}
+
+@media (max-width: 640px) {
+  .gr-flow-item {
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .gr-flow-num {
+    width: 22px;
+    height: 22px;
+  }
+
+  .gr-flow-node {
+    width: calc(50% - 10px);
+    min-width: 128px;
+  }
+
+  .gr-train-arrow {
+    display: none;
   }
 }
 </style>

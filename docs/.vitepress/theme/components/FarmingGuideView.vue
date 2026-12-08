@@ -47,6 +47,15 @@ const spiritombGhosts = spiritomb.requiredGhostIds.map((id, idx) => ({
   id,
   nameZh: spiritomb.requiredGhostNamesZh[idx] ?? `#${id}`,
 }));
+const belueMapCount = computed(() => new Set(farmingData.belueBerryBench.map((row) => row.chapter)).size);
+const belueSafariNotes = computed(() =>
+  farmingData.belueBerryBench
+    .map((row) => {
+      const note = 'safariNote' in row ? row.safariNote : '';
+      return note ? `${row.map}（${note}）` : '';
+    })
+    .filter(Boolean)
+);
 
 const SHORT_TIPS = [
   { title: '3× 速度与精简动画', desc: '开启 3× 速度并关闭特效动画可提速。离线每次捕捉结算多用 4.5 秒。' },
@@ -224,8 +233,9 @@ const expCards = computed(() =>
           </table>
         </div>
         <ul class="farm-notes">
-          <li>表内 8 张地图的城镇事件可掉落靛莓果。普通宝箱无靛莓果。</li>
+          <li>表内 {{ belueMapCount }} 张地图的城镇事件可掉落靛莓果。普通宝箱无靛莓果。</li>
           <li>持有本区 8 枚徽章并解锁雾莲果后，每个城镇事件的靛莓果掉落率约为 {{ (rates.belueChance * 100).toFixed(2) }}%。#84 的 3 个城镇都触发时，至少掉 1 颗的概率约为 {{ (rates.belueAnyChasm * 100).toFixed(2) }}%。</li>
+          <li v-for="note in belueSafariNotes" :key="note">{{ note }}。</li>
         </ul>
       </div>
 

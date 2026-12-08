@@ -3,17 +3,18 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import chaptersData from '../../data/chapters.json';
 import { getTypeTextColor } from '../utils/typeColor';
 import { openQuickDex } from '../utils/quickDex';
-import { useLocale } from '../utils/i18n';
+import { useLocale, isMegaPokemon } from '../utils/i18n';
 import { useDomainI18n } from '../utils/domainI18n';
+import { pokemonSpriteUrl } from '../utils/sprite';
 import {
   progressionRegion,
-  type RegionKey
+  REGIONS
 } from '../utils/pageContext';
 import PokemonSlot from './PokemonSlot.vue';
 import TeamAvatarStrip from './TeamAvatarStrip.vue';
 
 const { isEn, t, tf, pokeName, typeName, regionName } = useLocale();
-const { trTerm } = useDomainI18n();
+const { trTerm, trProgressionRestriction } = useDomainI18n();
 
 type TeamEntry = {
   rank: number;
@@ -79,10 +80,18 @@ type FossilChoice = {
   finalNameZh: string;
 };
 
+type SecondStarterChoice = {
+  id: number;
+  nameZh: string;
+  finalId: number;
+  megaIds: number[];
+};
+
 type BranchSummary = {
   poolMode: 'easy' | 'full';
   starterId: number;
   fossilItem: string | null;
+  kantoStarterId?: number;
   avgKept: number;
   leagueStressLevel: number;
   leagueStressWinRate: number;
@@ -91,6 +100,7 @@ type BranchSummary = {
   firstFossilMainChapter: number | null;
   fossilUsedInLeagueTop1: boolean;
   fossilChaptersCount: number;
+  lockedBranchForms?: Record<string, number>;
 };
 
 type RegionMetaEntry = {
@@ -104,12 +114,16 @@ type RegionMetaEntry = {
     giftKey: string;
     choices: FossilChoice[];
   } | null;
+  secondStarter?: {
+    chapterNo: number;
+    locationZh: string;
+    giftKey: string;
+    choices: SecondStarterChoice[];
+  };
   branchSummary: Record<string, BranchSummary>;
 };
 
 const STORAGE_KEY = 'pc-progression-choices-v4';
-
-const REGIONS: RegionKey[] = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'];
 
 const chapters = (chaptersData as { chapters: ChapterEntry[] }).chapters || [];
 const regionMeta = ((chaptersData as { regionMeta?: Record<string, RegionMetaEntry> }).regionMeta || {}) as Record<
@@ -125,8 +139,14 @@ const chName = (ch: ChapterEntry) => (isEn.value ? ch.nameEn || ch.nameZh : ch.n
 const chRoute = (ch: ChapterEntry) => (isEn.value ? ch.routeSummaryEn || ch.routeSummaryZh : ch.routeSummaryZh);
 const chLeader = (br?: BranchData | null) =>
   br ? (isEn.value ? br.leaderEn || trTerm(br.leaderZh) : br.leaderZh) : '';
-const teamRestrictedTags = (tm: TeamEntry) =>
-  isEn.value && tm.restrictedTagsEn?.length ? tm.restrictedTagsEn : tm.restrictedTags || [];
+const teamRestrictedTags = (tm: TeamEntry) => {
+  const tags = tm.restrictedTags || [];
+  if (!isEn.value) return tags;
+  return tags.map((tag, index) => {
+    if (tag.includes('进化')) return trProgressionRestriction(tag);
+    return tm.restrictedTagsEn?.[index] || trProgressionRestriction(tag);
+  });
+};
 
 const activeRegion = progressionRegion;
 const selectedChapterNo = ref(1);
@@ -147,6 +167,7 @@ const poolMode = computed<'easy' | 'full'>(() => (allowHardMons.value ? 'full' :
 
 const selectedStarters = ref<Record<string, number>>({});
 const selectedFossils = ref<Record<string, string>>({});
+const selectedSecondStarters = ref<Record<string, number>>({});
 
 function initDefaultChoices() {
   for (const r of REGIONS) {
@@ -158,6 +179,7 @@ function initDefaultChoices() {
     if (rm.fossil && !selectedFossils.value[r] && rm.fossil.choices.length) {
       selectedFossils.value[r] = rm.fossil.choices[0].item;
     }
+    if (rm.secondStarter) selectedSecondStarters.value[r] = rm.secondStarter.choices[0].id;
   }
 }
 
@@ -170,6 +192,12 @@ onMounted(() => {
       const parsed = JSON.parse(raw);
       if (parsed?.starters) selectedStarters.value = { ...selectedStarters.value, ...parsed.starters };
       if (parsed?.fossils) selectedFossils.value = { ...selectedFossils.value, ...parsed.fossils };
+      for (const r of REGIONS) {
+        const id = parsed?.secondStarters?.[r];
+        if (regionMeta[r]?.secondStarter?.choices.some(choice => choice.id === id)) {
+          selectedSecondStarters.value[r] = id;
+        }
+      }
       if (typeof parsed?.allowHardMons === 'boolean') allowHardMons.value = parsed.allowHardMons;
       if (typeof parsed?.onlyEasyObtain === 'boolean') onlyEasyObtain.value = parsed.onlyEasyObtain;
     }
@@ -187,7 +215,7 @@ onBeforeUnmount(() => {
 });
 
 watch(
-  [selectedStarters, selectedFossils, allowHardMons, onlyEasyObtain],
+  [selectedStarters, selectedFossils, selectedSecondStarters, allowHardMons, onlyEasyObtain],
   () => {
     try {
       localStorage.setItem(
@@ -195,6 +223,7 @@ watch(
         JSON.stringify({
           starters: selectedStarters.value,
           fossils: selectedFossils.value,
+          secondStarters: selectedSecondStarters.value,
           allowHardMons: allowHardMons.value,
           onlyEasyObtain: onlyEasyObtain.value
         })
@@ -207,6 +236,12 @@ watch(
 );
 
 const currentRegionMeta = computed(() => regionMeta[activeRegion.value] || null);
+const currentSecondStarterId = computed(() => selectedSecondStarters.value[activeRegion.value]);
+const secondStarterLocationTitle = computed(() => {
+  const starter = currentRegionMeta.value?.secondStarter;
+  if (!starter) return '';
+  return `Ch.${starter.chapterNo} ${trTerm(starter.locationZh)} · ${t('附赠对应超级石', 'Includes the matching Mega Stone')}`;
+});
 const currentStarterId = computed(
   () => selectedStarters.value[activeRegion.value] ?? currentRegionMeta.value?.starters?.[0]?.id ?? 1
 );
@@ -245,14 +280,23 @@ function moveRadio(event: KeyboardEvent) {
 }
 
 function makeBranchKey(starterId: number, fossilItem: string | null, mode: 'easy' | 'full' = poolMode.value) {
-  return `${mode}:${starterId}:${fossilItem || 'none'}`;
+  const key = `${mode}:${starterId}:${fossilItem || 'none'}`;
+  return currentRegionMeta.value?.secondStarter ? `${key}:${currentSecondStarterId.value}` : key;
 }
 
 const currentBranchKey = computed(() => makeBranchKey(currentStarterId.value, currentFossilItem.value, poolMode.value));
 
+function secondStarterMegaName(choice: SecondStarterChoice) {
+  if (choice.megaIds.length === 1) return monName(choice.megaIds[0]);
+  const lockedMega = currentRegionMeta.value?.branchSummary[currentBranchKey.value]?.lockedBranchForms?.[choice.id];
+  if (currentSecondStarterId.value === choice.id && lockedMega) return monName(lockedMega);
+  return t('超级喷火龙 X/Y', 'Mega Charizard X/Y');
+}
+
 function getChapterBranch(ch: ChapterEntry, bKey = currentBranchKey.value): BranchData | null {
   const idx = ch.branchRef?.[bKey];
   if (idx != null && ch.branchPool?.[idx]) return ch.branchPool[idx];
+  if (regionMeta[ch.region]?.secondStarter) return null;
   return ch.branchPool?.[0] || null;
 }
 
@@ -393,7 +437,7 @@ function getTypeLabel(typeKey: string) {
 }
 
 function spriteUrl(dexId: number) {
-  return `${import.meta.env.BASE_URL}sprites/pokemon/${dexId}.png`;
+  return pokemonSpriteUrl(dexId);
 }
 
 function memberLevel(t: TeamEntry, idx: number) {
@@ -512,8 +556,12 @@ function selectFossil(item: string) {
   selectedFossils.value = { ...selectedFossils.value, [activeRegion.value]: item };
 }
 
+function selectSecondStarter(id: number) {
+  selectedSecondStarters.value = { ...selectedSecondStarters.value, [activeRegion.value]: id };
+}
+
 function slotBadgeText(tm: TeamEntry, idx: number, isPostLeague: boolean) {
-  const lvTag = `Lv.${memberLevel(tm, idx)}`;
+  const lvTag = `Lv.${memberLevel(tm, idx)}${isMegaPokemon(tm.ids[idx]) ? t(' 超级进化', ' Mega') : ''}`;
   if (isPostLeague) return lvTag;
   const status = tm.diff?.s?.[idx];
   switch (status) {
@@ -610,6 +658,31 @@ async function copyTeam(label: string, t: TeamEntry) {
               <small>{{ monName(fc.finalId) }}</small>
             </span>
             <span v-if="currentFossilItem === fc.item" class="setup-check" aria-hidden="true">✓</span>
+          </button>
+        </div>
+      </div>
+
+      <div v-if="currentRegionMeta.secondStarter" class="setup-group">
+        <span id="pc-second-starter-label" class="setup-label" :title="secondStarterLocationTitle">
+          {{ t('Ch.86 关都御三家', 'Ch.86 Kanto Starter') }}
+        </span>
+        <div class="setup-options" role="radiogroup" aria-labelledby="pc-second-starter-label" @keydown="moveRadio">
+          <button
+            v-for="sc in currentRegionMeta.secondStarter.choices"
+            :key="sc.id"
+            type="button"
+            class="setup-option"
+            role="radio"
+            :aria-checked="currentSecondStarterId === sc.id"
+            :tabindex="currentSecondStarterId === sc.id ? 0 : -1"
+            @click="selectSecondStarter(sc.id)"
+          >
+            <img class="setup-sprite" :src="spriteUrl(sc.id)" alt="" width="42" height="42" />
+            <span class="setup-copy">
+              <strong>{{ monName(sc.id) }} #{{ sc.id }}</strong>
+              <small>{{ secondStarterMegaName(sc) }}</small>
+            </span>
+            <span v-if="currentSecondStarterId === sc.id" class="setup-check" aria-hidden="true">✓</span>
           </button>
         </div>
       </div>

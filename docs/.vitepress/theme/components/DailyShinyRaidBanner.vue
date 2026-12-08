@@ -10,10 +10,11 @@ const regions = [
   { key: 'johto', color: '#D49E37' },
   { key: 'hoenn', color: '#329D81' },
   { key: 'sinnoh', color: '#8B74CD' },
-  { key: 'unova', color: '#CD6579' }
+  { key: 'unova', color: '#CD6579' },
+  { key: 'kalos', color: '#3B6FE0' }
 ] as const;
 type Region = typeof regions[number]['key'];
-type RaidDay = Record<Region, number>;
+type RaidDay = Partial<Record<Region, number>>;
 type RaidArchive = { schemaVersion: 1; latestDate: string | null; days: Record<string, RaidDay> };
 
 const { t, tf, regionName, pokeName, typeName } = useLocale();
@@ -48,6 +49,9 @@ const weekIndex = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 const weekday = (date: string) => t(...weekdays[weekIndex(date)]);
 const rarity = (date: string) => weeklyTiers[weekIndex(date)];
 const rarityLabel = (date: string) => t(...rarities[rarity(date)]);
+
+const activeRegions = (day?: RaidDay) =>
+  day ? regions.filter(({ key }) => day[key] != null) : [];
 
 const spriteRoot = `${import.meta.env.BASE_URL}sprites/pokemon/`;
 const shinySprite = (id: number) => `${spriteRoot}shiny/${id}.png`;
@@ -165,31 +169,31 @@ onUnmounted(() => {
       </h3>
       <div class="raid-grid raid-bosses">
         <button
-          v-for="{ key, color } in regions"
+          v-for="{ key, color } in activeRegions(mainDay)"
           :key="key"
           type="button"
           class="raid-boss"
           :style="{ '--raid-region': color }"
-          :aria-label="dexLabel(key, mainDay[key])"
-          @click="openQuickDex(mainDay[key])"
+          :aria-label="dexLabel(key, mainDay[key]!)"
+          @click="openQuickDex(mainDay[key]!)"
         >
           <span class="raid-region">{{ regionName(key) }}</span>
           <span class="raid-sprite">
             <img
               :key="mainDay[key]"
-              :src="shinySprite(mainDay[key])"
+              :src="shinySprite(mainDay[key]!)"
               alt=""
               width="56"
               height="56"
               decoding="async"
-              @error="useRegularSprite($event, mainDay[key])"
+              @error="useRegularSprite($event, mainDay[key]!)"
             />
             <span class="raid-sparkle" aria-hidden="true">✨</span>
           </span>
-          <span class="raid-name">{{ pokeName(mainDay[key]) }} <small>#{{ mainDay[key] }}</small></span>
+          <span class="raid-name">{{ pokeName(mainDay[key]!) }} <small>#{{ mainDay[key] }}</small></span>
           <span class="raid-types">
             <span
-              v-for="type in pokedex[mainDay[key]]?.types"
+              v-for="type in pokedex[mainDay[key]!]?.types"
               :key="type"
               class="raid-type"
               :style="{ '--raid-type': typeMeta[type]?.color || '#7B8C9E' }"
@@ -199,7 +203,7 @@ onUnmounted(() => {
       </div>
     </template>
     <p v-else-if="archive" class="raid-notice">
-      {{ t('暂无团体战记录。同步后会在这里显示五区首领。', 'No raid records yet. The five regional bosses will appear here after sync.') }}
+      {{ t('暂无团体战记录。同步后会在这里显示六区首领。', 'No raid records yet. The six regional bosses will appear here after sync.') }}
     </p>
 
     <div v-if="archive && historyDates.length" class="raid-history">
@@ -233,25 +237,25 @@ onUnmounted(() => {
             </div>
             <div class="raid-grid">
               <button
-                v-for="{ key, color } in regions"
+                v-for="{ key, color } in activeRegions(archive.days[date])"
                 :key="key"
                 type="button"
                 class="raid-history-boss"
                 :style="{ '--raid-region': color }"
-                :aria-label="dexLabel(key, archive.days[date][key])"
-                @click="openQuickDex(archive.days[date][key])"
+                :aria-label="dexLabel(key, archive.days[date][key]!)"
+                @click="openQuickDex(archive.days[date][key]!)"
               >
                 <img
                   :key="archive.days[date][key]"
-                  :src="shinySprite(archive.days[date][key])"
+                  :src="shinySprite(archive.days[date][key]!)"
                   alt=""
                   width="32"
                   height="32"
                   loading="lazy"
                   decoding="async"
-                  @error="useRegularSprite($event, archive.days[date][key])"
+                  @error="useRegularSprite($event, archive.days[date][key]!)"
                 />
-                <span>{{ pokeName(archive.days[date][key]) }}</span>
+                <span>{{ pokeName(archive.days[date][key]!) }}</span>
               </button>
             </div>
           </li>
@@ -350,7 +354,7 @@ onUnmounted(() => {
 
 .raid-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
   min-width: 0;
 }
@@ -539,10 +543,5 @@ onUnmounted(() => {
 @media (max-width: 640px) {
   .daily-raids { padding: 14px 12px; }
   .raid-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .raid-bosses .raid-boss:last-child {
-    grid-column: 1 / -1;
-    justify-self: center;
-    width: calc((100% - 8px) / 2);
-  }
 }
 </style>

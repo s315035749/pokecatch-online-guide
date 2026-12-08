@@ -153,7 +153,7 @@ async function copyTeam(key: string, ids: number[], namesZh: string[]) {
         :class="{ active: mode === 'global' }"
         @click="mode = 'global'"
       >
-        {{ tf('全五区通池终局版（{n}）', 'Endgame Global Pool ({n})', { n: lookupData.globalBosses.length }) }}
+        {{ tf('全六区通池终局版（{n}）', 'Six-Region Endgame Pool ({n})', { n: lookupData.globalBosses.length }) }}
       </button>
       <button
         type="button"
@@ -339,7 +339,7 @@ async function copyTeam(key: string, ids: number[], namesZh: string[]) {
 
         <div class="pc-section-box">
           <div class="pc-section-title">
-            <span>{{ t('单队硬刷全 60 神兽上限参考', 'Single-Team Benchmark Across All 60 Legendaries') }}</span>
+            <span>{{ t('旧版 60 只神兽单队通刷参考', 'Previous 60-Boss Single-Team Benchmark') }}</span>
             <span class="pc-meta">{{ t('仅作对比，推荐按滚雪球路线分批替换', 'Reference only — Snowball Route upgrades are recommended') }}</span>
           </div>
           <div class="pc-table-wrap">

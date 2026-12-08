@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import metaData from '../../data/meta.json';
+import { version as siteVersion } from '../../../../package.json';
 import { useLocale } from '../utils/i18n';
 
 const { tf } = useLocale();
@@ -8,7 +9,7 @@ const syncedDate = (metaData.syncedAt || '').slice(0, 10);
 
 <template>
   <footer class="site-footer-line">
-    {{ tf('游戏版本 v{ver}', 'Game v{ver}', { ver: metaData.gameVersion }) }}
+    {{ tf('游戏版本 v{ver} · 网站版本 v{site}', 'Game v{ver} · Site v{site}', { ver: metaData.gameVersion, site: siteVersion }) }}
     <template v-if="syncedDate"> · {{ tf('数据更新于 {date}', 'Data updated {date}', { date: syncedDate }) }}</template>
   </footer>
 </template>

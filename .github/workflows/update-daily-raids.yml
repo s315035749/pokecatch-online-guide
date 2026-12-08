@@ -10,7 +10,7 @@ on:
         description: "Single-day date (YYYY-MM-DD). Defaults to today in Paris"
         type: string
       ids:
-        description: "Five IDs or names in Kanto, Johto, Hoenn, Sinnoh, Unova order"
+        description: "Six IDs or names in Kanto, Johto, Hoenn, Sinnoh, Unova, Kalos order"
         type: string
       kanto:
         description: "Kanto ID or name"
@@ -26,6 +26,9 @@ on:
         type: string
       unova:
         description: "Unova ID or name"
+        type: string
+      kalos:
+        description: "Kalos ID or name"
         type: string
 
 concurrency:
@@ -61,6 +64,7 @@ jobs:
           RAID_HOENN: ${{ inputs.hoenn }}
           RAID_SINNOH: ${{ inputs.sinnoh }}
           RAID_UNOVA: ${{ inputs.unova }}
+          RAID_KALOS: ${{ inputs.kalos }}
         run: node scripts/update-daily-raids.mjs
 
       - name: Commit and push updated raid records

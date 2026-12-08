@@ -6,6 +6,33 @@ export default defineConfig({
   base,
   lastUpdated: false,
   cleanUrls: true,
+  vite: {
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            const norm = id.replace(/\\/g, '/');
+            if (
+              id.startsWith('\0vite') ||
+              norm.includes('plugin-vue:export-helper') ||
+              (norm.includes('vitepress/dist/client/app') && !norm.endsWith('vitepress/dist/client/app/index.js')) ||
+              norm.includes('vitepress/dist/client/shared') ||
+              /@vue\/(runtime|shared|reactivity)/.test(norm)
+            ) {
+              return 'framework';
+            }
+            if (
+              norm.includes('/.vitepress/data/legend-challenges.json') ||
+              norm.includes('/.vitepress/data/league-challenges.json') ||
+              norm.includes('/.vitepress/data/mega-raid-challenges.json')
+            ) {
+              return 'data-challenges';
+            }
+          }
+        }
+      }
+    }
+  },
 
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}favicon.svg` }],
@@ -40,26 +67,28 @@ export default defineConfig({
             text: '阵容配队',
             items: [
               { text: '地区开荒', link: '/guide/progression-teams' },
-              { text: '挂机资源', link: '/guide/farming' },
+              // 暂隐藏待校准栏目：挂机资源 / 宝可方块首领 / 地下通道 / 糖果工厂
+              // { text: '挂机资源', link: '/guide/farming' },
               { text: '从零神兽', link: '/guide/legendary-route' },
-              { text: '神兽挑战', link: '/guide/legendary-challenges' },
-              { text: '宝可方块首领', link: '/guide/bloc-boss' },
-              { text: '地下通道', link: '/guide/underground' },
-              { text: '糖果工厂', link: '/guide/candy-factory' },
+              { text: '精英挑战', link: '/guide/legendary-challenges' },
+              // { text: '宝可方块首领', link: '/guide/bloc-boss' },
+              // { text: '地下通道', link: '/guide/underground' },
+              // { text: '糖果工厂', link: '/guide/candy-factory' },
               { text: '世界首领', link: '/guide/world-boss' }
             ]
           },
+          /* 暂隐藏待校准栏目：优先养成
           {
             text: '优先养成',
             items: [
-              // 暂隐藏待校准栏目：养成路线 / 口味优先 / 进阶优先 / 属性强度
               { text: '养成路线', link: '/guide/growth-route' },
-              { text: '异色推荐', link: '/guide/shiny-priority' }
-              // { text: '口味优先', link: '/guide/taste-priority' },
-              // { text: '进阶优先', link: '/guide/rank-priority' },
-              // { text: '属性强度', link: '/guide/type-tier-list' }
+              { text: '异色推荐', link: '/guide/shiny-priority' },
+              { text: '口味优先', link: '/guide/taste-priority' },
+              { text: '进阶优先', link: '/guide/rank-priority' },
+              { text: '属性强度', link: '/guide/type-tier-list' }
             ]
           },
+          */
           {
             text: '数据资料',
             items: [
@@ -109,26 +138,28 @@ export default defineConfig({
             text: 'Team Guides',
             items: [
               { text: 'Progression', link: '/en/guide/progression-teams' },
-              { text: 'AFK Farming', link: '/en/guide/farming' },
+              // Temporarily hidden pending calibration: AFK Farming / Pokéblock Boss / Underground / Candy Factory
+              // { text: 'AFK Farming', link: '/en/guide/farming' },
               { text: 'Zero-to-All Route', link: '/en/guide/legendary-route' },
-              { text: 'Legendary Bosses', link: '/en/guide/legendary-challenges' },
-              { text: 'Pokéblock Boss', link: '/en/guide/bloc-boss' },
-              { text: 'Underground', link: '/en/guide/underground' },
-              { text: 'Candy Factory', link: '/en/guide/candy-factory' },
+              { text: 'Elite Challenges', link: '/en/guide/legendary-challenges' },
+              // { text: 'Pokéblock Boss', link: '/en/guide/bloc-boss' },
+              // { text: 'Underground', link: '/en/guide/underground' },
+              // { text: 'Candy Factory', link: '/en/guide/candy-factory' },
               { text: 'World Boss', link: '/en/guide/world-boss' }
             ]
           },
+          /* Temporarily hidden pending calibration: Priority & Tiers
           {
             text: 'Priority & Tiers',
             items: [
-              // Temporarily hidden pending calibration
               { text: 'Growth Route', link: '/en/guide/growth-route' },
-              { text: 'Shiny Priority', link: '/en/guide/shiny-priority' }
-              // { text: 'Taste Priority', link: '/en/guide/taste-priority' },
-              // { text: 'Rank Priority', link: '/en/guide/rank-priority' },
-              // { text: 'Type Tier List', link: '/en/guide/type-tier-list' }
+              { text: 'Shiny Priority', link: '/en/guide/shiny-priority' },
+              { text: 'Taste Priority', link: '/en/guide/taste-priority' },
+              { text: 'Rank Priority', link: '/en/guide/rank-priority' },
+              { text: 'Type Tier List', link: '/en/guide/type-tier-list' }
             ]
           },
+          */
           {
             text: 'Reference',
             items: [

@@ -1,5 +1,5 @@
 /**
- * 求解「纯常规 · 全季节无任务限制（无骑士蜗牛、无花岩怪）」0 传说起步 → 全 60 神兽滚雪球方案 B
+ * 求解「纯常规 · 全季节无任务限制（无骑士蜗牛、无花岩怪）」0 传说起步 → 全神兽滚雪球方案 B
  * 严格排除：#589 骑士蜗牛、所有季节限定宝可梦、所有 QUEST/特殊任务宝可梦（花岩怪/火神蛾/洛托姆/牙牙系等）
  * 输出：site/docs/.vitepress/data/snowball-alt.json
  */
@@ -10,7 +10,7 @@ import os from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { createEngine } from '../../sim/core/engine.mjs';
-import { getGlobalLegendBossSpecs, getTrueLegendPrereqs, isTeamLegal } from '../../sim/core/pools.mjs';
+import { getGlobalLegendBossSpecs, getTrueLegendPrereqs, isTeamLegal, getFullZonePool } from '../../sim/core/pools.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SITE_DIR = path.resolve(__dirname, '..');
@@ -21,7 +21,76 @@ const OUT_PATH = path.join(SITE_DIR, 'docs', '.vitepress', 'data', 'snowball-alt
 const NUM_WORKERS = Math.min(18, Math.max(4, os.cpus().length - 2));
 const WIN_THRESHOLD = 80;
 
-const ELITE_GATED_IDS = new Set([48701, 64601, 64602, 64901, 64902, 64903, 64904]);
+const ELITE_GATED_IDS = new Set([48701, 64601, 64602, 64901, 64902, 64903, 64904, 72001]);
+const HIGH_THRESHOLD_IDS = new Set([720]);
+const STAGE3_IDS = new Set([...ELITE_GATED_IDS, ...HIGH_THRESHOLD_IDS]);
+
+function tierDisplayLabel(tKey, lang = 'zh') {
+  if (tKey === 'raw_R0') return lang === 'en' ? 'Bare Lv.100 R0' : '裸面板 Lv.100 R0';
+  const rk = tKey.split('_').pop();
+  return lang === 'en' ? `Shiny + 2 Max Tastes ${rk}` : `闪光+2项满口味 ${rk}`;
+}
+
+function buildLegalTaste(g, id, foeId) {
+  const st = g.Game.DEX[id].stats;
+  const fst = g.Game.DEX[foeId]?.stats;
+  const mainOff = st.atk >= st.spa ? 'atk' : 'spa';
+  const dump = mainOff === 'atk' ? 'spa' : 'atk';
+  const second = fst && fst.spa >= fst.atk ? 'spd' : 'def';
+  return { hate: dump, up: { [mainOff]: 'max', [second]: 'max' } };
+}
+
+async function solveThresholdBreakthrough(g, eng, spec, ownedIds, seedBase) {
+  const G = g.Game;
+  const poolWithMega = [...ownedIds];
+  if (ownedIds.includes(248) && !poolWithMega.includes(72481)) poolWithMega.push(72481);
+  const legalPool = new Set(poolWithMega);
+  const { ranked } = pickBestTeamFromOwned(g, spec, poolWithMega, 0);
+
+  const greedy = [];
+  for (const id of ranked) {
+    if (greedy.length >= 6) break;
+    const base = g.FORMS?.baseOf?.(id) ?? id;
+    const single = g.FORMS?.single?.(id);
+    if (greedy.some((x) => x === id || (g.FORMS?.baseOf?.(x) ?? x) === base || (single && g.FORMS?.single?.(x) === single))) continue;
+    if (greedy.length < 5 || isTeamLegal(g, [...greedy, id], legalPool)) greedy.push(id);
+  }
+
+  const presets = [
+    [72481, 717, 48701, 491, 625, 530],
+    [72481, 717, 48701, 491, 625, 376],
+    [72481, 717, 48701, 491, 625, 464],
+    [717, 48701, 491, 38601, 625, 376],
+    greedy,
+  ].filter((ids) => isTeamLegal(g, ids, legalPool));
+
+  for (const [tKey, sh, rk, ts] of [
+    ['shiny_taste_R0', true, 0, true],
+    ['shiny_taste_R1', true, 1, true],
+    ['shiny_taste_R2', true, 2, true],
+    ['shiny_taste_R3', true, 3, true],
+    ['shiny_taste_R4', true, 4, true],
+    ['shiny_taste_R5', true, 5, true],
+  ]) {
+    let bestHit = null;
+    for (let idx = 0; idx < presets.length; idx++) {
+      const ids = presets[idx];
+      const team = ids.map((id) => {
+        const isLeg = G.isLegend(id);
+        return { id, level: 100, shiny: isLeg ? false : sh, rank: rk, ...(ts ? { taste: buildLegalTaste(g, id, spec.foeId) } : {}) };
+      });
+      let r = await eng.simulate({ mode: 'zone', target: spec.zoneId, foeId: spec.foeId, elite: 0, team, env: { weather: spec.weather || 'clear' }, runs: 100, seed: seedBase + idx * 7 });
+      if (r.winRate >= WIN_THRESHOLD && r.winRate < 94) {
+        r = await eng.simulate({ mode: 'zone', target: spec.zoneId, foeId: spec.foeId, elite: 0, team, env: { weather: spec.weather || 'clear' }, runs: 200, seed: seedBase + 5000 + idx * 13 });
+      }
+      if (r.winRate >= WIN_THRESHOLD && (!bestHit || r.winRate > bestHit.winRate)) {
+        bestHit = { ids, tierKey: tKey, winRate: r.winRate, avgKo: r.avgKo ?? 0, avgTurns: r.avgTurns ?? 0 };
+      }
+    }
+    if (bestHit) return bestHit;
+  }
+  return null;
+}
 
 class WorkerPool {
   constructor(size) {
@@ -198,23 +267,37 @@ async function runSnowball(g, eng, pool, starters, nonEliteBosses, legendPrereqs
     newlyWon.sort((a, b) => b.res.winRate - a.res.winRate || a.res.avgKo - b.res.avgKo);
 
     if (fullVerify) {
+      const waveStartOwned = [...owned];
       const waveVerify = await Promise.all(
         newlyWon.map((item, idx) =>
           pool.run({ kind: 'boss', spec: item.boss, ids: item.res.ids, level: 100, runs: 100, seed: 95000 + wave * 1000 + idx * 17, bossOnly: false })
         )
       );
-      let waveAccepted = 0;
+      const acceptedItems = [];
       for (let i = 0; i < newlyWon.length; i++) {
         let vr = waveVerify[i];
         const boss = newlyWon[i].boss;
         if (vr.winRate < WIN_THRESHOLD) {
-          const ref = await tryBeatWithOwned(g, pool, boss, [...owned], { runs: 100, seed: 95000 + wave * 1000 + i * 17, allowRefine: true });
+          const ref = await tryBeatWithOwned(g, pool, boss, waveStartOwned, { runs: 100, seed: 95000 + wave * 1000 + i * 17, allowRefine: true });
           if (ref.winRate >= WIN_THRESHOLD) vr = ref;
           else continue;
         }
+        if (vr.winRate < 94) {
+          let conf = await pool.run({ kind: 'boss', spec: boss, ids: vr.ids, level: 100, runs: 200, seed: 195000 + wave * 1000 + i * 29, bossOnly: false });
+          if (conf.winRate < WIN_THRESHOLD) {
+            const ref2 = await tryBeatWithOwned(g, pool, boss, waveStartOwned, { runs: 100, seed: 195500 + wave * 1000 + i * 31, allowRefine: true });
+            if (ref2.winRate >= WIN_THRESHOLD) {
+              conf = await pool.run({ kind: 'boss', spec: boss, ids: ref2.ids, level: 100, runs: 200, seed: 196000 + wave * 1000 + i * 37, bossOnly: false });
+            }
+          }
+          if (conf.winRate < WIN_THRESHOLD) continue;
+          vr = conf;
+        }
+        acceptedItems.push({ boss, vr });
+      }
+      for (const { boss, vr } of acceptedItems) {
         captured.add(boss.foeId);
         owned.add(boss.foeId);
-        waveAccepted++;
         verifiedSteps.push({
           step: verifiedSteps.length + 1,
           wave,
@@ -231,7 +314,8 @@ async function runSnowball(g, eng, pool, starters, nonEliteBosses, legendPrereqs
           bossHp: vr.bossHp,
         });
       }
-      console.log(`  [第${String(wave).padStart(2)}波] 100次终验通过 ${waveAccepted} 只 -> 累计 ${captured.size}/53`);
+      const waveAccepted = acceptedItems.length;
+      console.log(`  [第${String(wave).padStart(2)}波] 100次终验通过 ${waveAccepted} 只 -> 累计 ${captured.size}/${nonEliteBosses.length}`);
       if (waveAccepted === 0) break;
     } else {
       for (const item of newlyWon) {
@@ -252,8 +336,8 @@ async function main() {
 
   const allBosses = getGlobalLegendBossSpecs(g);
   const legendPrereqs = getTrueLegendPrereqs(g);
-  const nonEliteBosses = allBosses.filter((b) => !ELITE_GATED_IDS.has(b.foeId));
-  const eliteGatedBosses = allBosses.filter((b) => ELITE_GATED_IDS.has(b.foeId));
+  const nonEliteBosses = allBosses.filter((b) => !STAGE3_IDS.has(b.foeId));
+  const eliteGatedBosses = allBosses.filter((b) => STAGE3_IDS.has(b.foeId));
   const pool = new WorkerPool(NUM_WORKERS);
 
   try {
@@ -274,7 +358,7 @@ async function main() {
               habitat: st.habitat, indoor: st.indoor, climate: st.climate,
               ch: ci, lv: st.lv || ST.routeBand(ci, ri, routeSteps.length),
             };
-            for (const row of g.Adventure.zonePool(Aa, ci, true) || []) {
+            for (const row of getFullZonePool(g, Aa, ci)) {
               if (!row?.id || QUEST_SET.has(row.id)) continue;
               const when = row.when || [];
               if (!when.some((w) => SEASON_KEYS.has(w))) normalAllSeasonSpecies.add(row.id);
@@ -301,6 +385,8 @@ async function main() {
     };
 
     const extraCandidates = [
+      376, // 巨金怪 (钢/超)
+      530, // 龙头地鼠 (地/钢)
       212, // 巨钳螳螂 (虫/钢)
       214, // 赫拉克罗斯 (虫/格斗)
       461, // 玛狃拉 (恶/冰)
@@ -321,8 +407,11 @@ async function main() {
       205, // 佛烈托斯 (虫/钢)
       596, // 电蜘蛛 (虫/电)
       445, // 烈咬陆鲨 (龙/地)
-      376, // 巨金怪 (钢/超)
-      530, // 龙头地鼠 (地/钢)
+      681, // 坚盾剑怪 (钢/鬼)
+      706, // 黏美龙 (龙)
+      658, // 甲贺忍蛙 (水/恶)
+      675, // 流氓熊猫 (斗/恶)
+      687, // 乌贼王 (恶/超)
     ].filter(isPureNormal);
 
     console.log('纯常规全季节候选:', extraCandidates.map((id) => `${id}:${eng.getMonName(id)}`).join(', '));
@@ -334,10 +423,10 @@ async function main() {
     for (const cid of extraCandidates) {
       const starters = [...base3, cid];
       const sim = await runSnowball(g, eng, pool, starters, nonEliteBosses, legendPrereqs, { fullVerify: false });
-      console.log(`  k=4 +${eng.getMonName(cid).padEnd(6)} => ${sim.captured}/53 (${sim.waves}波)`);
-      if (sim.captured === 53) {
+      console.log(`  k=4 +${eng.getMonName(cid).padEnd(6)} => ${sim.captured}/${nonEliteBosses.length} (${sim.waves}波)`);
+      if (sim.captured === nonEliteBosses.length) {
         k4Pass.push({ starters, waves: sim.waves });
-        if (k4Pass.length >= 3) break;
+        if (k4Pass.length >= 2) break;
       }
     }
 
@@ -348,16 +437,16 @@ async function main() {
     for (const cand of k4Pass) {
       console.log(`\n=== [2/3] 100 次终验 k=4: ${cand.starters.map((i) => eng.getMonName(i)).join(' + ')} ===`);
       const res = await runSnowball(g, eng, pool, cand.starters, nonEliteBosses, legendPrereqs, { fullVerify: true });
-      if (res.captured === 53) {
+      if (res.captured === nonEliteBosses.length) {
         chosenStarter = cand.starters;
         full = res;
         break;
       }
       const missing = nonEliteBosses.filter((b) => !res.owned.has(b.foeId)).map((b) => eng.getMonName(b.foeId));
-      console.log(`  100 次终验未满 (${res.captured}/53)，卡关: ${missing.join('、')}`);
+      console.log(`  100 次终验未满 (${res.captured}/${nonEliteBosses.length})，卡关: ${missing.join('、')}`);
     }
 
-    // 若 k=4 均未严格过 53/53，则测 k=5 ([248, 625, 464, 212, Y] 等强虫/恶双补强)
+    // 若 k=4 均未严格过全无精英锁神兽，则测 k=5 ([248, 625, 464, 212, Y] 等强虫/恶双补强)
     if (!chosenStarter) {
       console.log('\n=== [2.5/3] 尝试 k=5 ([班基拉斯, 劈斩司令, 超甲狂犀, 巨钳螳螂/玛狃拉/三首恶龙 组合]) ===');
       const k5Sets = [
@@ -371,38 +460,66 @@ async function main() {
       for (const starters of k5Sets) {
         console.log(`\n=== 100 次终验 k=5: ${starters.map((i) => eng.getMonName(i)).join(' + ')} ===`);
         const res = await runSnowball(g, eng, pool, starters, nonEliteBosses, legendPrereqs, { fullVerify: true });
-        if (res.captured === 53) {
+        if (res.captured === nonEliteBosses.length) {
           chosenStarter = starters;
           full = res;
           break;
         }
         const missing = nonEliteBosses.filter((b) => !res.owned.has(b.foeId)).map((b) => eng.getMonName(b.foeId));
-        console.log(`  未满 (${res.captured}/53)，卡关: ${missing.join('、')}`);
+        console.log(`  未满 (${res.captured}/${nonEliteBosses.length})，卡关: ${missing.join('、')}`);
       }
     }
 
     if (!chosenStarter || !full) {
-      throw new Error('未找到严格通过 53/53 的纯常规起步组合');
+      throw new Error(`未找到严格通过 ${nonEliteBosses.length}/${nonEliteBosses.length} 的纯常规起步组合`);
     }
 
-    console.log('\n=== [3/3] 验证 7 个精英前置特殊形态本体（100 次） ===');
+    console.log(`\n=== [3/3] 验证 ${eliteGatedBosses.length} 个第 3 阶段高门槛与精英前置目标（100 次） ===`);
     const specialSteps = [];
     for (let i = 0; i < eliteGatedBosses.length; i++) {
       const sp = eliteGatedBosses[i];
       const r = await tryBeatWithOwned(g, pool, sp, [...full.owned], { runs: 100, seed: 97800 + i * 31, allowRefine: true });
-      if (r.winRate >= WIN_THRESHOLD) full.owned.add(sp.foeId);
-      specialSteps.push({
-        step: 54 + i,
-        foeId: sp.foeId,
-        region: sp.region,
-        nameZh: eng.getMonName(sp.foeId),
-        teamIds: r.ids,
-        teamNamesZh: r.ids.map((id) => eng.getMonName(id)),
-        winRate: r.winRate,
-        avgKo: r.avgKo,
-        avgTurns: r.avgTurns,
-      });
-      console.log(`  [特殊形态] ${eng.getMonName(sp.foeId)} => WR=${r.winRate}%`);
+      if (HIGH_THRESHOLD_IDS.has(sp.foeId) && r.winRate < WIN_THRESHOLD) {
+        const br = await solveThresholdBreakthrough(g, eng, sp, [...full.owned], 97950 + sp.foeId);
+        if (!br) throw new Error(`高门槛目标 #${sp.foeId} 未找到 >=80% 突破方案`);
+        full.owned.add(sp.foeId);
+        specialSteps.push({
+          step: full.verifiedSteps.length + 1 + i,
+          foeId: sp.foeId,
+          region: sp.region,
+          nameZh: eng.getMonName(sp.foeId),
+          teamIds: br.ids,
+          teamNamesZh: br.ids.map((id) => eng.getMonName(id)),
+          winRate: br.winRate,
+          bareWinRate: r.winRate,
+          minTierKey: br.tierKey,
+          tierLabel: `${tierDisplayLabel(br.tierKey, 'zh')} ${br.winRate}%`,
+          tierLabelEn: `${tierDisplayLabel(br.tierKey, 'en')} ${br.winRate}%`,
+          prereqNote: `高面板壁垒（裸 R0 最高 ${r.winRate}%）· 需${tierDisplayLabel(br.tierKey, 'zh')}`,
+          prereqNoteEn: `Stat barrier (bare R0 max ${r.winRate}%) · Needs ${tierDisplayLabel(br.tierKey, 'en')}`,
+          avgKo: br.avgKo,
+          avgTurns: br.avgTurns,
+        });
+        console.log(`  [高门槛突破] ${eng.getMonName(sp.foeId)} => 裸=${r.winRate}% | ${br.tierKey}=${br.winRate}%`);
+      } else {
+        let finalR = r;
+        if (finalR.winRate >= WIN_THRESHOLD && finalR.winRate < 94) {
+          finalR = await pool.run({ kind: 'boss', spec: sp, ids: finalR.ids, level: 100, runs: 200, seed: 197800 + sp.foeId, bossOnly: false });
+        }
+        if (finalR.winRate >= WIN_THRESHOLD) full.owned.add(sp.foeId);
+        specialSteps.push({
+          step: full.verifiedSteps.length + 1 + i,
+          foeId: sp.foeId,
+          region: sp.region,
+          nameZh: eng.getMonName(sp.foeId),
+          teamIds: finalR.ids,
+          teamNamesZh: finalR.ids.map((id) => eng.getMonName(id)),
+          winRate: finalR.winRate,
+          avgKo: finalR.avgKo,
+          avgTurns: finalR.avgTurns,
+        });
+        console.log(`  [特殊形态] ${eng.getMonName(sp.foeId)} => WR=${finalR.winRate}%`);
+      }
     }
 
     const minWr = Math.min(...full.verifiedSteps.map((s) => s.winRate));
@@ -422,7 +539,7 @@ async function main() {
     };
 
     fs.writeFileSync(OUT_PATH, JSON.stringify(result, null, 2), 'utf8');
-    console.log(`\n✓ 已生成 ${OUT_PATH}（起步 ${chosenStarter.map((i) => eng.getMonName(i)).join('+')}，共 ${maxWave} 波 53+7 步，最低胜率 ${minWr}%，耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s）`);
+    console.log(`\n✓ 已生成 ${OUT_PATH}（起步 ${chosenStarter.map((i) => eng.getMonName(i)).join('+')}，共 ${maxWave} 波 ${nonEliteBosses.length}+${eliteGatedBosses.length} 步，最低胜率 ${minWr}%，耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s）`);
   } finally {
     await pool.close();
   }

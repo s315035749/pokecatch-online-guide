@@ -3,31 +3,20 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FORM_SPRITE_ID, FORM_SPRITE_SOURCE } from '../docs/.vitepress/theme/utils/sprite.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const themeDir = join(root, 'docs/.vitepress/theme');
 const dataDir = join(root, 'docs/.vitepress/data');
 const outDir = join(root, 'docs/public/sprites/pokemon');
 const SOURCES = [
   'https://fastly.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/',
   'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/'
 ];
-const MAX_DEX = 649;
+const MAX_DEX = 721;
 
-const ids = new Set();
+const ids = new Set(Object.values(FORM_SPRITE_ID));
 for (let i = 1; i <= MAX_DEX; i++) ids.add(i);
 
-// 特殊形态：FORM_SPRITE_ID 映射与数据中的 spriteId 字段
-const walk = (dir) =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
-    d.isDirectory() ? walk(join(dir, d.name)) : [join(dir, d.name)]
-  );
-for (const file of walk(themeDir).filter((f) => /\.(vue|ts)$/.test(f))) {
-  const src = readFileSync(file, 'utf8');
-  for (const block of src.matchAll(/FORM_SPRITE_ID[^=]*=\s*\{([\s\S]*?)\}/g)) {
-    for (const m of block[1].matchAll(/:\s*(\d{4,5})\b/g)) ids.add(Number(m[1]));
-  }
-}
 for (const file of readdirSync(dataDir).filter((f) => f.endsWith('.json'))) {
   const src = readFileSync(join(dataDir, file), 'utf8');
   for (const m of src.matchAll(/"spriteId"\s*:\s*(\d+)/g)) {
@@ -37,17 +26,16 @@ for (const file of readdirSync(dataDir).filter((f) => f.endsWith('.json'))) {
 }
 
 const jobs = [];
-for (const id of ids) jobs.push({ rel: `${id}.png` });
+for (const id of ids) jobs.push({ rel: `${id}.png`, source: `${FORM_SPRITE_SOURCE[id] ?? id}.png` });
 for (let i = 1; i <= MAX_DEX; i++) jobs.push({ rel: `shiny/${i}.png` });
 
 mkdirSync(join(outDir, 'shiny'), { recursive: true });
 
-async function fetchOne(rel) {
+async function fetchOne(source) {
   for (const base of SOURCES) {
     try {
-      const res = await fetch(base + rel);
+      const res = await fetch(base + source);
       if (res.ok) return Buffer.from(await res.arrayBuffer());
-      if (res.status === 404) return null;
     } catch {
       /* 换下一个源 */
     }
@@ -68,8 +56,8 @@ const queue = jobs.filter((j) => {
 
 async function worker() {
   while (queue.length) {
-    const { rel } = queue.shift();
-    const buf = await fetchOne(rel);
+    const { rel, source = rel } = queue.shift();
+    const buf = await fetchOne(source);
     if (buf) {
       writeFileSync(join(outDir, rel), buf);
       done++;
@@ -81,4 +69,7 @@ async function worker() {
 
 await Promise.all(Array.from({ length: 16 }, worker));
 console.log(`下载 ${done}，已存在 ${skipped}，缺失 ${missing.length}`);
-if (missing.length) console.log('缺失：', missing.join(', '));
+if (missing.length) {
+  console.log('缺失：', missing.join(', '));
+  process.exitCode = 1;
+}

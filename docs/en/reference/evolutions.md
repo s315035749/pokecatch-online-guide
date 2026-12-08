@@ -91,10 +91,11 @@ aside: false
 | Eevee (#133) | Vaporeon (#134) | Item: Water Stone (`water-stone`) |
 | Eevee (#133) | Jolteon (#135) | Item: Thunder Stone (`thunder-stone`) |
 | Eevee (#133) | Flareon (#136) | Item: Fire Stone (`fire-stone`) |
-| Eevee (#133) | Espeon (#196) | Item: Soothe Bell (`soothe-bell`) |
-| Eevee (#133) | Umbreon (#197) | Item: Soothe Bell (`soothe-bell`) |
+| Eevee (#133) | Espeon (#196) | Item: Soothe Bell |
+| Eevee (#133) | Umbreon (#197) | Item: Soothe Bell |
 | Eevee (#133) | Leafeon (#470) | Item: Leaf Stone (`leaf-stone`) |
 | Eevee (#133) | Glaceon (#471) | Item: Ice Stone (`ice-stone`) |
+| Eevee (#133) | Sylveon (#700) | Item: Shiny Stone (`shiny-stone`) |
 | Omanyte (#138) | Omastar (#139) | Level 40 |
 | Kabuto (#140) | Kabutops (#141) | Level 40 |
 | Dratini (#147) | Dragonair (#148) | Level 30 |
@@ -128,9 +129,9 @@ aside: false
 | Murkrow (#198) | Honchkrow (#430) | Item: Dusk Stone (`dusk-stone`) |
 | Misdreavus (#200) | Mismagius (#429) | Item: Dusk Stone (`dusk-stone`) |
 | Pineco (#204) | Forretress (#205) | Level 31 |
-| Gligar (#207) | Gliscor (#472) | Item: Razor Fang (`razor-fang`) |
+| Gligar (#207) | Gliscor (#472) | Item: Razor Fang |
 | Snubbull (#209) | Granbull (#210) | Level 23 |
-| Sneasel (#215) | Weavile (#461) | Item: Razor Claw (`razor-claw`) |
+| Sneasel (#215) | Weavile (#461) | Item: Razor Claw |
 | Teddiursa (#216) | Ursaring (#217) | Level 30 |
 | Slugma (#218) | Magcargo (#219) | Level 38 |
 | Swinub (#220) | Piloswine (#221) | Level 33 |
@@ -198,7 +199,7 @@ aside: false
 | Baltoy (#343) | Claydol (#344) | Level 36 |
 | Lileep (#345) | Cradily (#346) | Level 40 |
 | Anorith (#347) | Armaldo (#348) | Level 40 |
-| Feebas (#349) | Milotic (#350) | Item: Prism Scale (`prism-scale`) |
+| Feebas (#349) | Milotic (#350) | Item: Prism Scale (Ch.40 Ice Room drop, 10%) |
 | Shuppet (#353) | Banette (#354) | Level 37 |
 | Duskull (#355) | Dusclops (#356) | Level 37 |
 | Dusclops (#356) | Dusknoir (#477) | Item: Reaper Cloth (`reaper-cloth`) |
@@ -207,8 +208,8 @@ aside: false
 | Snorunt (#361) | Froslass (#478) | Item: Dawn Stone (`dawn-stone`) |
 | Spheal (#363) | Sealeo (#364) | Level 32 |
 | Sealeo (#364) | Walrein (#365) | Level 44 |
-| Clamperl (#366) | Huntail (#367) | Item: Deep Sea Tooth (`deep-sea-tooth`) |
-| Clamperl (#366) | Gorebyss (#368) | Item: Deep Sea Scale (`deep-sea-scale`) |
+| Clamperl (#366) | Huntail (#367) | Item: Deep Sea Tooth (Ch.34 Abandoned Ship drop, 10%) |
+| Clamperl (#366) | Gorebyss (#368) | Item: Deep Sea Scale (Ch.41 Underwater drop, 10%) |
 | Bagon (#371) | Shelgon (#372) | Level 30 |
 | Shelgon (#372) | Salamence (#373) | Level 50 |
 | Beldum (#374) | Metang (#375) | Level 20 |
@@ -225,11 +226,11 @@ aside: false
 | Kricketot (#401) | Kricketune (#402) | Level 10 |
 | Shinx (#403) | Luxio (#404) | Level 15 |
 | Luxio (#404) | Luxray (#405) | Level 30 |
-| Budew (#406) | Roselia (#315) | Item: Soothe Bell (`soothe-bell`) |
+| Budew (#406) | Roselia (#315) | Item: Soothe Bell |
 | Cranidos (#408) | Rampardos (#409) | Level 30 |
 | Shieldon (#410) | Bastiodon (#411) | Level 30 |
-| Burmy (#412) | Wormadam (#413) | Level 20 |
-| Burmy (#412) | Mothim (#414) | Level 20 |
+| Burmy (#412) | Wormadam (#413) | Lv.20 · Daytime |
+| Burmy (#412) | Mothim (#414) | Lv.20 · Nighttime |
 | Combee (#415) | Vespiquen (#416) | Level 21 |
 | Buizel (#418) | Floatzel (#419) | Level 26 |
 | Cherubi (#420) | Cherrim (#421) | Level 25 |
@@ -237,16 +238,16 @@ aside: false
 | Drifloon (#425) | Drifblim (#426) | Level 28 |
 | Buneary (#427) | Lopunny (#428) | Item: Soothe Bell (`soothe-bell`) |
 | Glameow (#431) | Purugly (#432) | Level 38 |
-| Chingling (#433) | Chimecho (#358) | Item: Soothe Bell (`soothe-bell`) |
+| Chingling (#433) | Chimecho (#358) | Item: Soothe Bell |
 | Stunky (#434) | Skuntank (#435) | Level 34 |
 | Bronzor (#436) | Bronzong (#437) | Level 33 |
 | Bonsly (#438) | Sudowoodo (#185) | Level 17 |
 | Mime Jr. (#439) | Mr. Mime (#122) | Level 18 |
-| Happiny (#440) | Chansey (#113) | Item: Oval Stone (`oval-stone`) |
+| Happiny (#440) | Chansey (#113) | Item: Oval Stone |
 | Gible (#443) | Gabite (#444) | Level 24 |
 | Gabite (#444) | Garchomp (#445) | Level 48 |
 | Munchlax (#446) | Snorlax (#143) | Item: Soothe Bell (`soothe-bell`) |
-| Riolu (#447) | Lucario (#448) | Item: Soothe Bell (`soothe-bell`) |
+| Riolu (#447) | Lucario (#448) | Item: Soothe Bell |
 | Hippopotas (#449) | Hippowdon (#450) | Level 34 |
 | Skorupi (#451) | Drapion (#452) | Level 40 |
 | Croagunk (#453) | Toxicroak (#454) | Level 37 |
@@ -327,16 +328,64 @@ aside: false
 | Deino (#633) | Zweilous (#634) | Level 50 |
 | Zweilous (#634) | Hydreigon (#635) | Level 64 |
 | Larvesta (#636) | Volcarona (#637) | Level 59 |
-| Burmy (Sandy Cloak) (#41201) | Wormadam (Sandy Cloak) (#41301) | Level 20 |
-| Burmy (Sandy Cloak) (#41201) | Mothim (#414) | Level 20 |
-| Burmy (Trash Cloak) (#41202) | Wormadam (Trash Cloak) (#41302) | Level 20 |
-| Burmy (Trash Cloak) (#41202) | Mothim (#414) | Level 20 |
+| Chespin (#650) | Quilladin (#651) | Level 16 |
+| Quilladin (#651) | Chesnaught (#652) | Level 36 |
+| Fennekin (#653) | Braixen (#654) | Level 16 |
+| Braixen (#654) | Delphox (#655) | Level 36 |
+| Froakie (#656) | Frogadier (#657) | Level 16 |
+| Frogadier (#657) | Greninja (#658) | Level 36 |
+| Bunnelby (#659) | Diggersby (#660) | Level 20 |
+| Fletchling (#661) | Fletchinder (#662) | Level 17 |
+| Fletchinder (#662) | Talonflame (#663) | Level 35 |
+| Scatterbug (#664) | Spewpa (#665) | Level 9 |
+| Spewpa (#665) | Vivillon (#666) | Level 12 |
+| Litleo (#667) | Pyroar (#668) | Level 35 |
+| Flabébé (#669) | Floette (#670) | Level 19 |
+| Floette (#670) | Florges (#671) | Item: Shiny Stone (`shiny-stone`) |
+| Skiddo (#672) | Gogoat (#673) | Level 32 |
+| Pancham (#674) | Pangoro (#675) | Lv.32 · Nighttime |
+| Espurr (#677) | Meowstic (#678) | Level 25 |
+| Espurr (#677) | Meowstic (Female) (#67801) | Level 25 |
+| Honedge (#679) | Doublade (#680) | Level 35 |
+| Doublade (#680) | Aegislash (#681) | Item: Dusk Stone (`dusk-stone`) |
+| Doublade (#680) | Aegislash (Blade Forme) (#68101) | Item: Dawn Stone (`dawn-stone`) |
+| Spritzee (#682) | Aromatisse (#683) | Item: Sachet (Ch.87 drop, 10%, or ₽500,000 in shop) |
+| Swirlix (#684) | Slurpuff (#685) | Item: Whipped Dream (Ch.86 drop, 10%, or ₽500,000 in shop) |
+| Inkay (#686) | Malamar (#687) | Lv.30 · Turn device upside down |
+| Binacle (#688) | Barbaracle (#689) | Level 39 |
+| Skrelp (#690) | Dragalge (#691) | Level 48 |
+| Clauncher (#692) | Clawitzer (#693) | Level 37 |
+| Helioptile (#694) | Heliolisk (#695) | Item: Sun Stone (`sun-stone`) |
+| Tyrunt (#696) | Tyrantrum (#697) | Lv.39 · Daytime |
+| Amaura (#698) | Aurorus (#699) | Lv.39 · Nighttime |
+| Goomy (#704) | Sliggoo (#705) | Level 40 |
+| Sliggoo (#705) | Goodra (#706) | Lv.50 · Rain or Storm or Fog |
+| Phantump (#708) | Trevenant (#709) | Item: Link Cable (`link-cable`) |
+| Pumpkaboo (#710) | Gourgeist (#711) | Item: Link Cable (`link-cable`) |
+| Bergmite (#712) | Avalugg (#713) | Level 37 |
+| Noibat (#714) | Noivern (#715) | Level 48 |
+| Burmy (Sandy Cloak) (#41201) | Wormadam (Sandy Cloak) (#41301) | Lv.20 · Daytime |
+| Burmy (Sandy Cloak) (#41201) | Mothim (#414) | Lv.20 · Nighttime |
+| Burmy (Trash Cloak) (#41202) | Wormadam (Trash Cloak) (#41302) | Lv.20 · Daytime |
+| Burmy (Trash Cloak) (#41202) | Mothim (#414) | Lv.20 · Nighttime |
 | Shellos (East Sea) (#42201) | Gastrodon (East Sea) (#42301) | Level 30 |
 | Deerling (Summer Form) (#58501) | Sawsbuck (Summer Form) (#58601) | Level 34 |
 | Deerling (Autumn Form) (#58502) | Sawsbuck (Autumn Form) (#58602) | Level 34 |
 | Deerling (Winter Form) (#58503) | Sawsbuck (Winter Form) (#58603) | Level 34 |
+| Frillish (Female) (#59201) | Jellicent (Female) (#59301) | Level 40 |
+| Flabébé (Yellow Flower) (#66901) | Floette (Yellow Flower) (#67001) | Level 19 |
+| Flabébé (Orange Flower) (#66902) | Floette (Orange Flower) (#67002) | Level 19 |
+| Flabébé (Blue Flower) (#66903) | Floette (Blue Flower) (#67003) | Level 19 |
+| Flabébé (White Flower) (#66904) | Floette (White Flower) (#67004) | Level 19 |
+| Floette (Yellow Flower) (#67001) | Florges (Yellow Flower) (#67101) | Item: Shiny Stone (`shiny-stone`) |
+| Floette (Orange Flower) (#67002) | Florges (Orange Flower) (#67102) | Item: Shiny Stone (`shiny-stone`) |
+| Floette (Blue Flower) (#67003) | Florges (Blue Flower) (#67103) | Item: Shiny Stone (`shiny-stone`) |
+| Floette (White Flower) (#67004) | Florges (White Flower) (#67104) | Item: Shiny Stone (`shiny-stone`) |
+| Pumpkaboo (Small Size) (#71001) | Gourgeist (Small Size) (#71101) | Item: Link Cable (`link-cable`) |
+| Pumpkaboo (Large Size) (#71002) | Gourgeist (Large Size) (#71102) | Item: Link Cable (`link-cable`) |
+| Pumpkaboo (Super Size) (#71003) | Gourgeist (Super Size) (#71103) | Item: Link Cable (`link-cable`) |
 
-## 2. Multi-Form Pokémon (51 total)
+## 2. Multi-Form Pokémon (84 species)
 | Form ID | Base Pokémon | Form Name | Types | Condition |
 | --- | --- | --- | --- | --- |
 | 35101 | Castform (#351) | Sunny Form | fire | Switches when weather is Sunny |
@@ -351,11 +400,11 @@ aside: false
 | 41302 | Wormadam (#413) | Trash Cloak | bug / steel | Inherited from egg; Base Stats HP 60 / Atk 69 / Def 95 / SpA 69 / SpD 95 / Spe 36 |
 | 42201 | Shellos (#422) | East Sea | water | Evolves: Gastrodon (East Sea) (Lv.30) |
 | 42301 | Gastrodon (#423) | East Sea | water / ground | East Sea regional form (evolves from East Sea Shellos at Lv.30) |
-| 47901 | Rotom (#479) | Heat Form | electric / fire | Signature Move: Overheat; Base Stats HP 50 / Atk 65 / Def 107 / SpA 105 / SpD 107 / Spe 86 |
-| 47902 | Rotom (#479) | Wash Form | electric / water | Signature Move: Hydro Pump; Base Stats HP 50 / Atk 65 / Def 107 / SpA 105 / SpD 107 / Spe 86 |
-| 47903 | Rotom (#479) | Frost Form | electric / ice | Signature Move: Blizzard; Base Stats HP 50 / Atk 65 / Def 107 / SpA 105 / SpD 107 / Spe 86 |
-| 47904 | Rotom (#479) | Fan Form | electric / flying | Signature Move: Air Slash; Base Stats HP 50 / Atk 65 / Def 107 / SpA 105 / SpD 107 / Spe 86 |
-| 47905 | Rotom (#479) | Mow Form | electric / grass | Signature Move: Leaf Storm; Base Stats HP 50 / Atk 65 / Def 107 / SpA 105 / SpD 107 / Spe 86 |
+| 47901 | Rotom (#479) | Heat Form | electric / fire | Signature Move: Overheat; Inherited from egg; Base Stats HP 50 / Atk 65 / Def 107 / SpA 105 / SpD 107 / Spe 86 |
+| 47902 | Rotom (#479) | Wash Form | electric / water | Signature Move: Hydro Pump; Inherited from egg; Base Stats HP 50 / Atk 65 / Def 107 / SpA 105 / SpD 107 / Spe 86 |
+| 47903 | Rotom (#479) | Frost Form | electric / ice | Signature Move: Blizzard; Inherited from egg; Base Stats HP 50 / Atk 65 / Def 107 / SpA 105 / SpD 107 / Spe 86 |
+| 47904 | Rotom (#479) | Fan Form | electric / flying | Signature Move: Air Slash; Inherited from egg; Base Stats HP 50 / Atk 65 / Def 107 / SpA 105 / SpD 107 / Spe 86 |
+| 47905 | Rotom (#479) | Mow Form | electric / grass | Signature Move: Leaf Storm; Inherited from egg; Base Stats HP 50 / Atk 65 / Def 107 / SpA 105 / SpD 107 / Spe 86 |
 | 48701 | Giratina (#487) | Origin Forme | Ghost / dragon | Base Stats HP 150 / Atk 120 / Def 100 / SpA 120 / SpD 100 / Spe 90 |
 | 49201 | Shaymin (#492) | Sky Forme | grass / flying | Signature Move: Air Slash; Base Stats HP 100 / Atk 103 / Def 75 / SpA 120 / SpD 75 / Spe 127 |
 | 49301 | Arceus (#493) | Fire | fire | Hold Fire Plate (Judgment matches type) |
@@ -390,7 +439,114 @@ aside: false
 | 64902 | Genesect (#649) | Shock Drive | bug / steel | Hold Shock Drive (Techno Blast becomes Electric) |
 | 64903 | Genesect (#649) | Burn Drive | bug / steel | Hold Burn Drive (Techno Blast becomes Fire) |
 | 64904 | Genesect (#649) | Chill Drive | bug / steel | Hold Chill Drive (Techno Blast becomes Ice) |
+| 72001 | Hoopa (#720) | Hoopa Unbound | psychic / dark | Own Hoopa and obtain the Prison Bottle by defeating Elite I Hoopa to unlock a separate legendary encounter in Kiloude City. |
+| 52101 | Unfezant (#521) | Female | normal / flying | Female form of Unfezant: 50% chance in wild encounters, hatching at Day Care, and evolving Tranquill at Lv.32. |
+| 59201 | Frillish (#592) | Female | water / Ghost | Female form of Frillish: 50% chance in wild encounters and hatching at Day Care; evolves into female Jellicent at Lv.40. |
+| 59301 | Jellicent (#593) | Female | water / Ghost | Female form of Jellicent: evolves from female Frillish at Lv.40, or 50% chance in wild encounters / hatching. |
+| 66801 | Pyroar (#668) | Female | fire / normal | Female form of Pyroar: 50% chance in wild encounters, hatching at Day Care, and evolving Litleo at Lv.35. |
+| 67801 | Meowstic (#678) | Female | psychic | Female appearance branch of Espurr evolution at Lv.25, determined by the individual Pokémon. |
+| 66901 | Flabébé (#669) | Yellow Flower | Fairy | Matching-color Flabébé is found at Ch.86 Route 4, evolves at Lv.19 into Floette and with a Shiny Stone into Florges. Eggs inherit the flower color. |
+| 67001 | Floette (#670) | Yellow Flower | Fairy | Matching-color Flabébé is found at Ch.86 Route 4, evolves at Lv.19 into Floette and with a Shiny Stone into Florges. Eggs inherit the flower color. |
+| 67101 | Florges (#671) | Yellow Flower | Fairy | Matching-color Flabébé is found at Ch.86 Route 4, evolves at Lv.19 into Floette and with a Shiny Stone into Florges. Eggs inherit the flower color. |
+| 66902 | Flabébé (#669) | Orange Flower | Fairy | Matching-color Flabébé is found at Ch.87 Route 7, evolves at Lv.19 into Floette and with a Shiny Stone into Florges. Eggs inherit the flower color. |
+| 67002 | Floette (#670) | Orange Flower | Fairy | Matching-color Flabébé is found at Ch.87 Route 7, evolves at Lv.19 into Floette and with a Shiny Stone into Florges. Eggs inherit the flower color. |
+| 67102 | Florges (#671) | Orange Flower | Fairy | Matching-color Flabébé is found at Ch.87 Route 7, evolves at Lv.19 into Floette and with a Shiny Stone into Florges. Eggs inherit the flower color. |
+| 66903 | Flabébé (#669) | Blue Flower | Fairy | Matching-color Flabébé is found at Ch.87 Route 7 (rain), evolves at Lv.19 into Floette and with a Shiny Stone into Florges. Eggs inherit the flower color. |
+| 67003 | Floette (#670) | Blue Flower | Fairy | Matching-color Flabébé is found at Ch.87 Route 7 (rain), evolves at Lv.19 into Floette and with a Shiny Stone into Florges. Eggs inherit the flower color. |
+| 67103 | Florges (#671) | Blue Flower | Fairy | Matching-color Flabébé is found at Ch.87 Route 7 (rain), evolves at Lv.19 into Floette and with a Shiny Stone into Florges. Eggs inherit the flower color. |
+| 66904 | Flabébé (#669) | White Flower | Fairy | Matching-color Flabébé is found at Ch.87 Route 7, evolves at Lv.19 into Floette and with a Shiny Stone into Florges. Eggs inherit the flower color. |
+| 67004 | Floette (#670) | White Flower | Fairy | Matching-color Flabébé is found at Ch.87 Route 7, evolves at Lv.19 into Floette and with a Shiny Stone into Florges. Eggs inherit the flower color. |
+| 67104 | Florges (#671) | White Flower | Fairy | Matching-color Flabébé is found at Ch.87 Route 7, evolves at Lv.19 into Floette and with a Shiny Stone into Florges. Eggs inherit the flower color. |
+| 71001 | Pumpkaboo (#710) | Small Size | Ghost / grass | Matching-size Pumpkaboo appears at Ch.93 Route 16 at night, evolves with a Link Cable into the same size Gourgeist, and passes its size to eggs. |
+| 71101 | Gourgeist (#711) | Small Size | Ghost / grass | Matching-size Pumpkaboo appears at Ch.93 Route 16 at night, evolves with a Link Cable into the same size Gourgeist, and passes its size to eggs. |
+| 71002 | Pumpkaboo (#710) | Large Size | Ghost / grass | Matching-size Pumpkaboo appears at Ch.93 Route 16 at night, evolves with a Link Cable into the same size Gourgeist, and passes its size to eggs. |
+| 71102 | Gourgeist (#711) | Large Size | Ghost / grass | Matching-size Pumpkaboo appears at Ch.93 Route 16 at night, evolves with a Link Cable into the same size Gourgeist, and passes its size to eggs. |
+| 71003 | Pumpkaboo (#710) | Super Size | Ghost / grass | Matching-size Pumpkaboo appears at Ch.93 Route 16 at night, evolves with a Link Cable into the same size Gourgeist, and passes its size to eggs. |
+| 71103 | Gourgeist (#711) | Super Size | Ghost / grass | Matching-size Pumpkaboo appears at Ch.93 Route 16 at night, evolves with a Link Cable into the same size Gourgeist, and passes its size to eggs. |
+| 66601 | Vivillon (#666) | Archipelago Pattern | bug / flying | For the Southeast Asia, Oceania and Taiwan time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 60% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66602 | Vivillon (#666) | Continental Pattern | bug / flying | For the Other time zones time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 30% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66603 | Vivillon (#666) | Elegant Pattern | bug / flying | For the Mainland China time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 30% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66604 | Vivillon (#666) | Fancy Pattern | bug / flying | Pattern exclusive to rotating regular raids. |
+| 66605 | Vivillon (#666) | Garden Pattern | bug / flying | For the Mainland China time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 15% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66606 | Vivillon (#666) | High Plains Pattern | bug / flying | For the Americas time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 60% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66607 | Vivillon (#666) | Icy Snow Pattern | bug / flying | For the Americas time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 10% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66608 | Vivillon (#666) | Jungle Pattern | bug / flying | For the Mainland China time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 5% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66609 | Vivillon (#666) | Marine Pattern | bug / flying | For the Other time zones time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 10% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66610 | Vivillon (#666) | Modern Pattern | bug / flying | For the East Asia (including Hong Kong and Macau) time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 60% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66611 | Vivillon (#666) | Monsoon Pattern | bug / flying | For the Southeast Asia, Oceania and Taiwan time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 30% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66612 | Vivillon (#666) | Ocean Pattern | bug / flying | For the East Asia (including Hong Kong and Macau) time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 30% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66613 | Vivillon (#666) | Poké Ball Pattern | bug / flying | Pattern exclusive to rotating regular raids. |
+| 66614 | Vivillon (#666) | Polar Pattern | bug / flying | For the East Asia (including Hong Kong and Macau) time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 10% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66615 | Vivillon (#666) | River Pattern | bug / flying | For the Mainland China time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 5% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66616 | Vivillon (#666) | Sandstorm Pattern | bug / flying | For the Mainland China time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 30% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66617 | Vivillon (#666) | Savanna Pattern | bug / flying | For the Southeast Asia, Oceania and Taiwan time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 10% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66618 | Vivillon (#666) | Sun Pattern | bug / flying | For the Americas time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 30% chance of this pattern. Obtain other regions' patterns by trading. |
+| 66619 | Vivillon (#666) | Tundra Pattern | bug / flying | For the Mainland China time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a 15% chance of this pattern. Obtain other regions' patterns by trading. |
+| 67601 | Furfrou (#676) | Heart Trim | normal | Catch Furfrou on Ch.87 Route 5 and feed it Pokéblocks until its dominant liked / disliked flavor pair is sweet / spicy or sweet / bitter to change to this trim. |
+| 67602 | Furfrou (#676) | Star Trim | normal | Catch Furfrou on Ch.87 Route 5 and feed it Pokéblocks until its dominant liked / disliked flavor pair is sour / sweet or sour / dry to change to this trim. |
+| 67603 | Furfrou (#676) | Diamond Trim | normal | Catch Furfrou on Ch.87 Route 5 and feed it Pokéblocks until its dominant liked / disliked flavor pair is dry / spicy or dry / bitter or sour / spicy or sour / bitter to change to this trim. |
+| 67604 | Furfrou (#676) | Debutante Trim | normal | Catch Furfrou on Ch.87 Route 5 and feed it Pokéblocks until its dominant liked / disliked flavor pair is sweet / sour or sweet / dry to change to this trim. |
+| 67605 | Furfrou (#676) | Matron Trim | normal | Catch Furfrou on Ch.87 Route 5 and feed it Pokéblocks until its dominant liked / disliked flavor pair is bitter / sweet or bitter / spicy to change to this trim. |
+| 67606 | Furfrou (#676) | Dandy Trim | normal | Catch Furfrou on Ch.87 Route 5 and feed it Pokéblocks until its dominant liked / disliked flavor pair is spicy / sour or spicy / dry to change to this trim. |
+| 67607 | Furfrou (#676) | La Reine Trim | normal | Catch Furfrou on Ch.87 Route 5 and feed it Pokéblocks until its dominant liked / disliked flavor pair is bitter / sour or bitter / dry to change to this trim. |
+| 67608 | Furfrou (#676) | Kabuki Trim | normal | Catch Furfrou on Ch.87 Route 5 and feed it Pokéblocks until its dominant liked / disliked flavor pair is spicy / sweet or spicy / bitter to change to this trim. |
+| 67609 | Furfrou (#676) | Pharaoh Trim | normal | Catch Furfrou on Ch.87 Route 5 and feed it Pokéblocks until its dominant liked / disliked flavor pair is dry / sweet or dry / sour to change to this trim. |
+| 17201 | Pichu (#172) | Spiky-eared | electric | Pichu eggs laid by Pikachu or Raichu at Day Care have a 1% chance to hatch Spiky-eared Pichu, which cannot breed. |
+| 42101 | Cherrim (#421) | Sunshine Form | grass | Wild at Ch.84 Route 12 in sunny weather. Cherrim eggs also hatch in this form in sunny weather at Day Care. |
+| 55001 | Basculin (#550) | Blue-Striped Form | water | Blue-Striped form found in Unova and Kalos waters during daytime. |
+| 55501 | Darmanitan (#555) | Zen Mode | fire / psychic | Wild at Ch.70 Desert Resort during sandstorms. |
+| 68101 | Aegislash (#681) | Blade Forme | steel / Ghost | Use a Dawn Stone on Doublade for Blade Forme, or a Dusk Stone for Shield Forme. |
+| 70031 | Venusaur (#3) | Mega | grass / poison | Ch.86 Professor Sycamore's Lab: choose Bulbasaur as your Kanto starter to receive the stone; After clearing the Kalos League, defeat wild Bulbasaur / Ivysaur / Venusaur at Kanto · Viridian Forest for a 1% drop |
+| 70061 | Charizard (#6) | Mega X | fire / dragon | Ch.86 Professor Sycamore's Lab: choose Charmander as your Kanto starter to receive the stone (choose X or Y); After clearing the Kalos League, defeat wild Charmander / Charmeleon / Charizard at Kanto · Route 3 or Kanto · Route 9 (Nighttime) for a 1% drop (one shared roll for X and Y, then one eligible stone is selected) |
+| 70062 | Charizard (#6) | Mega Y | fire / flying | Ch.86 Professor Sycamore's Lab: choose Charmander as your Kanto starter to receive the stone (choose X or Y); After clearing the Kalos League, defeat wild Charmander / Charmeleon / Charizard at Kanto · Route 3 or Kanto · Route 9 (Nighttime) for a 1% drop (one shared roll for X and Y, then one eligible stone is selected) |
+| 70091 | Blastoise (#9) | Mega | water | Ch.86 Professor Sycamore's Lab: choose Squirtle as your Kanto starter to receive the stone; After clearing the Kalos League, defeat wild Squirtle / Wartortle / Blastoise at Kanto · Route 1 or Kanto · Nugget Bridge (Rain) for a 1% drop |
+| 70151 | Beedrill (#15) | Mega | bug / poison | After clearing the Kalos League, defeat wild Weedle / Kakuna / Beedrill at Kanto · Viridian Forest (Daytime) for a 1% drop |
+| 70181 | Pidgeot (#18) | Mega | normal / flying | After clearing the Kalos League, win the Mega Raid against Mega Pidgeot at Ch.1 Route 1 or Route 2 (Gale) for a 5% drop |
+| 70651 | Alakazam (#65) | Mega | psychic | After clearing the Kalos League, win the stone from the Game Corner Coin Pusher |
+| 70801 | Slowbro (#80) | Mega | water / psychic | After clearing the Kalos League, win the Mega Raid against Mega Slowbro at Ch.5 Route 12-13 (Rain) for a 5% drop |
+| 70941 | Gengar (#94) | Mega | Ghost / poison | After clearing the Kalos League, bring Gengar to Kanto · Pokémon Tower. The 1% discovery rolls are at least 15 battles apart. Pick up the stone at the site |
+| 71151 | Kangaskhan (#115) | Mega | normal | After clearing the Kalos League, hatch a Kangaskhan at Day Care or own a previously hatched Kangaskhan to receive the matching normal or shiny stone |
+| 71271 | Pinsir (#127) | Mega | bug / flying | After clearing the Kalos League, defeat wild Pinsir at Johto · National Park or Safari Zone (Daytime) for a 5% drop |
+| 71301 | Gyarados (#130) | Mega | water / dark | After clearing the Kalos League, win the Mega Raid against Mega Gyarados at Ch.21 Lake of Rage (Storm) for a 5% drop |
+| 71421 | Aerodactyl (#142) | Mega | rock / flying | After clearing the Kalos League, open a top-tier Underground Geode for a shared 5% chance at one eligible Mega Stone from the three-stone pool |
+| 71501 | Mewtwo (#150) | Mega X | psychic / fighting | Clear the Kalos League and own Mewtwo. Join the Legendary Mega Raid at Cerulean Cave on Tuesday (Paris time) when this boss is in rotation. Defeat Elite I to receive the normal form and Elite V to unlock the shiny capture battle |
+| 71502 | Mewtwo (#150) | Mega Y | psychic | Clear the Kalos League and own Mewtwo. Join the Legendary Mega Raid at Cerulean Cave on Tuesday (Paris time) when this boss is in rotation. Defeat Elite I to receive the normal form and Elite V to unlock the shiny capture battle |
+| 71811 | Ampharos (#181) | Mega | electric / dragon | After clearing the Kalos League, bring Ampharos to Johto · Glitter Lighthouse. The 1% discovery rolls are at least 15 battles apart. Pick up the stone at the site |
+| 72081 | Steelix (#208) | Mega | steel / ground | After clearing the Kalos League, open a top-tier Underground Geode for a shared 5% chance at one eligible Mega Stone from the three-stone pool |
+| 72121 | Scizor (#212) | Mega | bug / steel | After clearing the Kalos League, defeat wild Scyther / Scizor at Johto · National Park (Daytime) for a 5% drop |
+| 72141 | Heracross (#214) | Mega | bug / fighting | After clearing the Kalos League, defeat wild Heracross at Johto · Route 33 or Johto · Route 42 (Daytime) for a 5% drop |
+| 72291 | Houndoom (#229) | Mega | dark / fire | After clearing the Kalos League, defeat wild Houndour / Houndoom (Nighttime) for a 2.5% drop |
+| 72481 | Tyranitar (#248) | Mega | rock / dark | Ch.96 Victory Road: defeat the story boss Mega Tyranitar; After clearing the Kalos League, defeat wild Larvitar / Pupitar / Tyranitar for a 5% drop |
+| 72541 | Sceptile (#254) | Mega | grass / dragon | After clearing the Kalos League, defeat wild Treecko / Grovyle / Sceptile at Hoenn · Route 101 or Hoenn · Route 119 for a 1% drop |
+| 72571 | Blaziken (#257) | Mega | fire / fighting | After clearing the Kalos League, defeat wild Torchic / Combusken / Blaziken at Hoenn · Routes 102-103 (Nighttime) for a 1% drop |
+| 72601 | Swampert (#260) | Mega | water / ground | After clearing the Kalos League, defeat wild Mudkip / Marshtomp / Swampert at Hoenn · Route 104 (Rain) for a 1% drop |
+| 72821 | Gardevoir (#282) | Mega | psychic / Fairy | After clearing the Kalos League, raise Gardevoir to rank 5 in the Underground |
+| 73021 | Sableye (#302) | Mega | dark / Ghost | After clearing the Kalos League, open a top-tier Underground Geode for a shared 5% chance at one eligible Mega Stone from the three-stone pool |
+| 73031 | Mawile (#303) | Mega | steel / Fairy | Ch.87 Connecting Cave: defeat the story boss Mega Mawile; After clearing the Kalos League, defeat wild Mawile for a 5% drop |
+| 73061 | Aggron (#306) | Mega | steel | After clearing the Kalos League, defeat wild Aron / Lairon / Aggron at Hoenn · Granite Cave for a 1% drop |
+| 73081 | Medicham (#308) | Mega | fighting / psychic | After clearing the Kalos League, bring Medicham to Hoenn · Mt. Pyre Summit (Fog). The 1% discovery rolls are at least 15 battles apart. Pick up the stone at the site |
+| 73101 | Manectric (#310) | Mega | electric | After clearing the Kalos League, win the Mega Raid against Mega Manectric at Ch.34 Route 110 (Storm) for a 5% drop |
+| 73191 | Sharpedo (#319) | Mega | water / dark | After clearing the Kalos League, win the Mega Raid against Mega Sharpedo at Ch.40 Route 124 (Rain) for a 5% drop |
+| 73231 | Camerupt (#323) | Mega | fire / ground | After clearing the Kalos League, bring Camerupt to Hoenn · Route 112 (Sunny). The 1% discovery rolls are at least 15 battles apart. Pick up the stone at the site |
+| 73341 | Altaria (#334) | Mega | dragon / Fairy | After clearing the Kalos League, win the Mega Raid against Mega Altaria at Ch.36 Route 114 (Gale) for a 5% drop |
+| 73541 | Banette (#354) | Mega | Ghost | After clearing the Kalos League, bring Banette to Hoenn · Mt. Pyre Summit (Nighttime). The 1% discovery rolls are at least 15 battles apart. Pick up the stone at the site |
+| 73591 | Absol (#359) | Mega | dark | After clearing the Kalos League, win the Mega Raid against Mega Absol at Ch.38 Route 120 (Storm) for a 5% drop |
+| 73621 | Glalie (#362) | Mega | ice | After clearing the Kalos League, win the Mega Raid against Mega Glalie at Ch.39 Mt. Pyre Summit (Snow) for a 5% drop |
+| 73731 | Salamence (#373) | Mega | dragon / flying | After clearing the Kalos League, raise Salamence to rank 5 in the Underground |
+| 73761 | Metagross (#376) | Mega | steel / psychic | After clearing the Kalos League, reach Battle Tower floor 165 for the normal stone or floor 200 for the shiny stone |
+| 73801 | Latias (#380) | Mega | dragon / psychic | Clear the Kalos League and own Latias. Join the Legendary Mega Raid at Southern Island on Tuesday (Paris time) when this boss is in rotation. Defeat Elite I to receive the normal form and Elite V to unlock the shiny capture battle |
+| 73811 | Latios (#381) | Mega | dragon / psychic | Clear the Kalos League and own Latios. Join the Legendary Mega Raid at Southern Island on Tuesday (Paris time) when this boss is in rotation. Defeat Elite I to receive the normal form and Elite V to unlock the shiny capture battle |
+| 73821 | Kyogre (#382) | Primal | water | Clear the Kalos League and own Kyogre. Join the Legendary Mega Raid at Cave of Origin on Tuesday (Paris time) when this boss is in rotation. Defeat Elite I to receive the normal form and Elite V to unlock the shiny capture battle |
+| 73831 | Groudon (#383) | Primal | ground / fire | Clear the Kalos League and own Groudon. Join the Legendary Mega Raid at Cave of Origin on Tuesday (Paris time) when this boss is in rotation. Defeat Elite I to receive the normal form and Elite V to unlock the shiny capture battle |
+| 73841 | Rayquaza (#384) | Mega | dragon / flying | Clear the Kalos League and own Rayquaza. Join the Legendary Mega Raid at Sky Pillar on Tuesday (Paris time) when this boss is in rotation. Defeat Elite I to receive the normal form and Elite V to unlock the shiny capture battle |
+| 74281 | Lopunny (#428) | Mega | normal / fighting | After clearing the Kalos League, defeat wild Buneary / Lopunny at Sinnoh · Amity Square or Sinnoh · Floaroma Meadow for a 1% drop |
+| 74451 | Garchomp (#445) | Mega | dragon / ground | After clearing the Kalos League, raise Garchomp to rank 5 in the Underground |
+| 74481 | Lucario (#448) | Mega | fighting / steel | Ch.90 Tower of Mastery: defeat Korrina to receive a normal Lucarionite; After clearing the Kalos League, win the Mega Raid against Korrina at Ch.90 Tower of Mastery for a 100% drop of the shiny stone if you do not have it yet |
+| 74601 | Abomasnow (#460) | Mega | grass / ice | After clearing the Kalos League, win the Mega Raid against Mega Abomasnow at Ch.56 Route 216 or Route 217 (Blizzard) for a 5% drop |
+| 74751 | Gallade (#475) | Mega | psychic / fighting | After clearing the Kalos League, bring Gallade and Gardevoir to Sinnoh · Route 209. The 1% discovery rolls are at least 15 battles apart. Pick up the stone at the site |
+| 75311 | Audino (#531) | Mega | normal / Fairy | After clearing the Kalos League, keep Audino at Day Care while hatching 100 eggs. Normal and shiny Audino count separately and award matching stones |
+| 77191 | Diancie (#719) | Mega | rock / Fairy | Clear the Kalos League and own Diancie. Join the Legendary Mega Raid at Reflection Cave on Tuesday (Paris time) when this boss is in rotation. Defeat Elite I to receive the normal form and Elite V to unlock the shiny capture battle |
 
 ## 3. Unown & Special Forms
 - Unown Forms: 28 (A B C D E F G H I J K L M N O P Q R S T U V W X Y Z ! ?)
-- Special Form ID: Pikachu (#90025)
+- Special Form IDs: Pikachu (Special) (#90025), Pikachu Illustrator (#90225)

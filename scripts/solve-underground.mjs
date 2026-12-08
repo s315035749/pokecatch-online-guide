@@ -1,7 +1,7 @@
 /**
  * 6 核常驻并行求解「地下通道（Underground）」全局最优配队：
  * 1. 单主题 8 队裸 R0 零重复轮换梯队（保留兼容字段）
- * 2. 全局 6 副本 12 队（36 只互不重复）冲层配置：
+ * 2. 全局 6 副本 12 队（36 坑位按宝可梦形态 ID / 独立 UID 互不重复，排除 493 阿尔宙斯）冲层配置：
  *    - 阶段 2A：单卡 R5 评分构建合法 36 只初始解（含传说 / 不含传说）
  *    - 阶段 2B：跨副本实战总碎片联合搜索（利用常驻 Worker 缓存做未入选强力替补尝试 + 跨副本两两互换实战检验，直接最大化 12 趟总碎片等值）
  *    - 阶段 2C：高精度全起步层复核 + 4 槽 × 3 轮 ≤ 24 小时无缝放置约束（保证最坏 3 趟撞槽 ≤ 1440 分钟且产出 4 槽排班参考）
@@ -78,19 +78,18 @@ class ThemeWorkerPool {
   }
 }
 
+function isExcludedUgId(g, id) {
+  const base = g.FORMS?.baseOf?.(id) ?? id;
+  return base === 493 || id === 493 || Math.floor(id / 100) === 493;
+}
+
 function buildLegalityChecker(g) {
   return (list, candidateId, ignoreIds = []) => {
+    if (isExcludedUgId(g, candidateId)) return false;
     const ignoreSet = new Set(ignoreIds);
-    const candFam = g.Game.candyFamily?.(candidateId) ?? candidateId;
-    const candSingle = g.FORMS?.single?.(candidateId) || `sp:${candidateId}`;
     for (const p of list) {
       if (ignoreSet.has(p)) continue;
       if (p === candidateId) return false;
-      if ((g.Game.candyFamily?.(p) ?? p) === candFam) return false;
-      if ((g.FORMS?.single?.(p) || `sp:${p}`) === candSingle) return false;
-      for (const [a, blist] of g.CONFIG.TEAM_APART || []) {
-        if ((candidateId === a && blist.includes(p)) || (blist.includes(candidateId) && p === a)) return false;
-      }
     }
     return true;
   };
@@ -229,26 +228,28 @@ async function optimizeGlobalByRealShardEq(pool, poolResults, g, isLegalWith, { 
       candTasks.push({ ti, trials });
     }
 
-    // 跨 6 个主题并行跑每个主题的替补候选
-    const resultsPerTheme = await Promise.all(
+    // 跨 6 个主题并行跑每个主题的替补候选，保留全部正收益试换，避免冲突时丢掉次优解
+    const positiveTrialsPerTheme = await Promise.all(
       candTasks.map(async ({ ti, trials }) => {
-        let bestTrial = null;
+        const wins = [];
         for (const tr of trials) {
           const ev = await pool.call(themeKeys[ti], { kind: 'eval-6-fast', ids6: tr.next6 });
-          if (ev.totalShardEq > themeEvals[ti].totalShardEq && (!bestTrial || ev.totalShardEq > bestTrial.ev.totalShardEq)) {
-            bestTrial = { ...tr, ev };
-          }
+          const gain = ev.totalShardEq - themeEvals[ti].totalShardEq;
+          if (gain > 0) wins.push({ ...tr, ev, gain });
         }
-        return bestTrial;
+        return wins;
       })
     );
 
-    // 依次应用不冲突的优胜替换（防止不同主题同时抢同一只未使用候选）
+    // 按实际增益从高到低应用不冲突的优胜替换（同一轮每个主题至多替换 1 槽）
+    const allPositiveTrials = positiveTrialsPerTheme.flat().sort((a, b) => b.gain - a.gain);
     const claimed = new Set();
-    for (const bt of resultsPerTheme) {
-      if (!bt || claimed.has(bt.newId)) continue;
+    const updatedThemes = new Set();
+    for (const bt of allPositiveTrials) {
+      if (updatedThemes.has(bt.ti) || claimed.has(bt.newId)) continue;
       if (!isLegalWith(assigned.flat(), bt.newId, [assigned[bt.ti][bt.slotIdx]])) continue;
       claimed.add(bt.newId);
+      updatedThemes.add(bt.ti);
       const oldName = assigned[bt.ti][bt.slotIdx];
       const prevEq = themeEvals[bt.ti].totalShardEq;
       assigned[bt.ti][bt.slotIdx] = bt.newId;
@@ -274,7 +275,9 @@ async function optimizeGlobalByRealShardEq(pool, poolResults, g, isLegalWith, { 
             const delta = scoreOf(t1, b) + scoreOf(t2, a) - (scoreOf(t1, a) + scoreOf(t2, b));
             // 考虑阈值跳变与团队协同：允许单卡分略降 (-22 以内) 的跨副本互换进入实战测试
             if (delta >= -22) {
-              const pk = `${t1}:${a}<->${t2}:${b}`;
+              const sig1 = [...assigned[t1]].sort((x, y) => x - y).join(',');
+              const sig2 = [...assigned[t2]].sort((x, y) => x - y).join(',');
+              const pk = `${t1}[${sig1}]:${a}<->${t2}[${sig2}]:${b}`;
               if (!testedPairKeys.has(pk)) {
                 swapCands.push({ t1, t2, i, j, a, b, delta, pk });
               }
@@ -340,10 +343,10 @@ async function optimizeGlobalByRealShardEq(pool, poolResults, g, isLegalWith, { 
 
 /**
  * 24 小时（4 槽 × 3 轮 = 12 趟）无缝放置调度与起步层优化器
- * 约束：
- * 1. 每支队伍单趟耗时 ≤ 480 分钟（8 小时）
- * 2. 任意 3 趟耗时总和（最慢 3 趟之和）≤ 1440 分钟（24 小时）——无论随机轮到哪 3 趟同槽都当天打完
- * 3. LPT 4 槽每槽 3 趟均衡排班的最大槽位耗时 ≤ 1380 分钟（23 小时）
+ * 原版硬上限为 480 / 1440 / 1380 分钟，此处采用更保守的安全阈（450 / 1350 / 1260）吸收随机波动：
+ * 1. 每支队伍单趟平均耗时 ≤ 450 分钟（7.5 小时，给 8 小时上界留缓冲）
+ * 2. 任意 3 趟耗时总和（最慢 3 趟之和）≤ 1350 分钟（22.5 小时，给 24 小时留缓冲）
+ * 3. LPT 4 槽每槽 3 趟均衡排班的最大槽位耗时 ≤ 1260 分钟（21 小时）
  */
 function apply24hSeamlessSchedule(themes, fieldKey) {
   const MAX_SINGLE_MIN = 450;
@@ -452,10 +455,17 @@ function apply24hSeamlessSchedule(themes, fieldKey) {
   }
 
   const finalPlan = compute4SlotPlan();
+  const maxSingleMin = Math.max(...items.map((it) => it.options[it.chosenIdx].durationMin));
+  if (maxSingleMin > MAX_SINGLE_MIN || finalPlan.worst3Min > MAX_WORST3_MIN || finalPlan.maxSlotMin > MAX_SLOT_MIN) {
+    console.warn(
+      `  ⚠ [${fieldKey}] 24h 调度未完全满足安全阈: maxSingle=${maxSingleMin}m/${MAX_SINGLE_MIN}m, worst3=${finalPlan.worst3Min}m/${MAX_WORST3_MIN}m, maxSlot=${finalPlan.maxSlotMin}m/${MAX_SLOT_MIN}m`
+    );
+  }
   return {
     adjustedCount,
     totalShardEq: finalPlan.totalShardEq,
     totalDurationMin: finalPlan.totalMin,
+    maxSingleMin,
     maxSlotMin: finalPlan.maxSlotMin,
     worst3Min: finalPlan.worst3Min,
     slots: finalPlan.slots
@@ -497,11 +507,12 @@ async function main() {
 
     const verifyUnique36 = (map, label) => {
       const allIds = Object.values(map).flat(2);
-      const fams = new Set(allIds.map((id) => g.Game.candyFamily?.(id) ?? id));
+      const uniqueIds = new Set(allIds);
       const singles = new Set(allIds.map((id) => g.FORMS?.single?.(id) || `sp:${id}`));
-      console.log(`  [${label}] 总人数=${allIds.length}，去重ID=${new Set(allIds).size}，去重进化链=${fams.size}，去重形态=${singles.size}`);
-      if (allIds.length !== 36 || new Set(allIds).size !== 36 || fams.size !== 36 || singles.size !== 36) {
-        throw new Error(`${label} 全局不重复校验失败`);
+      const excludedCount = allIds.filter((id) => isExcludedUgId(g, id)).length;
+      console.log(`  [${label}] 总人数=${allIds.length}，去重形态ID=${uniqueIds.size}，参考去重物种=${singles.size}，禁用493数量=${excludedCount}`);
+      if (allIds.length !== 36 || uniqueIds.size !== 36 || excludedCount > 0) {
+        throw new Error(`${label} 全局 UID 不重复/禁用493校验失败`);
       }
     };
     verifyUnique36(optWithLegend, '含传说 36 只');

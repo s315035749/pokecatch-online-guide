@@ -2,7 +2,7 @@
  * 地下通道（Underground）常驻并行求解 Worker
  * 严格遵循原版 g.Underground.simulate(teamMons, themeObj, fromFloor) 与 CONFIG.UNDERGROUND.LOOT：
  * - 零传说闪（传说/幻兽 shiny = false），合法单味（按图鉴推荐口味 +20% / 嫌弃废攻 -20%）
- * - 严格遵守同族唯一 / FORMS.single / TEAM_APART
+ * - 遵循选项 A（全天 36 坑位按形态 ID / 独立 UID 互不重复，排除 493 阿尔宙斯，不套用同族/FORMS.single/TEAM_APART）
  * 支持常驻多阶段指令（单主题只需初始化 1 次，且内置子集模拟缓存）：
  * 1. eval-pools：求解单主题 R0 / R5 单卡效率池 + 单主题 8 队裸 R0 零重复轮换梯队
  * 2. eval-6-fast：对指定 6 只宝可梦穷举全部 10 种 3+3 分队并做多起步层精筛，返回两队最大碎片等值之和
@@ -40,12 +40,14 @@ const lootCfg = ugCfg.LOOT;
 const TASTE_MAX = g.CONFIG?.TASTES?.MAX ?? 25;
 const GEM_PRICE = ugCfg.GEM_PRICE || [100, 170, 340, 1000];
 const GEODE_UP = ugCfg.GEODE_UP || [0.1, 0.06, 0.03];
-const GEODE_SHARD_EQ = [
-  (1 - (GEODE_UP[0] || 0)) * GEM_PRICE[0] + (GEODE_UP[0] || 0) * GEM_PRICE[1],
-  (1 - (GEODE_UP[1] || 0)) * GEM_PRICE[1] + (GEODE_UP[1] || 0) * GEM_PRICE[2],
-  (1 - (GEODE_UP[2] || 0)) * GEM_PRICE[2] + (GEODE_UP[2] || 0) * GEM_PRICE[3],
-  GEM_PRICE[3]
-];
+const GEODE_SHARD_EQ = (() => {
+  const eq = [0, 0, 0, 0];
+  for (let tier = 3; tier >= 0; tier--) {
+    const up = GEODE_UP[tier] ?? 0;
+    eq[tier] = (1 - up) * (GEM_PRICE[tier] || 0) + up * (eq[tier + 1] || 0);
+  }
+  return eq;
+})();
 
 const LEGEND_SET = new Set();
 const LEG_POOL = [];
@@ -55,7 +57,7 @@ for (const d of Object.values(g.Game.DEX || {})) {
   if (!d?.id) continue;
   const base = g.FORMS?.baseOf?.(d.id) ?? d.id;
   if (base === 493 || d.id === 493 || Math.floor(d.id / 100) === 493) continue;
-  if (d.id === 90025 || d.isUnown || Math.floor(d.id / 100) === 201) continue;
+  if (d.id >= 90000 || g.SPECIALS?.has?.(d.id) || d.isUnown || Math.floor(d.id / 100) === 201) continue;
   if (d.num > 649) continue;
   const evos = g.EVOLUTIONS?.[d.id];
   if (evos?.length && !d.legendary && !d.mythical) continue;
@@ -100,18 +102,7 @@ function makeMonObj(id, tierKey, uidSuffix) {
 }
 
 function canAddMon(picked, id) {
-  if (picked.includes(id)) return false;
-  const fam = g.Game.candyFamily?.(id) ?? id;
-  for (const p of picked) {
-    if ((g.Game.candyFamily?.(p) ?? p) === fam) return false;
-    const pk = g.FORMS?.single?.(p) || `sp:${p}`;
-    const ik = g.FORMS?.single?.(id) || `sp:${id}`;
-    if (pk === ik) return false;
-  }
-  for (const [a, blist] of g.CONFIG.TEAM_APART || []) {
-    if ((id === a && picked.some((p) => blist.includes(p))) || (blist.includes(id) && picked.includes(a))) return false;
-  }
-  return true;
+  return !picked.includes(id);
 }
 
 function analyticScoreAgainstTypes(id, foeTypesList, rank = 0) {
@@ -119,7 +110,8 @@ function analyticScoreAgainstTypes(id, foeTypesList, rank = 0) {
   const dex = G.DEX[id];
   if (!dex) return 0;
   const isLeg = LEGEND_SET.has(id);
-  const mon = G.makeMon(id, 100, { shiny: rank > 0 && !isLeg, rank });
+  const mon = G.makeMon(id, 100, { shiny: rank > 0 && !isLeg });
+  mon.rank = rank;
   if (rank > 0) {
     const mainOff = getFlavorOff(id);
     const dump = mainOff === 'atk' ? 'spa' : 'atk';
@@ -161,18 +153,23 @@ function calcExpectedLoot(fromFloor, reachedFloor) {
     });
     gold += lootCfg.FIGHT[b] * bonus;
 
-    const wallPool = lootCfg.ITEMS.filter((it) => it.w[b] > 0 && !it.guard);
+    const wallPool = lootCfg.ITEMS.filter((it) => it.w[b] > 0 && it.kind !== 'plate');
     const wallTot = wallPool.reduce((a, x) => a + x.w[b], 0);
     const wallRolls = lootCfg.WALL_ROLLS * bonus;
     for (const it of wallPool) {
       const p = it.w[b] / wallTot;
       if (it.kind === 'shards') directShards += wallRolls * p * lootCfg.SHARDS[b];
       if (it.kind === 'money') gold += wallRolls * p * lootCfg.MONEY[b];
+      if (it.kind === 'geode') {
+        geodeShards += wallRolls * p * (GEODE_SHARD_EQ[it.tier] || 0);
+        if (it.tier === 2) g2 += wallRolls * p;
+        if (it.tier === 3) g3 += wallRolls * p;
+      }
     }
 
     if (ugCfg.GUARD_EVERY && f % ugCfg.GUARD_EVERY === 0) {
       directShards += lootCfg.GUARD_SHARDS[b] * bonus;
-      const gPool = lootCfg.ITEMS.filter((it) => it.w[b] > 0 && it.kind !== 'plate');
+      const gPool = lootCfg.ITEMS.filter((it) => it.w[b] > 0 && it.guard && it.kind !== 'plate');
       const gTot = gPool.reduce((a, x) => a + x.w[b], 0);
       const gRolls = lootCfg.GUARD_ROLLS * bonus;
       for (const it of gPool) {
@@ -201,6 +198,11 @@ async function simTeam(ids, themeObj, tierKey, fromFloor = 1, runs = 3) {
   let floorSum = 0;
   let maxFloor = 0;
   let endStepsSum = 0;
+  let directShardsSum = 0;
+  let geodeShardsSum = 0;
+  let g2Sum = 0;
+  let g3Sum = 0;
+  let goldSum = 0;
   for (let r = 0; r < runs; r++) {
     const mons = ids.map((id, i) => makeMonObj(id, tierKey, `${r}_${i}`));
     const res = await g.Underground.simulate(mons, themeObj, fromFloor);
@@ -208,10 +210,26 @@ async function simTeam(ids, themeObj, tierKey, fromFloor = 1, runs = 3) {
     floorSum += fl;
     if (fl > maxFloor) maxFloor = fl;
     endStepsSum += res?.end ?? res?.steps ?? 0;
+    const runLoot = calcExpectedLoot(fromFloor, fl);
+    directShardsSum += runLoot.directShards;
+    geodeShardsSum += runLoot.geodeShards;
+    g2Sum += runLoot.g2;
+    g3Sum += runLoot.g3;
+    goldSum += runLoot.gold;
   }
   const avgFloor = Math.round(floorSum / runs);
   const durationMin = Math.max(1, Math.round(((endStepsSum / runs) * ugCfg.STEP_MS) / 60000));
-  const loot = calcExpectedLoot(fromFloor, avgFloor);
+  const directShards = +(directShardsSum / runs).toFixed(1);
+  const geodeShards = Math.round(geodeShardsSum / runs);
+  const shardEq = Math.round((directShardsSum + geodeShardsSum) / runs);
+  const loot = {
+    directShards,
+    geodeShards,
+    shardEq,
+    g2: +(g2Sum / runs).toFixed(2),
+    g3: +(g3Sum / runs).toFixed(2),
+    gold: Math.round(goldSum / runs)
+  };
   const shardEqPerHour = Math.round((loot.shardEq * 60) / durationMin);
   return {
     fromFloor,
@@ -306,11 +324,10 @@ async function handleEvalPools(themeKey) {
     .sort((a, b) => analyticScoreAgainstTypes(b, foeTypes, 0) - analyticScoreAgainstTypes(a, foeTypes, 0))
     .slice(0, 44);
   const legR5Cand = [...LEG_POOL]
-    .sort((a, b) => analyticScoreAgainstTypes(b, foeTypes, 5) - analyticScoreAgainstTypes(a, foeTypes, 5))
-    .slice(0, 22);
+    .sort((a, b) => analyticScoreAgainstTypes(b, foeTypes, 5) - analyticScoreAgainstTypes(a, foeTypes, 5));
   const nonLegR5Cand = [...NON_LEG_POOL]
     .sort((a, b) => analyticScoreAgainstTypes(b, foeTypes, 5) - analyticScoreAgainstTypes(a, foeTypes, 5))
-    .slice(0, 40);
+    .slice(0, 60);
 
   const r0ScoreById = {};
   const r5ScoreById = {};

@@ -42,14 +42,14 @@ npm run build
 在 GitHub 仓库的 **Actions → Update Daily Shiny Raids → Run workflow** 中选择 `main`，任选一种录入方式。
 
 - 在 `raid_json` 中粘贴完整的 `raid_today` 响应或按日期分组的 JSON，可一次补录多天。
-- 在 `ids` 中按关都、城都、丰缘、神奥、合众的顺序填写 5 个图鉴 ID 或宝可梦名称。也可以分别填写 `kanto` 到 `unova`。
+- 在 `ids` 中按关都、城都、丰缘、神奥、合众、卡洛斯的顺序填写 6 个图鉴 ID 或宝可梦名称。也可以分别填写 `kanto` 到 `kalos`。
 
 单日录入可填写 `date`，格式为 `YYYY-MM-DD`。留空时使用巴黎当天日期。数据有变化时，工作流会提交到 `main` 并发布 GitHub Pages。
 
 本地使用 Node.js 22。在仓库根目录运行以下命令。加 `--dry-run` 可先查看校验结果。
 
 ```bash
-npm run raids:update -- --date 2026-12-07 --ids "84,165,278,396,629" --dry-run
+npm run raids:update -- --date 2026-12-08 --ids "16,161,327,431,504,701" --dry-run
 npm run raids:update -- --file ./raid_today.json
 ```
 

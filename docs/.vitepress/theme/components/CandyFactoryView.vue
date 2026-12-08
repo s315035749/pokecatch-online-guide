@@ -132,7 +132,30 @@ interface ShopRow {
 }
 
 const data = candyData as unknown as {
-  mechanics: Record<string, any>;
+  gameVersion: string;
+  typeResultsVersion?: string;
+  mechanics?: {
+    unlock?: string;
+    teamSize?: number;
+    campEvery?: number;
+    rareCandyStep?: number;
+    rareCandyEvery?: number;
+    rareCandyDailyCap?: number;
+    baselineFloor?: number;
+    bigCandyFromFloor?: number;
+    overPayFloor?: number;
+    overPayRatePct?: number;
+    rewardEvery?: number;
+    rankFromFloor?: number;
+    frameFloors?: number[];
+    firstEnemyLv?: number;
+    maxDex?: number;
+    regionCount?: number;
+    xlXp?: number;
+    bigXp?: number;
+    xlSell?: number;
+    bigSell?: number;
+  };
   tierLabels: { key: TierKey; label: string }[];
   milestones: MilestoneRow[];
   baselineTeams: BaselineTeam[];
@@ -156,6 +179,31 @@ const data = candyData as unknown as {
   candyShop: ShopRow[];
 };
 
+const rules = data.mechanics ?? {};
+const baselineFloor = rules.baselineFloor ?? 50;
+const baselineMilestone = data.milestones?.find((row) => row.floor === baselineFloor);
+const xlCandy = data.candyShop?.find((row) => row.id === 'exp-candy-xl');
+const bigCandy = data.candyShop?.find((row) => row.id === 'exp-candy-big');
+const smallCandy = data.candyShop?.find((row) => row.id === 'exp-candy-s');
+const baselineXl = baselineMilestone?.cumXl ?? 51;
+const baselineBig = baselineMilestone?.cumBig ?? 22;
+const baselineXp = baselineMilestone?.totalXp ?? (
+  baselineXl * (xlCandy?.xp ?? rules.xlXp ?? 150000) + baselineBig * (bigCandy?.xp ?? rules.bigXp ?? 600000)
+);
+const baselineGold = baselineMilestone?.sellGold ?? (
+  baselineXl * (xlCandy?.sellPrice ?? rules.xlSell ?? 12000) + baselineBig * (bigCandy?.sellPrice ?? rules.bigSell ?? 24000)
+);
+const rareCandyCap = rules.rareCandyDailyCap ?? baselineMilestone?.cumRare ?? 25;
+const shopRatio = bigCandy && smallCandy && bigCandy.price > 0 && smallCandy.price > 0 && smallCandy.xp > 0
+  ? +((bigCandy.xp / bigCandy.price) / (smallCandy.xp / smallCandy.price)).toFixed(2)
+  : null;
+const typeCount = data.types.length;
+const megaRules = computed(() => tf(
+  '满进度敌池覆盖 {regions} 区（#1–{maxDex}）。每队最多 1 只 Mega。Mega 进化前须为 R0，进化后用蛋白石升阶。',
+  'At full progress, foes come from all {regions} regions (#1–{maxDex}). One Mega per team. Mega Evolution requires R0. Use Opals to rank up afterward.',
+  { regions: rules.regionCount ?? 6, maxDex: rules.maxDex ?? 721 }
+));
+
 const BASE_TEAM_TEXT_EN: Record<string, { tierTag: string; title: string }> = {
   'non-legend': {
     tierTag: '0-Legend Transition',
@@ -172,13 +220,14 @@ const BASE_TEAM_TEXT_EN: Record<string, { tierTag: string; title: string }> = {
 };
 
 function trMilestoneTag(tag: string) {
-  if (!tag || !isEn.value) return tag;
-  return tag
+  const label = tag.replace('改掉特大糖', '开始掉落特大糖');
+  if (!isEn.value) return label;
+  return label
     .replace('头像框①', 'Frame ①')
     .replace('头像框②', 'Frame ②')
     .replace('头像框③', 'Frame ③')
-    .replace('改掉特大糖', 'Drops XL Candy')
-    .replace('25 神奇糖满额', '25 Rare Candy Cap')
+    .replace('开始掉落特大糖', 'Mega XL Drops')
+    .replace(/(\d+) 神奇糖满额/, '$1 Rare Candy Cap')
     .replace('特大糖×2', 'XL Candy ×2');
 }
 
@@ -219,10 +268,18 @@ const sortedTypesByFloor = computed(() => {
 function shortName(name: string) {
   return name
     .replace(/^酋雷姆[（(](焰白酋雷姆|暗黑酋雷姆)[）)]$/, '$1')
+    .replace(/^胡帕[（(]解放胡帕[）)]$/, '解放胡帕')
+    .replace(/^坚盾剑怪[（(](盾牌|刀剑)形态[）)]$/, '$1坚盾剑怪')
     .replace(/^骑拉帝纳[（(]起源形态[）)]$/, '起源骑拉帝纳')
     .replace(/^土地云[（(]灵兽形态[）)]$/, '灵兽土地云')
     .replace(/^盖诺赛克特[（(]([^）)]+)[）)]$/, '盖诺赛克特')
-    .replace(/^洛托姆[（(]加热形态[）)]$/, '加热洛托姆');
+    .replace(/^洛托姆[（(]加热形态[）)]$/, '加热洛托姆')
+    .replace(/^(.+)[（(](?:Méga|超级)(?: ([XY]))?[）)]$/, (_, species, form) => `超级${species}${form ? ` ${form}` : ''}`)
+    .replace(/^(.+)[（(]Primo[）)]$/, '原始$1');
+}
+
+function displayName(id: number, name: string) {
+  return pokeName(id, isEn.value ? name : shortName(name));
 }
 
 function buildCaptions(flavors: string[], tk: TierKey) {
@@ -278,7 +335,7 @@ function selectTypeAndScroll(typeKey: string) {
 
 async function copyTeam(key: string, label: string, ids: number[], names: string[]) {
   try {
-    await navigator.clipboard.writeText(`${label}: ${ids.map((id, i) => pokeName(id, shortName(names[i]))).join(' / ')}`);
+    await navigator.clipboard.writeText(`${label}: ${ids.map((id, i) => displayName(id, names[i])).join(' / ')}`);
     copiedKey.value = key;
     setTimeout(() => {
       if (copiedKey.value === key) copiedKey.value = '';
@@ -289,14 +346,14 @@ async function copyTeam(key: string, label: string, ids: number[], names: string
 }
 
 function passTone(stat: UnivTierStat) {
-  if (stat.fullPass50Types === 18) return 'pc-badge-ok';
-  if (stat.pass50Types >= 16) return 'pc-badge-warn';
+  if (stat.fullPass50Types === typeCount) return 'pc-badge-ok';
+  if (stat.pass50Types >= typeCount - 2) return 'pc-badge-warn';
   return 'pc-badge-neutral';
 }
 
 function perTypeCellClass(pt: UnivPerType) {
   if (pt.pass50Rate === 100) return 'is-ok';
-  if (pt.avg >= 50) return 'is-tight';
+  if (pt.avg >= baselineFloor) return 'is-tight';
   return 'is-short';
 }
 </script>
@@ -309,40 +366,42 @@ function perTypeCellClass(pt: UnivPerType) {
       <details class="pc-details cf-rules-details">
         <summary>
           {{
-            t(
-              '玩法规则与 50 层收益：每日 1 次 6 人战 · 50 层满 25 颗神奇糖（附 51 XL + 22 特大糖）· 60 层前无升阶',
-              'Rules & 50F Rewards: 1× Daily 6-Mon · 25 Rare Candies at 50F (+51 XL & 22 Mega XL) · No Rank below 60F'
+            tf(
+              '玩法规则与奖励 · {floor} 层拿满 {rare} 颗神奇糖',
+              'Rules & Rewards · {rare} Rare Candies at F{floor}',
+              { floor: baselineFloor, rare: rareCandyCap }
             )
           }}
         </summary>
         <div class="cf-kpi-grid" style="margin-top: 10px;">
           <div class="pc-kpi">
             <div class="pc-kpi-label">{{ t('解锁与轮换', 'Unlock & Rotation') }}</div>
-            <div class="pc-kpi-val">{{ t('每日 1 次 · 6 人出战', '1× Daily · 6-Mon Team') }}</div>
-            <div class="pc-meta">{{ t(data.mechanics.unlock, 'Clear Hoenn League Champion') }} · {{ t('每日轮换 18 属性之一', 'Rotates 1 of 18 types daily') }}</div>
+            <div class="pc-kpi-val">{{ tf('每日 1 次 · {n} 只出战', 'Once Daily · Team of {n}', { n: rules.teamSize ?? 6 }) }}</div>
+            <div class="pc-meta">{{ t(rules.unlock ?? '通关丰缘联盟冠军后解锁', 'Clear Hoenn League Champion') }} · {{ tf('每日轮换 {n} 属性之一', 'Rotates 1 of {n} types daily', { n: typeCount }) }}</div>
           </div>
           <div class="pc-kpi">
             <div class="pc-kpi-label">{{ t('神奇糖低保线', 'Rare Candy Cap') }}</div>
-            <div class="pc-kpi-val ok">{{ t('50 层满 25 颗', '25 Candies at 50F') }}</div>
-            <div class="pc-meta">{{ t('F10/20/30/40/50 各 +5 颗 · 每 5 层营地满血', '+5 at F10/20/30/40/50 · Full heal every 5F') }}</div>
+            <div class="pc-kpi-val ok">{{ tf('{floor} 层拿满 {rare} 颗', '{rare} Candies at F{floor}', { floor: baselineFloor, rare: rareCandyCap }) }}</div>
+            <div class="pc-meta">{{ tf('每 {every} 层发 {step} 颗 · 每 {camp} 层恢复满血', '{step} every {every} floors · Full heal every {camp} floors', { every: rules.rareCandyEvery ?? 10, step: rules.rareCandyStep ?? 5, camp: rules.campEvery ?? 5 }) }}</div>
           </div>
           <div class="pc-kpi">
-            <div class="pc-kpi-label">{{ t('50 层附带经验糖', '50F Exp. Candy Bonus') }}</div>
-            <div class="pc-kpi-val">{{ t('51 XL + 22 特大糖', '51 XL + 22 Mega XL') }}</div>
-            <div class="pc-meta">{{ t('约 2,085 万 XP · 卖店 ', '~20.85M XP · Sell ') }}<span class="cf-nowrap">{{ t('114 万 ₽', '1.14M ₽') }}</span></div>
+            <div class="pc-kpi-label">{{ tf('{floor} 层累计经验糖', 'Exp. Candy by F{floor}', { floor: baselineFloor }) }}</div>
+            <div class="pc-kpi-val">{{ tf('{xl} XL + {big} 特大糖', '{xl} XL + {big} Mega XL', { xl: baselineXl, big: baselineBig }) }}</div>
+            <div class="pc-meta">{{ tf('{xp} · 卖店 {gold}', '{xp} · Sells for {gold}', { xp: fmtXp(baselineXp), gold: fmtGold(baselineGold) }) }}</div>
           </div>
           <div class="pc-kpi">
-            <div class="pc-kpi-label">{{ t('1~49 层敌方强度', 'F1–49 Enemy Scaling') }}</div>
-            <div class="pc-kpi-val">Lv.80 → 97 · R0</div>
-            <div class="pc-meta">{{ t('60 层前无升阶 · F20/40/60 解锁 3 款头像框', '0 Rank below 60F · F20/40/60 unlock 3 frames') }}</div>
+            <div class="pc-kpi-label">{{ tf('前 {floor} 层敌方强度', 'Enemy Scaling Through F{floor}', { floor: baselineFloor }) }}</div>
+            <div class="pc-kpi-val">Lv.{{ rules.firstEnemyLv ?? 80 }} → {{ baselineMilestone?.enemyLv ?? 97 }} · R{{ baselineMilestone?.enemyRank ?? 0 }}</div>
+            <div class="pc-meta">{{ tf('敌方从 {rankFloor} 层开始升阶 · 头像框解锁层数 {frames}', 'Enemy ranks start at F{rankFloor} · Frames at F{frames}', { rankFloor: rules.rankFromFloor ?? 60, frames: (rules.frameFloors ?? [20, 40, 60]).join('/') }) }}</div>
           </div>
         </div>
+        <p class="pc-meta">{{ megaRules }} {{ tf('配队数据 v{version}。', 'Team data v{version}.', { version: data.gameVersion }) }}</p>
       </details>
 
       <!-- 3 档免换队低保通用阵容 -->
       <div class="pc-panel">
         <div class="pc-section-title" style="margin-bottom: 14px;">
-          <span>{{ t('全 18 属性通用低保配队', 'Universal 50F Teams Across All 18 Types') }}</span>
+          <span>{{ tf('全 {n} 属性通用低保配队', 'Universal F{floor} Teams Across {n} Types', { n: typeCount, floor: baselineFloor }) }}</span>
           <div class="cf-controls">
             <div class="pc-seg" role="group" :aria-label="t('切换参考练度', 'Build Tier')">
               <button
@@ -373,7 +432,7 @@ function perTypeCellClass(pt: UnivPerType) {
               </div>
               <div class="cf-badges">
                 <span class="pc-badge" :class="passTone(bt.tiers[baseTier])">
-                  {{ tf('稳过 50 层：{n}/18 属性', '50F Safe: {n}/18 types', { n: bt.tiers[baseTier].fullPass50Types }) }}
+                  {{ tf('稳过 {floor} 层 · {n}/{total} 属性', 'F{floor} Safe · {n}/{total} Types', { floor: baselineFloor, n: bt.tiers[baseTier].fullPass50Types, total: typeCount }) }}
                 </span>
                 <span class="pc-badge pc-badge-neutral">
                   {{ tf('全属性均 {f} 层', 'Avg {f}F', { f: bt.tiers[baseTier].avgFloor }) }}
@@ -396,7 +455,7 @@ function perTypeCellClass(pt: UnivPerType) {
 
             <TeamAvatarStrip
               :ids="bt.ids"
-              :names="bt.ids.map((id, i) => pokeName(id, shortName(bt.namesZh[i])))"
+              :names="bt.ids.map((id, i) => displayName(id, bt.namesZh[i]))"
               :captions="buildCaptions(bt.flavors, baseTier)"
               :shinies="bt.isLegendFlags.map((isLeg) => !isLeg && (baseTier === 'r2' || baseTier === 'r5'))"
               show-order
@@ -409,7 +468,7 @@ function perTypeCellClass(pt: UnivPerType) {
                 class="cf-expand-btn"
                 @click="toggleExpandBase(bt.id)"
               >
-                {{ expandedBaseIds[bt.id] ? t('收起 18 属性检验', 'Hide 18-Type Breakdown') : t('展开 18 属性检验', 'Show 18-Type Breakdown') }}
+                {{ expandedBaseIds[bt.id] ? t('收起各属性结果', 'Hide Results by Type') : t('展开各属性结果', 'Show Results by Type') }}
               </button>
             </div>
 
@@ -433,8 +492,9 @@ function perTypeCellClass(pt: UnivPerType) {
       <div class="pc-panel">
         <div class="pc-section-title" style="margin-bottom: 12px;">
           <span>{{ t('商店经验糖果与卖店价值对照', 'Shop Exp. Candy Efficiency & Sell Value') }}</span>
-          <span class="pc-meta">{{ t('8 徽章特大糖性价比是 S 糖 12.5 倍', '8-Badge Mega XL Candy gives 12.5× better XP/Gold than Exp. Candy S') }}</span>
+          <span v-if="shopRatio !== null && bigCandy" class="pc-meta">{{ tf('特大糖（{badges} 徽章）每金币经验是 S 糖的 {ratio} 倍', 'Mega XL Candy ({badges} badges) gives {ratio}× the XP per gold of Candy S', { badges: bigCandy.badges, ratio: shopRatio }) }}</span>
         </div>
+
         <div class="pc-table-wrap">
           <table class="pc-table">
             <thead>
@@ -506,6 +566,8 @@ function perTypeCellClass(pt: UnivPerType) {
           </div>
         </div>
 
+        <p class="pc-meta">{{ megaRules }} {{ tf('配队数据 v{version}。', 'Team data v{version}.', { version: data.typeResultsVersion ?? data.gameVersion }) }}</p>
+
         <!-- 18 属性彩色快选网格 -->
         <div class="cf-type-grid" role="tablist" :aria-label="t('选择今日糖果工厂属性', 'Select Daily Type')">
           <button
@@ -566,10 +628,10 @@ function perTypeCellClass(pt: UnivPerType) {
                 :key="f.id"
                 type="button"
                 class="cf-foe-chip"
-                :title="tf('打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: pokeName(f.id, shortName(f.nameZh)) })"
+                :title="tf('打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: displayName(f.id, f.nameZh) })"
                 @click="openQuickDex(f.id)"
               >
-                {{ pokeName(f.id, shortName(f.nameZh)) }}
+                {{ displayName(f.id, f.nameZh) }}
               </button>
             </div>
           </div>
@@ -602,7 +664,7 @@ function perTypeCellClass(pt: UnivPerType) {
 
             <TeamAvatarStrip
               :ids="activeHighTeam.ids"
-              :names="activeHighTeam.ids.map((id, i) => pokeName(id, shortName(activeHighTeam.namesZh[i])))"
+              :names="activeHighTeam.ids.map((id, i) => displayName(id, activeHighTeam.namesZh[i]))"
               :captions="buildCaptions(activeHighTeam.flavors, highTier)"
               :shinies="activeHighTeam.isLegendFlags.map((isLeg) => !isLeg && (highTier === 'r2' || highTier === 'r5'))"
               show-order
@@ -637,8 +699,9 @@ function perTypeCellClass(pt: UnivPerType) {
                 v-for="s in activeSubs"
                 :key="`sub-${currentType.type}-${s.id}`"
                 :id="s.id"
-                :name="pokeName(s.id, shortName(s.nameZh))"
+                :name="displayName(s.id, s.nameZh)"
                 :caption="`${trFlavor(s.flavorZh)}+20% · ${s.soloR2}F`"
+                :shiny="!s.isLegend"
                 variant="avatar"
                 size="sm"
               />
@@ -657,7 +720,7 @@ function perTypeCellClass(pt: UnivPerType) {
         >
           <div class="cf-collapse-head-left">
             <strong class="cf-collapse-title">{{ t('高层奖励复利与敌方强度节点', 'High-Floor Reward Scaling & Enemy Milestones') }}</strong>
-            <span class="pc-meta">{{ t('F30 起全掉特大糖 · F56 起每 5 层数量 ×1.21 · F60/70/80/90/100 整十层双倍结算', 'F30+ drops Mega XL · F56+ scales ×1.21 every 5F · ×2 on F60/70/80/90/100') }}</span>
+            <span class="pc-meta">{{ tf('{bigFloor} 层起掉落特大糖 · 超过 {overFloor} 层后每 {step} 层增加 {rate}% · 神奇糖满额后，神奇糖奖励层发双倍经验糖', 'Mega XL drops from F{bigFloor} · After F{overFloor}, +{rate}% every {step} floors · Double Exp. Candy on Rare Candy floors after the cap', { bigFloor: rules.bigCandyFromFloor ?? 30, overFloor: rules.overPayFloor ?? 56, step: rules.rewardEvery ?? 5, rate: rules.overPayRatePct ?? 21 }) }}</span>
           </div>
           <span class="cf-collapse-state">{{ showMilestones ? t('收起', 'Hide') : t('展开', 'Show') }}</span>
         </button>
@@ -671,13 +734,13 @@ function perTypeCellClass(pt: UnivPerType) {
                   <th>{{ t('敌方强度', 'Enemy') }}</th>
                   <th>{{ t('该层结糖', 'Floor Drop') }}</th>
                   <th>{{ t('累计特大糖', 'Total Mega XL') }}</th>
-                  <th>{{ t('累计经验（含 51 XL）', 'Total XP (incl. 51 XL)') }}</th>
+                  <th>{{ t('累计经验（含 XL）', 'Total XP (incl. XL)') }}</th>
                   <th>{{ t('经验糖卖店价值', 'Candy Sell Value') }}</th>
                   <th>{{ t('节点说明', 'Milestone') }}</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="m in data.milestones" :key="m.floor" :class="{ 'cf-row-key': m.floor === 50 || m.floor === 80 || m.floor === 100 }">
+                <tr v-for="m in data.milestones" :key="m.floor" :class="{ 'cf-row-key': m.floor === baselineFloor || m.floor === 80 || m.floor === 100 }">
                   <td><strong>{{ m.floor }}F</strong></td>
                   <td class="pc-num">
                     Lv.{{ m.enemyLv }}
@@ -692,7 +755,7 @@ function perTypeCellClass(pt: UnivPerType) {
                   <td class="pc-num">{{ fmtXp(m.totalXp) }}</td>
                   <td class="pc-num">{{ fmtGold(m.sellGold) }}</td>
                   <td>
-                    <span v-if="m.tag" class="pc-badge" :class="m.floor === 50 ? 'pc-badge-purple' : m.stepDoubled ? 'pc-badge-ok' : 'pc-badge-neutral'">
+                    <span v-if="m.tag" class="pc-badge" :class="m.floor === baselineFloor ? 'pc-badge-purple' : m.stepDoubled ? 'pc-badge-ok' : 'pc-badge-neutral'">
                       {{ trMilestoneTag(m.tag) }}
                     </span>
                   </td>
@@ -756,7 +819,7 @@ function perTypeCellClass(pt: UnivPerType) {
                   </td>
                   <td class="pc-num">{{ tp.nonLegendTeam.tiers[highTier].avg }}F</td>
                   <td class="pc-num">×{{ tp.nonLegendTeam.tiers[highTier].big }}</td>
-                  <td class="cf-roster-cell">{{ tp.legendTeam.ids.map((id, i) => pokeName(id, shortName(tp.legendTeam.namesZh[i]))).join(' / ') }}</td>
+                  <td class="cf-roster-cell">{{ tp.legendTeam.ids.map((id, i) => displayName(id, tp.legendTeam.namesZh[i])).join(' / ') }}</td>
                 </tr>
               </tbody>
             </table>
@@ -1156,10 +1219,6 @@ function perTypeCellClass(pt: UnivPerType) {
 .cf-roster-cell {
   font-size: var(--pc-fs-xs);
   color: var(--pc-muted);
-  white-space: nowrap;
-}
-
-.cf-nowrap {
   white-space: nowrap;
 }
 

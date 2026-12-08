@@ -4,28 +4,10 @@ import pokemonIndex from '../../data/pokemon-index.json';
 import metaData from '../../data/meta.json';
 import { getTypeTextColor } from '../utils/typeColor';
 import { openQuickDex } from '../utils/quickDex';
-import { useLocale } from '../utils/i18n';
+import { isMegaPokemon, useLocale } from '../utils/i18n';
+import { pokemonSpriteId, pokemonSpriteUrl } from '../utils/sprite';
 
 const { isEn, t, tf, typeName } = useLocale();
-
-const FORM_SPRITE_ID: Record<number, number> = {
-  38601: 10001,
-  38602: 10002,
-  38603: 10003,
-  49201: 10006,
-  48701: 10007,
-  47901: 10008,
-  47902: 10009,
-  47903: 10010,
-  47904: 10011,
-  47905: 10012,
-  64801: 10018,
-  64101: 10019,
-  64201: 10020,
-  64501: 10021,
-  64601: 10022,
-  64602: 10023
-};
 
 type PokeInfo = {
   id: number;
@@ -107,10 +89,13 @@ const displayName = computed(() => {
   if (isEn.value && info.value?.nameEn && (!props.name || /[\u4e00-\u9fff]/.test(props.name))) {
     return info.value.nameEn;
   }
+  if (!isEn.value && info.value?.nameZh && isMegaPokemon(props.id)) {
+    return info.value.nameZh;
+  }
   return props.name || info.value?.nameZh || `#${props.id}`;
 });
 const dexNum = computed(() => info.value?.num ?? props.id);
-const mappedFormSpriteId = computed(() => FORM_SPRITE_ID[props.id] ?? null);
+const mappedFormSpriteId = computed(() => pokemonSpriteId(props.id, dexNum.value));
 const imgFailed = computed(() => imgStage.value >= 2);
 
 const types = computed(() => {
@@ -127,12 +112,12 @@ const types = computed(() => {
 const primaryColor = computed(() => types.value[0]?.color || '#7c8696');
 const primaryTextColor = computed(() => getTypeTextColor(types.value[0]?.key || ''));
 const spriteUrl = computed(() => {
-  const targetId = imgStage.value === 0 && mappedFormSpriteId.value ? mappedFormSpriteId.value : dexNum.value;
-  return `${import.meta.env.BASE_URL}sprites/pokemon/${targetId}.png`;
+  const targetId = imgStage.value === 0 ? mappedFormSpriteId.value : dexNum.value;
+  return pokemonSpriteUrl(targetId);
 });
 
 function onImgError() {
-  if (imgStage.value === 0 && mappedFormSpriteId.value) {
+  if (imgStage.value === 0 && mappedFormSpriteId.value !== dexNum.value) {
     imgStage.value = 1;
   } else {
     imgStage.value = 2;

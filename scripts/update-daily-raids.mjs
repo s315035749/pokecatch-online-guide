@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
-const regions = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'];
+const regions = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos'];
 const indexPath = new URL('../docs/.vitepress/data/pokemon-index.json', import.meta.url);
 const archivePath = new URL('../docs/public/data/daily-raids.json', import.meta.url);
 const parisCalendar = new Intl.DateTimeFormat('en-CA', {
@@ -70,7 +70,7 @@ function splitList(list, names) {
     : list.split(/\s+/);
   if (tokens.length === regions.length && tokens.every(Boolean)) return tokens;
 
-  // Spaces can also occur inside English names. Require one exact five-name split.
+  // Spaces can also occur inside English names. Require one exact six-name split.
   if (!/[,、，]/.test(list) && tokens.length > regions.length) {
     const maxWords = Math.max(...Array.from(names.keys(), (name) => name.split(' ').length));
     const splits = [];
@@ -88,22 +88,27 @@ function splitList(list, names) {
     findSplit(0, []);
     if (splits.length === 1) return splits[0];
   }
-  throw new Error('Provide five entries in Kanto, Johto, Hoenn, Sinnoh, Unova order. Use commas to separate names with spaces.');
+  throw new Error('Provide six entries in Kanto, Johto, Hoenn, Sinnoh, Unova, Kalos order. Use commas to separate names with spaces.');
 }
 
-function normalizeDays(days, pokedex, names) {
+function normalizeDays(days, pokedex, names, { allowOptional = [] } = {}) {
   if (!isRecord(days) || !Object.keys(days).length) {
-    throw new Error('Provide at least one date and its five raid regions.');
+    throw new Error('Provide at least one date and its six raid regions.');
   }
+  const optionalSet = new Set(allowOptional);
   return Object.fromEntries(Object.keys(days).sort().reverse().map((date) => {
     validateDate(date);
     const day = days[date];
-    if (!isRecord(day)) throw new Error(`${date} requires an object with five raid regions.`);
-    const bosses = regions.map((region) => {
+    if (!isRecord(day)) throw new Error(`${date} requires an object with six raid regions.`);
+    const bosses = [];
+    for (const region of regions) {
       const label = `${date} / ${region}`;
-      if (!Object.hasOwn(day, region)) throw new Error(`Missing region: ${label}.`);
-      return [region, resolveId(day[region], label, pokedex, names)];
-    });
+      if (!Object.hasOwn(day, region)) {
+        if (optionalSet.has(region)) continue;
+        throw new Error(`Missing region: ${label}.`);
+      }
+      bosses.push([region, resolveId(day[region], label, pokedex, names)]);
+    }
     return [date, Object.fromEntries(bosses)];
   }));
 }
@@ -125,7 +130,7 @@ function main() {
   const byRegion = regions.map(input);
   const date = input('date');
   if ([json, file, list, byRegion.some(Boolean)].filter(Boolean).length !== 1) {
-    throw new Error('Choose one input: --json / RAID_JSON, --file, --ids / RAID_IDS, or all five region options.');
+    throw new Error('Choose one input: --json / RAID_JSON, --file, --ids / RAID_IDS, or all six region options.');
   }
   if ((json || file) && date) {
     throw new Error('Use --date or RAID_DATE with single-day input. JSON already contains dates.');
@@ -146,7 +151,7 @@ function main() {
 
   const updates = normalizeDays(incoming, pokedex, names);
   const current = parseJson(readFileSync(archivePath, 'utf8'), 'daily-raids.json');
-  const before = normalizeDays(current.days, pokedex, names);
+  const before = normalizeDays(current.days, pokedex, names, { allowOptional: ['kalos'] });
   const merged = { ...before, ...updates };
   const dates = Object.keys(merged).sort().reverse();
   const days = Object.fromEntries(dates.map((key) => [key, merged[key]]));

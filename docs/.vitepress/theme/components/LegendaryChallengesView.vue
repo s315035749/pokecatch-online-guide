@@ -1,28 +1,23 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { useRouter } from 'vitepress';
 import challengesData from '../../data/legend-challenges.json';
-import { challengeRegion } from '../utils/pageContext';
+import leagueChallengesData from '../../data/league-challenges.json';
+import megaRaidData from '../../data/mega-raid-challenges.json';
+import metaData from '../../data/meta.json';
+import pokedexFull from '../../data/pokedex-full.json';
+import { challengeRegion, DEX_REGIONS, type ChallengeRegionKey, type TeamIconSizeKey } from '../utils/pageContext';
 import TeamAvatarStrip from './TeamAvatarStrip.vue';
 import { openQuickDex } from '../utils/quickDex';
+import { pokemonSpriteUrl } from '../utils/sprite';
 import { useLocale } from '../utils/i18n';
 import { useDomainI18n } from '../utils/domainI18n';
 
-const { isEn, t, tf, pokeName, regionName } = useLocale();
-const { trCostText: trCostStr } = useDomainI18n();
+const { isEn, t, tf, pokeName, regionName, typeName } = useLocale();
+const { trCostText: trCostStr, trMove, trTerm } = useDomainI18n();
+const router = useRouter();
 
-const FORM_SPRITE_ID: Record<number, number> = {
-  38601: 10001,
-  38602: 10002,
-  38603: 10003,
-  49201: 10006,
-  48701: 10007,
-  64801: 10018,
-  64101: 10019,
-  64201: 10020,
-  64501: 10021,
-  64601: 10022,
-  64602: 10023
-};
+const dexNumById = new Map(pokedexFull.list.map(({ id, num }) => [id, num]));
 
 const WEATHER_LABEL: Record<string, { zh: string; en: string }> = {
   clear: { zh: '晴朗', en: 'Clear' },
@@ -37,7 +32,9 @@ const WEATHER_LABEL: Record<string, { zh: string; en: string }> = {
   ash: { zh: '火山灰', en: 'Volcanic Ash' }
 };
 
-type DiffKey = '0' | '1' | '2' | '3' | '4' | '5';
+type EliteDiffKey = '1' | '2' | '3' | '4' | '5';
+type DiffKey = '0' | EliteDiffKey;
+type ChallengeMode = 'boss' | 'league' | 'mega-raid';
 type SortMode = 'default' | 'cost' | 'winRate';
 type MemberConstraint = 'noShiny' | 'noTaste' | 'missing';
 
@@ -50,6 +47,12 @@ const DIFF_META: { key: DiffKey; zh: string; en: string }[] = [
   { key: '5', zh: '精英 V', en: 'Elite V' }
 ];
 
+const ICON_SIZES: { key: TeamIconSizeKey; zh: string; en: string }[] = [
+  { key: 'sm', zh: '小', en: 'Small' },
+  { key: 'md', zh: '中', en: 'Medium' },
+  { key: 'lg', zh: '大', en: 'Large' }
+];
+
 const SORT_OPTIONS: { key: SortMode; zh: string; en: string }[] = [
   { key: 'default', zh: '推荐', en: 'Best' },
   { key: 'cost', zh: '最省', en: 'Cost' },
@@ -57,14 +60,18 @@ const SORT_OPTIONS: { key: SortMode; zh: string; en: string }[] = [
 ];
 
 function trNoEliteReason(r?: string | null): string {
-  if (!r || !isEn.value) return r || '';
-  if (r.includes('代欧奇希斯')) return 'Elite mode always fights Normal Forme Deoxys (#386)';
-  if (r.includes('卡带形态')) return 'Drive formes have no separate Elite mode (clear base Genesect Elite first)';
-  return r;
+  if (r?.includes('代欧奇希斯')) {
+    return t('精英配队列在代欧奇希斯普通形态（#386）下。', 'Elite builds are listed under Normal Forme Deoxys (#386).');
+  }
+  if (isEn.value && r?.includes('卡带形态')) return 'Drive formes have no separate Elite mode (clear base Genesect Elite first)';
+  return r || '';
 }
 
 interface MonBuild {
   s: number;
+  sd?: number;
+  spct?: number;
+  sreg?: string;
   t: number;
   k?: number;
   pct?: number;
@@ -81,6 +88,7 @@ interface ChallengeTeam {
   tierLabel: string;
   costScore?: number;
   costSummary?: string;
+  shinyDexReqs?: Record<string, number>;
   monBuilds?: MonBuild[];
   winRate: number;
   oldWinRate?: number;
@@ -88,6 +96,7 @@ interface ChallengeTeam {
   avgTurns: number;
   bossHp?: number;
   isZeroLegend?: boolean;
+  legendCount?: number;
 }
 
 interface SquadVariant {
@@ -101,6 +110,7 @@ interface SquadVariant {
   bossHp?: number;
   costScore: number;
   costSummary: string;
+  shinyDexReqs?: Record<string, number>;
   isZeroShiny: boolean;
   isZeroTaste?: boolean;
   isZeroRank?: boolean;
@@ -113,6 +123,7 @@ interface ChallengeSquad {
   ids: number[];
   namesZh: string[];
   isZeroLegend: boolean;
+  legendCount?: number;
   hasZeroShiny: boolean;
   hasZeroTaste?: boolean;
   hasZeroRank?: boolean;
@@ -129,7 +140,7 @@ interface DiffBucket {
   minTierLabel: string;
   minCostSummary?: string;
   minCostScore?: number;
-  bossHp: number;
+  bossHp?: number;
   top10: ChallengeTeam[];
   squads?: ChallengeSquad[];
 }
@@ -149,16 +160,72 @@ interface BossChallenge {
   elites: Record<string, DiffBucket> | null;
 }
 
+interface LeagueChallenge {
+  region: ChallengeRegionKey;
+  regionZh: string;
+  regionEn: string;
+  battleCount: number;
+  members: { leader: string; sprite: string; type: string; champion: boolean }[];
+  elites: Partial<Record<EliteDiffKey, DiffBucket>>;
+}
+
+interface MegaRaidChallenge {
+  rotationOrder: number;
+  foeId: number;
+  baseId: number;
+  nameZh: string;
+  nameEn: string;
+  baseNameZh: string;
+  baseNameEn: string;
+  zoneZh: string;
+  zoneEn: string;
+  weather: string;
+  burstZh: string;
+  elites: Partial<Record<EliteDiffKey, DiffBucket>>;
+}
+
 const bosses = (challengesData as unknown as { bosses: BossChallenge[] }).bosses || [];
 const universal = (challengesData as unknown as { universal?: Record<string, any[]> }).universal || {};
+const leagues = (leagueChallengesData as { leagues: LeagueChallenge[] }).leagues;
+const megaRaids = [...(megaRaidData as { bosses: MegaRaidChallenge[] }).bosses]
+  .sort((a, b) => a.rotationOrder - b.rotationOrder);
+const LEGENDARY_MEGA_IDS = new Set(megaRaids.map((b) => b.foeId));
+// 主线赠送（Ch.86 关都御三家 4 只 + Ch.87 大嘴娃 + Ch.90 路卡利欧 + Ch.96 班基拉斯）
+// + 里程碑必给（R5 自动送：沙奈朵/暴飞龙/烈咬陆鲨；战斗塔 165F：巨金怪；饲育屋孵蛋：袋兽/差不多娃娃）
+const GUARANTEED_MEGA_IDS = new Set([
+  70031, 70061, 70062, 70091, 72481, 73031, 74481,
+  71151, 72821, 73731, 73761, 74451, 75311
+]);
+const FARMED_NON_LEGEND_MEGA_IDS = new Set(
+  (pokedexFull.list as { id: number; cat?: string }[])
+    .filter((p) => p.cat === 'mega' && !LEGENDARY_MEGA_IDS.has(p.id) && !GUARANTEED_MEGA_IDS.has(p.id))
+    .map((p) => p.id)
+);
+const typeColors: Record<string, { color: string }> = metaData.types;
 
 const regionFilter = challengeRegion;
+const mode = ref<ChallengeMode>('boss');
+const selectedLeagueRegion = ref<ChallengeRegionKey>('kanto');
 const searchQuery = ref('');
 const selectedFoeId = ref<number>(bosses[0]?.foeId ?? 150);
-const selectedDiff = ref<DiffKey>('1');
+const selectedMegaRaidId = ref(megaRaids[0].foeId);
+const bossDiff = ref<DiffKey>('1');
+const leagueDiff = ref<EliteDiffKey>('1');
+const megaRaidDiff = ref<EliteDiffKey>('1');
+const isBoss = computed(() => mode.value === 'boss');
+const isLeague = computed(() => mode.value === 'league');
+const isMegaRaid = computed(() => mode.value === 'mega-raid');
+const selectedDiff = computed(() => {
+  if (isMegaRaid.value) return megaRaidDiff.value;
+  return isLeague.value ? leagueDiff.value : bossDiff.value;
+});
+const diffOptions = computed(() => isBoss.value ? DIFF_META : DIFF_META.slice(1));
+const iconSize = ref<TeamIconSizeKey>('md');
 const sortMode = ref<SortMode>('default');
-const filtersOpen = ref(false);
+const filtersOpen = ref(true);
 const onlyZeroLegend = ref(false);
+const onlyNoLegendMega = ref(false);
+const onlyNoRegularMega = ref(false);
 const onlyZeroShiny = ref(false);
 const onlyZeroTaste = ref(false);
 const onlyZeroRank = ref(false);
@@ -173,24 +240,67 @@ type MemberConstraints = Partial<Record<MemberConstraint, boolean>>;
 const memberConstraints = reactive<Partial<Record<number, MemberConstraints>>>({});
 // 每张阵容卡片手动选中的变体序号（key 为 squad.compKey）
 const selectedVariantIdx = reactive<Record<string, number>>({});
+let restoreRouteHook: (() => void) | undefined;
 
-function selectBossFromUrl() {
-  if (typeof window === 'undefined') return;
+function selectChallengeFromUrl() {
   const params = new URLSearchParams(window.location.search);
   const raw = params.get('boss');
-  if (!raw) return;
-  const bid = Number(raw);
-  if (!Number.isFinite(bid)) return;
-  const target = bosses.find((b) => b.foeId === bid);
+  const requestedMode = params.get('mode');
+  const region = DEX_REGIONS.find((key) => key === params.get('region'));
+  const diff = DIFF_META.find((d) => d.key === params.get('diff'))?.key;
+  const target = bosses.find((boss) => boss.foeId === Number(raw));
+  const raid = megaRaids.find((boss) => boss.foeId === Number(raw));
+  if (requestedMode === 'mega-raid' || (requestedMode === null && raid && !target)) {
+    mode.value = 'mega-raid';
+    selectedMegaRaidId.value = (raid ?? megaRaids[0]).foeId;
+    megaRaidDiff.value = diff && diff !== '0' ? diff : '1';
+    return;
+  }
+  mode.value = raw === null && requestedMode === 'league' ? 'league' : 'boss';
+  if (isLeague.value) {
+    if (region && region !== 'all') {
+      regionFilter.value = 'all';
+      selectedLeagueRegion.value = region;
+    }
+    leagueDiff.value = diff && diff !== '0' ? diff : '1';
+    return;
+  }
+  if (raw === null) {
+    if (region) {
+      regionFilter.value = region;
+      searchQuery.value = '';
+    }
+    if (diff) bossDiff.value = diff;
+    return;
+  }
   if (!target) return;
   regionFilter.value = 'all';
   searchQuery.value = '';
   selectedFoeId.value = target.foeId;
-  const diffRaw = params.get('diff');
   if (!target.hasElite) {
-    selectedDiff.value = '0';
-  } else if (diffRaw && (['0', '1', '2', '3', '4', '5'] as const).includes(diffRaw as DiffKey)) {
-    selectedDiff.value = diffRaw as DiffKey;
+    bossDiff.value = '0';
+  } else if (diff) {
+    bossDiff.value = diff;
+  }
+}
+
+function selectDifficulty(diff: DiffKey) {
+  if (isBoss.value) bossDiff.value = diff;
+  else if (diff !== '0') {
+    if (isMegaRaid.value) megaRaidDiff.value = diff;
+    else leagueDiff.value = diff;
+  }
+}
+
+function selectMode(nextMode: ChallengeMode) {
+  if (nextMode === mode.value) return;
+  const previousMode = mode.value;
+  mode.value = nextMode;
+  if (nextMode === 'boss') {
+    const url = new URL(window.location.href);
+    for (const key of ['mode', 'region', 'diff']) url.searchParams.delete(key);
+    if (previousMode === 'mega-raid') url.searchParams.delete('boss');
+    window.history.replaceState(window.history.state, '', url);
   }
 }
 
@@ -208,12 +318,27 @@ function revealActiveBoss() {
 }
 
 onMounted(() => {
-  selectBossFromUrl();
+  selectChallengeFromUrl();
+  // VitePress reuses the page instance when only its query string changes.
+  const pagePath = router.route.data.relativePath;
+  const previous = router.onAfterRouteChange;
+  const previousHandler = previous ?? router.onAfterRouteChanged;
+  const onRouteChange = async (href: string) => {
+    await previousHandler?.(href);
+    if (router.route.data.relativePath === pagePath) selectChallengeFromUrl();
+  };
+  router.onAfterRouteChange = onRouteChange;
+  restoreRouteHook = () => {
+    if (router.onAfterRouteChange === onRouteChange) router.onAfterRouteChange = previous;
+  };
   document.addEventListener('click', closeMemberOptionsOutside);
   nextTick(revealActiveBoss);
 });
 
-onUnmounted(() => document.removeEventListener('click', closeMemberOptionsOutside));
+onUnmounted(() => {
+  restoreRouteHook?.();
+  document.removeEventListener('click', closeMemberOptionsOutside);
+});
 
 const filteredBosses = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
@@ -260,18 +385,25 @@ watch(
   { immediate: true }
 );
 
-watch(selectedFoeId, () => nextTick(revealActiveBoss));
+watch([selectedFoeId, selectedMegaRaidId, mode], () => nextTick(revealActiveBoss));
 
 const currentBoss = computed<BossChallenge | null>(
   () => filteredBosses.value.find((b) => b.foeId === selectedFoeId.value) || filteredBosses.value[0] || null
 );
 
+const baseEliteBoss = computed(() => {
+  const boss = currentBoss.value;
+  if (!boss || boss.hasElite) return undefined;
+  const num = dexNumById.get(boss.foeId);
+  return bosses.find((entry) => entry.foeId === num && entry.hasElite);
+});
+
 watch(
   currentBoss,
   (b) => {
     if (!b) return;
-    if (!b.hasElite && selectedDiff.value !== '0') {
-      selectedDiff.value = '0';
+    if (!b.hasElite && bossDiff.value !== '0') {
+      bossDiff.value = '0';
     }
   },
   { immediate: true }
@@ -282,7 +414,47 @@ function getBucket(b: BossChallenge, diff: DiffKey): DiffBucket | null {
   return b.elites?.[diff] || null;
 }
 
+const currentLeague = computed(() => {
+  if (!isLeague.value) return null;
+  const region = regionFilter.value === 'all' ? selectedLeagueRegion.value : regionFilter.value;
+  return leagues.find((league) => league.region === region) ?? null;
+});
+
+const currentMegaRaid = computed(() => isMegaRaid.value
+  ? megaRaids.find((boss) => boss.foeId === selectedMegaRaidId.value) ?? megaRaids[0]
+  : null
+);
+
+watch([currentLeague, currentMegaRaid, selectedDiff], ([league, raid, diff]) => {
+  if (!league && !raid) return;
+  const url = new URL(window.location.href);
+  if (raid) {
+    url.searchParams.set('mode', 'mega-raid');
+    url.searchParams.set('boss', String(raid.foeId));
+    url.searchParams.delete('region');
+  } else if (league) {
+    url.searchParams.set('mode', 'league');
+    url.searchParams.set('region', league.region);
+    url.searchParams.delete('boss');
+  }
+  url.searchParams.set('diff', diff);
+  if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+});
+
+const heroBoss = computed(() => currentMegaRaid.value ?? (isBoss.value ? currentBoss.value : null));
+const challengeKey = computed(() => currentLeague.value?.region ?? heroBoss.value?.foeId);
+const challengeName = computed(() => {
+  const league = currentLeague.value;
+  if (league) return tf('{region}联盟', '{region} League', { region: t(league.regionZh, league.regionEn) });
+  const raid = currentMegaRaid.value;
+  if (raid) return t(raid.nameZh, raid.nameEn);
+  const boss = heroBoss.value;
+  return boss ? pokeName(boss.foeId, boss.nameZh) : '';
+});
+
 const currentBucket = computed<DiffBucket | null>(() => {
+  if (isMegaRaid.value) return currentMegaRaid.value?.elites[megaRaidDiff.value] ?? null;
+  if (isLeague.value) return currentLeague.value?.elites[leagueDiff.value] ?? null;
   if (!currentBoss.value) return null;
   return getBucket(currentBoss.value, selectedDiff.value);
 });
@@ -299,6 +471,8 @@ function clearMemberFilters() {
 
 function clearAllFilters() {
   onlyZeroLegend.value = false;
+  onlyNoLegendMega.value = false;
+  onlyNoRegularMega.value = false;
   onlyZeroShiny.value = false;
   onlyZeroTaste.value = false;
   onlyZeroRank.value = false;
@@ -306,7 +480,7 @@ function clearAllFilters() {
   clearMemberFilters();
 }
 
-watch(currentBucket, () => {
+watch([mode, currentBucket], () => {
   clearAllFilters();
   showAllMembers.value = false;
   for (const k of Object.keys(selectedVariantIdx)) {
@@ -348,7 +522,7 @@ const visiblePoolMembers = computed(() => showAllMembers.value ? bucketMembers.v
 const activeMember = computed(() => bucketMembers.value.find((member) => member.id === activeMemberId.value));
 const activeFilterCount = computed(
   () =>
-    [onlyZeroLegend, onlyZeroShiny, onlyZeroTaste, onlyZeroRank, onlySteady80].filter((flag) => flag.value).length +
+    [onlyNoLegendMega, onlyNoRegularMega, onlyZeroLegend, onlyZeroShiny, onlyZeroTaste, onlyZeroRank, onlySteady80].filter((flag) => flag.value).length +
     Object.keys(memberConstraints).length
 );
 
@@ -398,6 +572,14 @@ function isBuildZeroShiny(build: SquadVariant | ChallengeTeam): boolean {
   return 'isZeroShiny' in build ? build.isZeroShiny : isFrontierZeroShiny(build);
 }
 
+function isNoLegendMega(ids: number[]): boolean {
+  return ids.every((id) => !LEGENDARY_MEGA_IDS.has(id));
+}
+
+function isNoRegularMega(ids: number[]): boolean {
+  return ids.every((id) => !FARMED_NON_LEGEND_MEGA_IDS.has(id));
+}
+
 function matchesBoxBuild(ids: number[], builds?: MonBuild[]): boolean {
   return ids.every((id, index) => {
     const constraints = memberConstraints[id];
@@ -407,6 +589,8 @@ function matchesBoxBuild(ids: number[], builds?: MonBuild[]): boolean {
 }
 
 const activeQuickFilters = computed(() => ({
+  noLegendMega: onlyNoLegendMega.value,
+  noRegularMega: onlyNoRegularMega.value,
   zeroShiny: onlyZeroShiny.value,
   zeroTaste: onlyZeroTaste.value,
   zeroRank: onlyZeroRank.value,
@@ -416,7 +600,14 @@ const activeQuickFilters = computed(() => ({
 
 type QuickFilters = typeof activeQuickFilters.value;
 
-function matchesQuickFilters(build: SquadVariant | ChallengeTeam, zeroLegend: boolean | undefined, filters: QuickFilters): boolean {
+function matchesQuickFilters(
+  build: SquadVariant | ChallengeTeam,
+  ids: number[],
+  zeroLegend: boolean | undefined,
+  filters: QuickFilters
+): boolean {
+  if (filters.noLegendMega && !isNoLegendMega(ids)) return false;
+  if (filters.noRegularMega && !isNoRegularMega(ids)) return false;
   if (filters.zeroLegend && !zeroLegend) return false;
   if (filters.zeroShiny && !isBuildZeroShiny(build)) return false;
   if (filters.zeroTaste && !isZeroTaste(build)) return false;
@@ -425,11 +616,11 @@ function matchesQuickFilters(build: SquadVariant | ChallengeTeam, zeroLegend: bo
 }
 
 function isVariantAllowed(squad: ChallengeSquad, variant: SquadVariant, filters: QuickFilters): boolean {
-  return matchesQuickFilters(variant, squad.isZeroLegend, filters) && matchesBoxBuild(squad.ids, variant.monBuilds);
+  return matchesQuickFilters(variant, squad.ids, squad.isZeroLegend, filters) && matchesBoxBuild(squad.ids, variant.monBuilds);
 }
 
 function isFrontierTeamAllowed(team: ChallengeTeam, filters: QuickFilters): boolean {
-  return matchesQuickFilters(team, team.isZeroLegend, filters) && matchesBoxBuild(team.ids, team.monBuilds);
+  return matchesQuickFilters(team, team.ids, team.isZeroLegend, filters) && matchesBoxBuild(team.ids, team.monBuilds);
 }
 
 interface ResolvedSquadRow {
@@ -439,15 +630,21 @@ interface ResolvedSquadRow {
   isLowestFirstClear: boolean;
 }
 
-const bestFrontierCompKey = computed(() => {
-  const top = currentBucket.value?.top10?.[0];
-  if (!top) return '';
-  return [...top.ids].sort((a, b) => a - b).join(',');
-});
+function compareFirstClearBuilds(a: ChallengeTeam | SquadVariant, b: ChallengeTeam | SquadVariant): number {
+  return (a.costScore ?? 0) - (b.costScore ?? 0) || b.winRate - a.winRate;
+}
+
+function lowestFirstClear<T extends ChallengeTeam | SquadVariant>(builds: T[]): T | undefined {
+  let lowest: T | undefined;
+  for (const build of builds) {
+    if (build.winRate > 0 && (!lowest || compareFirstClearBuilds(build, lowest) < 0)) lowest = build;
+  }
+  return lowest;
+}
 
 const resolvedSquads = computed<ResolvedSquadRow[]>(() => {
   const squads = currentBucket.value?.squads || [];
-  const rows: ResolvedSquadRow[] = [];
+  const rows: Omit<ResolvedSquadRow, 'isLowestFirstClear'>[] = [];
   const filters = activeQuickFilters.value;
 
   for (const sq of squads) {
@@ -467,17 +664,17 @@ const resolvedSquads = computed<ResolvedSquadRow[]>(() => {
     rows.push({
       squad: sq,
       eligibleVariants: eligible,
-      activeVariant: active,
-      isLowestFirstClear: sq.compKey === bestFrontierCompKey.value
+      activeVariant: active
     });
   }
 
+  const lowest = lowestFirstClear(rows.map((row) => row.activeVariant));
   if (sortMode.value === 'cost') {
-    rows.sort((a, b) => a.activeVariant.costScore - b.activeVariant.costScore || b.activeVariant.winRate - a.activeVariant.winRate);
+    rows.sort((a, b) => compareFirstClearBuilds(a.activeVariant, b.activeVariant));
   } else if (sortMode.value === 'winRate') {
     rows.sort((a, b) => b.activeVariant.winRate - a.activeVariant.winRate || a.activeVariant.costScore - b.activeVariant.costScore);
   }
-  return rows;
+  return rows.map((row) => ({ ...row, isLowestFirstClear: row.activeVariant === lowest }));
 });
 
 // 回退列表（无多阵容数据时，如普通难度）
@@ -485,16 +682,28 @@ const displayedTeams = computed<ChallengeTeam[]>(() => {
   const filters = activeQuickFilters.value;
   const list = (currentBucket.value?.top10 || []).filter((team) => isFrontierTeamAllowed(team, filters));
   if (sortMode.value === 'cost') {
-    list.sort((a, b) => (a.costScore ?? 0) - (b.costScore ?? 0) || b.winRate - a.winRate || a.rank - b.rank);
+    list.sort((a, b) => compareFirstClearBuilds(a, b) || a.rank - b.rank);
   } else if (sortMode.value === 'winRate') {
     list.sort((a, b) => b.winRate - a.winRate || (a.costScore ?? 0) - (b.costScore ?? 0) || a.rank - b.rank);
   }
   return list;
 });
 
-// 回退列表的最低首通队（精英难度下 top10 首位）
-const lowestFallbackTeam = computed<ChallengeTeam | null>(() =>
-  selectedDiff.value !== '0' ? currentBucket.value?.top10?.[0] ?? null : null
+const lowestFallbackTeam = computed(() => lowestFirstClear(displayedTeams.value));
+const visibleBuilds = computed(() => hasSquads.value ? resolvedSquads.value.map((row) => row.activeVariant) : displayedTeams.value);
+const bestWinRate = computed(() => {
+  const builds = activeFilterCount.value ? visibleBuilds.value : currentBucket.value?.top10 ?? [];
+  return Math.max(0, ...builds.map((build) => build.winRate));
+});
+const minCostSummary = computed(() => {
+  if (!activeFilterCount.value) return compactBucketCost(currentBucket.value ?? undefined);
+  const cheapest = hasSquads.value
+    ? resolvedSquads.value.find((row) => row.isLowestFirstClear)?.activeVariant
+    : lowestFallbackTeam.value;
+  return cheapest ? trCostStr(cheapest.costSummary || cheapest.tierLabel) : '—';
+});
+const noObservedNormalClear = computed(() =>
+  selectedDiff.value === '0' && displayedTeams.value.length > 0 && bestWinRate.value === 0
 );
 
 // 当前难度下各快捷筛选的总可选数（决定是否显示该筛选）
@@ -502,6 +711,8 @@ const bucketFilterStats = computed(() => {
   if (hasSquads.value) {
     const squads = currentBucket.value?.squads || [];
     return {
+      noLegendMega: squads.filter((s) => isNoLegendMega(s.ids)).length,
+      noRegularMega: squads.filter((s) => isNoRegularMega(s.ids)).length,
       zeroShiny: squads.filter((s) => s.hasZeroShiny).length,
       zeroTaste: squads.filter((s) => s.hasZeroTaste ?? s.variants.some(isZeroTaste)).length,
       zeroRank: squads.filter((s) => s.hasZeroRank ?? s.variants.some(isZeroRank)).length,
@@ -511,6 +722,8 @@ const bucketFilterStats = computed(() => {
   }
   const teams = currentBucket.value?.top10 || [];
   return {
+    noLegendMega: teams.filter((team) => isNoLegendMega(team.ids)).length,
+    noRegularMega: teams.filter((team) => isNoRegularMega(team.ids)).length,
     zeroShiny: teams.filter(isFrontierZeroShiny).length,
     zeroTaste: teams.filter(isZeroTaste).length,
     zeroRank: teams.filter(isZeroRank).length,
@@ -521,7 +734,7 @@ const bucketFilterStats = computed(() => {
 
 // 在现有筛选基础上再勾选某项后的可选数
 const filterStats = computed(() => {
-  const counts = { zeroShiny: 0, zeroTaste: 0, zeroRank: 0, zeroLegend: 0, steady80: 0 };
+  const counts = { noLegendMega: 0, noRegularMega: 0, zeroShiny: 0, zeroTaste: 0, zeroRank: 0, zeroLegend: 0, steady80: 0 };
   const squads = currentBucket.value?.squads ?? [];
   const teams = currentBucket.value?.top10 ?? [];
   const active = activeQuickFilters.value;
@@ -538,7 +751,11 @@ const filterStats = computed(() => {
 const quickChipVisible = computed(() => {
   const stats = bucketFilterStats.value;
   const elite = selectedDiff.value !== '0';
+  const totalCount = (hasSquads.value ? currentBucket.value?.squads : currentBucket.value?.top10)?.length ?? 0;
   return {
+    noLegendMega: (isMegaRaid.value && selectedDiff.value === '1') ||
+      (elite && (onlyNoLegendMega.value || (stats.noLegendMega > 0 && stats.noLegendMega < totalCount))),
+    noRegularMega: elite && (stats.noRegularMega > 0 || onlyNoRegularMega.value),
     zeroShiny: elite && (stats.zeroShiny > 0 || onlyZeroShiny.value),
     zeroTaste: elite && (stats.zeroTaste > 0 || onlyZeroTaste.value),
     zeroRank: elite && (stats.zeroRank > 0 || onlyZeroRank.value),
@@ -553,10 +770,8 @@ function selectVariant(compKey: string, variantIdx: number) {
   selectedVariantIdx[compKey] = variantIdx;
 }
 
-function spriteUrl(foeId: number) {
-  const baseNum = foeId > 1000 ? Math.floor(foeId / 100) : foeId;
-  const sid = FORM_SPRITE_ID[foeId] ?? baseNum;
-  return `${import.meta.env.BASE_URL}sprites/pokemon/${sid}.png`;
+function spriteUrl(id: number) {
+  return pokemonSpriteUrl(id, dexNumById.get(id));
 }
 
 function winClass(winRate: number) {
@@ -579,23 +794,49 @@ function conclusionBadge(isLowest: boolean, zeroLegend?: boolean): string {
   return '';
 }
 
+function teamLegendBadge(team: Pick<ChallengeTeam, 'isZeroLegend' | 'legendCount'>): string {
+  if (team.legendCount === 0 || team.isZeroLegend) return t('纯非传说', '0-Legend');
+  const count = team.legendCount ?? (isMegaRaid.value && team.isZeroLegend === false ? 1 : undefined);
+  return count === undefined ? '' : tf('{n} 传说', '{n} Legendary', { n: count });
+}
+
 function slotCaption(b: MonBuild): string {
-  const label = b.s === 1 ? b.lbl.replace(/^闪·?/, '') : b.lbl;
+  const label = b.s === 1 ? b.lbl.replace(/^闪(?:·|$)/, '') : b.lbl;
   return trCostStr(label || 'R0');
 }
 
-function compactVariantCost(v: SquadVariant): string {
-  const ranks = v.monBuilds.reduce((total, member) => total + member.r, 0);
-  const shinies = v.monBuilds.filter((member) => member.s === 1).length;
-  const opened = v.monBuilds.filter((member) => member.t > 0);
+function shinyDexCost(summary?: string): string {
+  const label = summary?.match(/\d+\s*闪\([^)]+\)/)?.[0];
+  return label ? trCostStr(label) : '';
+}
+
+function compactBuildCost(builds: MonBuild[], summary?: string): string {
+  const ranks = builds.reduce((total, member) => total + member.r, 0);
+  const shinies = builds.filter((member) => member.s === 1).length;
+  const opened = builds.filter((member) => member.t > 0);
   const cubes = opened.reduce((total, member) => total + (member.k ?? member.t - 1), 0);
   if (ranks === 0 && shinies === 0 && opened.length === 0) return t('裸R0', 'Bare R0');
+  const shinyCost = shinyDexCost(summary);
   if (isEn.value) {
     const taste = !opened.length ? '0T' : cubes === 0 ? `${opened.length} Nat` : `${opened.length}T(${cubes}c)`;
-    return `${ranks}R · ${shinies}S · ${taste}`;
+    return `${ranks}R · ${shinyCost || `${shinies}S`} · ${taste}`;
   }
   const taste = !opened.length ? '0味' : cubes === 0 ? `${opened.length}天然` : `${opened.length}味(${cubes}颗)`;
-  return `${ranks > 0 ? '共' : ''}${ranks}阶·${shinies}闪·${taste}`;
+  return `${ranks > 0 ? '共' : ''}${ranks}阶·${shinyCost || `${shinies}闪`}·${taste}`;
+}
+
+function compactBucketCost(bucket?: DiffBucket): string {
+  if (!bucket?.top10.length) return '—';
+  const firstClear = bucket.top10[0];
+  if (!firstClear.monBuilds) return trCostStr(bucket.minCostSummary || bucket.minTierLabel);
+  const hasMega = firstClear.ids.some((id) =>
+    LEGENDARY_MEGA_IDS.has(id) || GUARANTEED_MEGA_IDS.has(id) || FARMED_NON_LEGEND_MEGA_IDS.has(id)
+  );
+  return `${hasMega ? '1M·' : ''}${compactBuildCost(firstClear.monBuilds)}`;
+}
+
+function leagueBattleCount(league: LeagueChallenge): string {
+  return tf('{n} 战', '{n} Battles', { n: league.battleCount });
 }
 
 function formatWeather(w?: string) {
@@ -615,16 +856,14 @@ function selectBoss(foeId: number) {
   selectedFoeId.value = foeId;
 }
 
-function jumpToBaseBoss(foeId: number) {
-  const baseId = foeId >= 64901 ? 649 : 386;
+function jumpToBaseBoss(baseId: number) {
   regionFilter.value = 'all';
   searchQuery.value = '';
   selectedFoeId.value = baseId;
-  selectedDiff.value = '1';
+  bossDiff.value = '1';
 }
 
 async function copyBuild(key: string, ids: number[], namesZh: string[], monBuilds: MonBuild[] | undefined, summaryRaw: string, winRate: number, avgTurns?: number) {
-  const bossName = currentBoss.value ? pokeName(currentBoss.value.foeId, currentBoss.value.nameZh) : '';
   const diffMeta = DIFF_META.find((d) => d.key === selectedDiff.value);
   const diffLabel = diffMeta ? (isEn.value ? diffMeta.en : diffMeta.zh) : '';
   const summary = trCostStr(summaryRaw);
@@ -634,7 +873,7 @@ async function copyBuild(key: string, ids: number[], namesZh: string[], monBuild
       return monBuilds?.[i] ? `${n}(${trCostStr(monBuilds[i].lbl)})` : n;
     })
     .join(' / ');
-  const text = `${bossName} (${diffLabel} · ${summary} · ${tf('胜率 {r}%', 'Win {r}%', { r: winRate })}${turnsSuffix(avgTurns)}): ${members}`;
+  const text = `${challengeName.value} (${diffLabel} · ${summary} · ${tf('胜率 {r}%', 'Win {r}%', { r: winRate })}${turnsSuffix(avgTurns)}): ${members}`;
   try {
     await navigator.clipboard.writeText(text);
     copiedKey.value = key;
@@ -650,15 +889,26 @@ const UNIVERSAL_GROUPS = computed(() => [
   { key: 'johtoRoamTop5', title: t('城都三圣兽通刷（雷公 / 炎帝 / 水君）', 'Johto Beasts Sweep (Raikou / Entei / Suicune)') },
   { key: 'allRoamTop5', title: t('全 8 只游走神兽单队通刷', 'All 8 Roamers Single-Team Sweep') },
   { key: 'allRoamNonLegendTop3', title: t('纯非传说通刷全 8 只游走神兽', '0-Legendary Sweep for All 8 Roamers') },
-  { key: 'universal60Top5', title: t('全 60 神兽普通难度通刷', 'All 60 Normal Bosses Sweep') }
+  { key: 'universal60Top5', title: t('旧版 60 只神兽普通难度通刷', 'Previous 60-Boss Normal Sweep') }
 ]);
 </script>
 
 <template>
   <div class="lc-wrap">
-    <div class="lc-layout">
+    <div class="pc-seg lc-mode" role="group" :aria-label="t('挑战模式', 'Challenge Mode')">
+      <button type="button" class="pc-seg-btn" :class="{ active: isBoss }" :aria-pressed="isBoss" @click="selectMode('boss')">
+        {{ tf('神兽挑战 ({n})', 'Legendary Bosses ({n})', { n: bosses.length }) }}
+      </button>
+      <button type="button" class="pc-seg-btn" :class="{ active: isLeague }" :aria-pressed="isLeague" @click="selectMode('league')">
+        {{ tf('联盟挑战 ({n} 地区)', 'League Elites ({n} Regions)', { n: leagues.length }) }}
+      </button>
+      <button type="button" class="pc-seg-btn" :class="{ active: isMegaRaid }" :aria-pressed="isMegaRaid" @click="selectMode('mega-raid')">
+        {{ tf('传说超级团体战（{n}）', 'Legendary Mega Raids ({n})', { n: megaRaids.length }) }}
+      </button>
+    </div>
+    <div class="lc-layout" :class="{ 'lc-layout-league': isLeague }">
       <!-- 左栏：神兽列表（移动端为横向滑动条） -->
-      <aside class="pc-panel lc-side" :aria-label="t('神兽列表', 'Boss List')">
+      <aside v-if="isBoss" class="pc-panel lc-side" :aria-label="t('神兽列表', 'Boss List')">
         <input
           v-model="searchQuery"
           type="search"
@@ -688,57 +938,175 @@ const UNIVERSAL_GROUPS = computed(() => [
           <div v-if="!groupedBosses.length" class="lc-boss-empty">{{ t('没有匹配的神兽。', 'No matching bosses.') }}</div>
         </div>
       </aside>
+      <aside v-else-if="isMegaRaid" class="pc-panel lc-side" :aria-label="t('团体战首领', 'Mega Raid Bosses')">
+        <div ref="bossListEl" class="lc-boss-list">
+          <div class="lc-group-grid mega-raid-grid">
+            <button
+              v-for="raid in megaRaids"
+              :key="raid.foeId"
+              type="button"
+              class="lc-boss"
+              :class="{ active: currentMegaRaid?.foeId === raid.foeId }"
+              :aria-current="currentMegaRaid?.foeId === raid.foeId ? 'true' : undefined"
+              @click="selectedMegaRaidId = raid.foeId"
+            >
+              <span class="mega-raid-order">#{{ raid.rotationOrder }}</span>
+              <img :src="spriteUrl(raid.foeId)" alt="" width="40" height="40" class="lc-boss-sprite" loading="lazy" />
+              <span>{{ t(raid.nameZh, raid.nameEn) }}</span>
+              <span class="mega-raid-cost">{{ compactBucketCost(raid.elites[megaRaidDiff]) }}</span>
+            </button>
+          </div>
+        </div>
+      </aside>
 
-      <!-- 右栏：神兽详情与配队 -->
+      <!-- 挑战详情与配队 -->
       <section class="lc-main">
-        <div v-if="!currentBoss" class="pc-empty lc-main-empty">{{ t('没有匹配的神兽。', 'No matching bosses.') }}</div>
+        <div v-if="isBoss && !currentBoss" class="pc-empty lc-main-empty">{{ t('没有匹配的神兽。', 'No matching bosses.') }}</div>
 
         <div v-else class="pc-panel">
-          <div class="boss-hero">
+          <template v-if="currentLeague">
+            <div v-if="regionFilter === 'all'" class="diff-tabs league-regions" role="group" :aria-label="t('联盟地区', 'League Region')">
+              <button
+                v-for="league in leagues"
+                :key="league.region"
+                type="button"
+                class="diff-tab"
+                :class="{ active: currentLeague.region === league.region }"
+                :aria-pressed="currentLeague.region === league.region"
+                @click="selectedLeagueRegion = league.region"
+              >
+                <span>{{ t(league.regionZh, league.regionEn) }}</span>
+                <span class="tab-detail">{{ leagueBattleCount(league) }}</span>
+              </button>
+            </div>
+            <div class="league-hero">
+              <div class="league-title">
+                <strong class="bh-name">{{ challengeName }}</strong>
+                <span class="pc-meta">{{ leagueBattleCount(currentLeague) }}</span>
+              </div>
+              <ul class="league-members" :aria-label="t('联盟成员', 'League Opponents')">
+                <li v-for="member in currentLeague.members" :key="member.leader" class="league-member">
+                  <strong>{{ trTerm(member.leader) }}</strong>
+                  <span
+                    v-if="member.type"
+                    :class="typeColors[member.type] ? 'pc-type-pill' : 'pc-badge pc-badge-neutral'"
+                    :data-type="member.type"
+                    :style="{ backgroundColor: typeColors[member.type]?.color }"
+                  >
+                    {{ typeName(member.type) }}
+                  </span>
+                  <span v-if="member.champion" class="pc-badge pc-badge-purple">{{ t('冠军', 'Champion') }}</span>
+                </li>
+              </ul>
+              <p class="league-rules">
+                {{ t(
+                  '每队限 1 只传说或幻兽，最多 1 只 Mega · 推荐配队的传说与幻兽仅用非闪形态 · 跨区通池 #1–#721（含 Mega） · 每战前自动复活、回满生命值并清除异常 · I–IV 阶首通可自选传说宝石，V 阶解锁边框',
+                  'Up to 1 Legendary or Mythical Pokémon and 1 Mega per team · Recommended builds use non-Shiny Legendary and Mythical Pokémon · Cross-region pool #1–#721 (including Mega forms) · The team revives, heals to full, and clears status before each battle · First clears of Tiers I–IV grant a Legendary Gem of your choice. Tier V unlocks a border.'
+                ) }}
+              </p>
+            </div>
+          </template>
+
+          <div v-else-if="heroBoss" class="boss-hero">
             <button
               type="button"
               class="bh-sprite-link"
-              :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: pokeName(currentBoss.foeId, currentBoss.nameZh) })"
-              :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: pokeName(currentBoss.foeId, currentBoss.nameZh) })"
-              @click="openQuickDex(currentBoss.foeId)"
+              :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: challengeName })"
+              :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: challengeName })"
+              :disabled="!dexNumById.has(heroBoss.foeId)"
+              @click="openQuickDex(heroBoss.foeId)"
             >
-              <img :src="spriteUrl(currentBoss.foeId)" :alt="pokeName(currentBoss.foeId, currentBoss.nameZh)" width="64" height="64" class="bh-sprite" />
+              <img :src="spriteUrl(heroBoss.foeId)" alt="" width="64" height="64" class="bh-sprite" />
               <span class="bh-dex-dot" aria-hidden="true">↗</span>
             </button>
             <div class="bh-meta">
-              <strong class="bh-name">{{ pokeName(currentBoss.foeId, currentBoss.nameZh) }}</strong>
-              <span class="pc-meta">
+              <strong class="bh-name">{{ challengeName }}</strong>
+              <div v-if="currentMegaRaid" class="mega-raid-tags">
+                <span class="pc-badge pc-badge-purple">
+                  {{ tf('周二轮换 #{order} / {total}', 'Tuesday Rotation #{order} / {total}', { order: currentMegaRaid.rotationOrder, total: megaRaids.length }) }}
+                </span>
+                <button type="button" class="pc-btn pc-btn-sm" @click="openQuickDex(currentMegaRaid.baseId)">
+                  {{ tf('需持有 {name}', 'Requires {name}', { name: t(currentMegaRaid.baseNameZh, currentMegaRaid.baseNameEn) }) }} ↗
+                </button>
+                <span class="pc-badge pc-badge-neutral">
+                  {{ tf('地点 {zone}', 'Location · {zone}', { zone: t(currentMegaRaid.zoneZh, currentMegaRaid.zoneEn) }) }}
+                </span>
+                <span class="pc-badge pc-badge-neutral">
+                  {{ tf('天气 {weather}', 'Weather · {weather}', { weather: formatWeather(currentMegaRaid.weather) }) }}
+                </span>
+                <span class="pc-badge pc-badge-neutral">
+                  {{ tf('满怒气大招 {move}', 'Max-Rage Move · {move}', { move: trMove(currentMegaRaid.burstZh) }) }}
+                </span>
+              </div>
+              <span v-else-if="currentBoss" class="pc-meta">
                 {{ regionName(currentBoss.region) }} · {{ formatWeather(currentBoss.weather) }}
                 <template v-if="currentBoss.when"> · {{ currentBoss.when === 'day' ? t('白天', 'Day') : t('夜晚', 'Night') }}</template>
               </span>
             </div>
           </div>
 
-          <div class="diff-tabs" role="tablist" :aria-label="t('切换挑战难度', 'Select Difficulty')">
+          <div v-if="isMegaRaid" class="mega-raid-rules">
+            <p>{{ t(
+              '卡洛斯联盟通关后，每周二（巴黎时间）开放 · 每队限 1 只传说或幻兽、最多 1 只 Mega · 推荐配队的传说与幻兽仅用非闪形态 · 跨区通池 #1–#721（含 Mega）',
+              'Opens on Tuesdays (Paris time) after clearing the Kalos League · Up to 1 Legendary or Mythical Pokémon and 1 Mega per team · Recommended teams use non-Shiny Legendary and Mythical Pokémon · Cross-region pool #1–#721 (including Mega forms)'
+            ) }}</p>
+            <p>{{ t(
+              'I 阶首通直接获得普通 Mega 或原始形态 · II、IV、V 阶获对应属性蛋白石 · III 阶解锁边框 · 通关 V 阶后解锁闪光捕获战',
+              'The first Tier I clear grants the regular Mega or Primal form · Tiers II, IV, and V award type-specific Opals · Tier III unlocks a border · Clearing Tier V unlocks the Shiny capture battle'
+            ) }}</p>
+          </div>
+
+          <div class="diff-tabs" :class="{ 'league-diffs': !isBoss }" role="tablist" :aria-label="t('切换挑战难度', 'Select Difficulty')">
             <button
-              v-for="d in DIFF_META"
+              v-for="d in diffOptions"
               :key="d.key"
               type="button"
               role="tab"
               :aria-selected="selectedDiff === d.key"
-              :disabled="d.key !== '0' && !currentBoss.hasElite"
+              :disabled="isBoss && d.key !== '0' && !currentBoss?.hasElite"
               class="diff-tab"
-              :class="{ active: selectedDiff === d.key, disabled: d.key !== '0' && !currentBoss.hasElite }"
-              @click="selectedDiff = d.key"
+              :class="{ active: selectedDiff === d.key }"
+              @click="selectDifficulty(d.key)"
             >
-              {{ isEn ? d.en : d.zh }}
+              <span>{{ isEn ? d.en : d.zh }}</span>
+              <span v-if="!isBoss && d.key !== '0'" class="tab-detail">
+                {{ compactBucketCost(currentMegaRaid?.elites[d.key] ?? currentLeague?.elites[d.key]) }}
+              </span>
             </button>
           </div>
 
           <!-- 无独立精英的特殊形态提示 -->
-          <div v-if="!currentBoss.hasElite && currentBoss.noEliteReason" class="no-elite-note">
+          <div v-if="isBoss && currentBoss && !currentBoss.hasElite && currentBoss.noEliteReason" class="no-elite-note">
             <span>{{ trNoEliteReason(currentBoss.noEliteReason) }}</span>
-            <button type="button" class="pc-btn pc-btn-sm" @click="jumpToBaseBoss(currentBoss.foeId)">
+            <button v-if="baseEliteBoss" type="button" class="pc-btn pc-btn-sm" @click="jumpToBaseBoss(baseEliteBoss.foeId)">
               {{ t('查看本体精英 I~V →', 'View Base Forme Elite I–V →') }}
             </button>
           </div>
 
-          <template v-if="currentBucket">
+          <p v-if="isBoss && currentBoss && selectedDiff === '0'" class="normal-rules">
+            {{ t(
+              '普通难度推荐使用 Lv.100 裸面板（无闪、无口味、R0） · 全 6 区通池 #1–#721（含 Mega）',
+              'Normal builds use Lv.100 Pokémon with no Shinies, no taste boosts, and Rank 0 · All 6 regions, #1–#721 (including Mega forms)'
+            ) }}
+          </p>
+
+          <div v-if="!isBoss && !currentBucket?.top10.length" class="pc-empty lc-main-empty">
+            {{ t('本阶暂无配队数据。', 'Team builds are not available for this tier yet.') }}
+          </div>
+          <template v-else-if="currentBucket">
+            <div v-if="!isBoss" class="pc-kpi-row league-kpis">
+              <div class="pc-kpi">
+                <span class="pc-kpi-label">{{ t('最低首通配置', 'Minimum First-Clear Build') }}</span>
+                <strong class="pc-kpi-val">{{ minCostSummary }}</strong>
+              </div>
+              <div class="pc-kpi">
+                <span class="pc-kpi-label">{{ t('榜首胜率', 'Best Win Rate') }}</span>
+                <strong class="pc-kpi-val">{{ activeFilterCount && !visibleBuilds.length ? '—' : `${bestWinRate}%` }}</strong>
+              </div>
+            </div>
+            <div v-if="noObservedNormalClear" class="normal-clear-note">
+              <span class="pc-badge pc-badge-neutral">{{ t('裸面板 R0 暂未观测到通关（0%）', 'No observed Bare R0 clear (0%)') }}</span>
+            </div>
             <!-- 更多筛选 -->
             <div class="list-toolbar">
               <button
@@ -755,9 +1123,28 @@ const UNIVERSAL_GROUPS = computed(() => [
               <button v-if="activeFilterCount" type="button" class="mf-clear-btn" @click="clearAllFilters">
                 {{ t('重置筛选', 'Reset') }}
               </button>
+              <div v-if="!isBoss" class="pc-seg lc-icon-size" role="group" :aria-label="t('配队图标大小', 'Team Icon Size')">
+                <button
+                  v-for="size in ICON_SIZES"
+                  :key="size.key"
+                  type="button"
+                  class="pc-seg-btn"
+                  :class="{ active: iconSize === size.key }"
+                  :aria-pressed="iconSize === size.key"
+                  @click="iconSize = size.key"
+                >
+                  {{ t(size.zh, size.en) }}
+                </button>
+              </div>
             </div>
 
             <div v-show="filtersOpen" id="lc-more-filters" class="more-filters">
+              <p class="shiny-dex-note">
+                {{ t(
+                  '所属地区的异色图鉴完成度每提高 10%，异色加成提高 2%（+2% 至 +20%）。Mega 归属卡洛斯，配置所列图鉴百分比为最低门槛。',
+                  'Each 10% of regional Shiny Dex completion adds 2% to the Shiny bonus (+2% to +20%). Mega forms use Kalos. Builds show the minimum required Dex completion.'
+                ) }}
+              </p>
               <div class="mfp-row">
                 <span class="mf-title">{{ t('排序', 'Sort') }}</span>
                 <div class="pc-seg" role="group" :aria-label="t('配队排序方式', 'Sort Teams')">
@@ -776,6 +1163,24 @@ const UNIVERSAL_GROUPS = computed(() => [
               </div>
 
               <div v-if="hasQuickChips" class="mfp-row">
+                <label
+                  v-if="quickChipVisible.noLegendMega"
+                  class="filter-chip"
+                  :class="{ active: onlyNoLegendMega }"
+                  :title="t('排除 8 只传说超级团体战获取的传说/幻兽 Mega 与原始形态', 'Exclude the 8 Legendary/Mythical Mega & Primal forms from Mega Raids')"
+                >
+                  <input v-model="onlyNoLegendMega" type="checkbox" :disabled="!onlyNoLegendMega && filterStats.noLegendMega === 0" />
+                  <span>{{ tf('不含传说 Mega ({n})', 'No Legendary Mega ({n})', { n: filterStats.noLegendMega }) }}</span>
+                </label>
+                <label
+                  v-if="quickChipVisible.noRegularMega"
+                  class="filter-chip"
+                  :class="{ active: onlyNoRegularMega }"
+                  :title="t('排除 29 只看概率刷取的非传说 Mega（保留主线赠送的关都御三家/大嘴娃/路卡利欧/班基拉斯，以及 R5 沙奈朵/暴飞龙/烈咬陆鲨、战斗塔 165F 巨金怪、饲育屋孵蛋袋兽/差不多娃娃）', 'Exclude the 29 RNG-farmed non-legendary Megas (keeps story gifts plus R5 Gardevoir/Salamence/Garchomp, Tower 165F Metagross, and Day Care Kangaskhan/Audino)')"
+                >
+                  <input v-model="onlyNoRegularMega" type="checkbox" :disabled="!onlyNoRegularMega && filterStats.noRegularMega === 0" />
+                  <span>{{ tf('不含刷取 Mega ({n})', 'No RNG Mega ({n})', { n: filterStats.noRegularMega }) }}</span>
+                </label>
                 <label v-if="quickChipVisible.zeroShiny" class="filter-chip" :class="{ active: onlyZeroShiny }">
                   <input v-model="onlyZeroShiny" type="checkbox" :disabled="!onlyZeroShiny && filterStats.zeroShiny === 0" />
                   <span>{{ tf('0 异色 ({n})', '0-Shiny ({n})', { n: filterStats.zeroShiny }) }}</span>
@@ -790,7 +1195,9 @@ const UNIVERSAL_GROUPS = computed(() => [
                 </label>
                 <label v-if="quickChipVisible.zeroLegend" class="filter-chip" :class="{ active: onlyZeroLegend }">
                   <input v-model="onlyZeroLegend" type="checkbox" :disabled="!onlyZeroLegend && filterStats.zeroLegend === 0" />
-                  <span>{{ tf('0 传说 ({n})', '0-Legend ({n})', { n: filterStats.zeroLegend }) }}</span>
+                  <span>{{ !isBoss
+                    ? tf('仅看 0 传说 ({n})', '0-Legend Only ({n})', { n: filterStats.zeroLegend })
+                    : tf('0 传说 ({n})', '0-Legend ({n})', { n: filterStats.zeroLegend }) }}</span>
                 </label>
                 <label v-if="quickChipVisible.steady80" class="filter-chip" :class="{ active: onlySteady80 }">
                   <input v-model="onlySteady80" type="checkbox" :disabled="!onlySteady80 && filterStats.steady80 === 0" />
@@ -889,11 +1296,17 @@ const UNIVERSAL_GROUPS = computed(() => [
                       </span>
                       <span v-if="formatTurns(row.activeVariant.avgTurns)" class="tr-turns">{{ tf('平均 {n} 回合', 'Avg {n} turns', { n: formatTurns(row.activeVariant.avgTurns) }) }}</span>
                       <span
-                        v-if="conclusionBadge(row.isLowestFirstClear, row.squad.isZeroLegend)"
+                        v-if="conclusionBadge(row.isLowestFirstClear, isBoss && row.squad.isZeroLegend)"
                         class="pc-badge"
                         :class="row.isLowestFirstClear ? 'pc-badge-purple' : 'pc-badge-neutral'"
                       >
-                        {{ conclusionBadge(row.isLowestFirstClear, row.squad.isZeroLegend) }}
+                        {{ conclusionBadge(row.isLowestFirstClear, isBoss && row.squad.isZeroLegend) }}
+                      </span>
+                      <span v-if="!isBoss && teamLegendBadge(row.squad)" class="pc-badge pc-badge-neutral">
+                        {{ teamLegendBadge(row.squad) }}
+                      </span>
+                      <span v-if="row.eligibleVariants.length === 1 && shinyDexCost(row.activeVariant.costSummary)" class="tr-turns">
+                        {{ shinyDexCost(row.activeVariant.costSummary) }}
                       </span>
                     </div>
                     <button
@@ -901,7 +1314,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                       class="pc-btn pc-btn-sm"
                       @click="
                         copyBuild(
-                          `${currentBoss.foeId}-${selectedDiff}-${row.squad.compKey}-${row.activeVariant.variantIdx}`,
+                          `${challengeKey}-${selectedDiff}-${row.squad.compKey}-${row.activeVariant.variantIdx}`,
                           row.squad.ids,
                           row.squad.namesZh,
                           row.activeVariant.monBuilds,
@@ -912,7 +1325,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                       "
                     >
                       {{
-                        copiedKey === `${currentBoss.foeId}-${selectedDiff}-${row.squad.compKey}-${row.activeVariant.variantIdx}`
+                        copiedKey === `${challengeKey}-${selectedDiff}-${row.squad.compKey}-${row.activeVariant.variantIdx}`
                           ? t('已复制', 'Copied')
                           : t('复制', 'Copy')
                       }}
@@ -934,7 +1347,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                       @click="selectVariant(row.squad.compKey, v.variantIdx)"
                     >
                       <span class="vb-wr" :class="winClass(v.winRate)">{{ v.winRate }}%</span>
-                      <span class="vb-cost">{{ compactVariantCost(v) }}</span>
+                      <span class="vb-cost">{{ compactBuildCost(v.monBuilds, v.costSummary) }}</span>
                     </button>
                   </div>
 
@@ -944,7 +1357,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                     :captions="row.activeVariant.monBuilds.map(slotCaption)"
                     :shinies="row.activeVariant.monBuilds.map((b) => b.s === 1)"
                     :highlights="row.activeVariant.monBuilds.map((b) => b.r > 0 || b.s === 1 || b.t > 0)"
-                    size="md"
+                    :size="isBoss ? 'md' : iconSize"
                     show-order
                   />
                 </div>
@@ -964,19 +1377,23 @@ const UNIVERSAL_GROUPS = computed(() => [
                       <span class="tr-wr" :class="winClass(tm.winRate)">{{ tf('胜率 {r}%', 'Win {r}%', { r: tm.winRate }) }}</span>
                       <span v-if="formatTurns(tm.avgTurns)" class="tr-turns">{{ tf('平均 {n} 回合', 'Avg {n} turns', { n: formatTurns(tm.avgTurns) }) }}</span>
                       <span
-                        v-if="conclusionBadge(tm === lowestFallbackTeam, tm.isZeroLegend)"
+                        v-if="conclusionBadge(tm === lowestFallbackTeam, isBoss && tm.isZeroLegend)"
                         class="pc-badge"
                         :class="tm === lowestFallbackTeam ? 'pc-badge-purple' : 'pc-badge-neutral'"
                       >
-                        {{ conclusionBadge(tm === lowestFallbackTeam, tm.isZeroLegend) }}
+                        {{ conclusionBadge(tm === lowestFallbackTeam, isBoss && tm.isZeroLegend) }}
                       </span>
+                      <span v-if="!isBoss && teamLegendBadge(tm)" class="pc-badge pc-badge-neutral">
+                        {{ teamLegendBadge(tm) }}
+                      </span>
+                      <span v-if="shinyDexCost(tm.costSummary)" class="tr-turns">{{ shinyDexCost(tm.costSummary) }}</span>
                     </div>
                     <button
                       type="button"
                       class="pc-btn pc-btn-sm"
-                      @click="copyBuild(`${currentBoss.foeId}-${selectedDiff}-${tm.rank}`, tm.ids, tm.namesZh, tm.monBuilds, tm.costSummary || tm.tierLabel, tm.winRate, tm.avgTurns)"
+                      @click="copyBuild(`${challengeKey}-${selectedDiff}-${tm.rank}`, tm.ids, tm.namesZh, tm.monBuilds, tm.costSummary || tm.tierLabel, tm.winRate, tm.avgTurns)"
                     >
-                      {{ copiedKey === `${currentBoss.foeId}-${selectedDiff}-${tm.rank}` ? t('已复制', 'Copied') : t('复制', 'Copy') }}
+                      {{ copiedKey === `${challengeKey}-${selectedDiff}-${tm.rank}` ? t('已复制', 'Copied') : t('复制', 'Copy') }}
                     </button>
                   </div>
 
@@ -986,7 +1403,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                     :captions="tm.monBuilds?.map(slotCaption)"
                     :shinies="tm.monBuilds?.map((b) => b.s === 1)"
                     :highlights="tm.monBuilds?.map((b) => b.r > 0 || b.s === 1 || b.t > 0)"
-                    size="md"
+                    :size="isBoss ? 'md' : iconSize"
                     show-order
                   />
                 </div>
@@ -1000,7 +1417,7 @@ const UNIVERSAL_GROUPS = computed(() => [
         </div>
 
         <!-- 普通难度单队通刷参考 -->
-        <details v-if="currentBoss && selectedDiff === '0'" class="pc-details">
+        <details v-if="isBoss && currentBoss && selectedDiff === '0'" class="pc-details">
           <summary>{{ t('普通难度单队通刷参考', 'Normal Single-Team Sweeps') }}</summary>
           <div class="univ-stack">
             <div v-for="grp in UNIVERSAL_GROUPS" :key="grp.key" class="univ-group">
@@ -1026,11 +1443,21 @@ const UNIVERSAL_GROUPS = computed(() => [
 </template>
 
 <style scoped>
+.lc-mode {
+  display: inline-flex;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
 /* 布局：移动端上下堆叠，桌面端左右分栏 */
 .lc-layout {
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+.lc-layout.lc-layout-league {
+  display: block;
 }
 
 .lc-main {
@@ -1070,6 +1497,22 @@ const UNIVERSAL_GROUPS = computed(() => [
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
   gap: 4px;
+}
+
+.lc-group-grid.mega-raid-grid {
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+}
+
+.mega-raid-order,
+.mega-raid-cost {
+  font-size: var(--pc-fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--pc-muted);
+}
+
+.mega-raid-cost {
+  margin-top: auto;
+  overflow-wrap: anywhere;
 }
 
 .lc-region {
@@ -1193,6 +1636,33 @@ const UNIVERSAL_GROUPS = computed(() => [
   color: var(--vp-c-text-1);
 }
 
+.mega-raid-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.mega-raid-rules {
+  margin-bottom: 14px;
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--vp-c-brand-1);
+  border-radius: var(--pc-r-sm);
+  background: var(--vp-c-bg-soft);
+  color: var(--pc-muted);
+  font-size: var(--pc-fs-sm);
+  line-height: 1.5;
+}
+
+.lc-wrap .mega-raid-rules p {
+  margin: 0;
+}
+
+.lc-wrap .mega-raid-rules p + p {
+  margin-top: 4px;
+}
+
 .bh-sprite-link {
   position: relative;
   display: inline-flex;
@@ -1269,9 +1739,78 @@ const UNIVERSAL_GROUPS = computed(() => [
   color: #ffffff;
 }
 
-.diff-tab.disabled {
+.diff-tab:disabled {
   opacity: 0.48;
   cursor: not-allowed;
+}
+
+.league-regions,
+.league-diffs {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
+}
+
+.league-regions .diff-tab,
+.league-diffs .diff-tab {
+  white-space: normal;
+}
+
+.tab-detail {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--pc-fs-xs);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.league-hero {
+  margin-bottom: 14px;
+}
+
+.league-title,
+.league-member {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lc-wrap .league-members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 0;
+  list-style-type: none;
+}
+
+.lc-wrap .league-member {
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-r-sm);
+  font-size: var(--pc-fs-sm);
+}
+
+.lc-wrap .league-rules,
+.lc-wrap .normal-rules {
+  margin: 0;
+  color: var(--pc-muted);
+  font-size: var(--pc-fs-sm);
+  line-height: 1.5;
+}
+
+.league-kpis,
+.normal-clear-note {
+  margin-bottom: 12px;
+}
+
+.league-kpis .pc-kpi-label,
+.league-kpis .pc-kpi-val {
+  display: block;
+}
+
+.lc-icon-size {
+  margin-inline-start: auto;
 }
 
 .no-elite-note {
@@ -1321,6 +1860,12 @@ const UNIVERSAL_GROUPS = computed(() => [
   border-radius: var(--pc-r-md);
   border: 1px solid var(--pc-border);
   background: var(--vp-c-bg);
+}
+
+.lc-wrap .shiny-dex-note {
+  margin: 0;
+  color: var(--pc-muted);
+  font-size: var(--pc-fs-sm);
 }
 
 .mfp-row {
@@ -1561,6 +2106,7 @@ const UNIVERSAL_GROUPS = computed(() => [
   align-items: center;
   gap: 5px;
   white-space: nowrap;
+  max-width: 100%;
   padding: 2px 8px;
   border-radius: var(--pc-r-pill);
   border: 1px solid var(--pc-border);
@@ -1589,7 +2135,8 @@ const UNIVERSAL_GROUPS = computed(() => [
 
 .vb-cost {
   color: var(--vp-c-text-2);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* 配队卡 */

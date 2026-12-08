@@ -5,6 +5,7 @@ import PokemonSlot from './PokemonSlot.vue';
 import { openQuickDex } from '../utils/quickDex';
 import { useLocale } from '../utils/i18n';
 import { useDomainI18n } from '../utils/domainI18n';
+import { pokemonSpriteUrl } from '../utils/sprite';
 
 const { isEn, t, tf, pokeName, typeName } = useLocale();
 const { trMove, trFlavor, trCat, trTierLabel, trTerm } = useDomainI18n();
@@ -18,12 +19,32 @@ interface TierStat {
   allKoRate: number;
 }
 
-interface BossTeam {
+interface TeamMembers {
   ids: number[];
   namesZh: string[];
   flavors: string[];
+  tasteProfiles?: { penalty: 'atk' | 'def' | 'spa' | 'spd' | 'spe'; hateZh: string }[];
   isLegendFlags: boolean[];
-  tiers: Record<string, { weekday: TierStat; weekend: TierStat }>;
+  shinyFlags?: boolean[];
+}
+
+type PlanTierKey = 'r0' | 'r5';
+
+interface BossTeam extends TeamMembers {
+  tiers: Record<PlanTierKey, { weekday: TierStat; weekend: TierStat }>;
+  plans?: Record<PlanTierKey, TeamMembers & { tiers: Record<PlanTierKey, { weekday: TierStat; weekend: TierStat }> }>;
+}
+
+interface UniversalStat {
+  avgStep: number;
+  minStep: number;
+  avgGot: number;
+  avgRb: number;
+}
+
+interface UniversalTeam extends TeamMembers {
+  tiers: Record<PlanTierKey, { weekday: UniversalStat; weekend: UniversalStat }>;
+  plans?: Record<PlanTierKey, TeamMembers & { tiers: Record<PlanTierKey, { weekday: UniversalStat; weekend: UniversalStat }> }>;
 }
 
 interface BossMove {
@@ -46,65 +67,141 @@ interface BlocBossItem {
   hasSpread: boolean;
   moves: BossMove[];
   legendTeam: BossTeam;
+  legendNoLegendMegaTeam?: BossTeam;
+  legendNoFarmedMegaTeam?: BossTeam;
+  legendNoLegendOrFarmedMegaTeam?: BossTeam;
   nonLegendTeam: BossTeam;
+  nonLegendNoFarmedMegaTeam?: BossTeam;
 }
 
 const data = blocData as unknown as {
   mechanics: Record<string, any>;
-  tierLabels: { key: string; label: string }[];
-  universal: { legend: any; nonLegend: any };
+  tierLabels: { key: PlanTierKey; label: string }[];
+  universal: {
+    legend: UniversalTeam;
+    legendNoLegendMega?: UniversalTeam;
+    legendNoFarmedMega?: UniversalTeam;
+    legendNoLegendOrFarmedMega?: UniversalTeam;
+    nonLegend: UniversalTeam;
+    nonLegendNoFarmedMega?: UniversalTeam;
+  };
   bosses: BlocBossItem[];
 };
 
 const selectedBossId = ref<number>(data.bosses[0]?.bossId ?? 143);
-const dayMode = ref<'weekday' | 'weekend'>('weekday');
-const tierKey = ref<'r0' | 't20' | 'r2' | 'r5'>('r2');
+const tierKey = ref<PlanTierKey>('r5');
+const excludeLegendMega = ref(false);
+const excludeFarmedMega = ref(false);
 const teamKind = ref<'legend' | 'nonLegend'>('legend');
 const univKind = ref<'legend' | 'nonLegend'>('legend');
 const copiedKey = ref('');
+
+const megaFilterKey = computed(() => `${excludeLegendMega.value ? 1 : 0}-${excludeFarmedMega.value ? 1 : 0}`);
+
+const legendFilterSuffix = computed(() => {
+  if (excludeLegendMega.value && excludeFarmedMega.value) return t('（不含传说/刷取 Mega）', ' (Guaranteed Megas Only)');
+  if (excludeLegendMega.value) return t('（不含传说 Mega）', ' (No Legend Megas)');
+  if (excludeFarmedMega.value) return t('（不含刷取 Mega）', ' (No Farmed Megas)');
+  return '';
+});
+
+const nonLegendFilterSuffix = computed(() => (
+  excludeFarmedMega.value ? t('（不含刷取 Mega）', ' (No Farmed Megas)') : ''
+));
 
 const currentBoss = computed<BlocBossItem>(
   () => data.bosses.find((b) => b.bossId === selectedBossId.value) || data.bosses[0]
 );
 
-const activeTeam = computed<BossTeam>(() =>
-  teamKind.value === 'legend' ? currentBoss.value.legendTeam : currentBoss.value.nonLegendTeam
+const activeTeam = computed<BossTeam>(() => {
+  if (teamKind.value === 'nonLegend') {
+    return excludeFarmedMega.value
+      ? (currentBoss.value.nonLegendNoFarmedMegaTeam ?? currentBoss.value.nonLegendTeam)
+      : currentBoss.value.nonLegendTeam;
+  }
+  if (excludeLegendMega.value && excludeFarmedMega.value) {
+    return currentBoss.value.legendNoLegendOrFarmedMegaTeam
+      ?? currentBoss.value.legendNoLegendMegaTeam
+      ?? currentBoss.value.legendTeam;
+  }
+  if (excludeLegendMega.value) {
+    return currentBoss.value.legendNoLegendMegaTeam ?? currentBoss.value.legendTeam;
+  }
+  if (excludeFarmedMega.value) {
+    return currentBoss.value.legendNoFarmedMegaTeam ?? currentBoss.value.legendTeam;
+  }
+  return currentBoss.value.legendTeam;
+});
+
+const activePlan = computed<TeamMembers>(() =>
+  activeTeam.value.plans?.[tierKey.value] ?? activeTeam.value
 );
 
 const activeWeekdayStat = computed<TierStat>(() => activeTeam.value.tiers[tierKey.value].weekday);
 const activeWeekendStat = computed<TierStat>(() => activeTeam.value.tiers[tierKey.value].weekend);
 
-const activeUniv = computed(() =>
-  univKind.value === 'legend' ? data.universal.legend : data.universal.nonLegend
+const activeUniv = computed<UniversalTeam>(() => {
+  if (univKind.value === 'nonLegend') {
+    return excludeFarmedMega.value
+      ? (data.universal.nonLegendNoFarmedMega ?? data.universal.nonLegend)
+      : data.universal.nonLegend;
+  }
+  if (excludeLegendMega.value && excludeFarmedMega.value) {
+    return data.universal.legendNoLegendOrFarmedMega
+      ?? data.universal.legendNoLegendMega
+      ?? data.universal.legend;
+  }
+  if (excludeLegendMega.value) {
+    return data.universal.legendNoLegendMega ?? data.universal.legend;
+  }
+  if (excludeFarmedMega.value) {
+    return data.universal.legendNoFarmedMega ?? data.universal.legend;
+  }
+  return data.universal.legend;
+});
+
+const activeUnivPlan = computed<TeamMembers>(() =>
+  activeUniv.value.plans?.[tierKey.value] ?? activeUniv.value
 );
 
-const FORM_SPRITE_ID: Record<number, number> = {
-  38601: 10001, 38602: 10002, 38603: 10003,
-  49201: 10006, 48701: 10007, 64801: 10018,
-  64101: 10019, 64201: 10020, 64501: 10021,
-  64601: 10022, 64602: 10023
-};
-
-function spriteUrl(id: number) {
-  const sid = FORM_SPRITE_ID[id] ?? (id > 1000 ? Math.floor(id / 100) : id);
-  return `${import.meta.env.BASE_URL}sprites/pokemon/${sid}.png`;
-}
-
 function shortName(name: string) {
-  return name.replace(/^酋雷姆[（(](焰白酋雷姆|暗黑酋雷姆)[）)]$/, '$1');
+  return name
+    .replace(/^酋雷姆[（(](焰白酋雷姆|暗黑酋雷姆)[）)]$/, '$1')
+    .replace(/^胡帕[（(]解放胡帕[）)]$/, '解放胡帕')
+    .replace(/^美洛耶塔[（(]舞步形态[）)]$/, '舞步美洛耶塔')
+    .replace(/^坚盾剑怪[（(](盾牌|刀剑)形态[）)]$/, '$1坚盾剑怪')
+    .replace(/^骑拉帝纳[（(]起源形态[）)]$/, '起源骑拉帝纳')
+    .replace(/^土地云[（(]灵兽形态[）)]$/, '灵兽土地云')
+    .replace(/^盖诺赛克特[（(]([^）)]+)[）)]$/, '盖诺赛克特')
+    .replace(/^洛托姆[（(](加热|清洗|结冰|旋转|切割)形态[）)]$/, '$1洛托姆')
+    .replace(/^(.+)[（(](?:Méga|超级)(?: ([XY]))?[）)]$/, (_, species, form) => `超级${species}${form ? ` ${form}` : ''}`)
+    .replace(/^(.+)[（(]Primo[）)]$/, '原始$1');
 }
 
-function monCaption(team: BossTeam, idx: number) {
-  const fl = trFlavor(team.flavors[idx] || '辣');
-  if (tierKey.value === 'r0') return t('裸R0', 'Bare R0');
-  if (tierKey.value === 't20') return `${fl}+20%·R0`;
-  const r = tierKey.value === 'r5' ? 'R5' : 'R2';
-  return `${fl}+20%·${r}`;
+function displayName(id: number, name: string) {
+  return pokeName(id, isEn.value ? name : shortName(name));
+}
+
+const penaltyLabelEn = { def: 'Def', spd: 'SpD', spe: 'Spe' };
+
+function monCaption(team: TeamMembers, idx: number) {
+  if (tierKey.value === 'r0') return t('裸 R0', 'Bare R0');
+  const flavor = trFlavor(team.flavors[idx]);
+  const profile = team.tasteProfiles?.[idx];
+  const penalty = profile?.penalty;
+  const dislike = profile && penalty && penalty !== 'atk' && penalty !== 'spa'
+    ? t(`(-${profile.hateZh})`, ` (-${penaltyLabelEn[penalty]})`)
+    : '';
+  return t(`${flavor}+20%${dislike}·R5`, `${flavor} +20%${dislike} · R5`);
+}
+
+function isShinySlot(team: TeamMembers, idx: number) {
+  return tierKey.value === 'r5' && (team.shinyFlags?.[idx] ?? true);
 }
 
 async function copyNames(key: string, label: string, ids: number[], names: string[]) {
   try {
-    await navigator.clipboard.writeText(`${label}: ${ids.map((id, i) => pokeName(id, shortName(names[i]))).join(' / ')}`);
+    await navigator.clipboard.writeText(`${label}: ${ids.map((id, i) => displayName(id, names[i])).join(' / ')}`);
     copiedKey.value = key;
     setTimeout(() => {
       if (copiedKey.value === key) copiedKey.value = '';
@@ -129,7 +226,7 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
         <div class="pc-kpi">
           <div class="pc-kpi-label">{{ t('出战人数', 'Party Size') }}</div>
           <div class="pc-kpi-val ok">{{ t('10 只同时输出', '10 Active Slots') }}</div>
-          <div class="pc-meta">{{ t('不限传说 · 严守同族唯一', 'Unlimited Legendaries · Unique species') }}</div>
+          <div class="pc-meta">{{ t('不限传说 · 至多 1 只超级进化 · 严守同族唯一', 'Unlimited Legendaries · Max 1 Mega · Unique species') }}</div>
         </div>
         <div class="pc-kpi">
           <div class="pc-kpi-label">{{ t('平日单色上限', 'Weekday Mono Cap') }}</div>
@@ -150,9 +247,13 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
         <strong>{{ t('选人铁律', 'Core Rule') }}</strong>{{ t('：', ': ') }}{{
           t(
             data.mechanics.speedNote,
-            'Attack intervals are fixed (1.1s basic / 12s ×3 Ult) — Speed is ignored; pick purely by Atk/SpA, bulk, and resistances.'
+            'Player Speed has no effect on attack intervals. Basic attacks occur roughly every 1.1s, and special attacks deal triple damage every 12s. Offense, bulk, resistances, and slot order affect results.'
           )
         }}
+        <div>{{ t(
+          data.mechanics.shinyNote ?? '仅保留「终局顶配 R5」与「裸 R0」两套独立最优方案：终局顶配 R5 按 v0.6.01 全员异色（含精英 V 解锁的异色传说与传说超级进化）、全 6 区满异色图鉴 +20%、满单味 +20% 模拟；裸 R0 按无异色（+0%）、无口味（+0%）独立求解。可按需开启「不含传说 Mega」（排除 8 只团体战传说超级进化）与「不含刷取 Mega」（排除 29 只看概率刷取的非传说超级进化，保留主线赠送的关都御三家、大嘴娃、路卡利欧、班基拉斯，以及 R5 自动送、战斗塔 165F、饲育屋孵蛋必给的 6 只 Mega）。',
+          'Only two independently optimized presets are shown: Endgame Max R5 (all shiny incl. Elite V Chroma Legendaries/Megas, maxed 6-region Shiny Dex +20%, maxed +20% taste, R5) and Bare R0 (non-shiny +0%, no taste, R0). Toggle "No Legend Megas" to exclude the 8 raid Legendary/Mythical Megas, and "No Farmed Megas" to exclude the 29 RNG-farmed non-legendary Megas while keeping the 7 story-gifted Megas plus 6 milestone Megas (Rank 5, Battle Tower 165F, Daycare hatching).'
+        ) }}</div>
       </div>
     </details>
 
@@ -161,6 +262,30 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
       <div class="pc-section-title">
         <span>{{ tf('选择今日宝可方块首领（共 {n} 只轮换）', 'Select Daily Pokéblock Boss ({n} rotating)', { n: data.bosses.length }) }}</span>
         <div class="bb-controls">
+          <button
+            type="button"
+            role="switch"
+            :aria-checked="excludeLegendMega"
+            class="bb-switch-btn"
+            :class="{ active: excludeLegendMega }"
+            :title="t('排除 8 只团体战传说/幻兽超级进化，仍保留普通传说与非传说超级进化', 'Exclude the 8 raid Legendary/Mythical Megas while keeping regular Legendaries and non-legendary Megas')"
+            @click="excludeLegendMega = !excludeLegendMega"
+          >
+            <span class="bb-switch-track" aria-hidden="true"><span class="bb-switch-thumb" /></span>
+            <span>{{ t('不含传说 Mega', 'No Legend Megas') }}</span>
+          </button>
+          <button
+            type="button"
+            role="switch"
+            :aria-checked="excludeFarmedMega"
+            class="bb-switch-btn"
+            :class="{ active: excludeFarmedMega }"
+            :title="t('排除 29 只看概率刷取的非传说超级进化（保留主线赠送的关都御三家、大嘴娃、路卡利欧、班基拉斯，以及 R5 自动送、战斗塔 165F、饲育屋孵蛋必给的 6 只 Mega）', 'Exclude the 29 RNG-farmed non-legendary Megas (keeps the 7 story-gifted Megas plus 6 milestone Megas: Gardevoir, Salamence, Garchomp, Metagross, Kangaskhan, Audino)')"
+            @click="excludeFarmedMega = !excludeFarmedMega"
+          >
+            <span class="bb-switch-track" aria-hidden="true"><span class="bb-switch-thumb" /></span>
+            <span>{{ t('不含刷取 Mega', 'No Farmed Megas') }}</span>
+          </button>
           <div class="pc-seg" role="group" :aria-label="t('切换参考练度', 'Build Tier')">
             <button
               v-for="tl in data.tierLabels"
@@ -185,7 +310,7 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
           :class="{ active: selectedBossId === b.bossId }"
           @click="selectedBossId = b.bossId"
         >
-          <img :src="spriteUrl(b.bossId)" :alt="pokeName(b.bossId, b.nameZh)" width="38" height="38" class="bb-boss-spr" loading="lazy" />
+          <img :src="pokemonSpriteUrl(b.bossId)" :alt="pokeName(b.bossId, b.nameZh)" width="38" height="38" class="bb-boss-spr" loading="lazy" />
           <div class="bb-boss-info">
             <strong class="bb-boss-name">{{ pokeName(b.bossId, b.nameZh) }}</strong>
             <span class="pc-meta">
@@ -208,7 +333,7 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
             :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: pokeName(currentBoss.bossId, currentBoss.nameZh) })"
             @click="openQuickDex(currentBoss.bossId)"
           >
-            <img :src="spriteUrl(currentBoss.bossId)" :alt="pokeName(currentBoss.bossId, currentBoss.nameZh)" width="68" height="68" class="bb-hero-spr" />
+            <img :src="pokemonSpriteUrl(currentBoss.bossId)" :alt="pokeName(currentBoss.bossId, currentBoss.nameZh)" width="68" height="68" class="bb-hero-spr" />
             <span class="bb-dex-dot" aria-hidden="true">↗</span>
           </button>
           <div class="bb-hero-meta">
@@ -256,45 +381,47 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
 
       <!-- 含传说顶配 vs 纯非传说切换 -->
       <div class="bb-team-bar">
-        <div class="pc-seg" role="group" :aria-label="t('切换含传说或纯非传说 10 人队', 'Toggle Legendary / 0-Legend 10-Mon Team')">
-          <button type="button" class="pc-seg-btn" :class="{ active: teamKind === 'legend' }" @click="teamKind = 'legend'">
-            {{ t('含传说 10 人顶配', 'With Legendaries (10)') }}
-          </button>
-          <button type="button" class="pc-seg-btn" :class="{ active: teamKind === 'nonLegend' }" @click="teamKind = 'nonLegend'">
-            {{ t('纯非传说 10 人队', '0-Legendary (10)') }}
-          </button>
+        <div class="bb-controls">
+          <div class="pc-seg" role="group" :aria-label="t('切换含传说或纯非传说 10 人队', 'Toggle Legendary / 0-Legend 10-Mon Team')">
+            <button type="button" class="pc-seg-btn" :class="{ active: teamKind === 'legend' }" @click="teamKind = 'legend'">
+              {{ legendFilterSuffix ? `${t('含传说 10 人', 'With Legendaries')}${legendFilterSuffix}` : t('含传说 10 人顶配', 'With Legendaries (10)') }}
+            </button>
+            <button type="button" class="pc-seg-btn" :class="{ active: teamKind === 'nonLegend' }" @click="teamKind = 'nonLegend'">
+              {{ nonLegendFilterSuffix ? `${t('纯非传说 10 人', '0-Legendary')}${nonLegendFilterSuffix}` : t('纯非传说 10 人队', '0-Legendary (10)') }}
+            </button>
+          </div>
         </div>
 
         <button
           type="button"
           class="pc-btn pc-btn-sm"
-          @click="copyNames(`${currentBoss.bossId}-${teamKind}`, `${pokeName(currentBoss.bossId, currentBoss.nameZh)} ${teamKind === 'legend' ? t('10人顶配', 'Legend 10') : t('纯非传说10人', '0-Legend 10')}`, activeTeam.ids, activeTeam.namesZh)"
+          @click="copyNames(`${currentBoss.bossId}-${teamKind}-${tierKey}-${megaFilterKey}`, `${pokeName(currentBoss.bossId, currentBoss.nameZh)} ${teamKind === 'legend' ? `${t('10人含传说', 'Legend 10')}${legendFilterSuffix}` : `${t('纯非传说10人', '0-Legend 10')}${nonLegendFilterSuffix}`} (${trTierLabel(data.tierLabels.find((x) => x.key === tierKey)?.label || tierKey)})`, activePlan.ids, activePlan.namesZh)"
         >
-          {{ copiedKey === `${currentBoss.bossId}-${teamKind}` ? t('已复制 10 人队', 'Copied') : t('复制 10 人队', 'Copy 10-Mon Team') }}
+          {{ copiedKey === `${currentBoss.bossId}-${teamKind}-${tierKey}-${megaFilterKey}` ? t('已复制 10 人队', 'Copied') : t('复制 10 人队', 'Copy 10-Mon Team') }}
         </button>
       </div>
 
       <div class="bb-team-10">
         <PokemonSlot
-          v-for="(id, idx) in activeTeam.ids"
-          :key="`bb-${currentBoss.bossId}-${teamKind}-${id}`"
+          v-for="(id, idx) in activePlan.ids"
+          :key="`bb-${currentBoss.bossId}-${teamKind}-${tierKey}-${megaFilterKey}-${id}`"
           :id="id"
-          :name="pokeName(id, shortName(activeTeam.namesZh[idx]))"
-          :caption="monCaption(activeTeam, idx)"
-          :shiny="!activeTeam.isLegendFlags[idx] && (tierKey === 'r2' || tierKey === 'r5')"
+          :name="displayName(id, activePlan.namesZh[idx])"
+          :caption="monCaption(activePlan, idx)"
+          :shiny="isShinySlot(activePlan, idx)"
           :slot-no="idx + 1"
-          :highlight="tierKey !== 'r0' && !activeTeam.isLegendFlags[idx] && tierKey !== 't20'"
+          :highlight="isShinySlot(activePlan, idx)"
           variant="avatar"
           size="md"
         />
       </div>
 
-      <!-- 4 档练度收益对照表 -->
+      <!-- 裸 R0 vs 终局顶配 R5 方案对照表 -->
       <div class="pc-table-wrap" style="margin-top: 14px;">
         <table class="pc-table">
           <thead>
             <tr>
-              <th>{{ t('练度档位', 'Build Tier') }}</th>
+              <th>{{ t('方案档位', 'Plan Tier') }}</th>
               <th>{{ t('平日均阶段', 'Weekday Stage') }}</th>
               <th>{{ t('平日单色 / 彩虹', 'Weekday Yield') }}</th>
               <th>{{ t('周末均阶段', 'Weekend Stage') }}</th>
@@ -323,18 +450,18 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
         <div class="bb-controls">
           <div class="pc-seg" role="group" :aria-label="t('切换通用队类型', 'Universal Team Type')">
             <button type="button" class="pc-seg-btn" :class="{ active: univKind === 'legend' }" @click="univKind = 'legend'">
-              {{ t('含传说通用', 'With Legendaries') }}
+              {{ `${t('含传说通用', 'With Legendaries')}${legendFilterSuffix}` }}
             </button>
             <button type="button" class="pc-seg-btn" :class="{ active: univKind === 'nonLegend' }" @click="univKind = 'nonLegend'">
-              {{ t('纯非传说通用', '0-Legendary') }}
+              {{ `${t('纯非传说通用', '0-Legendary')}${nonLegendFilterSuffix}` }}
             </button>
           </div>
           <button
             type="button"
             class="pc-btn pc-btn-sm"
-            @click="copyNames(`univ-${univKind}`, t(`全16方块首领通用10人(${univKind === 'legend' ? '含传说' : '纯非传说'})`, `Universal 10 (${univKind === 'legend' ? 'With Legendaries' : '0-Legend'})`), activeUniv.ids, activeUniv.namesZh)"
+            @click="copyNames(`univ-${univKind}-${tierKey}-${megaFilterKey}`, `${t('全16方块首领通用10人', 'Universal 10')} (${univKind === 'legend' ? `${t('含传说', 'With Legendaries')}${legendFilterSuffix}` : `${t('纯非传说', '0-Legend')}${nonLegendFilterSuffix}`} · ${trTierLabel(data.tierLabels.find((x) => x.key === tierKey)?.label || tierKey)})`, activeUnivPlan.ids, activeUnivPlan.namesZh)"
           >
-            {{ copiedKey === `univ-${univKind}` ? t('已复制', 'Copied') : t('复制通用队', 'Copy Universal Team') }}
+            {{ copiedKey === `univ-${univKind}-${tierKey}-${megaFilterKey}` ? t('已复制', 'Copied') : t('复制通用队', 'Copy Universal Team') }}
           </button>
         </div>
       </div>
@@ -364,13 +491,14 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
 
       <div class="bb-team-10">
         <PokemonSlot
-          v-for="(id, idx) in activeUniv.ids"
-          :key="`bb-u-${univKind}-${id}`"
+          v-for="(id, idx) in activeUnivPlan.ids"
+          :key="`bb-u-${univKind}-${tierKey}-${megaFilterKey}-${id}`"
           :id="id"
-          :name="pokeName(id, shortName(activeUniv.namesZh[idx]))"
-          :caption="monCaption(activeUniv, idx)"
-          :shiny="!activeUniv.isLegendFlags[idx] && (tierKey === 'r2' || tierKey === 'r5')"
+          :name="displayName(id, activeUnivPlan.namesZh[idx])"
+          :caption="monCaption(activeUnivPlan, idx)"
+          :shiny="isShinySlot(activeUnivPlan, idx)"
           :slot-no="idx + 1"
+          :highlight="isShinySlot(activeUnivPlan, idx)"
           variant="avatar"
           size="md"
         />
@@ -434,6 +562,64 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
 .bb-controls .pc-seg-btn {
   padding: 4px 8px;
   font-size: var(--pc-fs-xs);
+}
+
+.bb-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--pc-border);
+  background: var(--vp-c-bg);
+  color: var(--vp-c-text-2);
+  font-size: var(--pc-fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.bb-switch-btn:hover {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-text-1);
+}
+
+.bb-switch-btn.active {
+  border-color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+}
+
+.bb-switch-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--vp-c-border);
+  transition: background-color 0.16s ease;
+}
+
+.bb-switch-btn.active .bb-switch-track {
+  background: var(--vp-c-brand-1);
+}
+
+.bb-switch-thumb {
+  position: absolute;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.16s ease;
+}
+
+.bb-switch-btn.active .bb-switch-thumb {
+  transform: translateX(12px);
 }
 
 .bb-boss-grid {
@@ -586,8 +772,9 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
   width: 100%;
 }
 
-.bb-row-active {
-  background: var(--vp-c-brand-soft);
+.pc-table tbody tr.bb-row-active,
+.pc-table tbody tr.bb-row-active td {
+  background: var(--vp-c-brand-soft) !important;
 }
 
 .bb-univ-summary {

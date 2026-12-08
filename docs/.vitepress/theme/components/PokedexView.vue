@@ -6,6 +6,7 @@ import { getTypeTextColor } from '../utils/typeColor';
 import { pokedexRegion } from '../utils/pageContext';
 import { openQuickDex } from '../utils/quickDex';
 import { useLocale } from '../utils/i18n';
+import { pokemonSpriteUrl } from '../utils/sprite';
 
 const { t, tf, isEn, pokeName, typeName, regionName } = useLocale();
 
@@ -30,7 +31,7 @@ type DexEntry = {
   nameZh: string;
   nameEn: string;
   region: string;
-  cat: 'regular' | 'legendary' | 'mythical' | 'form' | 'unown' | 'special';
+  cat: 'regular' | 'legendary' | 'mythical' | 'form' | 'unown' | 'special' | 'mega';
   types: string[];
   typesZh: string[];
   typesEn?: string[];
@@ -39,12 +40,13 @@ type DexEntry = {
   baseExp: number;
   captureRate: number;
   catchPct: number;
-  catchKind: 'wild' | 'legend' | 'roaming' | 'evo';
+  catchKind: 'wild' | 'legend' | 'roaming' | 'evo' | 'mega';
   evoFrom: EvoLink | null;
   evoTo: EvoLink[];
   habitats: string[];
   habitatsEn?: string[];
   legendInfo: LegendInfo | null;
+  megaInfo?: { stoneZh: string; stoneEn: string; sourcesZh: string[]; sourcesEn: string[]; raid?: boolean };
   formNote: string | null;
   formNoteEn?: string | null;
   topMoves: MoveBrief[];
@@ -57,30 +59,12 @@ type DexEntry = {
   weight: number;
 };
 
-const FORM_SPRITE_ID: Record<number, number> = {
-  38601: 10001,
-  38602: 10002,
-  38603: 10003,
-  49201: 10006,
-  48701: 10007,
-  47901: 10008,
-  47902: 10009,
-  47903: 10010,
-  47904: 10011,
-  47905: 10012,
-  64801: 10018,
-  64101: 10019,
-  64201: 10020,
-  64501: 10021,
-  64601: 10022,
-  64602: 10023
-};
-
 const catOptions = computed(() => [
   { key: 'all' as const, label: t('全部', 'All') },
   { key: 'regular' as const, label: t('常规', 'Regular') },
   { key: 'legendary' as const, label: t('传说', 'Legendary') },
   { key: 'mythical' as const, label: t('幻兽', 'Mythical') },
+  { key: 'mega' as const, label: t('超级进化', 'Mega') },
   { key: 'form' as const, label: t('特殊形态', 'Forms') },
   { key: 'unown' as const, label: t('未知图腾', 'Unown') }
 ]);
@@ -89,6 +73,7 @@ const CAT_LABEL_ZH: Record<string, string> = {
   regular: '常规',
   legendary: '传说',
   mythical: '幻兽',
+  mega: '超级进化',
   form: '形态',
   unown: '图腾',
   special: '特殊'
@@ -98,6 +83,7 @@ const CAT_LABEL_EN: Record<string, string> = {
   regular: 'Regular',
   legendary: 'Legendary',
   mythical: 'Mythical',
+  mega: 'Mega',
   form: 'Form',
   unown: 'Unown',
   special: 'Special'
@@ -109,7 +95,7 @@ const typeMap = metaData.types as Record<string, { key: string; zh: string; en?:
 const typeList = Object.values(typeMap);
 
 const regionFilter = pokedexRegion;
-const catFilter = ref<'all' | 'regular' | 'legendary' | 'mythical' | 'form' | 'unown'>('all');
+const catFilter = ref<'all' | 'regular' | 'legendary' | 'mythical' | 'form' | 'unown' | 'mega'>('all');
 const typeFilter = ref('all');
 const sortBy = ref<'num' | 'catch-asc' | 'catch-desc' | 'bst-desc'>('num');
 const query = ref('');
@@ -117,7 +103,7 @@ const pageSize = 48;
 const visibleLimit = ref(pageSize);
 
 function baseCatOf(p: DexEntry): DexEntry['cat'] {
-  if (p.cat !== 'form') return p.cat;
+  if (p.cat !== 'form' && p.cat !== 'mega') return p.cat;
   return byIdMap.get(p.num)?.cat ?? 'form';
 }
 
@@ -132,8 +118,8 @@ function catDisplayLabel(p: DexEntry): string {
 
 function matchesCat(p: DexEntry, cat: typeof catFilter.value): boolean {
   if (cat === 'all') return true;
-  if (cat === 'legendary') return p.cat === 'legendary' || (p.cat === 'form' && baseCatOf(p) === 'legendary');
-  if (cat === 'mythical') return p.cat === 'mythical' || (p.cat === 'form' && baseCatOf(p) === 'mythical');
+  if (cat === 'legendary') return baseCatOf(p) === 'legendary';
+  if (cat === 'mythical') return baseCatOf(p) === 'mythical';
   return p.cat === cat;
 }
 
@@ -174,7 +160,7 @@ const catCounts = computed(() => {
   const counts: Record<string, number> = { all: regionScoped.value.length };
   for (const p of regionScoped.value) {
     counts[p.cat] = (counts[p.cat] || 0) + 1;
-    if (p.cat === 'form') {
+    if (p.cat === 'form' || p.cat === 'mega') {
       const bc = baseCatOf(p);
       if (bc === 'legendary' || bc === 'mythical') {
         counts[bc] = (counts[bc] || 0) + 1;
@@ -204,6 +190,7 @@ const filteredList = computed(() => {
             (p.legendInfo.condEn || '').toLowerCase().includes(q))
       ) ||
       Boolean(p.formNote && (p.formNote.toLowerCase().includes(q) || (p.formNoteEn || '').toLowerCase().includes(q))) ||
+      Boolean(p.megaInfo && [p.megaInfo.stoneZh, p.megaInfo.stoneEn].some((s) => s.toLowerCase().includes(q))) ||
       p.habitats.some((h) => h.toLowerCase().includes(q)) ||
       (p.habitatsEn || []).some((h) => h.toLowerCase().includes(q)) ||
       p.topMoves.some((m) => m.nameZh.toLowerCase().includes(q) || (m.nameEn || '').toLowerCase().includes(q)) ||
@@ -229,8 +216,7 @@ const visibleList = computed(() => filteredList.value.slice(0, visibleLimit.valu
 const hasMore = computed(() => visibleList.value.length < filteredList.value.length);
 
 function spriteUrl(p: DexEntry) {
-  const targetId = FORM_SPRITE_ID[p.id] ?? p.num;
-  return `${import.meta.env.BASE_URL}sprites/pokemon/${targetId}.png`;
+  return pokemonSpriteUrl(p.id, p.num);
 }
 
 function getTypeColor(key: string) {
@@ -238,6 +224,7 @@ function getTypeColor(key: string) {
 }
 
 function catchLabel(p: DexEntry) {
+  if (p.catchKind === 'mega') return t('超级进化', 'Mega Evo');
   if (p.catchKind === 'roaming') return tf('游走 {n}%', 'Roaming {n}%', { n: p.catchPct });
   if (p.catchKind === 'legend') return tf('传说 {n}%', 'Legendary {n}%', { n: p.catchPct });
   if (p.catchKind === 'evo') return tf('进化（基准 {n}%）', 'Evo (Base {n}%)', { n: p.catchPct });
@@ -245,6 +232,7 @@ function catchLabel(p: DexEntry) {
 }
 
 function catchBadgeClass(p: DexEntry) {
+  if (p.catchKind === 'mega') return 'pc-badge-neutral';
   if (p.catchPct <= 2) return 'pc-badge-warn';
   if (p.catchPct >= 30) return 'pc-badge-ok';
   return 'pc-badge-neutral';
@@ -278,7 +266,9 @@ function briefSummary(p: DexEntry) {
   }
   if (p.habitats.length) {
     const list = isEn.value && p.habitatsEn?.length ? p.habitatsEn : p.habitats;
-    return tf('出没：{list}', 'Found in: {list}', { list: list.join(isEn.value ? ', ' : '、') });
+    const shown = list.slice(0, 3).join(isEn.value ? ', ' : '、');
+    const more = list.length > 3 ? t(` 等 ${list.length} 处`, ` +${list.length - 3} more`) : '';
+    return tf('出没：{list}', 'Found in: {list}', { list: shown + more });
   }
   if (isEn.value) return p.genusEn || `${regionName(p.region)} Region`;
   return p.genusZh || `${regionName(p.region)}地区`;

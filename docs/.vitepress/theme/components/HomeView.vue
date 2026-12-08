@@ -50,11 +50,12 @@ const teamCards: HomeCard[] = [
     titleZh: '地区开荒',
     titleEn: 'Progression',
     link: '/guide/progression-teams',
-    descZh: '五地区 84 章分章配队，支持御三家、化石与高门槛开关，联盟默认全 5 章单队不换人。',
-    descEn: '84-chapter teams across 5 regions with starter, fossil, and restriction toggles plus single-team League clears.',
-    metaZh: '5 地区 · 84 章 · 单队通联盟',
-    metaEn: '5 Regions · 84 Chapters · No-Swap League'
+    descZh: '六地区 102 章分章配队，支持御三家、化石与高门槛开关，联盟默认全 5 章单队不换人。',
+    descEn: '102-chapter teams across 6 regions with starter, fossil, and restriction toggles plus single-team League clears.',
+    metaZh: '6 地区 · 102 章 · 单队通联盟',
+    metaEn: '6 Regions · 102 Chapters · No-Swap League'
   },
+  /* 暂隐藏待校准栏目：挂机资源
   {
     spriteId: 150,
     accent: '#F95587',
@@ -66,28 +67,30 @@ const teamCards: HomeCard[] = [
     metaZh: '经验 · 金币 · 靛莓果 · 灵魂',
     metaEn: 'Exp · Gold · Belue · Souls'
   },
+  */
   {
     spriteId: 384,
     accent: '#6F35FC',
     titleZh: '从零神兽',
     titleEn: 'Zero-to-All Route',
     link: '/guide/legendary-route',
-    descZh: '4 只纯常规起步滚雪球 60/60 捕获追踪，含无骑士蜗牛全季节 9 波方案。',
-    descEn: '60/60 legendary snowball tracker from 4 regular Pokémon, including an Escavalier-free route.',
-    metaZh: '60/60 追踪 · 9 波路线',
-    metaEn: '60/60 Tracker · 9 Waves'
+    descZh: '3–4 只纯常规起步滚雪球 67/67 捕获追踪，含无骑士蜗牛全季节 10 波方案。',
+    descEn: '67/67 legendary snowball tracker from 3–4 regular Pokémon, including an Escavalier-free 10-wave route.',
+    metaZh: '67/67 追踪 · 10 波路线',
+    metaEn: '67/67 Tracker · 10 Waves'
   },
   {
     spriteId: 487,
     accent: '#735797',
-    titleZh: '神兽挑战',
-    titleEn: 'Legendary Bosses',
+    titleZh: '精英挑战',
+    titleEn: 'Elite Challenges',
     link: '/guide/legendary-challenges',
-    descZh: '全 60 神兽普通 + 精英 I~V 阶 Top 10 配队，逐只标明最低口味、异色与宝石阶数。',
-    descEn: 'Top 10 teams for all 60 Legendaries (Normal & Elite I–V) with minimum Shiny, Taste, and Rank.',
-    metaZh: '60 神兽 · 精英 I~V',
-    metaEn: '60 Bosses · Elite I–V'
+    descZh: '查看三种挑战的推荐配队、最低首通配置和胜率。',
+    descEn: 'Find recommended teams, minimum first-clear builds, and win rates across three challenge modes.',
+    metaZh: '67 神兽 · 6 地区联盟 · 8 传说超级团体战',
+    metaEn: '67 Bosses · 6 Leagues · 8 Mega Raids'
   },
+  /* 暂隐藏待校准栏目：宝可方块首领 / 地下通道 / 糖果工厂
   {
     spriteId: 143,
     accent: '#A8A77A',
@@ -121,6 +124,7 @@ const teamCards: HomeCard[] = [
     metaZh: '50 层低保 · 18 属性冲层',
     metaEn: '50F Safe · 18 Types'
   },
+  */
   {
     spriteId: 493,
     accent: '#D99B26',
@@ -135,7 +139,7 @@ const teamCards: HomeCard[] = [
 ];
 
 const growthCards: HomeCard[] = [
-  /* 暂隐藏待校准栏目：养成路线 / 口味优先 / 进阶优先 / 属性强度
+  /* 暂隐藏待校准栏目：养成路线 / 异色推荐 / 口味优先 / 进阶优先 / 属性强度
   {
     spriteId: 649,
     accent: '#B7B7CE',
@@ -149,7 +153,6 @@ const growthCards: HomeCard[] = [
     featured: true,
     previewIds: [646, 487, 473, 604]
   },
-  */
   {
     spriteId: 132,
     accent: '#A98FF3',
@@ -160,8 +163,7 @@ const growthCards: HomeCard[] = [
     descEn: 'Non-legendary Shiny priority across 4 endgame modes, separating breeding, fossils, and fixed spawns.',
     metaZh: '二维象限 · 刷闪成本分级',
     metaEn: '2D Matrix · Shiny Cost'
-  }
-  /*
+  },
   {
     spriteId: 384,
     accent: '#7AC74C',
@@ -205,10 +207,10 @@ const dataCards: HomeCard[] = [
     titleZh: '图鉴大全',
     titleEn: 'Pokédex',
     link: '/reference/pokedex',
-    descZh: '全 728 只分类检索，含口味推荐、游走刷新章节、关键道具掉落率与捕获进化信息。',
-    descEn: 'All 728 entries with Taste picks, roaming chapters, item drops, catch rates, and evolutions.',
-    metaZh: '728 条目 · 弹窗联动',
-    metaEn: '728 Entries · Quick View'
+    descZh: '全 904 只分类检索，含口味推荐、游走刷新章节、关键道具掉落率与捕获进化信息。',
+    descEn: 'All 904 entries with Taste picks, roaming chapters, item drops, catch rates, and evolutions.',
+    metaZh: '904 条目 · 弹窗联动',
+    metaEn: '904 Entries · Quick View'
   },
   {
     spriteId: 137,
@@ -255,8 +257,8 @@ const versionLabel = computed(() =>
         <p class="home-sub">
           {{
             t(
-              '地区开荒、异色推荐、全神兽攻略与 728 项互动图鉴。',
-              'Progression teams, Shiny priority, full legendary guides, and a 728-entry interactive Pokédex.'
+              '地区开荒、神兽与精英挑战、904 项互动图鉴。',
+              'Progression teams, Legendary Bosses and Elite Challenges, and a 904-entry interactive Pokédex.'
             )
           }}
         </p>
@@ -307,7 +309,7 @@ const versionLabel = computed(() =>
           v-for="c in teamCards"
           :key="c.link"
           class="home-card"
-          :class="{ 'is-featured': c.featured }"
+          :class="{ 'is-featured': c.featured, 'is-elite-challenges': c.link === '/guide/legendary-challenges' }"
           :style="{ '--card-accent': c.accent }"
           :href="withBase(localePath(c.link))"
         >
@@ -332,7 +334,7 @@ const versionLabel = computed(() =>
     </section>
 
     <!-- 优先养成 -->
-    <section class="home-group">
+    <section v-if="growthCards.length" class="home-group">
       <div class="home-group-head">
         <span class="home-group-bar" />
         <h2 class="home-group-title">{{ t('优先养成', 'Priority & Tiers') }}</h2>
@@ -731,6 +733,21 @@ const versionLabel = computed(() =>
   color: var(--pc-muted);
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
+}
+
+.is-elite-challenges .hc-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  row-gap: 4px;
+}
+
+.is-elite-challenges .hc-head-text {
+  display: contents;
+}
+
+.is-elite-challenges .hc-meta {
+  grid-area: 2 / 1 / 3 / -1;
+  white-space: nowrap;
 }
 
 .hc-arrow {

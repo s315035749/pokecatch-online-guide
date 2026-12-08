@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEngine } from '../../sim/core/engine.mjs';
+import { getFullZonePool } from '../../sim/core/pools.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SITE_ROOT = path.resolve(__dirname, '..');
@@ -72,8 +73,8 @@ const zhToEnDict = {
 for (const [fr, zh] of Object.entries(i18nZhDict)) {
   if (i18nEnDict[fr] && !zhToEnDict[zh]) zhToEnDict[zh] = i18nEnDict[fr];
 }
-const REGION_EN_MAP = { kanto: 'Kanto', johto: 'Johto', hoenn: 'Hoenn', sinnoh: 'Sinnoh', unova: 'Unova' };
-for (const [k, v] of Object.entries({ 关都: 'Kanto', 城都: 'Johto', 丰缘: 'Hoenn', 神奥: 'Sinnoh', 合众: 'Unova' })) {
+const REGION_EN_MAP = { kanto: 'Kanto', johto: 'Johto', hoenn: 'Hoenn', sinnoh: 'Sinnoh', unova: 'Unova', kalos: 'Kalos' };
+for (const [k, v] of Object.entries({ 关都: 'Kanto', 城都: 'Johto', 丰缘: 'Hoenn', 神奥: 'Sinnoh', 合众: 'Unova', 卡洛斯: 'Kalos' })) {
   zhToEnDict[k] = v;
 }
 
@@ -118,7 +119,11 @@ for (const [k, v] of Object.entries(typesRaw.types || {})) {
 
 function cleanFormName(name) {
   if (!name) return '';
-  return name.replace(/（([^（）]+)）（\1）/g, '（$1）');
+  return name
+    .replace(/（([^（）]+)）（\1）/g, '（$1）')
+    .replace(/^(.+?)（Méga\s*([XY])）$/i, '超级$1 $2')
+    .replace(/^(.+?)（(?:Méga|超级)）$/i, '超级$1')
+    .replace(/^(.+?)（Primo）$/i, '原始$1');
 }
 
 function cleanFormNameEn(name) {
@@ -127,6 +132,7 @@ function cleanFormNameEn(name) {
 }
 
 const pokedexRaw = readJson('raw/pokedex.json');
+const basePokemon = new Map(pokedexRaw.filter((p) => p.id === p.num).map((p) => [p.id, p]));
 const itemsRaw = readJson('raw/items.json');
 const itemEnMap = {};
 for (const it of itemsRaw) {
@@ -137,11 +143,13 @@ for (const it of itemsRaw) {
 
 const pokemonIndex = {};
 for (const p of pokedexRaw) {
-  const fullName =
+  let fullName =
     p.formZh && !p.nameZh.includes(p.formZh)
       ? `${p.nameZh}（${p.formZh}）`
       : p.nameZh;
-  let enBase = i18nEnData.pokemon?.[p.num]?.[0] || p.nameEn || p.nameZh;
+  const baseNameZh = basePokemon.get(p.num).nameZh;
+  const enBase = i18nEnData.pokemon?.[p.num]?.[0] || p.nameEn || p.nameZh;
+  let formZh = p.formZh;
   let formEn = p.formFr ? tEn(p.formFr) : null;
   if (p.id === 49307) formEn = 'Poison';
   if (p.id === 49312) formEn = 'Rock';
@@ -150,7 +158,9 @@ for (const p of pokedexRaw) {
       ? 'Pikachu (Special)'
       : p.id === 90125
         ? 'Holiday Pikachu'
-        : p.id === 64601
+        : p.id === 90225
+          ? 'Pikachu Illustrator'
+          : p.id === 64601
           ? 'Black Kyurem'
           : p.id === 64602
             ? 'White Kyurem'
@@ -161,6 +171,24 @@ for (const p of pokedexRaw) {
                 : enBase;
   if (p.id === 49307) fullNameEn = 'Arceus (Poison)';
   if (p.id === 49312) fullNameEn = 'Arceus (Rock)';
+  if (p.id === 17201) {
+    fullName = '刺刺耳皮丘';
+    fullNameEn = 'Spiky-eared Pichu';
+    formZh = '刺刺耳';
+    formEn = 'Spiky-eared';
+  }
+  if (g.FORMS?.isKalos?.(p.id) && p.id !== p.num) {
+    formEn = fullNameEn.match(/\(([^()]+)\)$/)?.[1] || formEn;
+  }
+  if (p.id === 72001) fullNameEn = 'Hoopa Unbound';
+  if (g.FORMS?.isMega?.(p.id)) {
+    const tag = g.FORMS.tagOf(p.id);
+    const suffix = tag === 'MX' || tag === 'MY' ? ` ${tag[1]}` : '';
+    formZh = tag === 'P' ? '原始回归' : `超级进化${suffix}`;
+    formEn = tag === 'P' ? 'Primal' : `Mega${suffix}`;
+    fullName = `${tag === 'P' ? '原始' : '超级'}${baseNameZh}${suffix}`;
+    fullNameEn = `${tag === 'P' ? 'Primal' : 'Mega'} ${enBase}${suffix}`;
+  }
   fullNameEn = cleanFormNameEn(fullNameEn).replace(/^Kyurem \((Black Kyurem|White Kyurem)\)$/, '$1');
   if (p.nameZh && fullNameEn) zhToEnDict[cleanFormName(fullName)] = fullNameEn;
 
@@ -169,9 +197,9 @@ for (const p of pokedexRaw) {
     num: p.num,
     nameZh: cleanFormName(fullName),
     nameEn: fullNameEn,
-    baseNameZh: p.nameZh,
+    baseNameZh,
     baseNameEn: enBase,
-    formZh: p.formZh || null,
+    formZh: formZh || null,
     formEn: formEn || null,
     types: p.types || [],
     typesZh: p.typesZh || [],
@@ -194,16 +222,22 @@ writeJson('pokemon-index.json', pokemonIndex);
 const WHEN_COND_EN = {
   仅夜晚: 'Night only',
   仅白天: 'Day only',
+  仅夜晚进化: 'Night evo',
+  仅白天进化: 'Day evo',
   需雨天: 'Rain',
   需暴风雨: 'Storm',
   需雪天: 'Snow',
   需大晴天: 'Sunny',
   需沙暴: 'Sandstorm',
+  需雨天或暴风雨或浓雾进化: 'Rain / Storm / Fog evo',
+  '需雨/暴风雨/雾进化': 'Rain / Storm / Fog evo',
   仅春季: 'Spring only',
   仅夏季: 'Summer only',
   仅秋季: 'Autumn only',
   仅冬季: 'Winter only',
-  游戏城: 'Game Corner'
+  游戏城: 'Game Corner',
+  香袋: 'Sachet',
+  泡沫奶油: 'Whipped Dream'
 };
 
 function translateWhenParensEn(inner) {
@@ -215,9 +249,11 @@ function translateWhenParensEn(inner) {
 
 function translateRestrictedTagEn(tag) {
   const m = tag.match(/^(.+?)\(([^)]+)\)$/);
-  if (!m) return tag;
-  const monEn = zh2en(m[1].trim());
-  const condEn = translateWhenParensEn(m[2]);
+  if (!m) return cleanFormName(tag);
+  const monZh = cleanFormName(m[1].trim());
+  const monEn = zh2en(monZh);
+  const condRaw = m[2].trim();
+  const condEn = WHEN_COND_EN[condRaw] || translateWhenParensEn(condRaw);
   return `${monEn} (${condEn})`;
 }
 
@@ -284,13 +320,23 @@ function translateSourceEn(src) {
     .join(' → ');
 }
 
-// 栏目 1A：五地区联盟不切队 Top 10
+// 栏目 1A：全六地区联盟不切队 Top 10
 const leaguesRaw = readJson('rankings/leagues_top10.json');
+const cleanLeagueEntry = (regData) => ({
+  ...regData,
+  top10: (regData.top10 || []).map((t) => ({
+    ...t,
+    namesZh: (t.namesZh || []).map((nm, i) => pokemonIndex[t.ids?.[i]]?.nameZh || cleanFormName(nm))
+  }))
+});
+const cleanLeagues = Array.isArray(leaguesRaw.leagues)
+  ? leaguesRaw.leagues.map(cleanLeagueEntry)
+  : Object.fromEntries(Object.entries(leaguesRaw.leagues || {}).map(([k, v]) => [k, cleanLeagueEntry(v)]));
 writeJson('leagues.json', {
   gameVersion: leaguesRaw.gameVersion,
   build: leaguesRaw.build,
   baseline: leaguesRaw.baseline,
-  leagues: leaguesRaw.leagues
+  leagues: cleanLeagues
 });
 
 // 栏目 1B：全五地区 84 章 × 御三家 × 化石 × 高门槛开关开荒数据（字典表 + 分支哈希去重压缩）
@@ -348,7 +394,10 @@ if (fs.existsSync(chaptersPath)) {
     isEasyObtain: Boolean(t.isEasyObtain),
     ...(t.restrictedTags?.length
       ? {
-          restrictedTags: t.restrictedTags,
+          restrictedTags: t.restrictedTags.map((tag) => {
+            const m = tag.match(/^(.+?)\(([^)]+)\)$/);
+            return m ? `${cleanFormName(m[1].trim())}(${m[2]})` : cleanFormName(tag);
+          }),
           restrictedTagsEn: t.restrictedTags.map(translateRestrictedTagEn)
         }
       : {}),
@@ -360,8 +409,8 @@ if (fs.existsSync(chaptersPath)) {
             c: t.diff.changedCount,
             f: Boolean(t.diff.isFirstChapter),
             s: t.diff.slotStatus,
-            a: t.diff.addedNames,
-            r: t.diff.removedNames
+            a: (t.diff.addedNames || []).map(cleanFormName),
+            r: (t.diff.removedNames || []).map(cleanFormName)
           }
         }
       : {})
@@ -457,7 +506,7 @@ if (fs.existsSync(typeTiersPath)) {
   writeJson('type-tiers.json', JSON.parse(fs.readFileSync(typeTiersPath, 'utf8')));
 }
 
-// 栏目 3A：零传说起步全 60 神兽滚雪球路线
+// 栏目 3A：零传说起步全神兽滚雪球路线
 const snowballRaw = readJson('rankings/snowball_plan.json');
 const mainSteps = snowballRaw.mainSnowball53.steps.map((s) => ({
   step: s.step,
@@ -482,6 +531,11 @@ const mainSteps = snowballRaw.mainSnowball53.steps.map((s) => ({
 
 function translateEliteLabelEn(lbl) {
   if (!lbl) return '';
+  const barrier = lbl.match(/^高面板壁垒[：:]\s*(.+?)(?:（→\s*解锁精英\s*([IVX]+|\d+)）)?$/);
+  if (barrier) {
+    const mon = zh2en(barrier[1].trim());
+    return `Stat Barrier · ${mon}${barrier[2] ? ` (→ Unlocks Elite ${barrier[2]})` : ''}`;
+  }
   const m = lbl.match(/^(?:击败)?精英\s*([IVX]+|\d+)(?:\s*阶)?\s*(.+?)(?:（(.+?)）)?$/);
   if (m) {
     const tier = m[1];
@@ -493,7 +547,8 @@ function translateEliteLabelEn(lbl) {
       const mapped = inner
         .replace('起源骑拉帝纳', 'Origin Giratina')
         .replace('暗黑酋雷姆', 'Black Kyurem')
-        .replace('焰白酋雷姆', 'White Kyurem');
+        .replace('焰白酋雷姆', 'White Kyurem')
+        .replace('解放胡帕', 'Hoopa Unbound');
       extra = ` (${prefix}${mapped === inner ? zh2en(inner) : mapped})`;
     }
     return `Elite ${tier} ${mon}${extra}`;
@@ -513,7 +568,7 @@ const elitePrereqs = snowballRaw.eliteGatedStage.elitePrereqResults.map((e) => (
 }));
 
 const specialSteps = snowballRaw.eliteGatedStage.specialNormalSteps.map((s, idx) => ({
-  step: 54 + idx,
+  step: mainSteps.length + 1 + idx,
   foeId: s.foeId,
   region: s.region,
   nameZh: s.nameZh,
@@ -521,6 +576,12 @@ const specialSteps = snowballRaw.eliteGatedStage.specialNormalSteps.map((s, idx)
   teamIds: s.teamIds,
   teamNamesZh: s.teamNamesZh,
   winRate: s.winRate,
+  bareWinRate: s.bareWinRate,
+  minTierKey: s.minTierKey,
+  tierLabel: s.tierLabel,
+  tierLabelEn: s.tierLabelEn,
+  prereqNote: s.prereqNote,
+  prereqNoteEn: s.prereqNoteEn,
   avgKo: s.avgKo,
   avgTurns: s.avgTurns
 }));
@@ -664,8 +725,8 @@ writeJson('legends-lookup.json', {
 });
 
 // 基础参考手册：内置原始 JSON/法文转译为结构化中文 & 英文表格（支持地区分组与快捷筛选）
-const REGION_ORDER = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'];
-const REGION_ZH_MAP = { kanto: '关都', johto: '城都', hoenn: '丰缘', sinnoh: '神奥', unova: '合众' };
+const REGION_ORDER = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos'];
+const REGION_ZH_MAP = { kanto: '关都', johto: '城都', hoenn: '丰缘', sinnoh: '神奥', unova: '合众', kalos: '卡洛斯' };
 const WEATHER_ZH_MAP = {
   clear: '晴朗',
   sun: '大晴天',
@@ -676,7 +737,8 @@ const WEATHER_ZH_MAP = {
   ash: '火山灰',
   fog: '浓雾',
   breeze: '微风',
-  gale: '强风'
+  gale: '强风',
+  blizzard: '暴风雪'
 };
 const WEATHER_EN_MAP = {
   clear: 'Clear',
@@ -688,13 +750,15 @@ const WEATHER_EN_MAP = {
   ash: 'Volcanic Ash',
   fog: 'Fog',
   breeze: 'Breeze',
-  gale: 'Gale'
+  gale: 'Gale',
+  blizzard: 'Blizzard'
 };
 const ITEM_COND_ZH_MAP = {
   auroraticket: '在对战塔商店兑换诞生之岛船票（需 40 层解锁，1,000 BP）',
   'adamant-orb': '在 Ch.51 / Ch.58 天冠山刷图掉落金刚宝珠（掉落率 5%，需集齐三湖神）',
   'lustrous-orb': '在 Ch.51 / Ch.58 天冠山刷图掉落白玉宝珠（掉落率 5%，需集齐三湖神）',
   'griseous-orb': '击败精英 I 阶骑拉帝纳获取白金宝珠（通关必得）',
+  'prison-bottle': '击败精英 I 阶胡帕获取惩戒之壶（通关必得）',
   'light-stone': '在 Ch.70 古代城刷图掉落光明石（掉落率 5%）',
   'dark-stone': '在 Ch.70 古代城刷图掉落黑暗石（掉落率 5%）',
   'douse-drive': '击败精英 II 阶盖诺赛克特获取水流卡带（通关必得）',
@@ -709,6 +773,7 @@ const ITEM_COND_EN_MAP = {
   'adamant-orb': 'Drop Adamant Orb at Ch.51 / Ch.58 Mt. Coronet (5% rate, requires Lake Trio)',
   'lustrous-orb': 'Drop Lustrous Orb at Ch.51 / Ch.58 Mt. Coronet (5% rate, requires Lake Trio)',
   'griseous-orb': 'Defeat Elite I Giratina for Griseous Orb (guaranteed)',
+  'prison-bottle': 'Defeat Elite I Hoopa for the Prison Bottle (guaranteed)',
   'light-stone': 'Drop Light Stone at Ch.70 Relic Castle (5% rate)',
   'dark-stone': 'Drop Dark Stone at Ch.70 Relic Castle (5% rate)',
   'douse-drive': 'Defeat Elite II Genesect for Douse Drive (guaranteed)',
@@ -758,6 +823,210 @@ const ROMAN_MAP = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV' };
 const pokeNameById = (id) => pokemonIndex[id]?.nameZh || `#${id}`;
 const pokeNameEnById = (id) => pokemonIndex[id]?.nameEn || `#${id}`;
 
+const percent = (rate) => `${+(rate * 100).toFixed(4)}%`;
+const itemNameZh = (key) => g.I18N_DATA['zh-Hans'].items[key] || tZh(key);
+const formatPlace = (location, translate, regions) => {
+  const [region, place] = location.split(':');
+  return place ? `${regions[region]} · ${translate(place)}` : translate(region);
+};
+const formatWhen = (when, isEn) => {
+  if (when === 'day') return isEn ? 'Daytime' : '白天';
+  if (when === 'night') return isEn ? 'Nighttime' : '夜晚';
+  return (isEn ? WEATHER_EN_MAP : WEATHER_ZH_MAP)[when];
+};
+
+function buildMegaInfo() {
+  const info = new Map();
+  const addStone = (key, zh, en) => {
+    const row = info.get(g.Mega.byKey[key].mega);
+    row.sourcesZh.push(zh);
+    row.sourcesEn.push(en);
+  };
+  const postLeague = (zh, en) => [`通关卡洛斯联盟后，${zh}`, `After clearing the Kalos League, ${en}`];
+
+  for (const { key, mega } of g.MEGA_GEMS) {
+    info.set(mega, { stoneZh: itemNameZh(key), stoneEn: itemEnMap[key], sourcesZh: [], sourcesEn: [] });
+  }
+
+  for (const [ci, chapter] of ST.CHAPTERS.entries()) {
+    for (const step of chapter.steps) {
+      const placeZh = `Ch.${ci + 1} ${tZh(step.name)}`;
+      const placeEn = `Ch.${ci + 1} ${tEn(step.name)}`;
+      const gifts = [[null, step.gift], ...Object.entries(step.byStarter || {}).map(([starter, option]) => [+starter, option.gift])];
+      for (const [starter, gift] of gifts) {
+        for (const key of gift?.items || []) {
+          if (!g.Mega.byKey[key]) continue;
+          if (step.byStarter?.starter) {
+            const id = starter || 1; // The default lab gift is the Bulbasaur branch.
+            const choiceZh = gift.items.length > 1 ? '（X 或 Y 二选一）' : '';
+            const choiceEn = gift.items.length > 1 ? ' (choose X or Y)' : '';
+            addStone(key, `${placeZh}，选择${pokeNameById(id)}后领取${choiceZh}`,
+              `${placeEn}: choose ${pokeNameEnById(id)} as your Kanto starter to receive the stone${choiceEn}`);
+          } else if (key === 'lucarionite') {
+            addStone(key, `${placeZh}，击败可尔妮后获赠普通路卡利欧进化石`,
+              `${placeEn}: defeat Korrina to receive a normal Lucarionite`);
+          } else {
+            addStone(key, `${placeZh}剧情赠送`, `${placeEn} story gift`);
+          }
+        }
+      }
+      for (const key of step.reward?.items || []) {
+        if (g.Mega.byKey[key]) {
+          addStone(key, `${placeZh}，击败剧情首领${pokeNameById(step.id)}后获得`,
+            `${placeEn}: defeat the story boss ${pokeNameEnById(step.id)}`);
+        }
+      }
+    }
+  }
+
+  for (const drop of g.Mega.DROPS) {
+    const placesZh = drop.at?.map((at) => formatPlace(at, tZh, REGION_ZH_MAP)).join('、');
+    const placesEn = drop.at?.map((at) => formatPlace(at, tEn, REGION_EN_MAP)).join(' or ');
+    const keys = [].concat(drop.gem);
+    for (const key of keys) {
+      addStone(key, ...postLeague(
+        `${placesZh ? `在${placesZh}` : ''}${drop.when ? `（${formatWhen(drop.when, false)}）` : ''}击败野生${drop.fam.map(pokeNameById).join('、')}，${percent(drop.rate)} 掉落${keys.length > 1 ? '（X / Y 共用判定，从可掉落的石头中选一种）' : ''}`,
+        `defeat wild ${drop.fam.map(pokeNameEnById).join(' / ')}${placesEn ? ` at ${placesEn}` : ''}${drop.when ? ` (${formatWhen(drop.when, true)})` : ''} for a ${percent(drop.rate)} drop${keys.length > 1 ? ' (one shared roll for X and Y, then one eligible stone is selected)' : ''}`
+      ));
+    }
+  }
+
+  for (const spot of g.Mega.SPOTS) {
+    const zh = formatPlace(spot.at, tZh, REGION_ZH_MAP);
+    const en = formatPlace(spot.at, tEn, REGION_EN_MAP);
+    addStone(spot.gem, ...postLeague(
+      `队伍携带${spot.team.map(pokeNameById).join('和')}前往${zh}${spot.when ? `（${formatWhen(spot.when, false)}）` : ''}，每隔至少 ${g.Mega.SPOT_GAP} 场战斗有 ${percent(g.Mega.SPOT_RATE)} 概率发现石头，可在当地拾取`,
+      `bring ${spot.team.map(pokeNameEnById).join(' and ')} to ${en}${spot.when ? ` (${formatWhen(spot.when, true)})` : ''}. The ${percent(g.Mega.SPOT_RATE)} discovery rolls are at least ${g.Mega.SPOT_GAP} battles apart. Pick up the stone at the site`
+    ));
+  }
+
+  for (const raid of g.MegaChapters.RAIDS) {
+    const chapter = g.MegaChapters.chapterOf(raid.key) + 1;
+    const rate = percent(raid.gem ?? g.CONFIG.MEGA_CHAPTER.GEM);
+    const targetZh = raid.trainer ? tZh(raid.trainer) : pokeNameById(raid.mega);
+    const targetEn = raid.trainer ? tEn(raid.trainer) : pokeNameEnById(raid.mega);
+    addStone(raid.key, ...postLeague(
+      `在 Ch.${chapter} ${raid.at.map(tZh).join('或')}${raid.when ? `（${formatWhen(raid.when, false)}）` : ''}击败${targetZh}的超级团体战，${rate} 掉落${raid.shiny ? '闪光进化石（须尚未获得）' : ''}`,
+        `win the Mega Raid against ${targetEn} at Ch.${chapter} ${raid.at.map(tEn).join(' or ')}${raid.when ? ` (${formatWhen(raid.when, true)})` : ''} for a ${rate} drop${raid.shiny ? ' of the shiny stone if you do not have it yet' : ''}`
+    ));
+  }
+
+  const underground = g.CONFIG.UNDERGROUND;
+  for (const [id, key] of Object.entries(g.Mega.RANK_GEMS)) {
+    addStone(key, ...postLeague(`在地下通道将${pokeNameById(id)}升至阶级 ${underground.RANK_MAX}`,
+      `raise ${pokeNameEnById(id)} to rank ${underground.RANK_MAX} in the Underground`));
+  }
+  const geodes = underground.MEGA_STONES;
+  for (const key of geodes.KEYS) {
+    addStone(key, ...postLeague(`在地下通道开启最高级晶洞，${percent(geodes.RATE)} 概率从可掉落的三种进化石中获得一种`,
+      `open a top-tier Underground Geode for a shared ${percent(geodes.RATE)} chance at one eligible Mega Stone from the three-stone pool`));
+  }
+  const tower = g.Mega.TOWER_GEM;
+  addStone(tower.key, ...postLeague(`对战塔达到第 ${tower.floor} 层获得普通进化石，第 ${tower.shiny} 层获得闪光进化石`,
+    `reach Battle Tower floor ${tower.floor} for the normal stone or floor ${tower.shiny} for the shiny stone`));
+  addStone('audinite', ...postLeague(`将${pokeNameById(g.Mega.NURSE)}留在培育屋，累计孵化 ${g.Mega.NURSE_EGGS} 颗蛋。普通与闪光差不多娃娃分别计数，领取对应版本的进化石`,
+    `keep ${pokeNameEnById(g.Mega.NURSE)} at Day Care while hatching ${g.Mega.NURSE_EGGS} eggs. Normal and shiny Audino count separately and award matching stones`));
+  addStone('kangaskhanite', ...postLeague('在培育屋孵化袋兽，或已拥有从蛋中孵化的袋兽，领取对应普通或闪光进化石',
+    'hatch a Kangaskhan at Day Care or own a previously hatched Kangaskhan to receive the matching normal or shiny stone'));
+  addStone('alakazite', ...postLeague('在游戏城推币机赢取进化石', 'win the stone from the Game Corner Coin Pusher'));
+
+  // Legendary raid icons are display items, while the raid rewards the Pokémon directly.
+  const raidIcons = {
+    71501: ['超梦进化石 X', 'Mewtwonite X'],
+    71502: ['超梦进化石 Y', 'Mewtwonite Y'],
+    73801: ['拉帝亚斯进化石', 'Latiasite'],
+    73811: ['拉帝欧斯进化石', 'Latiosite'],
+    73821: ['靛蓝色宝珠', 'Blue Orb'],
+    73831: ['朱红色宝珠', 'Red Orb'],
+    73841: ['陨石', 'Meteorite'],
+    77191: ['蒂安希进化石', 'Diancite']
+  };
+  const captureTier = Object.keys(g.CONFIG.MEGA_RAID.REWARDS).find((tier) => g.CONFIG.MEGA_RAID.REWARDS[tier] === 'capture');
+  for (const id of g.Mega.legendMegas()) {
+    const zone = g.MegaRaid.zone(id);
+    const [stoneZh, stoneEn] = raidIcons[id];
+    const tier = ROMAN_MAP[captureTier] || captureTier;
+    info.set(id, {
+      stoneZh, stoneEn, raid: true,
+      sourcesZh: [`通关卡洛斯联盟并拥有${pokeNameById(zone.base)}。轮到该首领时，于巴黎时间周二参加传说超级团体战（${tZh(zone.zone)}）。击败精英 ${tier} 阶直接获得普通形态，击败精英 V 阶后解锁闪光捕获战`],
+      sourcesEn: [`Clear the Kalos League and own ${pokeNameEnById(zone.base)}. Join the Legendary Mega Raid at ${tEn(zone.zone)} on Tuesday (Paris time) when this boss is in rotation. Defeat Elite ${tier} to receive the normal form and Elite V to unlock the shiny capture battle`]
+    });
+  }
+  return info;
+}
+
+const megaInfoById = buildMegaInfo();
+
+const formNotes = new Map([
+  [17201, ['皮卡丘或雷丘在培育屋产下的皮丘蛋有 1% 概率孵出刺刺耳皮丘，不可再孵蛋。', 'Pichu eggs laid by Pikachu or Raichu at Day Care have a 1% chance to hatch Spiky-eared Pichu, which cannot breed.']],
+  [42101, ['Ch.84 12号道路大晴天野生出现。樱花儿蛋在培育屋大晴天孵化时也会获得此形态。', 'Wild at Ch.84 Route 12 in sunny weather. Cherrim eggs also hatch in this form in sunny weather at Day Care.']],
+  [52101, ['高傲雉鸡的雌性形态：野生遭遇、培育屋孵蛋与咕咕鸽 Lv.32 进化时均有 50% 概率获得。', 'Female form of Unfezant: 50% chance in wild encounters, hatching at Day Care, and evolving Tranquill at Lv.32.']],
+  [55001, ['合众及卡洛斯水域白天出现的蓝条纹形态。', 'Blue-Striped form found in Unova and Kalos waters during daytime.']],
+  [55501, ['Ch.70 沙漠度假地沙暴天气野生出现。', 'Wild at Ch.70 Desert Resort during sandstorms.']],
+  [59201, ['轻飘飘的雌性形态：野生遭遇与培育屋孵蛋均有 50% 概率获得，Lv.40 进化为雌性胖嘟嘟。', 'Female form of Frillish: 50% chance in wild encounters and hatching at Day Care; evolves into female Jellicent at Lv.40.']],
+  [59301, ['胖嘟嘟的雌性形态：由雌性轻飘飘 Lv.40 进化，或野生遭遇/孵蛋 50% 概率获得。', 'Female form of Jellicent: evolves from female Frillish at Lv.40, or 50% chance in wild encounters / hatching.']],
+  [66801, ['火炎狮的雌性形态：野生遭遇、培育屋孵蛋与小狮狮 Lv.35 进化时均有 50% 概率获得。', 'Female form of Pyroar: 50% chance in wild encounters, hatching at Day Care, and evolving Litleo at Lv.35.']],
+  [67801, ['妙喵 Lv.25 进化的雌性外观分支，由个体决定。', 'Female appearance branch of Espurr evolution at Lv.25, determined by the individual Pokémon.']],
+  [68101, ['双剑鞘使用觉醒之石进化为刀剑形态。暗之石进化为盾牌形态。', 'Use a Dawn Stone on Doublade for Blade Forme, or a Dusk Stone for Shield Forme.']],
+  [72001, ['拥有胡帕并击败精英 I 阶胡帕获得惩戒之壶后，在奇楠市解锁独立传说捕获战。', 'Own Hoopa and obtain the Prison Bottle by defeating Elite I Hoopa to unlock a separate legendary encounter in Kiloude City.']]
+]);
+
+const vivillonRegions = [
+  ['Asia/Shanghai', '中国大陆', 'Mainland China'],
+  ['Asia/Tokyo', '东亚（含港澳）', 'East Asia (including Hong Kong and Macau)'],
+  ['America/New_York', '美洲', 'Americas'],
+  ['Asia/Singapore', '东南亚、大洋洲及台湾', 'Southeast Asia, Oceania and Taiwan'],
+  ['Europe/Paris', '其他时区', 'Other time zones']
+];
+const raidVivillon = g.Raids.RAID_FORMS[666];
+for (const id of g.FORMS.formsOf(666)) {
+  if (raidVivillon.includes(id)) {
+    formNotes.set(id, ['普通团体战轮换限定花纹。', 'Pattern exclusive to rotating regular raids.']);
+    continue;
+  }
+  const [tz, zh, en] = vivillonRegions.find(([tz]) => g.FORMS.vivillonPool(tz).includes(id));
+  const tier = g.FORMS.vivillonTier(id, tz);
+  const count = g.FORMS.vivillonPool(tz).filter((other) => g.FORMS.vivillonTier(other, tz) === tier).length;
+  const rate = percent([0.6, 0.3, 0.1][tier] / count);
+  formNotes.set(id, [
+    `设备时区属于${zh}时，Ch.102 朋友狩猎场（每日单属性轮换，野生仅虫/飞行系当日出现）的野生彩粉蝶或粉蝶蛹 Lv.12 进化（不受轮换限制）有 ${rate} 概率获得此花纹。其他时区可通过交换获得。`,
+    `For the ${en} time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a ${rate} chance of this pattern. Obtain other regions' patterns by trading.`
+  ]);
+}
+const flavorZh = { atk: '辣', def: '酸', spa: '涩', spd: '苦', spe: '甜' };
+const trimPairs = new Map();
+for (const [like, dislikes] of Object.entries(g.CONFIG.FURFROU_TRIMS)) {
+  for (const [dislike, id] of Object.entries(dislikes)) {
+    if (!trimPairs.has(id)) trimPairs.set(id, []);
+    trimPairs.get(id).push([like, dislike]);
+  }
+}
+for (const [id, pairs] of trimPairs) {
+  const flavors = g.CONFIG.TASTES.FLAVORS;
+  formNotes.set(id, [
+    `在 Ch.87 5号道路捕获多丽米亚后喂能量方块，最高喜爱口味 / 讨厌口味组合为 ${pairs.map(([like, dislike]) => `${flavorZh[like]} / ${flavorZh[dislike]}`).join('、')} 时切换为此造型。`,
+    `Catch Furfrou on Ch.87 Route 5 and feed it Pokéblocks until its dominant liked / disliked flavor pair is ${pairs.map(([like, dislike]) => `${flavors[like]} / ${flavors[dislike]}`).join(' or ')} to change to this trim.`
+  ]);
+}
+for (const p of pokedexRaw) {
+  const slug = g.FORMS.slugOf(p.id);
+  if (/^(flabebe|floette|florges)-/.test(slug || '')) {
+    const colors = {
+      yellow: ['Ch.86 4号道路', 'Ch.86 Route 4'],
+      orange: ['Ch.87 7号道路', 'Ch.87 Route 7'],
+      blue: ['Ch.87 7号道路（雨天）', 'Ch.87 Route 7 (rain)'],
+      white: ['Ch.87 7号道路', 'Ch.87 Route 7']
+    };
+    const [zh, en] = colors[slug.split('-').at(-1)];
+    formNotes.set(p.id, [
+      `对应颜色的花蓓蓓在${zh}出现，Lv.19 进化为同色花叶蒂，再使用光之石进化为同色花洁夫人。培育屋孵蛋继承颜色。`,
+      `Matching-color Flabébé is found at ${en}, evolves at Lv.19 into Floette and with a Shiny Stone into Florges. Eggs inherit the flower color.`
+    ]);
+  } else if (/^(pumpkaboo|gourgeist)-/.test(slug || '')) {
+    formNotes.set(p.id, ['Ch.93 16号道路夜晚出现对应尺寸的南瓜精，使用连接线进化为同尺寸南瓜怪人，孵蛋继承尺寸。', 'Matching-size Pumpkaboo appears at Ch.93 Route 16 at night, evolves with a Link Cable into the same size Gourgeist, and passes its size to eggs.']);
+  }
+}
+
 function formatZoneCond(c, regionZh) {
   if (!c) return '-';
   switch (c.kind) {
@@ -784,6 +1053,14 @@ function formatZoneCond(c, regionZh) {
       return `在${regionZh}击败 ${c.need.toLocaleString()} 名训练家`;
     case 'elite':
       return `击败精英 ${ROMAN_MAP[c.tier] || c.tier} 阶${pokeNameById(c.zone)}`;
+    case 'eggs':
+      return `孵化 ${c.need.toLocaleString()} 颗蛋`;
+    case 'stat':
+      return c.field === 'ko'
+        ? `累计击败 ${c.need.toLocaleString()} 只宝可梦`
+        : `${c.field} 达到 ${c.need.toLocaleString()}`;
+    case 'items':
+      return `收集 ${c.need.toLocaleString()} 个${c.item === 'zygarde-cell' ? '基格尔德细胞' : itemNameZh(c.item)}`;
     case 'all':
       return (c.list || []).map((x) => formatZoneCond(x, regionZh)).join('；');
     default:
@@ -817,6 +1094,14 @@ function formatZoneCondEn(c, regionEn) {
       return `Defeat ${c.need.toLocaleString()} Trainers in ${regionEn}`;
     case 'elite':
       return `Defeat Elite ${ROMAN_MAP[c.tier] || c.tier} ${pokeNameEnById(c.zone)}`;
+    case 'eggs':
+      return `Hatch ${c.need.toLocaleString()} eggs`;
+    case 'stat':
+      return c.field === 'ko'
+        ? `Defeat ${c.need.toLocaleString()} Pokémon`
+        : `Reach ${c.need.toLocaleString()} ${c.field}`;
+    case 'items':
+      return `Collect ${c.need.toLocaleString()} ${c.item === 'zygarde-cell' ? 'Zygarde Cells' : itemEnMap[c.item] || c.item}`;
     case 'all':
       return (c.list || []).map((x) => formatZoneCondEn(x, regionEn)).join('; ');
     default:
@@ -895,6 +1180,10 @@ function buildLegendaryObtainingMd(rawText, isEn = false) {
     eventRows.push(`| ${pokeOut} | ${coeff} | ${areaOut} | ${typesOut} | ${weatherStr} |`);
   }
 
+  const megaRows = g.Mega.legendMegas().map((id) => {
+    const info = megaInfoById.get(id);
+    return `| ${isEn ? pokeNameEnById(id) : pokeNameById(id)} (#${id}) | ${isEn ? info.sourcesEn.join('; ') : info.sourcesZh.join('?')} |`;
+  });
   const regionBlocks = [];
   for (const [regKey, rows] of byRegion.entries()) {
     if (!rows.length) continue;
@@ -956,6 +1245,12 @@ function buildLegendaryObtainingMd(rawText, isEn = false) {
       '| --- | --- | --- | --- | --- |',
       ...eventRows,
       '',
+      '## Legendary Mega Raids (8 forms)',
+      '',
+      '| Pok?mon | Acquisition |',
+      '| --- | --- |',
+      ...megaRows,
+      '',
       '## 4. Legendary Puzzle Solutions (6 total)',
       '',
       '| Target | Region | Location | Solution |',
@@ -1006,6 +1301,12 @@ function buildLegendaryObtainingMd(rawText, isEn = false) {
     '| --- | --- | --- | --- | --- |',
     ...eventRows,
     '',
+    '## 传说超级团体战（8 种形态）',
+    '',
+    '| 宝可梦 | 获取条件 |',
+    '| --- | --- |',
+    ...megaRows,
+    '',
     '## 4. 传说谜题解法（共 6 处）',
     '',
     '| 目标神兽 | 地区 | 谜题地点 | 解法要求 |',
@@ -1034,6 +1335,53 @@ function translateEvoCondCellEn(cond) {
   c = c.replace(/；/g, '; ');
   return c;
 }
+
+const DROP_ITEM_NOTE = {
+  'deep-sea-tooth': '（Ch.34 弃船刷图掉落，掉落率 10%）',
+  'deep-sea-scale': '（Ch.41 海底刷图掉落，掉落率 10%）',
+  'prism-scale': '（Ch.40 冰之间刷图掉落，掉落率 10%）',
+  'sachet': '（Ch.87 刷图掉落，10%，或商店 500,000）',
+  'whipped-dream': '（Ch.86 刷图掉落，10%，或商店 500,000）'
+};
+const DROP_ITEM_NOTE_EN = {
+  'deep-sea-tooth': ' (Ch.34 Abandoned Ship drop, 10%)',
+  'deep-sea-scale': ' (Ch.41 Underwater drop, 10%)',
+  'prism-scale': ' (Ch.40 Ice Room drop, 10%)',
+  'sachet': ' (Ch.87 drop, 10%, or ₽500,000 in shop)',
+  'whipped-dream': ' (Ch.86 drop, 10%, or ₽500,000 in shop)'
+};
+const formatEvoCond = (e) => {
+  const dropNote = e.item && DROP_ITEM_NOTE[e.item] ? DROP_ITEM_NOTE[e.item] : '';
+  if (e.itemNameZh) return `道具：${e.itemNameZh}${dropNote}`;
+  if (e.item) return `道具：${tZh(e.item)}${dropNote}`;
+  if (e.party) return `队伍携带${pokeNameById(e.party)}时升级`;
+  if (e.level) {
+    const conditions = [`Lv.${e.level}`];
+    if (e.weather) conditions.push(e.weather.map((w) => formatWhen(w, false)).join('或'));
+    const when = g.CONFIG.TIME_EVOLUTIONS[e.toId];
+    if (when) conditions.push(formatWhen(when, false));
+    if (g.CONFIG.FLIP_EVOLUTIONS[e.toId]) conditions.push('倒转设备');
+    return conditions.join(' · ');
+  }
+  return '特殊条件';
+};
+const formatEvoCondEn = (e) => {
+  const dropNote = e.item && DROP_ITEM_NOTE_EN[e.item] ? DROP_ITEM_NOTE_EN[e.item] : '';
+  if (e.item) return `Item: ${itemEnMap[e.item] || tEn(e.item)}${dropNote}`;
+  if (e.party) return `Level up with ${pokeNameEnById(e.party)} in party`;
+  if (e.level) {
+    const conditions = [`Lv.${e.level}`];
+    if (e.weather) conditions.push(e.weather.map((w) => formatWhen(w, true)).join(' or '));
+    const when = g.CONFIG.TIME_EVOLUTIONS[e.toId];
+    if (when) conditions.push(formatWhen(when, true));
+    if (g.CONFIG.FLIP_EVOLUTIONS[e.toId]) conditions.push('Turn device upside down');
+    return conditions.join(' · ');
+  }
+  return 'Special condition';
+};
+
+const evosRaw = readJson('raw/evolutions.json');
+const evoByPair = new Map(evosRaw.list.map((e) => [`${e.fromId}:${e.toId}`, e]));
 
 function buildEvolutionsMd(rawText, isEn = false) {
   const lines = rawText.split(/\r?\n/);
@@ -1067,7 +1415,8 @@ function buildEvolutionsMd(rawText, isEn = false) {
     if (line.startsWith('## 2. 多形态宝可梦')) {
       inEvo = false;
       inForms = true;
-      out.push(isEn ? '## 2. Multi-Form Pokémon (51 total)' : '## 2. 多形态宝可梦（共 51 种）');
+      const count = new Set(pokedexRaw.filter((p) => p.isForm).map((p) => p.num)).size;
+      out.push(isEn ? `## 2. Multi-Form Pokémon (${count} species)` : `## 2. 多形态宝可梦（共 ${count} 种）`);
       continue;
     }
     if (line.startsWith('## 3.')) {
@@ -1097,7 +1446,9 @@ function buildEvolutionsMd(rawText, isEn = false) {
           const toId = parsePokeRef(parts[1]);
           const fromOut = fromId ? `${pokeNameEnById(fromId)} (#${fromId})` : parts[0];
           const toOut = toId ? `${pokeNameEnById(toId)} (#${toId})` : parts[1];
-          out.push(`| ${fromOut} | ${toOut} | ${translateEvoCondCellEn(parts[2])} |`);
+          const edge = evoByPair.get(`${fromId}:${toId}`);
+          const condition = edge && (edge.weather || g.CONFIG.TIME_EVOLUTIONS[toId] || g.CONFIG.FLIP_EVOLUTIONS[toId] || DROP_ITEM_NOTE_EN[edge.item]) ? formatEvoCondEn(edge) : translateEvoCondCellEn(parts[2]);
+          out.push(`| ${fromOut} | ${toOut} | ${condition} |`);
           continue;
         }
       }
@@ -1118,6 +1469,14 @@ function buildEvolutionsMd(rawText, isEn = false) {
       }
     }
 
+    if (inEvo && line.startsWith('| ') && !line.startsWith('| ---')) {
+      const parts = line.split('|').slice(1, -1).map((part) => part.trim());
+      const edge = evoByPair.get(`${parsePokeRef(parts[0])}:${parsePokeRef(parts[1])}`);
+      if (edge && (edge.weather || g.CONFIG.TIME_EVOLUTIONS[edge.toId] || g.CONFIG.FLIP_EVOLUTIONS[edge.toId] || DROP_ITEM_NOTE[edge.item])) {
+        out.push(`| ${parts[0]} | ${parts[1]} | ${formatEvoCond(edge)} |`);
+        continue;
+      }
+    }
     line = line
       .replace('等级 1；{"party":223}', '队伍携带铁炮鱼时升级')
       .replace('等级 1；{"party":616}', '队伍携带小嘴蜗时升级')
@@ -1145,7 +1504,7 @@ function buildEvolutionsMd(rawText, isEn = false) {
               segs.push(`Hold ${DRIVE_EN_MAP[o.drive] || o.drive} (Techno Blast becomes ${typeMap[o.techno]?.en || o.techno})`);
             if (o.move) segs.push(`Signature Move: ${MOVES_EN_MAP[o.move] || o.move}`);
             if (o.moves) segs.push(`Signature Moves: ${o.moves.map((mv) => MOVES_EN_MAP[mv] || mv).join(', ')}`);
-            if (o.evo) segs.push(`Evolves: ${o.evo.map((e) => `${pokeNameEnById(e.to)} (Lv.${e.level})`).join(' / ')}`);
+            if (o.evo) segs.push(`Evolves: ${o.evo.map((e) => `${pokeNameEnById(e.to)} (${e.item ? itemEnMap[e.item] : `Lv.${e.level}`})`).join(' / ')}`);
             if (o.egg && !o.evo) segs.push('Inherited from egg');
             if (o.stats) {
               const st = o.stats;
@@ -1160,7 +1519,7 @@ function buildEvolutionsMd(rawText, isEn = false) {
               segs.push(`装备${DRIVE_ZH_MAP[o.drive] || o.drive}（高科技光炮转为${typeMap[o.techno]?.zh || o.techno}系）`);
             if (o.move) segs.push(`专属招式：${MOVES_ZH_MAP[o.move] || o.move}`);
             if (o.moves) segs.push(`专属招式：${o.moves.map((mv) => MOVES_ZH_MAP[mv] || mv).join('、')}`);
-            if (o.evo) segs.push(`升级进化：${o.evo.map((e) => `${pokeNameById(e.to)} (Lv.${e.level})`).join(' / ')}`);
+            if (o.evo) segs.push(`进化：${o.evo.map((e) => `${pokeNameById(e.to)} (${e.item ? itemNameZh(e.item) : `Lv.${e.level}`})`).join(' / ')}`);
             if (o.egg && !o.evo) segs.push('孵蛋继承形态');
             if (o.stats) {
               const st = o.stats;
@@ -1170,16 +1529,24 @@ function buildEvolutionsMd(rawText, isEn = false) {
             }
             condText = segs.length ? segs.join('；') : '独立特殊形态';
           }
-        } else if (condRaw === '-') {
+        } else if (condRaw === '-' && (Number(fid) === 42201 || Number(fid) === 42301)) {
           condText = isEn
             ? 'East Sea regional form (evolves from East Sea Shellos at Lv.30)'
             : '东海区域形态（由东海无壳海兔 Lv.30 进化）';
+        }
+        const mega = megaInfoById.get(Number(fid));
+        const note = formNotes.get(Number(fid));
+        if (mega) {
+          formZh = pokemonIndex[Number(fid)].formZh;
+          condText = isEn ? mega.sourcesEn.join('; ') : mega.sourcesZh.join('；');
+        } else if (note) {
+          condText = note[isEn ? 1 : 0];
         }
         if (isEn) {
           const baseId = parsePokeRef(base);
           const baseOut = baseId ? `${pokeNameEnById(baseId)} (#${baseId})` : base;
           const formEn = pokemonIndex[Number(fid)]?.formEn || zh2en(formZh);
-          const typesOut = types.split('/').map((t) => zh2en(t.trim())).join(' / ');
+          const typesOut = types.split('/').map((t) => typeMap[t.trim()]?.en || zh2en(t.trim())).join(' / ');
           out.push(`| ${fid} | ${baseOut} | ${formEn} | ${typesOut} | ${condText} |`);
         } else {
           out.push(`| ${fid} | ${base} | ${formZh} | ${types} | ${condText} |`);
@@ -1209,9 +1576,8 @@ for (const [srcRel, dstName, transform] of refTransforms) {
   }
 }
 
-// 完整图鉴大全数据（728 只全收录：分类、地区、精确捕获率、进化链、形态、神兽获取、原版引擎真实出没、高威力招式）
+// 完整图鉴大全数据：分类、地区、精确捕获率、进化链、形态、神兽获取、原版引擎真实出没、高威力招式
 {
-  const evosRaw = readJson('raw/evolutions.json');
   const lzRaw = readJson('raw/legend_zones.json');
   const storyRaw = readJson('raw/story.json');
   const movesRaw = readJson('raw/moves.json');
@@ -1295,14 +1661,21 @@ for (const [srcRel, dstName, transform] of refTransforms) {
     'plume-fossil': 566
   };
 
-  // monId -> Map(zhLabel -> { enLabel, priority })
+  const regionOrder = [...Object.keys(REGION_EN_MAP), 'other'];
+  const firstTownChapter = new Map();
+  const randomEggGifts = [];
+  // Keep both locales in the same record so habitat selection stays aligned.
   const habitatsByMon = new Map();
-  const addHabitat = (monId, labelZh, labelEn, priority = 2) => {
+  const addHabitat = (monId, labelZh, labelEn, priority, { region, route, isFriendSafari = false } = {}) => {
     if (!monId || !labelZh) return;
+    const chapter = Number(labelZh.match(/^Ch\.(\d+)/)?.[1]) || Infinity;
+    const chapterRegion = Number.isFinite(chapter) ? ST.CHAPTERS[chapter - 1].reg || 'kanto' : 'other';
     if (!habitatsByMon.has(monId)) habitatsByMon.set(monId, new Map());
     const m = habitatsByMon.get(monId);
     const prev = m.get(labelZh);
-    if (!prev || priority < prev.priority) m.set(labelZh, { en: labelEn || labelZh, priority });
+    if (!prev || priority < prev.priority) {
+      m.set(labelZh, { zh: labelZh, en: labelEn || labelZh, priority, chapter, region: region || chapterRegion, route, isFriendSafari });
+    }
   };
 
   for (let ci = 0; ci < (ST.CHAPTERS || []).length; ci++) {
@@ -1313,6 +1686,7 @@ for (const [srcRel, dstName, transform] of refTransforms) {
     for (const st of ch.steps || []) {
       const placeZh = tZh(st.name);
       const placeEn = tEn(st.name);
+      if (st.kind === 'heal' && !firstTownChapter.has(st.name)) firstTownChapter.set(st.name, chNo);
       if (st.kind === 'route') {
         if (st.wild) {
           const Aa = {
@@ -1326,17 +1700,28 @@ for (const [srcRel, dstName, transform] of refTransforms) {
             ch: ci,
             lv: st.lv || ST.routeBand(ci, routeIdx, routeSteps.length)
           };
-          const zp = g.Adventure.zonePool(Aa, ci, true) || [];
+          const isFriendSafari = Boolean(g.Adventure.isSafari?.(Aa));
+          const zp = getFullZonePool(g, Aa, ci);
           for (const row of zp) {
             if (!row?.id) continue;
             const when = Array.isArray(row.when) ? row.when : [];
-            const condText = when.length ? `（${when.map((w) => WHEN_ZH[w] || w).join('/')}）` : '';
-            const condTextEn = when.length ? ` (${when.map((w) => WHEN_EN[w] || w).join('/')})` : '';
-            addHabitat(row.id, `Ch.${chNo} ${placeZh}${condText}`, `Ch.${chNo} ${placeEn}${condTextEn}`, when.length ? 3 : 2);
+            const condPartsZh = when.map((w) => WHEN_ZH[w] || w);
+            const condPartsEn = when.map((w) => WHEN_EN[w] || w);
+            if (isFriendSafari) {
+              condPartsZh.unshift('每日单属性轮换');
+              condPartsEn.unshift('Daily single-type rotation');
+            }
+            const condText = condPartsZh.length ? `（${condPartsZh.join('/')}）` : '';
+            const condTextEn = condPartsEn.length ? ` (${condPartsEn.join('/')})` : '';
+            // Vivillon is resolved to the host time zone by zonePool. Its
+            // actual pattern-specific sources are generated above.
+            if (g.FORMS.baseOf(row.id) === 666) continue;
+            const route = `Ch.${chNo} ${placeZh}`;
+            addHabitat(row.id, `${route}${condText}`, `Ch.${chNo} ${placeEn}${condTextEn}`, when.length || isFriendSafari ? 3 : 2, { route, isFriendSafari });
           }
         }
         routeIdx++;
-      } else if (st.kind === 'static' && st.id) {
+      } else if (st.kind === 'static' && st.id && !st.nocatch) {
         const conds = [];
         const condsEn = [];
         if (st.night) {
@@ -1362,7 +1747,13 @@ for (const [srcRel, dstName, transform] of refTransforms) {
           );
         }
       } else if (st.kind === 'egg' && st.id) {
-        addHabitat(st.id, `Ch.${chNo} ${placeZh}（剧情赠蛋）`, `Ch.${chNo} ${placeEn} (Story Egg Gift)`, 1);
+        const labelZh = `Ch.${chNo} ${placeZh}（剧情赠蛋）`;
+        const labelEn = `Ch.${chNo} ${placeEn} (Story Egg Gift)`;
+        if (Array.isArray(st.id)) {
+          randomEggGifts.push({ ids: st.id, labelZh, labelEn });
+        } else {
+          addHabitat(st.id, labelZh, labelEn, 1);
+        }
       }
 
       // 刷图掉落特殊蛋（玛纳霏 / 燃烧虫）
@@ -1410,17 +1801,33 @@ for (const [srcRel, dstName, transform] of refTransforms) {
       }
 
       if (st.gift) {
+        const { gift } = st;
         const ids = [
-          ...(st.gift.choices || []),
-          ...(st.gift.id ? [st.gift.id] : []),
-          ...(st.gift.items || []).map((it) => FOSSIL_MON[it]).filter(Boolean)
+          ...(gift.choices || []),
+          ...(gift.id ? [gift.id] : []),
+          ...(gift.items || []).map((it) => FOSSIL_MON[it]).filter(Boolean)
         ];
-        const baseTag = st.gift.items?.length
+        let baseTag = gift.items?.length
           ? (chNo === 2 ? '获取化石，Ch.7 红莲岛实验室复活' : '化石复活')
           : '剧情赠送';
-        const baseTagEn = st.gift.items?.length
+        let baseTagEn = gift.items?.length
           ? (chNo === 2 ? 'Fossil, revive at Ch.7 Cinnabar Lab' : 'Fossil Revival')
           : 'Story Gift';
+        const choiceCount = gift.choices?.length || gift.items?.length || 0;
+        if (choiceCount > 1) {
+          const pickZh = choiceCount === 2 ? '二选一' : choiceCount === 3 ? '三选一' : `${choiceCount}选一`;
+          const pickEn = `Pick 1 of ${choiceCount}`;
+          if (gift.items?.length || gift.key.startsWith('fossil')) {
+            baseTag = chNo === 2 ? `获取化石·${pickZh}，Ch.7 红莲岛实验室复活` : `化石${pickZh}`;
+            baseTagEn = chNo === 2 ? `Fossil · ${pickEn}, revive at Ch.7 Cinnabar Lab` : `Fossil · ${pickEn}`;
+          } else if (/^starter(?:-(?:johto|hoenn|sinnoh|unova|kalos))?$/.test(gift.key)) {
+            baseTag = `初始御三家·${pickZh}`;
+            baseTagEn = `Starter · ${pickEn}`;
+          } else {
+            baseTag = `剧情赠送·${pickZh}`;
+            baseTagEn = `Story Gift · ${pickEn}`;
+          }
+        }
         const badgeNote = st.badge
           ? `，需通关${tZh(st.badge).replace(/冠军|大师/g, '')}联盟`
           : '';
@@ -1430,7 +1837,7 @@ for (const [srcRel, dstName, transform] of refTransforms) {
         for (const id of ids) {
           addHabitat(id, `Ch.${chNo} ${placeZh}（${baseTag}${badgeNote}）`, `Ch.${chNo} ${placeEn} (${baseTagEn}${badgeNoteEn})`, 1);
         }
-        if (st.gift.key === 'starter') {
+        if (gift.key === 'starter') {
           addHabitat(
             25,
             `Ch.${chNo} ${placeZh}（隐藏初始，选御三家时按 Esc 领取）`,
@@ -1465,7 +1872,8 @@ for (const [srcRel, dstName, transform] of refTransforms) {
           for (const idStr of Object.keys(pool || {})) {
             const pid = Number(idStr);
             if (Number.isInteger(pid)) {
-              addHabitat(pid, `Ch.${chNo} ${placeZh}（${wZh}现象遭遇）`, `Ch.${chNo} ${placeEn} (${wEn} Phenomenon)`, 3);
+              const route = `Ch.${chNo} ${placeZh}`;
+              addHabitat(pid, `${route}（${wZh}现象遭遇）`, `Ch.${chNo} ${placeEn} (${wEn} Phenomenon)`, 3, { route });
             }
           }
         }
@@ -1492,7 +1900,7 @@ for (const [srcRel, dstName, transform] of refTransforms) {
     for (const idStr of Object.keys(pInfo?.pool || {})) {
       const pid = Number(idStr);
       if (Number.isInteger(pid)) {
-        addHabitat(pid, `合众地区道路（现象遭遇·${kindZh}）`, `Unova Routes (Phenomenon · ${kindEn})`, 3);
+        addHabitat(pid, `合众地区道路（现象遭遇·${kindZh}）`, `Unova Routes (Phenomenon · ${kindEn})`, 3, { region: 'unova' });
       }
     }
   }
@@ -1503,7 +1911,7 @@ for (const [srcRel, dstName, transform] of refTransforms) {
     const casEn = tEn(cas.name);
     for (const pr of cas.prizes || []) {
       if (pr?.id) {
-        addHabitat(pr.id, `${casZh}（${pr.price} 代币兑换）`, `${casEn} (${pr.price.toLocaleString()} Coins)`, 2);
+        addHabitat(pr.id, `${casZh}（${pr.price} 代币兑换）`, `${casEn} (${pr.price.toLocaleString()} Coins)`, 2, { region: cas.regions?.[0] });
       }
     }
   }
@@ -1526,56 +1934,60 @@ for (const [srcRel, dstName, transform] of refTransforms) {
     }
   }
 
-  for (const trades of Object.values(storyRaw.TOWN_TRADES || {})) {
-    for (const trItem of Array.isArray(trades) ? trades : []) {
-      if (trItem?.get) {
-        addHabitat(
-          trItem.get,
-          `城镇 NPC 交换（用 ${pokeNameById(trItem.give)}）`,
-          `Town NPC Trade (for ${pokeNameEnById(trItem.give)})`,
-          1
-        );
-      }
+  // The casino guide uses the full encounter list in its original priority order.
+  const casinoSourcesByMon = new Map();
+  for (const { prizes } of g.CONFIG.CASINOS || []) {
+    for (const { id } of prizes) {
+      const sources = [...(habitatsByMon.get(id)?.values() || [])];
+      casinoSourcesByMon.set(id, sources.sort((a, b) => a.priority - b.priority));
     }
   }
 
-  const wildPlacesByMon = new Map();
-  const wildPlacesEnByMon = new Map();
-  for (const [mid, entries] of habitatsByMon.entries()) {
-    const sorted = [...entries.entries()].sort((a, b) => a[1].priority - b[1].priority);
-    wildPlacesByMon.set(mid, sorted.map(([lbl]) => lbl));
-    wildPlacesEnByMon.set(mid, sorted.map(([, val]) => val.en));
+  // A random story egg supplements the standard breeding source.
+  for (const { ids, labelZh, labelEn } of randomEggGifts) {
+    for (const id of ids) addHabitat(id, labelZh, labelEn, 1);
+  }
+
+  for (const [town, trades] of Object.entries(storyRaw.TOWN_TRADES || {})) {
+    const chapter = firstTownChapter.get(town);
+    const prefix = chapter ? `Ch.${chapter} ` : '';
+    for (const [give, get] of trades) {
+      addHabitat(
+        get,
+        `${prefix}${tZh(town)}（NPC 交换·用 ${pokeNameById(give)}）`,
+        `${prefix}${tEn(town)} (NPC Trade for ${pokeNameEnById(give)})`,
+        1
+      );
+    }
+  }
+
+  const dexHabitatsByMon = new Map();
+  for (const [mid, entries] of habitatsByMon) {
+    const sorted = [...entries.values()].sort((a, b) =>
+      regionOrder.indexOf(a.region) - regionOrder.indexOf(b.region) ||
+      a.priority - b.priority || a.chapter - b.chapter
+    );
+    const unconditionalRoutes = new Set(sorted.filter(({ route, priority }) => route && priority === 2).map(({ route }) => route));
+    const wildCountByRegion = new Map();
+    const selected = sorted.filter(({ region, priority, route, isFriendSafari }) => {
+      if (priority < 2 || (!route && priority === 2)) return true;
+      if (priority === 3 && unconditionalRoutes.has(route)) return false;
+      if (isFriendSafari) return true;
+      const count = wildCountByRegion.get(region) || 0;
+      if (count >= 4) return false;
+      wildCountByRegion.set(region, count + 1);
+      return true;
+    });
+    dexHabitatsByMon.set(mid, selected);
   }
 
   // 进化链正反向映射（为刷图掉落进化道具补全掉落概率）
-  const DROP_ITEM_NOTE = {
-    'deep-sea-tooth': '（Ch.34 弃船刷图掉落，掉落率 10%）',
-    'deep-sea-scale': '（Ch.41 海底刷图掉落，掉落率 10%）',
-    'prism-scale': '（Ch.40 冰之间刷图掉落，掉落率 10%）'
-  };
-  const DROP_ITEM_NOTE_EN = {
-    'deep-sea-tooth': ' (Ch.34 Abandoned Ship drop, 10%)',
-    'deep-sea-scale': ' (Ch.41 Underwater drop, 10%)',
-    'prism-scale': ' (Ch.40 Ice Room drop, 10%)'
-  };
   const evoFromMap = new Map();
   const evoToMap = new Map();
-  const formatEvoCond = (e) => {
-    const dropNote = e.item && DROP_ITEM_NOTE[e.item] ? DROP_ITEM_NOTE[e.item] : '';
-    if (e.itemNameZh) return `道具：${e.itemNameZh}${dropNote}`;
-    if (e.item) return `道具：${tZh(e.item)}${dropNote}`;
-    if (e.party) return `队伍携带${pokeNameById(e.party)}时升级`;
-    if (e.level) return `Lv.${e.level}`;
-    return '特殊条件';
-  };
-  const formatEvoCondEn = (e) => {
-    const dropNote = e.item && DROP_ITEM_NOTE_EN[e.item] ? DROP_ITEM_NOTE_EN[e.item] : '';
-    if (e.item) return `Item: ${itemEnMap[e.item] || tEn(e.item)}${dropNote}`;
-    if (e.party) return `Level up with ${pokeNameEnById(e.party)} in party`;
-    if (e.level) return `Lv.${e.level}`;
-    return 'Special condition';
-  };
-  for (const e of evosRaw.list || []) {
+  const vivillonEvo = evosRaw.list.find((e) => e.toId === 666);
+  const vivillonEvos = g.FORMS.formsOf(666).filter((id) => id !== 666 && !raidVivillon.includes(id))
+    .map((id) => ({ ...vivillonEvo, toId: id }));
+  for (const e of [...evosRaw.list, ...vivillonEvos]) {
     const cond = formatEvoCond(e);
     const condEn = formatEvoCondEn(e);
     if (!evoToMap.has(e.fromId)) evoToMap.set(e.fromId, []);
@@ -1699,7 +2111,8 @@ for (const [srcRel, dstName, transform] of refTransforms) {
     if (num <= 251) return 'johto';
     if (num <= 386) return 'hoenn';
     if (num <= 493) return 'sinnoh';
-    return 'unova';
+    if (num <= 649) return 'unova';
+    return 'kalos';
   };
 
   const formatFormNote = (p) => {
@@ -1743,15 +2156,19 @@ for (const [srcRel, dstName, transform] of refTransforms) {
     if (p.id === 49312) nameZh = '阿尔宙斯（岩石）';
     if (p.id === 90025) nameZh = '皮卡丘（特别个体）';
     if (p.id === 90125) nameZh = '圣诞皮卡丘';
+    if (p.id === 90225) nameZh = '插画家皮卡丘';
     nameZh = cleanFormName(nameZh)
       .replace(/^酋雷姆[（(](暗黑酋雷姆|焰白酋雷姆)[）)]$/, '$1');
 
     const nameEn = pokemonIndex[p.id]?.nameEn || p.nameEn || nameZh;
+    if (g.FORMS.isMega(p.id) || p.id === 17201) nameZh = pokeNameById(p.id);
+    const megaInfo = megaInfoById.get(p.id);
+    const formSources = formNotes.get(p.id);
     const enMonEntry = i18nEnData.pokemon?.[p.num];
 
     const isRoam = roamingSet.has(p.id);
     const isLegOrMyth = Boolean(p.legendary || p.mythical);
-    const cat = p.isUnown
+    const cat = megaInfo ? 'mega' : p.isUnown
       ? 'unown'
       : p.isForm || p.unique
         ? 'form'
@@ -1764,7 +2181,10 @@ for (const [srcRel, dstName, transform] of refTransforms) {
     const rawRate = p.captureRate ?? 45;
     let catchPct = Math.round(Math.min(CAP_MAX, (rawRate * CAP_BONUS) / 255) * 10000) / 100;
     let catchKind = 'wild';
-    if (isRoam) {
+    if (megaInfo) {
+      catchKind = 'mega';
+      catchPct = 0;
+    } else if (isRoam) {
       catchPct = Math.round(ROAM_CATCH * 10000) / 100;
       catchKind = 'roaming';
     } else if (isLegOrMyth) {
@@ -1773,18 +2193,28 @@ for (const [srcRel, dstName, transform] of refTransforms) {
     }
 
     const isSpecialMon = Boolean(g.SPECIALS?.has?.(p.id) || p.id >= 90000);
-    let habitats = isSpecialMon
-      ? [...(wildPlacesByMon.get(p.id) || [])].slice(0, 3)
-      : [...(wildPlacesByMon.get(p.id) || wildPlacesByMon.get(p.num) || [])].slice(0, 3);
-    let habitatsEn = isSpecialMon
-      ? [...(wildPlacesEnByMon.get(p.id) || [])].slice(0, 3)
-      : [...(wildPlacesEnByMon.get(p.id) || wildPlacesEnByMon.get(p.num) || [])].slice(0, 3);
+    const ownHabitats = dexHabitatsByMon.get(p.id);
+    const sources = ownHabitats || (!isSpecialMon && !formSources ? dexHabitatsByMon.get(p.num) : undefined) || [];
+    let habitats = sources.map(({ zh }) => zh);
+    let habitatsEn = sources.map(({ en }) => en);
     if (p.id === 90025 && habitats.length === 0) {
       habitats = ['非正常捕获流程（Unique 特殊个体，不可野生刷新/孵蛋/交易）'];
       habitatsEn = ['Not obtainable normally (Unique special form; no wild spawns, breeding, or trading)'];
     } else if (p.id === 90125 && habitats.length === 0) {
       habitats = ['降临节日历限定（12月1日~24日登录开启，锁非闪、不可孵蛋/交易）'];
       habitatsEn = ['Advent Calendar exclusive (Dec 1–24 login gift; shiny-locked, unbreedable & untradeable)'];
+    } else if (p.id === 90225 && habitats.length === 0) {
+      habitats = ['Discord 表情包大赛优胜者专属（Unique 特殊个体，不可野生刷新/孵蛋/交易）'];
+      habitatsEn = ['Discord Emote Contest winner exclusive (Unique special form; no wild spawns, breeding, or trading)'];
+    }
+    if (megaInfo) {
+      habitats = megaInfo.sourcesZh;
+      habitatsEn = megaInfo.sourcesEn;
+    } else if (formSources) {
+      // These forms have specific acquisition rules; exclude inherited base habitats.
+      habitats = [...(p.id === 17201 ? [] : habitats), formSources[0]];
+      habitatsEn = [...(p.id === 17201 ? [] : habitatsEn), formSources[1]];
+      if (evoFromMap.has(p.id) && !ownHabitats) catchKind = 'evo';
     }
     if (catchKind === 'wild' && habitats.length === 0 && evoFromMap.has(p.id)) {
       catchKind = 'evo';
@@ -1930,19 +2360,28 @@ for (const [srcRel, dstName, transform] of refTransforms) {
       evoTo: evoToMap.get(p.id) || [],
       habitats,
       habitatsEn,
-      legendInfo: legendInfoMap.get(p.id) || (isLegOrMyth ? legendInfoMap.get(p.num) : null) || null,
+      legendInfo: megaInfo ? null : legendInfoMap.get(p.id) || (isLegOrMyth ? legendInfoMap.get(p.num) : null) || null,
+      ...(megaInfo ? { megaInfo } : {}),
       formNote:
+        megaInfo ? (megaInfo.raid ? megaInfo.sourcesZh.join('；') : `使用${megaInfo.stoneZh}使${pokeNameById(p.num)}超级进化（普通与闪光进化石分别对应普通与闪光个体）。`) :
+        formSources ? formSources[0] :
         p.id === 90025
           ? '特别个体（无法进化、不可孵蛋/交易）'
           : p.id === 90125
             ? '降临节日历限定（无法进化、锁非闪、不可孵蛋/交易）'
-            : formatFormNote(p),
+            : p.id === 90225
+              ? '表情包大赛优胜者专属（无法进化、锁非闪、不可孵蛋/交易）'
+              : formatFormNote(p),
       formNoteEn:
+        megaInfo ? (megaInfo.raid ? megaInfo.sourcesEn.join('; ') : `Use ${megaInfo.stoneEn} to Mega Evolve ${pokeNameEnById(p.num)}. Normal and shiny stones match normal and shiny Pokémon respectively.`) :
+        formSources ? formSources[1] :
         p.id === 90025
           ? 'Special Form (cannot evolve, breed, or trade)'
           : p.id === 90125
             ? 'Advent Calendar Exclusive (cannot evolve, shiny-locked, untradeable)'
-            : formatFormNoteEn(p),
+            : p.id === 90225
+              ? 'Emote Contest Exclusive (cannot evolve, shiny-locked, untradeable)'
+              : formatFormNoteEn(p),
       topMoves: topMoves.map(({ lv, nameZh: mn, nameEn: mne, type, typeZh, typeEn, power }) => ({
         lv,
         nameZh: mn,
@@ -2090,7 +2529,8 @@ for (const [srcRel, dstName, transform] of refTransforms) {
     Plaine: '标准徽章',
     Dynamo: '电力徽章',
     'Pavé': '铺石徽章',
-    Volt: '伏特徽章'
+    Volt: '伏特徽章',
+    Tension: '电压徽章'
   };
   const ACHIEVE_REGIONS = new Set(['kanto', 'unova']);
   const casinos = (g.CONFIG.CASINOS || []).map((c) => {
@@ -2099,8 +2539,9 @@ for (const [srcRel, dstName, transform] of refTransforms) {
     let sumCoins = 0;
     let exclusiveCoins = 0;
     const prizes = (c.prizes || []).map((pr) => {
-      const habs = wildPlacesByMon.get(pr.id) || [];
-      const habsEn = wildPlacesEnByMon.get(pr.id) || [];
+      const sources = casinoSourcesByMon.get(pr.id) || [];
+      const habs = sources.map(({ zh }) => zh);
+      const habsEn = sources.map(({ en }) => en);
       const hasSeasonOnly = habs.length > 0 && habs.every((h) => /仅[春夏秋冬]/.test(h));
       let tag = 'wild';
       let tagLabel = '野外可抓（可省）';

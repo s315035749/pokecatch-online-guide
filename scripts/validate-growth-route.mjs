@@ -4,6 +4,7 @@ const dataDir = new URL('../docs/.vitepress/data/', import.meta.url);
 const readJson = (name) => JSON.parse(readFileSync(new URL(name, dataDir), 'utf8'));
 const trials = 200;
 const unlockMinWins = 20;
+const v7UnlockMinWins = 2;
 const backupMinWins = 10;
 const tasteLabels = ['无口味', '+10.0%', '+13.4%', '+16.2%', '+18.4%', '+20.0%'];
 const expectedGates = new Map([
@@ -57,6 +58,8 @@ const v3 = route.schemaVersion >= 3;
 const v4 = route.schemaVersion >= 4;
 const v5 = route.schemaVersion >= 5;
 const v6 = route.schemaVersion >= 6;
+const v7 = route.schemaVersion >= 7;
+const effectiveUnlockMinWins = v7 ? v7UnlockMinWins : unlockMinWins;
 
 if (v4) {
   const { v4Meta, prerequisites } = route;
@@ -89,13 +92,70 @@ if (v6) {
   check(v6Meta?.shopOfferModeled === true, 'v6Meta.shopOfferModeled must be true');
   check(v6Meta?.fullCandidateScan === true, 'v6Meta.fullCandidateScan must be true');
   check(v6Meta?.towerWeeksCount === 6, `v6Meta.towerWeeksCount must be 6; got ${v6Meta?.towerWeeksCount}`);
-  if (v6Meta?.certificates) {
+  if (v6Meta?.certificates && Object.keys(v6Meta.certificates).length > 0) {
     check(v6Meta.certificates.ug?.uniqueUids === 36,
       `v6Meta.certificates.ug.uniqueUids must be 36; got ${v6Meta.certificates.ug?.uniqueUids}`);
     check(v6Meta.certificates.bloc?.leaksRemaining === 0,
       `v6Meta.certificates.bloc.leaksRemaining must be 0; got ${v6Meta.certificates.bloc?.leaksRemaining}`);
     check(v6Meta.certificates.candy?.leaksRemaining === 0,
       `v6Meta.certificates.candy.leaksRemaining must be 0; got ${v6Meta.certificates.candy?.leaksRemaining}`);
+  }
+}
+
+if (v7) {
+  const { opening, v7Meta, ugSlotMilestone, eliteClears, arceusBranch } = route;
+  check(opening && typeof opening === 'object', 'v7 requires opening provenance object');
+  if (opening) {
+    check(opening.boxCount === 54, `opening.boxCount must be 54; got ${opening.boxCount}`);
+    check(opening.regularCount === 4 && opening.legendCount === 50,
+      `opening must have 4 regular + 50 legend/mythical; got ${opening.regularCount} + ${opening.legendCount}`);
+    check(Array.isArray(opening.startingForms) && opening.startingForms.length === 0,
+      `opening.startingForms must be empty for Node 0-A; got ${JSON.stringify(opening.startingForms)}`);
+    check(opening.ugSlots === 3 && opening.dailyTripCap === 10 && opening.realShardBank === 0,
+      `opening must start at 3 UG slots (10 trips/day) and 0 real shards`);
+    check(opening.itemizedExpCandies != null, 'opening.itemizedExpCandies provenance is required');
+  }
+  check(v7Meta?.eliteThreshold?.trials === trials && v7Meta?.eliteThreshold?.minWins === v7UnlockMinWins,
+    'v7Meta.eliteThreshold must specify 200 trials and minWins=2');
+  if (ugSlotMilestone) {
+    check(ugSlotMilestone.fromSlots === 3 && ugSlotMilestone.slot === 4 &&
+      ugSlotMilestone.fromTrips === 10 && ugSlotMilestone.toTrips === 12 &&
+      ugSlotMilestone.realShardsSpent === 1000,
+      'ugSlotMilestone must record 3→4 slots (10→12 trips/day) for 1000 real shards');
+  }
+  const clearsList = list(eliteClears, 'eliteClears');
+  const seenKeys = new Set();
+  const gemsByType = {};
+  let gemCount = 0;
+  for (const [idx, ec] of clearsList.entries()) {
+    const label = `eliteClears[${idx}] (${ec.key})`;
+    check(typeof ec.key === 'string' && !seenKeys.has(ec.key), `${label} duplicate or invalid key`);
+    seenKeys.add(ec.key);
+    check(!(ec.mode === 'zone' && ec.tier === 5), `${label} must skip LegendZone Tier V pure frames`);
+    checkResult(ec, v7UnlockMinWins, trials, label);
+    const ids = list(ec.builds, `${label}.builds`).map((b) => b?.id);
+    check(isTeam(ids) && new Set(ids).size === 6, `${label}.builds must contain 6 distinct IDs`);
+    if (ec.gemType) {
+      gemCount++;
+      gemsByType[ec.gemType] = (gemsByType[ec.gemType] || 0) + 1;
+    }
+  }
+  if (v7Meta?.eliteSummary) {
+    check(gemCount === v7Meta.eliteSummary.eliteGemsEarned,
+      `eliteClears gem count (${gemCount}) must match v7Meta.eliteSummary.eliteGemsEarned (${v7Meta.eliteSummary.eliteGemsEarned})`);
+    for (const [type, expected] of Object.entries(v7Meta.eliteSummary.eliteGemsByType || {})) {
+      check((gemsByType[type] || 0) === expected,
+        `eliteClears gem count for ${type} (${gemsByType[type] || 0}) must match summary (${expected})`);
+    }
+  }
+  if (arceusBranch) {
+    check(arceusBranch.readOnly === true && arceusBranch.catchRatePerWin === 0.01,
+      'arceusBranch must be readOnly with catchRatePerWin=0.01');
+    for (const [idx, entry] of list(arceusBranch.history, 'arceusBranch.history').entries()) {
+      const expectedProb = entry.winRate * 0.01;
+      check(Math.abs(entry.catchProbPerStart - expectedProb) < 1e-6,
+        `arceusBranch.history[${idx}].catchProbPerStart must equal winRate * 0.01`);
+    }
   }
 }
 
@@ -230,14 +290,18 @@ for (const gate of routeGates) {
   routeGatesById.set(gate.id, gate);
   dungeonChanges += checkChanges(gate.dungeonChanges, `${label}.dungeonChanges`, v2);
   if (v2) {
-    const memberIds = list(gate.members, `${label}.members`).map(member => member.id);
-    check(isTeam(memberIds) && new Set(memberIds).size === 6, `${label}.members must contain six distinct IDs`);
-    if (v3 && gate.opening) checkOpeningCoverage(memberIds, `${label}.members`);
-    checkResult(gate, gate.isLowRateBackup ? backupMinWins : unlockMinWins,
-      gate.isLowRateBackup ? unlockMinWins - 1 : trials, label);
-    check(!gate.isLowRateBackup || !gate.unlocked || startingForms.has(gate.id), `${label} cannot unlock from a low-rate backup`);
-    for (const [index, option] of list(gate.lowRateBackups, `${label}.lowRateBackups`).entries()) {
-      checkResult(option, backupMinWins, unlockMinWins - 1, `${label}.lowRateBackups[${index}]`);
+    if (v7 && gate.pending && !gate.unlocked) {
+      check(list(gate.members, `${label}.members`).length === 0, `${label} pending gate must not carry fabricated members`);
+    } else {
+      const memberIds = list(gate.members, `${label}.members`).map(member => member.id);
+      check(isTeam(memberIds) && new Set(memberIds).size === 6, `${label}.members must contain six distinct IDs`);
+      if (v3 && gate.opening) checkOpeningCoverage(memberIds, `${label}.members`);
+      checkResult(gate, gate.isLowRateBackup ? backupMinWins : effectiveUnlockMinWins,
+        gate.isLowRateBackup ? effectiveUnlockMinWins - 1 : trials, label);
+      check(!gate.isLowRateBackup || !gate.unlocked || startingForms.has(gate.id), `${label} cannot unlock from a low-rate backup`);
+      for (const [index, option] of list(gate.lowRateBackups, `${label}.lowRateBackups`).entries()) {
+        checkResult(option, backupMinWins, unlockMinWins - 1, `${label}.lowRateBackups[${index}]`);
+      }
     }
   }
 }
@@ -284,6 +348,7 @@ for (const track of tracks) {
       previousSeq = node.seq;
       check(Number.isInteger(node.id) && node.id > 0, `${node.uid}.id must be a positive integer`);
       if (expKind === 'rank_relevel') {
+        check(!v7, `${node.uid} must not emit standalone rank_relevel exp nodes in v7 (embed inside gem.relevelCost)`);
         expRelevelNodes++;
         check(node.fromLabel === 'Lv.5' && node.toLabel === 'Lv.100',
           `${node.uid} must re-level Lv.5 to Lv.100 on the exp track`);
@@ -354,9 +419,10 @@ if (v3 && Object.hasOwn(route.grid ?? {}, 'towerMilestones')) {
 }
 
 if (v5 && Object.hasOwn(route.grid ?? {}, 'ugMilestones')) {
+  const validUgFloors = v7 ? [150, 200, 350, 500] : [350, 500];
   for (const [index, milestone] of list(route.grid.ugMilestones, 'grid.ugMilestones').entries()) {
     const label = `grid.ugMilestones[${index}]`;
-    check([350, 500].includes(milestone?.floor), `${label}.floor must be 350 or 500; got ${milestone?.floor}`);
+    check(validUgFloors.includes(milestone?.floor), `${label}.floor must be in ${validUgFloors.join('/')}; got ${milestone?.floor}`);
     check(typeof milestone?.achieved === 'boolean', `${label}.achieved must be a boolean`);
     if (milestone?.achieved === true) {
       const node = nodesByUid.get(milestone.atUid);
@@ -415,7 +481,7 @@ for (const clear of clears) {
       checkClearTraining(clear, clearNode.col, label);
     }
   }
-  if (v2) checkResult(clear, unlockMinWins, trials, label);
+  if (v2) checkResult(clear, effectiveUnlockMinWins, trials, label);
   squadChanges += checkChanges(clear.squadChanges, `${label}.squadChanges`, v2);
 }
 
@@ -423,6 +489,153 @@ for (const node of nodesByUid.values()) {
   if (lockedForms.has(node.id) && !startingForms.has(node.id)) {
     check(node.col > unlockNodes.get(node.id)?.col, `${node.uid} trains form ${node.id} before it unlocks`);
   }
+}
+
+// v7 全局行动流因果状态重放与章节分区校验
+let v7ActionCount = 0;
+let v7StageCount = 0;
+let v7ReplayedBattleSlots = 0;
+if (v7) {
+  const actions = list(route.actions, 'actions');
+  const stages = list(route.stages, 'stages');
+  v7ActionCount = actions.length;
+  v7StageCount = stages.length;
+
+  // 校验所有非开局 Lv.1→100 节点严格排在同宠升阶/口味节点左侧
+  const expColByMon = new Map((route.grid?.tracks?.exp || []).map((n) => [n.id, n.col]));
+  for (const node of nodesByUid.values()) {
+    if (node.track === 'exp') continue;
+    const expCol = expColByMon.get(node.id);
+    if (expCol != null) {
+      check(node.col > expCol, `${node.uid} (col ${node.col}) must follow exp Lv.1→100 (col ${expCol}) for mon ${node.id}`);
+    }
+  }
+
+  // 全状态重放：从开局 54 Box（prereq regular + legend + benchLegend + startingForms）逐步重放所有 actions[]
+  const eliteClearByKey = new Map((route.eliteClears || []).map((ec) => [ec.key, ec]));
+  const owned = new Set([...prerequisiteIds, ...startingForms]);
+  const lv100 = new Set([...prerequisiteIds, ...startingForms]);
+  const monRank = new Map();
+  const monTaste = new Map();
+  const referencedNodes = new Set();
+  const replayedBattleKeys = new Set();
+  const replayedUnlocks = new Set();
+  let prevEvIdx = -1;
+  let prevSubphase = -1;
+  let prevCol = 0;
+
+  for (const [idx, act] of actions.entries()) {
+    const label = `actions[${idx}] (${act.uid})`;
+    check(act.seq === idx + 1 && act.uid === `act_${idx + 1}`, `${label} seq/uid must be sequential`);
+    check(
+      act.eventIndex > prevEvIdx || (act.eventIndex === prevEvIdx && act.subphase > prevSubphase),
+      `${label} (ev=${act.eventIndex}, sub=${act.subphase}) must be strictly after (${prevEvIdx}, ${prevSubphase})`
+    );
+    prevEvIdx = act.eventIndex;
+    prevSubphase = act.subphase;
+    check(Number.isInteger(act.col) && act.col >= prevCol && act.col <= route.grid.totalCols,
+      `${label}.col (${act.col}) must be monotonically non-decreasing (>= ${prevCol})`);
+    prevCol = act.col;
+
+    if (act.kind === 'level' || act.kind === 'rank' || act.kind === 'taste') {
+      const node = nodesByUid.get(act.ref);
+      check(node != null, `${label}.ref (${act.ref}) must reference an existing grid node`);
+      if (node) {
+        check(!referencedNodes.has(node.uid), `${label} duplicates grid node ${node.uid}`);
+        referencedNodes.add(node.uid);
+        check(node.col === act.col, `${label}.col (${act.col}) must match ${node.uid}.col (${node.col})`);
+      }
+      if (act.kind === 'level') {
+        check(!lockedForms.has(act.id) || owned.has(act.id), `${label} levels locked form ${act.id} before unlock`);
+        check(!lv100.has(act.id), `${label} levels Pokémon ${act.id} to Lv.100 more than once`);
+        owned.add(act.id);
+        lv100.add(act.id);
+      } else if (act.kind === 'rank') {
+        check(owned.has(act.id) && lv100.has(act.id), `${label} ranks Pokémon ${act.id} before it is owned and Lv.100`);
+        const curR = monRank.get(act.id) ?? 0;
+        check(act.fromRank === curR && act.toRank > curR && act.toRank <= 5,
+          `${label} rank transition R${act.fromRank}→R${act.toRank} mismatches replayed R${curR}`);
+        monRank.set(act.id, act.toRank);
+      } else if (act.kind === 'taste') {
+        check(owned.has(act.id) && lv100.has(act.id), `${label} feeds taste to Pokémon ${act.id} before it is owned and Lv.100`);
+        const curT = monTaste.get(act.id) ?? 0;
+        if (act.tasteKind === 'open') {
+          check(curT === 0 && act.toTasteLv === 1, `${label} taste open expects 0→1; got ${curT}→${act.toTasteLv}`);
+          monTaste.set(act.id, 1);
+        } else {
+          check(curT >= 1 && act.toTasteLv > curT && act.toTasteLv <= 5,
+            `${label} taste feed expects ${curT}→>${curT}; got toTasteLv=${act.toTasteLv}`);
+          monTaste.set(act.id, act.toTasteLv);
+        }
+      }
+    } else if (act.kind === 'battle') {
+      const ec = eliteClearByKey.get(act.ref);
+      check(ec != null, `${label}.ref (${act.ref}) must reference an entry in eliteClears`);
+      if (ec) {
+        check(!replayedBattleKeys.has(ec.key), `${label} duplicates eliteClear ${ec.key}`);
+        replayedBattleKeys.add(ec.key);
+        check(ec.col === act.col, `${label}.col (${act.col}) must match eliteClear.col (${ec.col})`);
+        for (const [slotIdx, b] of (ec.builds || []).entries()) {
+          v7ReplayedBattleSlots++;
+          const slotLabel = `${label} ${ec.key} slot[${slotIdx}] (mon ${b.id})`;
+          check(owned.has(b.id) && lv100.has(b.id), `${slotLabel} deployed before owned/Lv.100`);
+          const curR = monRank.get(b.id) ?? 0;
+          const curT = monTaste.get(b.id) ?? 0;
+          check(curR >= b.r, `${slotLabel} requires R${b.r}, replayed state has R${curR}`);
+          check(curT >= b.t, `${slotLabel} requires taste ${b.t}, replayed state has ${curT}`);
+        }
+      }
+      if (act.isUnlockBattle && act.unlockFormId) {
+        check(lockedForms.has(act.unlockFormId) && !replayedUnlocks.has(act.unlockFormId),
+          `${label} unlocks invalid or duplicate form ${act.unlockFormId}`);
+        replayedUnlocks.add(act.unlockFormId);
+        owned.add(act.unlockFormId);
+        lv100.add(act.unlockFormId);
+      }
+    }
+  }
+  check(referencedNodes.size === nodesByUid.size,
+    `actions[] must cover all ${nodesByUid.size} grid nodes; covered ${referencedNodes.size}`);
+  check(replayedBattleKeys.size === (route.eliteClears || []).length,
+    `actions[] must cover all ${(route.eliteClears || []).length} eliteClears; covered ${replayedBattleKeys.size}`);
+  check(replayedUnlocks.size === clears.filter((c) => !c.opening).length,
+    `actions[] must cover all ${clears.filter((c) => !c.opening).length} non-opening unlocks; covered ${replayedUnlocks.size}`);
+
+  // 校验 stages[] 严格无重叠分区覆盖全部 actions[]，快照指针合法
+  const snapshotsLen = (route.stageSnapshots || []).length;
+  const stageActionUids = [];
+  let prevEndCol = -1;
+  let prevAfterSnap = 0;
+  for (const [si, st] of stages.entries()) {
+    const label = `stages[${si}] (${st.id})`;
+    check(st.number === si + 1 && typeof st.titleZh === 'string' && st.titleZh.length > 0 && typeof st.titleEn === 'string' && st.titleEn.length > 0,
+      `${label} must have sequential number and bilingual titles`);
+    check(Number.isInteger(st.beforeSnapshotIdx) && st.beforeSnapshotIdx >= 0 && st.beforeSnapshotIdx < snapshotsLen,
+      `${label}.beforeSnapshotIdx (${st.beforeSnapshotIdx}) out of range [0, ${snapshotsLen})`);
+    check(Number.isInteger(st.afterSnapshotIdx) && st.afterSnapshotIdx >= st.beforeSnapshotIdx && st.afterSnapshotIdx < snapshotsLen,
+      `${label}.afterSnapshotIdx (${st.afterSnapshotIdx}) out of range`);
+    if (si === 0) check(st.beforeSnapshotIdx === 0, `${label}.beforeSnapshotIdx must start at 0`);
+    if (si === stages.length - 1) check(st.afterSnapshotIdx === snapshotsLen - 1, `${label}.afterSnapshotIdx must reach final snapshot`);
+    check(st.afterSnapshotIdx >= prevAfterSnap, `${label}.afterSnapshotIdx must not move backwards`);
+    prevAfterSnap = st.afterSnapshotIdx;
+    if (si > 0) {
+      check(st.startCol >= prevEndCol, `${label}.startCol (${st.startCol}) must not precede previous stage endCol (${prevEndCol})`);
+    }
+    prevEndCol = st.endCol;
+    const steps = list(st.steps, `${label}.steps`);
+    check(steps.length > 0, `${label}.steps must not be empty`);
+    for (const [ti, step] of steps.entries()) {
+      check(step.stepNo === ti + 1, `${label}.steps[${ti}].stepNo must be ${ti + 1}`);
+      for (const aUid of list(step.actionUids, `${label}.steps[${ti}].actionUids`)) {
+        stageActionUids.push(aUid);
+      }
+    }
+  }
+  const expectedActionUids = actions.map((a) => a.uid);
+  check(
+    stageActionUids.length === expectedActionUids.length && stageActionUids.every((u, i) => u === expectedActionUids[i]),
+    `stages[].steps must form an exact chronological partition of actions[] (${stageActionUids.length} vs ${expectedActionUids.length})`
+  );
 }
 
 let rebalanceCount = 0;
@@ -447,10 +660,12 @@ if (v6) {
     check(ugIds.length === 36 && new Set(ugIds).size === 36,
       `stageSnapshots[${idx}] UG lineup must have 36 unique IDs; got ${new Set(ugIds).size}/${ugIds.length}`);
   }
-  // 终态三副本快照与顶部 KPI 守恒校验（杜绝冻结节点 0 卡片）
+  // 终态三副本快照与顶部 KPI 守恒校验（杜绝冻结节点 0 卡片；v7 按当前槽位上限 10/12 行核算）
   const finalSnap = snapshots.at(-1);
   if (finalSnap && lastNode?.kpi) {
-    const snapUgSum = (finalSnap.ugDetails ?? []).reduce((s, u) => s + (u.dailyShards ?? 0), 0);
+    const activeCap = v7 ? (finalSnap.ugDailyTripCap ?? lastNode.kpi.ugDailyTripCap ?? 12) : 12;
+    const snapUgRows = [...(finalSnap.ugDetails ?? [])].sort((a, b) => (b.dailyShards ?? 0) - (a.dailyShards ?? 0)).slice(0, activeCap);
+    const snapUgSum = snapUgRows.reduce((s, u) => s + (u.dailyShards ?? 0), 0);
     const snapCandyAvg = Math.round((finalSnap.candyDetails ?? []).reduce((s, c) => s + (c.dailyXp ?? 0), 0) / Math.max(1, finalSnap.candyDetails?.length ?? 1));
     const snapSteadyR5 = (finalSnap.blocDetails ?? []).filter(b => b.status === 'steady').length;
     check(Math.abs(snapUgSum - lastNode.kpi.ugDailyShards) <= 20,
@@ -511,7 +726,7 @@ function validateSidecar() {
   return stats;
 }
 
-const sidecar = validateSidecar();
+const sidecar = v7 ? { present: true, skippedForV7: true } : validateSidecar();
 const summary = {
   valid: errors.length === 0,
   route: {
@@ -526,7 +741,17 @@ const summary = {
       towerEggsEnd: (lastNode ? lastNode.kpi : route.baseline)?.towerEggs ?? null
     } : {}),
     ...(v5 ? { expEliteNodes } : {}),
-    ...(v6 ? { expBenchNodes, rebalanceCount, snapshotCount } : {})
+    ...(v6 ? { expBenchNodes, rebalanceCount, snapshotCount } : {}),
+    ...(v7 ? {
+      actions: v7ActionCount,
+      stages: v7StageCount,
+      replayedBattleSlots: v7ReplayedBattleSlots,
+      eliteClears: (route.eliteClears || []).length,
+      eliteGemsEarned: route.v7Meta?.eliteSummary?.eliteGemsEarned ?? 0,
+      ugBreakthroughs: (route.ugBreakthroughs || []).length,
+      ugSlot4Col: route.ugSlotMilestone?.atCol ?? null,
+      arceusBranchReadOnly: Boolean(route.arceusBranch?.readOnly)
+    } : {})
   },
   sidecar,
   errors

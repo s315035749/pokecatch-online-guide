@@ -42,8 +42,8 @@ interface SecretItem {
 const CATEGORIES: CategoryMeta[] = [
   { key: 'riddles', title: '石碑门扉谜题（6 处）', titleEn: 'Tablet Door Riddles (6)' },
   { key: 'mechanics', title: '隐藏机关与遮蔽剧情（5 项）', titleEn: 'Hidden Mechanisms & Veiled Events (5)' },
-  { key: 'collection', title: '特殊条件收集与形态（9 项）', titleEn: 'Special Collections & Forms (9)' },
-  { key: 'easter', title: '隐藏成就、机制与彩蛋（4 项）', titleEn: 'Hidden Achievements & Easter Eggs (4)' }
+  { key: 'collection', title: '特殊条件收集与形态（14 项）', titleEn: 'Special Collections & Forms (14)' },
+  { key: 'easter', title: '隐藏成就、机制与彩蛋（5 项）', titleEn: 'Hidden Achievements & Easter Eggs (5)' }
 ];
 
 const BRAILLE_MAP: { ch: string; br: string }[] = [
@@ -586,6 +586,121 @@ const SECRETS: SecretItem[] = [
     ],
     pokemonIds: [488, 491, 585, 586]
   },
+  {
+    id: 'col-kalos-zygarde-cells',
+    category: 'collection',
+    title: '基格尔德（#718）100 个细胞收集',
+    titleEn: 'Zygarde (#718) — 100 Zygarde Cells',
+    region: '卡洛斯',
+    regionEn: 'Kalos',
+    location: '卡洛斯全探索路线 → 终结洞窟',
+    locationEn: 'Kalos Standard Routes → Terminus Cave',
+    prereq: '同时拥有哲尔尼亚斯（#716）与伊裴尔塔尔（#717）',
+    prereqEn: 'Own both Xerneas (#716) and Yveltal (#717)',
+    method: [
+      '通关卡洛斯联盟后，先完成哲尔尼亚斯（孵化 50 颗蛋）与伊裴尔塔尔（累计击败 30,000 只宝可梦）并捕获两者。',
+      '同时拥有两者后，在卡洛斯探索每战有 5% 概率掉落 1 个「基格尔德细胞」。',
+      '集齐 100 个基格尔德细胞即可解锁终结洞窟的基格尔德（#718）捕获战。'
+    ],
+    methodEn: [
+      'After clearing the Kalos League, unlock and catch both Xerneas (hatch 50 eggs) and Yveltal (defeat 30,000 Pokémon).',
+      'While owning both, every Kalos battle has a 5% chance to drop 1 Zygarde Cell.',
+      'Collect 100 Zygarde Cells to unlock the Zygarde (#718) encounter in Terminus Cave.'
+    ],
+    pokemonIds: [716, 717, 718]
+  },
+  {
+    id: 'col-kalos-horde-carbink',
+    category: 'collection',
+    title: '卡洛斯群聚对战与小碎钻（#703）→ 蒂安希（#719）',
+    titleEn: 'Kalos Horde Encounters & Carbink (#703) → Diancie (#719)',
+    region: '卡洛斯',
+    regionEn: 'Kalos',
+    location: '卡洛斯全探索路线 / 映照洞窟',
+    locationEn: 'Kalos Routes / Reflection Cave',
+    prereq: '进入卡洛斯地区',
+    prereqEn: 'Reach Kalos',
+    method: [
+      '卡洛斯专属群聚遭遇机制：每战有 2.5% 概率触发 5 只一组的群聚对战（当前群聚池仅含小碎钻 #703）。',
+      '捕获并拥有小碎钻（#703）即可直接解锁映照洞窟的蒂安希（#719）捕获战。'
+    ],
+    methodEn: [
+      'Kalos-exclusive Horde mechanic: each battle has a 2.5% chance to trigger a 5-Pokémon horde (pool currently contains only Carbink #703).',
+      'Owning Carbink (#703) directly unlocks the Diancie (#719) encounter in Reflection Cave.'
+    ],
+    pokemonIds: [703, 719]
+  },
+  {
+    id: 'col-kalos-furfrou',
+    category: 'collection',
+    title: '多丽米亚（#676）9 种口味造型',
+    titleEn: 'Furfrou (#676) — 9 Pokéblock Trims',
+    region: '卡洛斯',
+    regionEn: 'Kalos',
+    location: 'Ch.87 5号道路 → 宝可梦资料卡',
+    locationEn: 'Ch.87 Route 5 → Pokémon Summary',
+    prereq: '在 Ch.87 5号道路捕获多丽米亚',
+    prereqEn: 'Catch Furfrou on Ch.87 Route 5',
+    method: [
+      '捕获多丽米亚（#676）后喂食能量方块，改变其最高喜爱口味与讨厌口味组合。',
+      '不同的「最高喜爱 / 讨厌」口味配对会将其切换为对应 9 种特殊造型（#67601–#67609），具体对应关系可在图鉴大全的多丽米亚条目查看。'
+    ],
+    methodEn: [
+      'Catch Furfrou (#676) on Ch.87 Route 5 and feed it Pokéblocks to adjust its dominant liked and disliked flavors.',
+      'Each dominant liked/disliked flavor pair transforms it into one of 9 special trims (#67601–#67609); check the Pokédex entries for exact pairs.'
+    ],
+    pokemonIds: [676]
+  },
+  {
+    id: 'col-kalos-vivillon-goodra',
+    category: 'collection',
+    title: '彩粉蝶（#666）时区花纹与黏美龙（#706）天气进化',
+    titleEn: 'Vivillon (#666) Time-Zone Patterns & Goodra (#706) Weather Evo',
+    region: '卡洛斯',
+    regionEn: 'Kalos',
+    location: 'Ch.102 朋友狩猎场 / 进化界面',
+    locationEn: 'Ch.102 Friend Safari / Evolution',
+    prereq: '进入卡洛斯地区',
+    prereqEn: 'Reach Kalos',
+    method: [
+      '彩粉蝶（#666）花纹按设备时区分组（中国大陆、东亚含港澳、美洲、东南亚大洋洲及台湾、其他时区）决定野生与粉蝶蛹 Lv.12 进化概率，另含普通团体战轮换限定花纹；其余地区花纹需通过交换获取。',
+      'Ch.102 朋友狩猎场已改为每日单属性轮换（18 属性按日轮换），野生彩粉蝶仅在虫系或飞行系当日出现；粉蝶蛹 Lv.12 进化不受每日轮换限制。',
+      '黏美儿（#705）需在「雨天、雷暴或雾天」天气下达到 Lv.50 才可进化为黏美龙（#706）。',
+      '双剑鞘（#680）使用暗之石进化为盾牌形态（#681），使用觉醒之石进化为刀剑形态（#68101）；好啦鱿（#686）仅需 Lv.30 常规进化，无倒置操作彩蛋。'
+    ],
+    methodEn: [
+      'Vivillon (#666) patterns depend on your device time-zone group for wild Ch.102 Friend Safari encounters and Spewpa Lv.12 evolutions, plus raid-exclusive patterns; trade for other regions’ patterns.',
+      'Ch.102 Friend Safari rotates one type per day across all 18 types, so wild Vivillon only spawns on Bug or Flying days; evolving Spewpa at Lv.12 is unaffected by the daily rotation.',
+      'Sliggoo (#705) evolves into Goodra (#706) at Lv.50 only during Rain, Storm, or Fog weather.',
+      'Doublade (#680) uses Dusk Stone for Shield Forme (#681) and Dawn Stone for Blade Forme (#68101); Inkay (#686) evolves normally at Lv.30 with no upside-down gimmick.'
+    ],
+    pokemonIds: [666, 706, 681]
+  },
+  {
+    id: 'col-kalos-mega-encounters',
+    category: 'collection',
+    title: '卡洛斯超级石、章节 Mega 遭遇与周二传说超级团体战',
+    titleEn: 'Kalos Mega Stones, Chapter Mega Encounters & Tuesday Mega Raids',
+    region: '卡洛斯',
+    regionEn: 'Kalos',
+    location: 'Ch.86 / Ch.87 / Ch.90 / Ch.96 剧情 + 联盟后章节 + 周二团体战',
+    locationEn: 'Ch.86 / Ch.87 / Ch.90 / Ch.96 Story + Post-League Chapters + Tuesday Raids',
+    prereq: '推进卡洛斯剧情并通关卡洛斯联盟',
+    prereqEn: 'Progress Kalos story and clear the Kalos League',
+    method: [
+      '剧情必得超级石：Ch.86 获关都御三家对应超级石；Ch.87 串连地洞击败不可捕获的定点超级大嘴娃（#73031）获大嘴娃进化石；Ch.90 获路卡利欧进化石；Ch.96 冠军之路击败不可捕获的定点超级班基拉斯（#72481）获班基拉斯进化石。超级大嘴娃与超级班基拉斯均为必胜首领战，战败会团灭并阻塞章节推进。',
+      '取回超级石：在超级进化宝可梦的资料卡可点击「取回超级石」，退回基础形态并返还超级石以便再次使用；仅限 0 阶（Rank 0）且不在培育屋、地下通道或交易中的超级进化，升阶后锁定不可取回。',
+      '通关卡洛斯联盟后，章节探索有 7.5% 概率触发 Mega 遭遇事件，胜利有 5% 概率掉落对应超级石（含 10% 异色超级石概率）。',
+      '通关卡洛斯联盟并拥有对应基础传说后，每周二（巴黎时间）可参加传说超级团体战，击败对应精英阶直接获得普通超级形态，击败精英 V 阶解锁闪光捕获战。'
+    ],
+    methodEn: [
+      'Story Mega Stones: Kanto starter Mega Stone in Ch.86; Mawilite by defeating the uncatchable Mega Mawile (#73031) in Ch.87 Connecting Cave; Lucarionite in Ch.90; and Tyranitarite by defeating the uncatchable Mega Tyranitar (#72481) on Ch.96 Victory Road. Both Mega Mawile and Mega Tyranitar are mandatory chapter bosses — losing causes a defeat and blocks chapter progression.',
+      'Take back the Mega Stone: on a Mega Pokémon’s card, use "Take back the Mega Stone" to revert to the base form and return the stone to your bag. Available only at Rank 0 and when not in Day Care, the Underground, or a trade; once ranked up, the Mega Stone is locked.',
+      'After clearing the Kalos League, chapter battles have a 7.5% chance to trigger a Mega encounter with a 5% Mega Stone drop rate (10% shiny stone chance).',
+      'After clearing the Kalos League and owning the base Legendary, join Tuesday (Paris time) Legendary Mega Raids: clear the capture tier for the normal form and Elite V to unlock the shiny encounter.'
+    ],
+    pokemonIds: [73031, 72481, 74481]
+  },
 
   // 4. 隐藏成就、机制与彩蛋（4 项）
   {
@@ -676,42 +791,42 @@ const SECRETS: SecretItem[] = [
     prereqEn: 'Not obtainable through normal gameplay',
     statusTag: { label: 'Unique 稀有度', labelEn: 'Unique Rarity', tone: 'purple' },
     method: [
-      '特殊个体 Pika\'Squette（#90025），基于皮卡丘（#025）。',
+      '全图鉴唯一的特殊个体 Pika\'Squette（#90025），基于皮卡丘（#025）。',
       '拥有全游戏独有的粉色「独一无二」稀有度标记，具有独立立绘与异色立绘。',
       '独一无二宝可梦不会在野外刷新，不可放入培育屋繁殖，也无法在黑市或交换板交易。'
     ],
     methodEn: [
-      'A special unique Pokémon (#90025) based on Pikachu (#025).',
+      'The sole special unique Pokémon (#90025) in the Pokédex, based on Pikachu (#025).',
       'Features a unique pink "Unique" rarity tag and custom regular + shiny artwork.',
       'Unique Pokémon never spawn in the wild and cannot be bred, sold on the Black Market, or traded.'
     ],
     pokemonIds: [90025]
   },
   {
-    id: 'east-holiday-pikachu',
+    id: 'east-christmas-gifts',
     category: 'easter',
-    title: '降临节日历限定：圣诞皮卡丘（#90125）',
-    titleEn: 'Advent Calendar Exclusive: Holiday Pikachu (#90125)',
-    region: '特殊',
-    regionEn: 'Special',
-    location: '降临节日历 · 全图鉴特殊编号 #90125',
-    locationEn: 'Advent Calendar · Pokédex Special Entry #90125',
-    prereq: '12月1日~24日登录账号并开启活动',
-    prereqEn: 'Sign in during Dec 1–24 while Advent Calendar is active',
-    statusTag: { label: '节日限定 · Unique', labelEn: 'Seasonal Unique', tone: 'purple' },
+    title: '圣诞礼物活动（12 月 6 日~25 日）',
+    titleEn: 'Christmas Gifts Event (Dec 6–25)',
+    region: '全地区',
+    regionEn: 'All Regions',
+    location: '团体战页面顶部横幅',
+    locationEn: 'Banner at the top of Raids',
+    prereq: '12 月 6 日~31 日期间登录账号',
+    prereqEn: 'Sign in between Dec 6 and Dec 31',
+    statusTag: { label: '限时活动 · v0.5.22', labelEn: 'Seasonal Event · v0.5.22', tone: 'ok' },
     method: [
-      'v0.5.21 新增的特殊个体「圣诞皮卡丘」（法文 Pikachu de Noël，#90125），属性为电 + 冰，种族值 380（HP 45 / 攻 60 / 防 50 / 特攻 70 / 特防 60 / 速 95）。',
-      '拥有独立学习表，可学会十万伏特、打雷、冰冻光束与暴风雪等电/冰双本高威力招式。',
-      '随 12月1日~24日「降临节日历」活动投放（截止 12月31日补领），锁非闪，且无法进化、孵蛋或交易。'
+      '12 月 6 日至 25 日每天巴黎时间 00:00 解锁 1 份礼物，点击团体战顶部横幅即可领取；错过的日期可在 12 月 31 日前随时补领。',
+      '奖励包含神奇糖果、经验糖果、游戏币、金币、能量方块，以及部分日期的「冬日异色蛋」。',
+      '冬日异色蛋点击后立即孵化，从已抵达地区的冰/雪/圣诞主题宝可梦中抽取（优先尚未拥有异色的家族），可正常交易；12 月 25 日保留神秘惊喜。'
     ],
     methodEn: [
-      'Added in v0.5.21: Holiday Pikachu (#90125), Electric/Ice typing, 380 BST (45/60/50/70/60/95).',
-      'Features a custom Electric/Ice learnset including Thunderbolt, Thunder, Ice Beam, and Blizzard.',
-      'Distributed via the Dec 1–24 Advent Calendar (claimable until Dec 31); shiny-locked and cannot evolve, breed, or trade.'
+      'From Dec 6 to Dec 25, a new gift unlocks daily at midnight (Paris time) on the Raids banner; missed days can still be claimed until Dec 31.',
+      'Rewards include Rare Candies, Exp. Candies, Coins, Pokédollars, Pokéblocks, and on select days a shiny winter Egg.',
+      'Shiny winter Eggs hatch immediately into a seasonal winter Pokémon (Ice, snow, Christmas) from a reached region (preferring a family without a Shiny yet) and are tradeable; Dec 25 holds a surprise.'
     ],
-    note: '当前版本活动尚未开启，官方开启后才能领取。',
-    noteEn: 'The event is not yet active in the current version; it can be claimed once officially enabled.',
-    pokemonIds: [90125]
+    note: '领取礼物需要登录在线账号；原 v0.5.21 预埋的降临节日历与 #90125 圣诞皮卡丘已于 v0.5.212 撤回，以本活动正式上线。',
+    noteEn: 'Signing in is required to open gifts; the unreleased v0.5.21 Advent Calendar / #90125 entry was removed in v0.5.212 in favor of this event.',
+    pokemonIds: []
   }
 ];
 
@@ -825,7 +940,7 @@ function clearSearch() {
               <h2 class="sc-title">{{ isEn ? item.titleEn : item.title }}</h2>
               <div class="sc-loc">{{ isEn ? item.locationEn : item.location }}</div>
             </div>
-            <div class="sc-mons">
+            <div v-if="item.pokemonIds.length" class="sc-mons">
               <PokemonSlot
                 v-for="pid in item.pokemonIds"
                 :key="pid"

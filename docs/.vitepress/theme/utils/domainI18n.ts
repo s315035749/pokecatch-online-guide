@@ -30,7 +30,8 @@ const TIER_LABEL_EN: Record<string, string> = {
   '闪·R5': 'Shiny R5',
   '单味+20% R0': '1-Taste +20% R0',
   '闪·单味 R2': 'Shiny · 1-Taste R2',
-  '闪·单味 R5': 'Shiny · 1-Taste R5'
+  '闪·单味 R5': 'Shiny · 1-Taste R5',
+  '终局顶配 R5': 'Endgame Max R5'
 };
 
 const UG_THEME_EN: Record<string, string> = {
@@ -49,6 +50,7 @@ const UG_THEME_EN: Record<string, string> = {
 };
 
 const GEM_TIER_EN: Record<string, string> = {
+  蛋白石: 'Opal',
   传说: 'Legendary',
   稀有: 'Rare',
   罕见: 'Uncommon',
@@ -76,7 +78,21 @@ const SPOT_PREFIX_EN: Record<string, string> = {
 
 const TERM_EXTRA_EN: Record<string, string> = {
   红莲岛实验室: 'Cinnabar Lab',
-  背盖化石: 'Cover Fossil'
+  背盖化石: 'Cover Fossil',
+  闪耀洞窟: 'Glittering Cave',
+  布拉塔诺博士的研究所: 'Professor Sycamore’s Lab',
+  颚之化石: 'Jaw Fossil',
+  鳍之化石: 'Sail Fossil',
+  香袋: 'Sachet',
+  泡沫奶油: 'Whipped Dream',
+  妙蛙花进化石: 'Venusaurite',
+  喷火龙进化石X: 'Charizardite X',
+  喷火龙进化石Y: 'Charizardite Y',
+  水箭龟进化石: 'Blastoisinite',
+  大嘴娃进化石: 'Mawilite',
+  路卡利欧进化石: 'Lucarionite',
+  班基拉斯进化石: 'Tyranitarite',
+  超级进化: 'Mega Evolution'
 };
 
 export function useDomainI18n() {
@@ -85,6 +101,20 @@ export function useDomainI18n() {
   function trTerm(zh: string): string {
     if (!zh || !isEn.value) return zh;
     return TERM_EXTRA_EN[zh] || termMap[zh] || zh;
+  }
+
+  function trProgressionRestriction(tag: string, id?: number): string {
+    if (!isEn.value) return tag;
+    const match = tag.match(/^(.+?)\((.*)\)$/);
+    if (!match) return tag;
+    const conditions = match[2]
+      .replace(/需([^()]+?)进化/g, (_, weather: string) => {
+        const weatherEn: Record<string, string> = { 雨: 'rain', 雨天: 'rain', 暴风雨: 'storm', 雷雨: 'storm', 雾: 'fog', 浓雾: 'fog' };
+        return `Evolves in ${weather.split('/').map(part => weatherEn[part.trim()] || part.trim()).join(' / ')}`;
+      })
+      .replaceAll('仅白天', 'Day only')
+      .replaceAll('仅夜晚', 'Night only');
+    return `${id === undefined ? trTerm(match[1]) : pokeName(id)} (${conditions})`;
   }
 
   function trMove(zh: string): string {
@@ -151,7 +181,9 @@ export function useDomainI18n() {
   function trBreedLabel(zh: string): string {
     if (!zh || !isEn.value) return zh;
     if (zh === '培育屋 1/8 孵蛋') return 'Day Care 1/8 Egg';
+    if (zh === '任务后 1/8 孵蛋') return 'Quest-Unlock 1/8 Egg';
     if (zh === '培育屋孵蛋') return 'Day Care Breed';
+    if (zh === '任务后可孵蛋') return 'Quest-Unlock Breed';
     if (zh === '化石复活后 1/8 孵蛋') return 'Fossil + 1/8 Egg';
     if (zh === '化石复活/孵蛋') return 'Fossil Revive / Breed';
     if (zh === '野生/定点/赠蛋（禁产蛋）') return 'Wild / Static / Gift (No Breed)';
@@ -170,7 +202,7 @@ export function useDomainI18n() {
       .replace(/^精英前置硬门槛核心（(\d+) 场刚需）$/, 'Elite Prereq Core ($1 required)')
       .replace(/^零传说起步 4 宠之一$/, '0-Legend Starter (1 of 4)')
       .replace(/^地下大洞窟高效刷宝石主力$/, 'Underground Gem Carry')
-      .replace(/^全五区神兽通池 (\d+) 项 #1$/, 'Global Legend Pool: $1 × #1')
+      .replace(/^全\s*[五六56]\s*(?:地区|区)神兽通池 (\d+) 项 #1$/, 'Global Legend Pool: $1 × #1')
       .replace(/^全神兽 Top 10 出场 (\d+) 次$/, 'Legend Top-10 ×$1')
       .replace(/^全神兽路线出场 (\d+) 次$/, 'Snowball Route ×$1')
       .replace(/^地区联盟不切队冠军成员$/, 'No-Swap League Champion')
@@ -205,11 +237,26 @@ export function useDomainI18n() {
       .replace('裸面板 R0', 'Bare R0')
       .replace('单味+20% R0', '1-Taste +20% R0')
       .replace('零传说', '0-Legend')
+      .replace(/全\s*[六6]\s*(?:个\s*)?(?:冒险|地区|区)\s*通池/g, 'Pool Across All 6 Regions')
+      .replace(/全\s*[六6]\s*(?:个\s*)?(?:地区|区)/g, 'All 6 Regions')
+      .replace(/(\d+)\s*地区/g, '$1 Regions')
+      .replace(/(?:Mega\s*石|超级石)/g, 'Mega Stone')
+      .replace(/(?:Mega\s*进化|超级进化)/g, 'Mega Evolution')
+      .replace(/含\s*Mega/g, 'including Mega forms')
+      .replace(/(\d+)\s*颗?\s*蛋白石/g, (_, count: string) => `${count} ${count === '1' ? 'Opal' : 'Opals'}`)
+      .replace(/蛋白石/g, 'Opal')
       .replace(/裸\s*R0/g, 'Bare R0')
       .replace(/闪\+满口味\s*/g, 'Shiny+Taste ')
+      .replace(/闪\+(\d+)%/g, 'Shiny +$1%')
       .replace(/共\s*(\d+)\s*阶宝石\(0传说阶\)/g, '$1 Gems (0 Leg)')
       .replace(/共\s*(\d+)\s*阶宝石\(含传说(\d+)\)/g, '$1 Gems ($2 Leg)')
       .replace(/(\d+)\s*宝石/g, '$1 Gems')
+      .replace(/(\d+)\s*闪\(([^)]+)\)/g, (_, count: string, reqs: string) => {
+        const translated = reqs.split('/').map((req) =>
+          req.trim().replace(/^(.+?)闪图(\d+)%$/, (_, region: string, pct: string) => `${trTerm(region)} Shiny Dex ${pct}%`)
+        );
+        return `${count} Shiny (${translated.join(' / ')})`;
+      })
       .replace(/(\d+)\s*闪/g, '$1 Shiny')
       .replace(/(\d+)\s*口味\(共(\d+)颗\)/g, '$1 Taste ($2 cubes)')
       .replace(/(\d+)\s*口味/g, '$1 Taste')
@@ -243,6 +290,7 @@ export function useDomainI18n() {
 
   return {
     trTerm,
+    trProgressionRestriction,
     trMove,
     trFlavor,
     trTasteExpr,

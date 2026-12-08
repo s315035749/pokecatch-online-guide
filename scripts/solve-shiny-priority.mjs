@@ -1,9 +1,9 @@
 /**
  * 「异色推荐（Shiny Priority）」跨四大终局实测评分生成器
- * 基于原版引擎 v0.5.191（Build aca998a5ea）的培育屋与异色机制：
+ * 基于原版引擎 v0.6.01（Build c8699192f6）的培育屋与异色机制：
  * - 异色全属性 +10%、培育屋糖果产出 ×10；
  * - 精英神兽挑战中传说/幻兽锁非闪，仅非传说可带闪参战（全 265 场共 900 个 Top1 席位需闪）；
- * - 按培育屋可孵蛋（1/8）、化石复活后孵蛋、禁产蛋定点/野生三类标注获取路径。
+ * - 按培育屋可孵蛋（1/8，含任务完成后开放孵蛋的花岩怪/洛托姆）、化石复活后孵蛋、禁产蛋定点/野生三类标注获取路径。
  *
  * 输出：site/docs/.vitepress/data/shiny-priority.json
  */
@@ -23,7 +23,8 @@ g.Game.load();
 
 const cfg = g.CONFIG;
 const pensionCfg = cfg.PENSION;
-const noEggSet = new Set(pensionCfg.NO_EGG || []);
+const questEggSet = new Set(pensionCfg.QUEST_EGG || []);
+const noEggSet = new Set((pensionCfg.NO_EGG || []).filter((id) => !questEggSet.has(id)));
 const fossilBaseIds = new Set(
   Object.values(cfg.UNDERGROUND?.LOOT?.FOSSILS || {})
     .flat()
@@ -62,12 +63,15 @@ for (const e of statsById.values()) {
 
   const root = resolveRoot(e.id);
   const rootId = root?.id ?? e.id;
-  const isNoEgg = noEggSet.has(e.id) || noEggSet.has(rootId);
+  const isQuestEgg = questEggSet.has(e.id) || questEggSet.has(rootId);
+  const isNoEgg = !isQuestEgg && (noEggSet.has(e.id) || noEggSet.has(rootId));
   const isFossil = !isNoEgg && fossilBaseIds.has(rootId);
 
   let breedKind = 'breed';
-  let breedLabel = '培育屋 1/8 孵蛋';
-  let obtainTip = `抓捕${root && root.id !== e.id ? `初阶「${root.nameZh}」` : '本体'}放入培育屋，配异色亲代与靛莓果出闪`;
+  let breedLabel = isQuestEgg ? '任务后 1/8 孵蛋' : '培育屋 1/8 孵蛋';
+  let obtainTip = isQuestEgg
+    ? '完成对应任务后放入培育屋，配异色亲代与靛莓果 1/8 刷闪'
+    : `抓捕${root && root.id !== e.id ? `初阶「${root.nameZh}」` : '本体'}放入培育屋，配异色亲代与靛莓果出闪`;
   if (isNoEgg) {
     breedKind = 'no-egg';
     breedLabel = '禁产蛋 · 定点/野生刷闪';
@@ -162,7 +166,9 @@ const pensionMechanics = {
   candyIntervalMin: pensionCfg.CANDY_MIN,
   candyMult: pensionCfg.SHINY_CANDY_MULT,
   belueBerrySource: `对战塔 75 层以上商店 250 BP 兑换，百变怪最多存 ${pensionCfg.SHINY_BERRY_MAX} 颗（每颗作用于下 1 颗蛋）`,
-  noEggNames: (pensionCfg.NO_EGG || []).filter((id) => id < 1000).map((id) => dexById.get(id)?.nameZh || `#${id}`)
+  noEggNames: (pensionCfg.NO_EGG || [])
+    .filter((id) => id < 1000 && !questEggSet.has(id))
+    .map((id) => dexById.get(id)?.nameZh || `#${id}`)
 };
 
 const out = {

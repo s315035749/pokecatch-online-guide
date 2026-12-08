@@ -14,6 +14,7 @@ type PokeIndexEntry = {
   baseNameEn?: string;
   formZh?: string | null;
   formEn?: string | null;
+  mega?: boolean;
   types: string[];
   typesZh: string[];
   bst: number;
@@ -37,7 +38,8 @@ const REGION_NAMES: Record<string, { zh: string; en: string }> = {
   johto: { zh: '城都', en: 'Johto' },
   hoenn: { zh: '丰缘', en: 'Hoenn' },
   sinnoh: { zh: '神奥', en: 'Sinnoh' },
-  unova: { zh: '合众', en: 'Unova' }
+  unova: { zh: '合众', en: 'Unova' },
+  kalos: { zh: '卡洛斯', en: 'Kalos' }
 };
 
 const TYPE_EN_FALLBACK: Record<string, string> = {
@@ -86,7 +88,11 @@ export function useLocale() {
   function pokeName(id: number | string, fallbackZh?: string): string {
     const entry = pokedex[String(id)];
     if (isEn.value) {
-      return entry?.nameEn || fallbackZh || entry?.nameZh || `#${id}`;
+      const en = entry?.nameEn || fallbackZh || entry?.nameZh || `#${id}`;
+      return isMegaPokemon(id) ? en.replace(/Méga/g, 'Mega') : en;
+    }
+    if (isMegaPokemon(id) && entry?.nameZh) {
+      return entry.nameZh;
     }
     return fallbackZh || entry?.nameZh || `#${id}`;
   }
@@ -116,4 +122,9 @@ export function useLocale() {
     typeName,
     regionName
   };
+}
+
+export function isMegaPokemon(id: number | string): boolean {
+  const entry = pokedex[String(id)];
+  return Boolean(entry?.mega || /^(?:Méga|Mega|超级进化|原始回归|Primal)/i.test(entry?.formEn || entry?.formZh || ''));
 }

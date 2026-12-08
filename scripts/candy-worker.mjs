@@ -4,44 +4,26 @@
  * 1. kind = 'solve-type'：针对单个每日轮换属性，求解含传说顶配 6 人队、纯非传说 6 人队、替补单卡池，并从 F1 完整实测 4 档练度。
  * 2. kind = 'eval-universal-type'：评测若干通用 6 人队在指定单个属性 × 4 档练度下的从 F1 实测表现。
  *
- * 严格遵循 v0.5.191 原版引擎规则：
+ * 对齐 v0.6.01 原版引擎规则：
  * - 零传说闪（传说/幻兽 shiny = false），非传说 R2/R5 允许闪光
- * - 合法单味（按图鉴推荐口味 +20% / 嫌弃废攻 -20%）
- * - 严格遵守同族唯一 / FORMS.single / TEAM_APART，排除世界 Boss 阿尔宙斯(493)与未知图腾(201)
+ * - 按全站口味配置模拟满单味
+ * - 每队最多 1 只 Mega，检查同物种、同族、形态和 TEAM_APART 互斥
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parentPort } from 'node:worker_threads';
-import { createEngine } from '../../sim/core/engine.mjs';
+import { assertCandyTeam, canAddMon, createCandyContext, isCandyLegend, runCandyOnce } from './solve-candy-factory.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.resolve(__dirname, '../docs/.vitepress/data');
-const POKEDEX_PATH = path.join(DATA_DIR, 'pokedex-full.json');
 const META_PATH = path.join(DATA_DIR, 'meta.json');
 
-const eng = await createEngine({ autoUpdate: false });
-const g = eng.g;
-g.Game.load();
-g.Game.save = () => {};
-
-// 先做一次基础初始化，确保五地区图鉴上限 maxDex = 649
-await eng.runOnce(
-  { mode: 'candy', type: 'fire', date: '2026-11-30', fromFloor: 1, maxFloors: 2, team: [{ id: 150, level: 100 }] },
-  101,
-  false
-);
-
-const pdData = JSON.parse(fs.readFileSync(POKEDEX_PATH, 'utf8'));
-const pokedexTasteMap = new Map();
-for (const p of pdData.list || []) {
-  if (p.tasteRec?.main) {
-    pokedexTasteMap.set(p.id, p.tasteRec.main.startsWith('辣') ? 'atk' : 'spa');
-  }
-}
+const { eng, g, getTaste } = await createCandyContext();
 const siteMeta = JSON.parse(fs.readFileSync(META_PATH, 'utf8'));
 const typeZhMap = Object.fromEntries(Object.entries(siteMeta.types || {}).map(([k, v]) => [k, v.zh]));
+const isMega = (id) => Boolean(g.FORMS?.isMega?.(id));
 
 const LEGEND_SET = new Set();
 const LEG_POOL = [];
@@ -50,12 +32,11 @@ const NON_LEG_POOL = [];
 for (const d of Object.values(g.Game.DEX || {})) {
   if (!d?.id) continue;
   const base = g.FORMS?.baseOf?.(d.id) ?? d.id;
-  if (base === 493 || d.id === 493 || Math.floor(d.id / 100) === 493) continue;
-  if (d.id === 90025 || d.isUnown || Math.floor(d.id / 100) === 201) continue;
-  if (d.num > 649) continue;
+  if (base < 1 || base > 721 || base === 493 || base === 201) continue;
+  if (d.id >= 90000 || g.SPECIALS?.has?.(d.id) || d.isUnown) continue;
   const evos = g.EVOLUTIONS?.[d.id];
-  if (evos?.length && !d.legendary && !d.mythical) continue;
-  if (d.legendary || d.mythical) {
+  if (evos?.length && !d.legendary && !d.mythical && !isMega(d.id)) continue;
+  if (isCandyLegend(g, d.id)) {
     LEGEND_SET.add(d.id);
     LEG_POOL.push(d.id);
   } else {
@@ -74,112 +55,48 @@ const SCREEN_DATES = ['2026-11-24', '2026-11-27'];
 const VERIFY_DATES = ['2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29'];
 const UNIV_DATES = ['2026-11-24', '2026-11-26', '2026-11-28', '2026-11-30'];
 
-function getMainOff(id) {
-  const dex = g.Game.DEX[id] || {};
-  const st = dex.stats || { atk: 100, spa: 100 };
-  return pokedexTasteMap.get(id) ?? (st.atk >= st.spa ? 'atk' : 'spa');
+function buildTaste(id) {
+  const { boost, penalty, cubesFed } = getTaste(id);
+  return { h: penalty, up: { [boost]: g.CONFIG.TASTES.MAX }, sw: {}, n: cubesFed };
 }
 
-function getFlavorZh(id) {
-  return getMainOff(id) === 'spa' ? '涩' : '辣';
-}
+const getFlavorZh = (id) => getTaste(id).flavorZh;
 
-function buildTeamSpecs(ids, tierKey) {
+export function buildTeamSpecs(ids, tierKey) {
   const tier = TIERS[tierKey];
-  return ids.map((id) => {
-    const isLeg = LEGEND_SET.has(id);
-    const mainOff = getMainOff(id);
-    const dump = mainOff === 'atk' ? 'spa' : 'atk';
-    const spec = {
-      id,
-      level: 100,
-      shiny: isLeg ? false : tier.shiny,
-      rank: tier.rank
-    };
-    if (tier.taste) {
-      spec.taste = { hate: dump, up: { [mainOff]: 25 } };
-    }
-    return spec;
-  });
+  return ids.map((id) => ({
+    id,
+    level: 100,
+    shiny: !LEGEND_SET.has(id) && tier.shiny,
+    rank: tier.rank,
+    ...(tier.taste ? { taste: buildTaste(id) } : {})
+  }));
 }
 
-function canAddMon(picked, id) {
-  if (picked.includes(id)) return false;
-  const fam = g.Game.candyFamily?.(id) ?? id;
-  for (const p of picked) {
-    if ((g.Game.candyFamily?.(p) ?? p) === fam) return false;
-    const pk = g.FORMS?.single?.(p) || `sp:${p}`;
-    const ik = g.FORMS?.single?.(id) || `sp:${id}`;
-    if (pk === ik) return false;
-  }
-  for (const [a, blist] of g.CONFIG.TEAM_APART || []) {
-    if ((id === a && picked.some((p) => blist.includes(p))) || (blist.includes(id) && picked.includes(a))) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// 精确计算某一层结算后的累计糖果收益（含 60/70/80/90/100 整十层双倍特大糖机制）
-function calcRewardsAtFloor(floor) {
-  const f = Math.max(0, Math.floor(floor));
-  let xl = 0;
-  let big = 0;
-  let rare = 0;
-  const sbCap = g.CONFIG.CANDY_RUN.SB_DAY || 25;
-  const sbN = g.CONFIG.CANDY_RUN.SB_N || 5;
-  for (let fl = 5; fl <= f; fl += 5) {
-    const step = g.CandyRun.stepOf(fl);
-    const [cid, qty] = step.candy;
-    const addCandy = (n) => {
-      if (cid === 'exp-candy-xl') xl += n;
-      else big += n;
-    };
-    addCandy(qty);
-    if (step.sb > 0) {
-      const give = Math.min(sbN, Math.max(0, sbCap - rare));
-      rare += give;
-      if (give < sbN) addCandy(qty); // 每日 25 神奇糖满额后，整十层额外再给一份同档经验糖
-    }
-  }
-  const xlXp = g.Game.expCandyXp('exp-candy-xl');
-  const bigXp = g.Game.expCandyXp('exp-candy-big');
-  const xlSell = g.Game.sellPrice('exp-candy-xl');
-  const bigSell = g.Game.sellPrice('exp-candy-big');
-  const totalXp = xl * xlXp + big * bigXp;
-  const sellGold = xl * xlSell + big * bigSell;
-  return { xl, big, rare, totalXp, sellGold };
-}
-
-// 解析预评分：基于当天属性真实的 649 敌池阵容（考虑双属性、最佳克制招式、防守抗性与耐久速度）
-function analyticScoreAgainstPool(id, foePool) {
+// 解析预评分：考虑当日敌池的双属性、克制招式、防守抗性、耐久和速度。
+function analyticScoreAgainstPool(id, foes) {
   const G = g.Game;
-  const dex = G.DEX[id];
-  if (!dex) return 0;
-  const isLeg = LEGEND_SET.has(id);
-  const mon = G.makeMon(id, 100, { shiny: !isLeg, rank: 2 });
-  const mainOff = getMainOff(id);
-  const dump = mainOff === 'atk' ? 'spa' : 'atk';
-  mon.taste = { h: dump, up: { [mainOff]: 25 }, sw: {}, n: 25 };
+  const { shiny, rank, taste } = buildTeamSpecs([id], 'r2')[0];
+  const mon = G.makeMon(id, 100, { shiny });
+  mon.rank = rank;
+  mon.taste = taste;
+  const { types } = G.DEX[id];
   const st = G.statsOf(mon);
 
   let sum = 0;
-  for (const foeDex of foePool) {
-    const fTypes = foeDex.types || [];
+  for (const { types: fTypes, mon: foeMon, stats: fst } of foes) {
     const mv = G.bestMoveAgainst(mon, fTypes);
     const off = mv.cat === 'phys' ? st.atk : st.spa;
     let eff = 1;
     for (const ft of fTypes) eff *= g.TYPE_CHART[mv.type]?.[ft] ?? 1;
-    const stab = dex.types.includes(mv.type) ? 1.5 : 1;
+    const stab = types.includes(mv.type) ? 1.5 : 1;
     const myDps = (mv.power || 40) * ((mv.acc || 100) / 100) * stab * eff * off;
 
     // 敌方对我方的最高威胁输出（用敌方实盘最佳招式估算）
-    const foeMon = G.makeMon(foeDex.id, 100, { rank: 3 });
-    const fst = G.statsOf(foeMon);
-    const fmv = G.bestMoveAgainst(foeMon, dex.types);
+    const fmv = G.bestMoveAgainst(foeMon, types);
     const fOff = fmv.cat === 'phys' ? fst.atk : fst.spa;
     let fEff = 1;
-    for (const mt of dex.types) fEff *= g.TYPE_CHART[fmv.type]?.[mt] ?? 1;
+    for (const mt of types) fEff *= g.TYPE_CHART[fmv.type]?.[mt] ?? 1;
     const fStab = fTypes.includes(fmv.type) ? 1.5 : 1;
     const myDef = fmv.cat === 'phys' ? st.def : st.spd;
     const foeDps = ((fmv.power || 40) * ((fmv.acc || 100) / 100) * fStab * fEff * fOff) / Math.max(1, myDef);
@@ -190,7 +107,7 @@ function analyticScoreAgainstPool(id, foePool) {
     const speedEdge = st.spe >= fst.spe ? 1.18 : 0.92;
     sum += (turnsToDie / turnsToKill) * speedEdge;
   }
-  return sum / Math.max(1, foePool.length);
+  return sum / Math.max(1, foes.length);
 }
 
 // 单次或多次模拟队伍推层
@@ -203,77 +120,112 @@ async function simCandyTeam(ids, typeKey, tierKey, opts = {}) {
   } = opts;
   const teamSpecs = buildTeamSpecs(ids, tierKey);
   const floors = [];
+  const earned = { 'exp-candy-xl': 0, 'exp-candy-big': 0, 'rare-candy': 0 };
+  let passes = 0;
   for (let i = 0; i < dates.length; i++) {
-    const res = await eng.runOnce(
+    const res = await runCandyOnce(eng,
       {
-        mode: 'candy',
         type: typeKey,
         date: dates[i],
         fromFloor,
         maxFloors,
         team: teamSpecs
       },
-      seedBase + i * 131 + ids[0],
-      false
+      seedBase + i * 131
     );
     // 如果从 fromFloor=56 起跑但第 56 层就翻车，maxFloorCleared 返回 55
     const f = res.maxFloorCleared ?? (fromFloor - 1);
     floors.push(f);
+    if (res.got['rare-candy'] >= g.CONFIG.CANDY_RUN.SB_DAY) passes++;
+    for (const id of Object.keys(earned)) earned[id] += res.got[id] ?? 0;
   }
   const avg = +(floors.reduce((a, b) => a + b, 0) / floors.length).toFixed(1);
   const min = Math.min(...floors);
   const max = Math.max(...floors);
-  const pass50Rate = Math.round((floors.filter((f) => f >= 50).length / floors.length) * 100);
-  const rewards = calcRewardsAtFloor(Math.floor(avg));
-  return { avg, min, max, pass50Rate, ...rewards };
+  const pass50Rate = Math.round((passes / floors.length) * 100);
+  const xl = earned['exp-candy-xl'] / floors.length;
+  const big = earned['exp-candy-big'] / floors.length;
+  const rare = earned['rare-candy'] / floors.length;
+  const totalXp = Math.round(xl * g.Game.expCandyXp('exp-candy-xl') + big * g.Game.expCandyXp('exp-candy-big'));
+  const sellGold = Math.round(xl * g.Game.sellPrice('exp-candy-xl') + big * g.Game.sellPrice('exp-candy-big'));
+  return { avg, min, max, pass50Rate, xl: +xl.toFixed(1), big: +big.toFixed(1), rare: +rare.toFixed(1), totalXp, sellGold };
 }
 
-// 贪心 + 坐标上升求解单属性 6 人最优队
-async function optimizeTeam6(typeKey, rankedPool, refTier = 'r2', fromFloor = 56) {
-  const shortlist = rankedPool.slice(0, 18).map((x) => x.id);
-  const team = [];
-  for (const id of shortlist) {
-    if (team.length >= 6) break;
-    if (canAddMon(team, id)) team.push(id);
-  }
-
-  let bestRes = await simCandyTeam(team, typeKey, refTier, {
-    fromFloor,
-    maxFloors: 130,
-    dates: SCREEN_DATES,
-    seedBase: 4100
-  });
-  let bestScore = bestRes.avg * 10 + bestRes.min;
-
-  // 1 轮坐标上升，重点微调后 4 个席位以优化双属性覆盖与联防接力
-  for (let slot = 5; slot >= 1; slot--) {
-    const curId = team[slot];
-    const others = team.filter((_, i) => i !== slot);
-    let bestId = curId;
-    for (const cand of shortlist.slice(0, 14)) {
-      if (cand === curId) continue;
-      if (!canAddMon(others, cand)) continue;
-      const next = [...team];
-      next[slot] = cand;
-      const res = await simCandyTeam(next, typeKey, refTier, {
+async function optimizeTeam6(typeKey, rankedPool, fromFloor, requireLegend = false) {
+  const teamSize = g.CONFIG.CANDY_RUN.TEAM;
+  const rankedIds = rankedPool.map(({ id }) => id);
+  const nonMegaIds = rankedIds.filter((id) => !isMega(id));
+  const megaIds = rankedIds.filter(isMega).slice(0, 2);
+  const shortlist = [...new Set([...rankedIds.slice(0, 16), ...megaIds, ...nonMegaIds.slice(0, teamSize)])];
+  const hasRequiredLegend = (ids) => !requireLegend || ids.some((id) => LEGEND_SET.has(id));
+  const greedy = (pool, lead) => {
+    const team = lead == null ? [] : [lead];
+    for (const id of pool) {
+      if (team.length === teamSize) break;
+      if (team.length === teamSize - 1 && !hasRequiredLegend([...team, id])) continue;
+      if (canAddMon(g, team, id)) team.push(id);
+    }
+    return team;
+  };
+  const rawSeeds = [greedy(rankedIds), greedy(nonMegaIds), ...megaIds.map((id) => greedy(nonMegaIds, id))];
+  const scores = new Map();
+  const scoreTeam = async (ids) => {
+    const key = ids.join(',');
+    if (!scores.has(key)) {
+      const { avg, min } = await simCandyTeam(ids, typeKey, 'r2', {
         fromFloor,
         maxFloors: 130,
         dates: SCREEN_DATES,
         seedBase: 4100
       });
-      const sc = res.avg * 10 + res.min;
-      if (sc > bestScore + 0.5) {
-        bestScore = sc;
-        bestId = cand;
-      }
+      scores.set(key, avg * 10 + min);
     }
-    team[slot] = bestId;
+    return scores.get(key);
+  };
+
+  // 先预评各唯一初始种子，只保留最优前 2 组（含非 Mega 保底）做逐位替换，兼顾全局与耗时。
+  const seedEntries = [];
+  const seenSeeds = new Set();
+  for (const team of rawSeeds) {
+    const key = team.join(',');
+    if (seenSeeds.has(key)) continue;
+    seenSeeds.add(key);
+    assertCandyTeam(g, team, `${typeKey} 初始阵容`);
+    seedEntries.push({ team, score: await scoreTeam(team), hasMega: team.some(isMega) });
+  }
+  seedEntries.sort((a, b) => b.score - a.score);
+  const seedsToRefine = [seedEntries[0]];
+  const altSeed = seedEntries.find((s, i) => i > 0 && s.hasMega !== seedEntries[0].hasMega) ?? seedEntries[1];
+  if (altSeed) seedsToRefine.push(altSeed);
+
+  let bestTeam;
+  let bestScore = -Infinity;
+  for (const entry of seedsToRefine) {
+    const team = [...entry.team];
+    let teamScore = entry.score;
+    for (let slot = team.length - 1; slot >= 0; slot--) {
+      const others = team.filter((_, i) => i !== slot);
+      let bestId = team[slot];
+      for (const id of shortlist) {
+        if (id === team[slot] || !canAddMon(g, others, id) || !hasRequiredLegend([...others, id])) continue;
+        const next = [...team];
+        next[slot] = id;
+        const score = await scoreTeam(next);
+        if (score > teamScore) {
+          teamScore = score;
+          bestId = id;
+        }
+      }
+      team[slot] = bestId;
+    }
+    if (teamScore > bestScore) {
+      bestScore = teamScore;
+      bestTeam = team;
+    }
   }
 
-  // 按单卡实力排序站位（最强主力打头阵清前排）
-  const soloMap = new Map(rankedPool.map((x) => [x.id, x.soloR2]));
-  team.sort((a, b) => (soloMap.get(b) || 0) - (soloMap.get(a) || 0));
-  return team;
+  assertCandyTeam(g, bestTeam, `${typeKey} 冲层阵容`);
+  return bestTeam;
 }
 
 // 统计敌池反制属性与代表强敌
@@ -331,24 +283,35 @@ function analyzeEnemyPool(typeKey, foePool) {
   };
 }
 
-async function solveType(typeKey) {
-  const foePool = g.CandyRun.poolOf(typeKey, 649);
+export async function solveType(typeKey) {
+  const foePool = g.CandyRun.poolOf(typeKey, g.CandyRun.maxDex());
   const enemyInfo = analyzeEnemyPool(typeKey, foePool);
 
-  // 1. 解析初筛：传说 Top 20 + 非传说 Top 26
-  const legShort = [...LEG_POOL]
-    .sort((a, b) => analyticScoreAgainstPool(b, foePool) - analyticScoreAgainstPool(a, foePool))
-    .slice(0, 20);
-  const nonLegShort = [...NON_LEG_POOL]
-    .sort((a, b) => analyticScoreAgainstPool(b, foePool) - analyticScoreAgainstPool(a, foePool))
-    .slice(0, 26);
+  const foes = foePool.map(({ id, types }) => {
+    const mon = g.Game.makeMon(id, 100);
+    mon.rank = 3;
+    return { types, mon, stats: g.Game.statsOf(mon) };
+  });
+  // 解析初筛，同时保留足够的常规候选和多个 Mega 候选供不同初始阵容比较。
+  const screen = (pool, limit) => {
+    const ranked = pool.map((id) => ({ id, score: analyticScoreAgainstPool(id, foes) }))
+      .sort((a, b) => b.score - a.score).map(({ id }) => id);
+    return [...new Set([
+      ...ranked.slice(0, limit),
+      ...ranked.filter((id) => !isMega(id)).slice(0, 8),
+      ...ranked.filter(isMega).slice(0, 2)
+    ])];
+  };
+  const legShort = screen(LEG_POOL, 20);
+  const nonLegShort = screen(NON_LEG_POOL, 24);
 
   // 2. 单卡实测（6 只复制品从 F46 起跑 R2，快速精准衡量单卡冲层上限）
   const rankSolo = async (ids, seedBase) => {
     const out = [];
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i];
-      const res = await simCandyTeam([id, id, id, id, id, id], typeKey, 'r2', {
+      const copies = Array(g.CONFIG.CANDY_RUN.TEAM).fill(id);
+      const res = await simCandyTeam(copies, typeKey, 'r2', {
         fromFloor: 46,
         maxFloors: 120,
         dates: SCREEN_DATES,
@@ -365,8 +328,8 @@ async function solveType(typeKey) {
   const combinedRanked = [...legRanked, ...nonLegRanked].sort((a, b) => b.soloR2 - a.soloR2);
 
   // 3. 求解「含传说顶配 6 人队」与「纯非传说 6 人队」
-  const legendIds = await optimizeTeam6(typeKey, combinedRanked, 'r2', 56);
-  const nonLegendIds = await optimizeTeam6(typeKey, nonLegRanked, 'r2', 46);
+  const legendIds = await optimizeTeam6(typeKey, combinedRanked, 56, true);
+  const nonLegendIds = await optimizeTeam6(typeKey, nonLegRanked, 46);
 
   // 4. 从 F1 完整 6 日蒙特卡洛实测 4 档练度
   const evalAllTiers = async (ids, seedBase) => {
@@ -391,15 +354,13 @@ async function solveType(typeKey) {
   const legendTeam = await evalAllTiers(legendIds, 7000);
   const nonLegendTeam = await evalAllTiers(nonLegendIds, 8000);
 
-  // 5. 提取高光替补池（避开已选主力与同族冲突）
+  // 5. 每只替补须能合法替换至少一名主力。
   const pickSubs = (ranked, mainIds, limit = 6) => {
-    const picked = [...mainIds];
     const subs = [];
     for (const item of ranked) {
       if (subs.length >= limit) break;
       if (mainIds.includes(item.id)) continue;
-      if (!canAddMon(picked, item.id)) continue;
-      picked.push(item.id);
+      if (!mainIds.some((_, slot) => canAddMon(g, mainIds.filter((_, i) => i !== slot), item.id))) continue;
       subs.push({
         id: item.id,
         nameZh: eng.getMonName(item.id),
@@ -413,6 +374,9 @@ async function solveType(typeKey) {
 
   const legSubs = pickSubs(legRanked, legendIds, 6);
   const nonLegSubs = pickSubs(nonLegRanked, nonLegendIds, 6);
+  const topNonLegScores = [...new Set([
+    ...nonLegRanked.slice(0, 12), ...nonLegRanked.filter(({ id }) => !isMega(id)).slice(0, 12)
+  ])];
 
   return {
     type: typeKey,
@@ -425,13 +389,14 @@ async function solveType(typeKey) {
     nonLegSubs,
     // 回传单卡榜单用于主进程汇总跨 18 属性全能王
     topLegScores: legRanked.slice(0, 12),
-    topNonLegScores: nonLegRanked.slice(0, 12)
+    topNonLegScores
   };
 }
 
-async function evalUniversalOnType(typeKey, teams, tierKeys) {
+export async function evalUniversalOnType(typeKey, teams, tierKeys) {
   const results = {};
   for (const tm of teams) {
+    assertCandyTeam(g, tm.ids, tm.key);
     results[tm.key] = {};
     for (const tk of tierKeys) {
       results[tm.key][tk] = await simCandyTeam(tm.ids, typeKey, tk, {
@@ -445,7 +410,7 @@ async function evalUniversalOnType(typeKey, teams, tierKeys) {
   return { type: typeKey, results };
 }
 
-parentPort.on('message', async (task) => {
+parentPort?.on('message', async (task) => {
   try {
     if (task.kind === 'solve-type') {
       const result = await solveType(task.typeKey);

@@ -1,7 +1,10 @@
 import { ref } from 'vue';
 
-export type RegionKey = 'kanto' | 'johto' | 'hoenn' | 'sinnoh' | 'unova';
-export type PokedexRegionKey = 'all' | RegionKey;
+export const REGIONS = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos'] as const;
+export type RegionKey = typeof REGIONS[number];
+export const DEX_REGIONS = ['all', ...REGIONS] as const;
+export type PokedexRegionKey = typeof DEX_REGIONS[number];
+export type ChallengeRegionKey = Exclude<PokedexRegionKey, 'all'>;
 export type FarmingTabKey = 'exp' | 'gold' | 'belue' | 'soul';
 export type CandyGoalKey = 'baseline' | 'high';
 export type WorldBossPhaseKey = 'shield' | 'capture';
@@ -24,7 +27,7 @@ export type TeamIconSizeKey = 'sm' | 'md' | 'lg';
 
 export const progressionRegion = ref<RegionKey>('kanto');
 export const pokedexRegion = ref<PokedexRegionKey>('all');
-export const challengeRegion = ref<PokedexRegionKey>('all');
+export const challengeRegion = ref<'all' | ChallengeRegionKey>('all');
 export const farmingTab = ref<FarmingTabKey>('exp');
 export const candyGoal = ref<CandyGoalKey>('baseline');
 export const worldBossPhase = ref<WorldBossPhaseKey>('shield');
