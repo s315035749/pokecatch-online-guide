@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildMegaGuide } from './build-mega-guide.mjs';
 import { createEngine } from '../../sim/core/engine.mjs';
 import { getFullZonePool } from '../../sim/core/pools.mjs';
 
@@ -905,9 +906,15 @@ function buildMegaInfo() {
     const rate = percent(raid.gem ?? g.CONFIG.MEGA_CHAPTER.GEM);
     const targetZh = raid.trainer ? tZh(raid.trainer) : pokeNameById(raid.mega);
     const targetEn = raid.trainer ? tEn(raid.trainer) : pokeNameEnById(raid.mega);
+    const battleAtZh = tZh(raid.at[0]);
+    const battleAtEn = tEn(raid.at[0]);
+    const extraAtZh = raid.at.slice(1).map(tZh);
+    const extraAtEn = raid.at.slice(1).map(tEn);
+    const extraNoteZh = extraAtZh.length ? `（${extraAtZh.join('、')}仅同步天气，不开战）` : '';
+    const extraNoteEn = extraAtEn.length ? ` (${extraAtEn.join(', ')} syncs weather only)` : '';
     addStone(raid.key, ...postLeague(
-      `在 Ch.${chapter} ${raid.at.map(tZh).join('或')}${raid.when ? `（${formatWhen(raid.when, false)}）` : ''}击败${targetZh}的超级团体战，${rate} 掉落${raid.shiny ? '闪光进化石（须尚未获得）' : ''}`,
-        `win the Mega Raid against ${targetEn} at Ch.${chapter} ${raid.at.map(tEn).join(' or ')}${raid.when ? ` (${formatWhen(raid.when, true)})` : ''} for a ${rate} drop${raid.shiny ? ' of the shiny stone if you do not have it yet' : ''}`
+      `在 Ch.${chapter} ${battleAtZh}${raid.when ? `（${formatWhen(raid.when, false)}）` : ''}击败${targetZh}的超级团体战，${rate} 掉落${raid.shiny ? '闪光进化石（须尚未获得）' : '对应首领颜色进化石（10% 异色首领，重复色作废）'}${extraNoteZh}`,
+      `win the Mega Raid against ${targetEn} at Ch.${chapter} ${battleAtEn}${raid.when ? ` (${formatWhen(raid.when, true)})` : ''} for a ${rate} drop${raid.shiny ? ' of the shiny stone if you do not have it yet' : ' matching the boss color (10% shiny boss; duplicate color discarded)'}${extraNoteEn}`
     ));
   }
 
@@ -2669,4 +2676,5 @@ for (const [srcRel, dstName, transform] of refTransforms) {
   });
 }
 
+await buildMegaGuide();
 console.log('同步完成。');

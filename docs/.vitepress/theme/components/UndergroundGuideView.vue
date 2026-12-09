@@ -8,6 +8,7 @@ import { getTypeTextColor } from '../utils/typeColor';
 import { openQuickDex } from '../utils/quickDex';
 import { useLocale } from '../utils/i18n';
 import { useDomainI18n } from '../utils/domainI18n';
+import { pokemonSpriteUrl } from '../utils/sprite';
 import PokemonSlot from './PokemonSlot.vue';
 
 const { t, tf, pokeName, typeName } = useLocale();
@@ -19,7 +20,9 @@ interface PoolMon {
   types: string[];
   typesZh: string[];
   flavorZh: string;
+  hateZh?: string;
   isLegend: boolean;
+  isMega?: boolean;
   soloR0: number;
   soloR5?: number;
 }
@@ -27,7 +30,11 @@ interface PoolMon {
 interface StartFloorRow {
   fromFloor: number;
   avgFloor: number;
+  avgFloorExact?: number;
+  seFloor?: number;
+  runs?: number;
   maxFloor: number;
+  hitMaxRate?: number;
   durationMin: number;
   shardEqPerHour: number;
   directShards: number;
@@ -35,6 +42,7 @@ interface StartFloorRow {
   shardEq: number;
   g2: number;
   g3: number;
+  g4?: number;
   gold: number;
 }
 
@@ -42,12 +50,18 @@ interface PushTierStat {
   bestFromFloor: number;
   avgFloor: number;
   maxFloor: number;
+  bestPushFromFloor?: number;
+  bestPushAvgFloor?: number;
+  bestPushMaxFloor?: number;
+  bestPushShardEq?: number;
+  bestPushDurationMin?: number;
   from1AvgFloor: number;
   from1MaxFloor: number;
   shardEq: number;
   directShards: number;
   g2: number;
   g3: number;
+  g4?: number;
   gold: number;
   durationMin: number;
   shardEqPerHour: number;
@@ -59,9 +73,35 @@ interface PushTeam {
   ids: number[];
   namesZh: string[];
   flavors: string[];
+  hateFlavors?: string[];
   isLegends: boolean[];
+  isMegas?: boolean[];
   legendCount: number;
+  megaCount?: number;
   r0: PushTierStat;
+  r5: PushTierStat;
+}
+
+interface MaxPushTeam {
+  tierNo: number;
+  ids: number[];
+  namesZh: string[];
+  typesZh?: string[][];
+  flavors: string[];
+  hateFlavors?: string[];
+  isLegends: boolean[];
+  isMegas?: boolean[];
+  legendCount: number;
+  megaCount?: number;
+  bestPushFromFloor: number;
+  avgFloor: number;
+  avgFloorExact?: number;
+  seFloor?: number;
+  sampleRuns?: number;
+  maxFloor: number;
+  hitMaxRate?: number;
+  shardEq: number;
+  durationMin: number;
   r5: PushTierStat;
 }
 
@@ -84,9 +124,12 @@ interface PushScheduleSlot {
 }
 
 interface PushScheduleSummary {
+  feasible?: boolean;
+  tripCount?: number;
   adjustedCount: number;
   totalShardEq: number;
   totalDurationMin: number;
+  maxSingleMin?: number;
   maxSlotMin: number;
   worst3Min: number;
   slots: PushScheduleSlot[];
@@ -99,37 +142,37 @@ interface UgTheme {
   types: string[];
   typesZh: string[];
   legPool: PoolMon[];
+  legPoolNoLegMega?: PoolMon[];
   nonLegPool: PoolMon[];
+  nonLegPoolNoFarmMega?: PoolMon[];
   pushWithLegendTeams?: PushTeam[];
+  pushNoLegMegaTeams?: PushTeam[];
+  pushNoFarmRegMegaTeams?: PushTeam[];
+  pushNoLegOrFarmMegaTeams?: PushTeam[];
   pushNonLegendTeams?: PushTeam[];
+  pushNonLegendNoFarmMegaTeams?: PushTeam[];
+  maxPushWithLegendTeams?: MaxPushTeam[];
+  maxPushNoLegMegaTeams?: MaxPushTeam[];
+  maxPushNoFarmRegMegaTeams?: MaxPushTeam[];
+  maxPushNoLegOrFarmMegaTeams?: MaxPushTeam[];
+  maxPushNonLegendTeams?: MaxPushTeam[];
+  maxPushNonLegendNoFarmMegaTeams?: MaxPushTeam[];
 }
 
-const FORM_SPRITE_ID: Record<number, number> = {
-  38601: 10001,
-  38602: 10002,
-  38603: 10003,
-  49201: 10006,
-  48701: 10007,
-  47901: 10008,
-  47902: 10009,
-  47903: 10010,
-  47904: 10011,
-  47905: 10012,
-  64801: 10018,
-  64101: 10019,
-  64201: 10020,
-  64501: 10021,
-  64601: 10022,
-  64602: 10023
-};
-
 const data = ugData as unknown as {
+  maxPushMeta?: {
+    startFloor: number;
+    sampleRuns: number;
+    holdoutSeedOffset?: number;
+    fixedClock?: number;
+  };
   stamina: {
     teamSize: number;
     baseSlots: number;
     maxSlots: number;
     slotCosts: number[];
     baseDailyTrips: number;
+    extraTripsPerSlot?: number[];
     maxDailyTrips: number;
     baseUniqueMons: number;
     maxUniqueMons: number;
@@ -138,7 +181,11 @@ const data = ugData as unknown as {
   };
   pushSchedules?: {
     withLegend: PushScheduleSummary;
+    noLegMega?: PushScheduleSummary;
+    noFarmRegMega?: PushScheduleSummary;
+    noLegOrFarmMega?: PushScheduleSummary;
     nonLegend: PushScheduleSummary;
+    nonLegendNoFarmMega?: PushScheduleSummary;
   };
   themes: UgTheme[];
 };
@@ -146,34 +193,110 @@ const data = ugData as unknown as {
 const typeMap = metaData.types as Record<string, { zh: string; color: string }>;
 const pokedex = pokemonIndex as Record<string, { num?: number }>;
 
-// 二级横幅切换：冲层配置 / 懒人有啥上啥
-const viewMode = ref<'push' | 'pool'>('push');
-// 含传说 / 不含传说开关
+// 三模式切换：每日 10 趟排班 / 单副本最高冲层（不限出场） / 懒人有啥上啥
+const viewMode = ref<'push' | 'maxpush' | 'pool'>('push');
+// 三个独立候选池开关：含传说 / 含传说 Mega / 含刷取非传说 Mega
 const includeLegend = ref<boolean>(true);
+const includeLegMega = ref<boolean>(true);
+const includeFarmRegMega = ref<boolean>(true);
+type PoolMode =
+  | 'withLegend'
+  | 'noLegMega'
+  | 'noFarmRegMega'
+  | 'noLegOrFarmMega'
+  | 'nonLegend'
+  | 'nonLegendNoFarmMega';
+
+const poolMode = computed<PoolMode>(() => {
+  if (!includeLegend.value) {
+    return includeFarmRegMega.value ? 'nonLegend' : 'nonLegendNoFarmMega';
+  }
+  if (includeLegMega.value && includeFarmRegMega.value) return 'withLegend';
+  if (!includeLegMega.value && includeFarmRegMega.value) return 'noLegMega';
+  if (includeLegMega.value && !includeFarmRegMega.value) return 'noFarmRegMega';
+  return 'noLegOrFarmMega';
+});
 const failedSpriteIds = ref<Record<number, number>>({});
 
 const currentTheme = computed<UgTheme>(
   () => data.themes.find((t) => t.key === undergroundTheme.value) || data.themes[0]
 );
 
+function pickPushTeams(th: UgTheme, mode: PoolMode): PushTeam[] {
+  if (mode === 'nonLegend') return th.pushNonLegendTeams || [];
+  if (mode === 'nonLegendNoFarmMega') return th.pushNonLegendNoFarmMegaTeams || [];
+  if (mode === 'noLegMega') return th.pushNoLegMegaTeams || [];
+  if (mode === 'noFarmRegMega') return th.pushNoFarmRegMegaTeams || [];
+  if (mode === 'noLegOrFarmMega') return th.pushNoLegOrFarmMegaTeams || [];
+  return th.pushWithLegendTeams || [];
+}
+
+function pickMaxPushTeams(th: UgTheme, mode: PoolMode): MaxPushTeam[] {
+  if (mode === 'nonLegend') return th.maxPushNonLegendTeams || [];
+  if (mode === 'nonLegendNoFarmMega') return th.maxPushNonLegendNoFarmMegaTeams || [];
+  if (mode === 'noLegMega') return th.maxPushNoLegMegaTeams || [];
+  if (mode === 'noFarmRegMega') return th.maxPushNoFarmRegMegaTeams || [];
+  if (mode === 'noLegOrFarmMega') return th.maxPushNoLegOrFarmMegaTeams || [];
+  return th.maxPushWithLegendTeams || [];
+}
+
+function formatMeanFloor(tm: { avgFloor: number; avgFloorExact?: number }) {
+  return tm.avgFloorExact != null ? tm.avgFloorExact.toFixed(1) : String(tm.avgFloor);
+}
+
 const activePushTeams = computed<PushTeam[]>(() => {
   const th = currentTheme.value;
   if (!th) return [];
-  return includeLegend.value ? (th.pushWithLegendTeams || []) : (th.pushNonLegendTeams || []);
+  return pickPushTeams(th, poolMode.value);
+});
+
+const activeMaxPushTeams = computed<MaxPushTeam[]>(() => {
+  const th = currentTheme.value;
+  if (!th) return [];
+  return pickMaxPushTeams(th, poolMode.value);
+});
+
+const allThemeMaxPushChampions = computed(() =>
+  data.themes.map((th) => {
+    const list = pickMaxPushTeams(th, poolMode.value);
+    return {
+      theme: th,
+      champ: list[0] || null
+    };
+  })
+);
+
+const slotTripLabel = computed(() => {
+  const base = data.stamina.baseDailyTrips;
+  const extras = data.stamina.extraTripsPerSlot || [];
+  let acc = base;
+  const steps = [`1→${acc}`];
+  extras.forEach((add, idx) => {
+    acc += add;
+    steps.push(`${idx + 2}→${acc}`);
+  });
+  return steps.join(' · ');
 });
 
 const activeSchedule = computed<PushScheduleSummary | null>(() => {
-  if (!data.pushSchedules) return null;
-  return includeLegend.value ? data.pushSchedules.withLegend : data.pushSchedules.nonLegend;
+  const ps = data.pushSchedules;
+  if (!ps) return null;
+  return ps[poolMode.value] || null;
 });
 
 const activePool = computed<PoolMon[]>(() => {
   const th = currentTheme.value;
   if (!th) return [];
+  const regList = includeFarmRegMega.value
+    ? th.nonLegPool || []
+    : th.nonLegPoolNoFarmMega || (th.nonLegPool || []).filter((m) => !m.isMega);
   if (!includeLegend.value) {
-    return th.nonLegPool || [];
+    return regList;
   }
-  return [...(th.legPool || []), ...(th.nonLegPool || [])].sort(
+  const legList = includeLegMega.value
+    ? th.legPool || []
+    : th.legPoolNoLegMega || (th.legPool || []).filter((m) => !(m.isLegend && m.isMega));
+  return [...legList, ...regList].sort(
     (a, b) => (b.soloR5 ?? b.soloR0) - (a.soloR5 ?? a.soloR0) || b.soloR0 - a.soloR0
   );
 });
@@ -189,14 +312,29 @@ function getTypeStyle(typeKey: string) {
   };
 }
 
-function teamCompLabel(legendCount: number) {
-  if (legendCount === 0) return t('纯非传说', '0-Legend');
-  if (legendCount === 3) return t('3 传说', '3 Legendaries');
-  return tf('{l} 传说 + {r} 非传说', '{l} Leg + {r} Reg', { l: legendCount, r: 3 - legendCount });
+function teamCompLabel(legendCount: number, megaCount = 0) {
+  const base =
+    legendCount === 0
+      ? t('纯非传说', '0-Legend')
+      : legendCount === 3
+        ? t('3 传说', '3 Legendaries')
+        : tf('{l} 传说 + {r} 非传说', '{l} Leg + {r} Reg', { l: legendCount, r: 3 - legendCount });
+  return megaCount > 0 ? `${base} · 1 Mega` : base;
 }
 
-function flavorDetail(flavorZh: string) {
-  return flavorZh === '涩' ? t('涩（特攻 +20%）', 'Dry (SpA +20%)') : t('辣（物攻 +20%）', 'Spicy (Atk +20%)');
+function defaultHateFlavor(flavorZh: string) {
+  return flavorZh === '辣' ? '涩' : '辣';
+}
+
+function slotSubText(flavorZh: string, hateFlavorZh?: string) {
+  const hate = hateFlavorZh || defaultHateFlavor(flavorZh);
+  return `${trFlavor(flavorZh)} +20% · ${t('厌恶', 'Hate')} ${trFlavor(hate)}`;
+}
+
+function flavorDetail(flavorZh: string, hateFlavorZh?: string) {
+  const boost = flavorZh === '涩' ? t('涩（特攻 +20%）', 'Dry (SpA +20%)') : t('辣（物攻 +20%）', 'Spicy (Atk +20%)');
+  const hate = hateFlavorZh || defaultHateFlavor(flavorZh);
+  return `${boost} · ${t('厌恶', 'Hate')} ${trFlavor(hate)}`;
 }
 
 function formatDuration(min: number) {
@@ -206,26 +344,42 @@ function formatDuration(min: number) {
   return m ? tf('{h}时{m}分', '{h}h {m}m', { h, m }) : tf('{h}小时', '{h}h', { h });
 }
 
-function spriteUrl(id: number) {
+function poolSpriteUrl(id: number) {
   const stage = failedSpriteIds.value[id] || 0;
-  const formId = FORM_SPRITE_ID[id];
-  const dexNum = pokedex[String(id)]?.num ?? id;
-  const targetId = stage === 0 && formId ? formId : dexNum;
-  return `${import.meta.env.BASE_URL}sprites/pokemon/${targetId}.png`;
+  const dexNum = pokedex[String(id)]?.num;
+  if (stage === 0) return pokemonSpriteUrl(id, dexNum);
+  const fallbackNum = dexNum ?? id;
+  return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${fallbackNum}.png`;
 }
 
 function onSpriteError(id: number) {
   const stage = failedSpriteIds.value[id] || 0;
   failedSpriteIds.value = {
     ...failedSpriteIds.value,
-    [id]: stage === 0 && FORM_SPRITE_ID[id] ? 1 : 2
+    [id]: stage + 1
   };
 }
 </script>
 
 <template>
   <div class="ug-wrap">
-    <!-- 当前副本概览与二级横幅 -->
+    <!-- 移动端 6 副本切换（桌面端已上移至顶栏） -->
+    <div class="pc-tabs pc-mobile-only" role="tablist" :aria-label="t('选择地下通道副本', 'Select Underground Theme')">
+      <button
+        v-for="th in data.themes"
+        :key="th.key"
+        type="button"
+        role="tab"
+        :aria-selected="undergroundTheme === th.key"
+        class="pc-tab"
+        :class="{ active: undergroundTheme === th.key }"
+        @click="undergroundTheme = th.key"
+      >
+        {{ trUgTheme(th.shortZh) }}
+      </button>
+    </div>
+
+    <!-- 当前副本概览与三级模式切换 -->
     <div class="pc-panel ug-head-panel">
       <div class="ug-theme-summary">
         <div class="ug-theme-title-row">
@@ -246,28 +400,33 @@ function onSpriteError(id: number) {
         <details class="ug-rules-fold">
           <summary>
             {{
-              tf('体力规则：基础 {b} 趟/日 · 满 {s} 槽 {m} 趟/日 · 每只每日限 1 次', 'Rules: Base {b}/day · {s} slots {m}/day · 1 trip per Pokémon/day', {
+              tf('规则：基础 {b} 趟/日 · 满 {s} 槽 {m} 趟/日（{u} 只）· 上限 {f} 层 · 单队至多 1 Mega', 'Rules: Base {b}/day · {s} slots {m}/day ({u} mons) · Cap {f}F · Max 1 Mega/team', {
                 b: data.stamina.baseDailyTrips,
                 s: data.stamina.maxSlots,
-                m: data.stamina.maxDailyTrips
+                m: data.stamina.maxDailyTrips,
+                u: data.stamina.maxUniqueMons,
+                f: data.stamina.maxFloors
               })
             }}
           </summary>
           <div class="ug-rules-inline" style="margin-top: 8px;">
             <span class="ug-rule-pill">
-              {{ t('基础', 'Base') }} <strong>{{ tf('{n} 趟 / 日', '{n} trips / day', { n: data.stamina.baseDailyTrips }) }}</strong> ({{ tf('{n} 只不重复', '{n} unique', { n: data.stamina.baseUniqueMons }) }})
+              {{ tf('各槽位日上限：{steps} 趟（满 {s} 槽 {u} 只 · 买槽 {c} 碎片）', 'Trips by slots: {steps}/day ({s} slots {u} unique · unlock {c} shards)', { steps: slotTripLabel, s: data.stamina.maxSlots, u: data.stamina.maxUniqueMons, c: data.stamina.slotCosts.join(' / ') }) }}
             </span>
             <span class="ug-rule-pill">
-              {{ tf('满 {s} 槽', '{s} slots:', { s: data.stamina.maxSlots }) }} <strong>{{ tf('{n} 趟 / 日', '{n} trips / day', { n: data.stamina.maxDailyTrips }) }}</strong> ({{ tf('{n} 只 · 买槽 {c} 碎片', '{n} unique · unlock {c} shards', { n: data.stamina.maxUniqueMons, c: data.stamina.slotCosts.join(' / ') }) }})
+              {{ t('单队至多 1 只 Mega · 跨队按 UID 每日限 1 次 · 生效地区异色图鉴加成（最高 +20%）', 'Max 1 Mega/team · 1 trip/UID/day · Regional Shiny Dex bonus active (up to +20%)') }}
             </span>
-            <span class="ug-rule-pill is-warn">
-              {{ t('每只每日限 1 次 · 不可当天重复派遣', '1 trip per Pokémon per day · no daily repeats') }}
+            <span class="ug-rule-pill">
+              {{ t('解锁超级进化后，柜台每轮至多刷出 1 颗蛋白石（5000 碎片）。也可用 3 颗同属性传说宝石合成，本页按 3000 碎片估值。', 'After unlocking Mega Evolution, counter refreshes up to 1 Opal (5,000 shards). Opals also fuse from 3 Legend Gems (valued at 3,000 shards).') }}
+            </span>
+            <span class="ug-rule-pill">
+              {{ t('超级沙奈朵、超级暴飞龙与超级烈咬陆鲨的超级石需先将本体升至 R5 解锁。', 'Gardevoirite, Salamencite, and Garchompite unlock after raising their base form to R5.') }}
             </span>
           </div>
         </details>
       </div>
 
-      <!-- 二级横幅列表：冲层配置 / 懒人有啥上啥 -->
+      <!-- 三模式横幅：每日 10 趟排班 / 单副本最高冲层 / 懒人有啥上啥 -->
       <div class="ug-sub-banners" role="tablist" :aria-label="t('切换副本板块', 'Switch View')">
         <button
           type="button"
@@ -277,7 +436,20 @@ function onSpriteError(id: number) {
           :class="{ active: viewMode === 'push' }"
           @click="viewMode = 'push'"
         >
-          <strong>{{ t('冲层配置', 'Optimal Push Teams') }}</strong>
+          <strong>{{ tf('每日 {n} 趟收益排班', 'Daily {n}-Trip Optimal', { n: data.stamina.maxDailyTrips }) }}</strong>
+          <span>{{ tf('全 6 副本 {n} 趟 {u} 只互不重复 · R0 与满配 R5 对比', '{n} trips ({u} unique) across 6 themes · Bare R0 vs Maxed R5', { n: data.stamina.maxDailyTrips, u: data.stamina.maxUniqueMons }) }}</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="viewMode === 'maxpush'"
+          class="ug-sub-banner"
+          :class="{ active: viewMode === 'maxpush' }"
+          @click="viewMode = 'maxpush'"
+        >
+          <strong>{{ t('单副本极限冲层', 'Max Push Per Theme') }}</strong>
+          <span>{{ tf('默认满配 R5 · 忽略跨副本限制 · 6 副本最深冲层阵容（上限 {f}F）', 'Maxed R5 · Unconstrained across themes · Deepest push team (up to {f}F)', { f: data.stamina.maxFloors }) }}</span>
         </button>
 
         <button
@@ -289,6 +461,7 @@ function onSpriteError(id: number) {
           @click="viewMode = 'pool'"
         >
           <strong>{{ t('懒人有啥上啥', 'Flexible Pool Picks') }}</strong>
+          <span>{{ tf('共 {n} 只 · 按满配 R5 排序 · 任选 3 只出战', '{n} candidates · ranked at Maxed R5 · pick any 3', { n: activePool.length }) }}</span>
         </button>
       </div>
     </div>
@@ -298,53 +471,106 @@ function onSpriteError(id: number) {
       <div class="ug-section-head">
         <div class="ug-section-title-group">
           <strong>
-            {{ trUgTheme(currentTheme.shortZh) }} · {{ viewMode === 'push' ? t('冲层配置', 'Optimal Push Teams') : t('懒人有啥上啥', 'Flexible Pool Picks') }}
+            {{ trUgTheme(currentTheme.shortZh) }} ·
+            {{
+              viewMode === 'push'
+                ? tf('每日 {n} 趟收益排班', 'Daily {n}-Trip Optimal', { n: data.stamina.maxDailyTrips })
+                : viewMode === 'maxpush'
+                  ? t('单副本极限冲层', 'Max Push Per Theme')
+                  : t('懒人有啥上啥', 'Flexible Pool Picks')
+            }}
           </strong>
         </div>
 
         <div class="ug-toolbar-right">
-          <!-- 含传说 / 不含传说开关 -->
-          <div class="pc-seg" role="group" :aria-label="t('切换是否包含传说宝可梦', 'Include Legendaries Toggle')">
+          <!-- 含传说 / 含传说 Mega / 含非传说 Mega 三个独立开关 -->
+          <div class="ug-filter-switches" role="group" :aria-label="t('切换候选宝可梦范围', 'Filter Candidate Pool')">
             <button
               type="button"
-              class="pc-seg-btn"
+              role="switch"
+              :aria-checked="includeLegend"
+              class="ug-switch-pill"
               :class="{ active: includeLegend }"
-              @click="includeLegend = true"
+              @click="includeLegend = !includeLegend"
             >
-              {{ t('含传说', 'With Legendaries') }}
+              <span class="ug-switch-track" aria-hidden="true"><span class="ug-switch-thumb" /></span>
+              <span>{{ t('含传说', 'Legendaries') }}</span>
             </button>
             <button
               type="button"
-              class="pc-seg-btn"
-              :class="{ active: !includeLegend }"
-              @click="includeLegend = false"
+              role="switch"
+              :aria-checked="includeLegend && includeLegMega"
+              :disabled="!includeLegend"
+              class="ug-switch-pill"
+              :class="{ active: includeLegend && includeLegMega, disabled: !includeLegend }"
+              :title="!includeLegend ? t('开启“含传说”后可用', 'Enable Legendaries first') : undefined"
+              @click="includeLegMega = !includeLegMega"
             >
-              {{ t('不含传说', '0-Legendary') }}
+              <span class="ug-switch-track" aria-hidden="true"><span class="ug-switch-thumb" /></span>
+              <span>{{ t('含传说 Mega', 'Legend Megas') }}</span>
+            </button>
+            <button
+              type="button"
+              role="switch"
+              :aria-checked="includeFarmRegMega"
+              class="ug-switch-pill"
+              :class="{ active: includeFarmRegMega }"
+              :title="
+                t(
+                  '关闭后排除 29 只概率刷取的非传说 Mega。主线赠送与里程碑必给的 13 只仍保留（关都御三家至多上 1 只）。',
+                  'When off, excludes 29 RNG-farmed regular Megas. Keeps 13 story-gift & milestone Megas (max 1 Kanto starter).'
+                )
+              "
+              @click="includeFarmRegMega = !includeFarmRegMega"
+            >
+              <span class="ug-switch-track" aria-hidden="true"><span class="ug-switch-thumb" /></span>
+              <span>{{ t('含刷取非传说 Mega', 'Farmed Reg. Megas') }}</span>
             </button>
           </div>
         </div>
       </div>
 
-      <!-- 视图一：冲层配置 -->
+      <!-- 视图一：每日 10 趟收益排班 -->
       <div v-if="viewMode === 'push'" class="ug-push-wrap">
         <details v-if="activeSchedule" class="pc-details ug-sched-details">
           <summary>
-            {{ tf('全 6 副本 12 趟排班（{n} 碎片等值）', '12-Trip Schedule ({n} Shard Eq.)', { n: activeSchedule.totalShardEq }) }}
+            {{
+              tf(
+                '全 6 副本 {c} 趟排班与收益汇总（{n} 碎片等值 · 4 槽最长 {d}，{status}）',
+                '{c}-Trip Schedule & Total Yield ({n} Shard Eq. · Longest 4-slot {d} · {status})',
+                {
+                  c: activeSchedule.tripCount || data.stamina.maxDailyTrips,
+                  n: activeSchedule.totalShardEq,
+                  d: formatDuration(activeSchedule.maxSlotMin),
+                  status: activeSchedule.feasible === false ? t('超出 24h 上限', 'exceeds 24h') : t('24h 内打完', 'within 24h')
+                }
+              )
+            }}
           </summary>
           <div class="ug-sched-kpis" style="margin-bottom: 12px;">
             <div class="pc-kpi">
-              <div class="pc-kpi-label">{{ t('12 趟总收益', '12-Trip Total Yield') }}</div>
+              <div class="pc-kpi-label">{{ tf('全 6 副本 {c} 趟总收益', '{c}-Trip Total Yield', { c: activeSchedule.tripCount || data.stamina.maxDailyTrips }) }}</div>
               <div class="pc-kpi-val ok">{{ tf('{n} 碎片等值', '{n} Shard Eq.', { n: activeSchedule.totalShardEq }) }}</div>
+              <div class="pc-meta">{{ tf('{u} 只形态 ID 互不重复，跨队允许不同 Mega', '{u} unique form IDs · different Megas allowed across teams', { u: data.stamina.maxUniqueMons }) }}</div>
             </div>
             <div class="pc-kpi">
-              <div class="pc-kpi-label">{{ t('最长槽位耗时', 'Longest Slot') }}</div>
-              <div class="pc-kpi-val">{{ formatDuration(activeSchedule.maxSlotMin) }}</div>
+              <div class="pc-kpi-label">{{ t('4 槽最长槽位 / 最慢 3 趟', 'Longest Slot / Worst 3 Trips') }}</div>
+              <div class="pc-kpi-val">{{ formatDuration(activeSchedule.maxSlotMin) }} / {{ formatDuration(activeSchedule.worst3Min) }}</div>
+              <div class="pc-meta">
+                {{
+                  tf('{s} 槽均摊 {d} · {status}', 'Avg {d} across {s} slots · {status}', {
+                    s: data.stamina.maxSlots,
+                    d: formatDuration(Math.round(activeSchedule.totalDurationMin / Math.max(1, data.stamina.maxSlots))),
+                    status: activeSchedule.feasible === false ? t('超出 24 小时上限', 'exceeds 24h limit') : t('巴黎日切前可打完', 'finishes within Paris day')
+                  })
+                }}
+              </div>
             </div>
           </div>
           <div class="ug-slots-grid">
             <div v-for="slot in activeSchedule.slots" :key="`sl-${slot.slotNo}`" class="ug-slot-box">
               <div class="ug-slot-head">
-                <strong>{{ tf('第 {n} 槽位（3 轮）', 'Slot {n} (3 Rounds)', { n: slot.slotNo }) }}</strong>
+                <strong>{{ tf('第 {n} 槽位（{k} 轮）', 'Slot {n} ({k} Rounds)', { n: slot.slotNo, k: slot.trips.length }) }}</strong>
                 <span class="pc-badge pc-badge-ok">{{ formatDuration(slot.totalMin) }} · {{ tf('{s} 碎片等值', '{s} Shard Eq.', { s: slot.totalShardEq }) }}</span>
               </div>
               <div class="ug-slot-trips">
@@ -357,10 +583,23 @@ function onSpriteError(id: number) {
           </div>
         </details>
 
-        <div class="ug-teams-grid">
+        <div class="ug-push-note pc-meta">
+          {{
+            tf(
+              '满 4 槽每日 {n} 趟，6 副本共 {u} 只互不重复。按“碎片 + 晶洞（含蛋白石 3000）”总期望搭配，替补见“单副本极限冲层”。',
+              '4 slots allow {n} daily trips ({u} unique Pokémon), ranked by shard + geode value (Opal = 3,000). See Max Push for backups.',
+              { n: data.stamina.maxDailyTrips, u: data.stamina.maxUniqueMons }
+            )
+          }}
+        </div>
+
+        <div v-if="!activePushTeams.length" class="pc-meta" style="padding: 16px 0;">
+          {{ t('当前筛选组合还没有排班数据。切回其他开关组合即可查看。', 'No schedule data for this filter combination yet. Switch filters to view available teams.') }}
+        </div>
+        <div v-else class="ug-teams-grid" :class="{ 'is-single': activePushTeams.length === 1 }">
           <article
             v-for="tm in activePushTeams"
-            :key="`pt-${currentTheme.key}-${includeLegend ? 'leg' : 'non'}-${tm.tierNo}`"
+            :key="`pt-${currentTheme.key}-${poolMode}-${tm.tierNo}`"
             class="ug-team-card"
           >
             <header class="ug-tc-head">
@@ -370,7 +609,7 @@ function onSpriteError(id: number) {
                   class="pc-badge"
                   :class="tm.legendCount > 0 ? 'pc-badge-purple' : 'pc-badge-neutral'"
                 >
-                  {{ teamCompLabel(tm.legendCount) }}
+                  {{ teamCompLabel(tm.legendCount, tm.megaCount || 0) }}
                 </span>
               </div>
               <span class="pc-badge pc-badge-ok">{{ tf('满配收益最大：第 {f} 层起', 'Best Maxed Start: {f}F', { f: tm.r5.bestFromFloor }) }}</span>
@@ -392,7 +631,7 @@ function onSpriteError(id: number) {
 
               <div class="ug-tier-box is-maxed">
                 <div class="ug-tier-head">
-                  <span class="pc-badge pc-badge-ok">{{ t('拉满极限（R5 · 单味 +20% · 非传说异色）', 'Maxed (R5 · +20% Taste · Shiny Regular)') }}</span>
+                  <span class="pc-badge pc-badge-ok">{{ t('满配 R5（Lv100 · R5 · 单味 +20% · 满异色 +20%）', 'Maxed R5 (Lv100 · R5 · +20% Taste · +20% Shiny)') }}</span>
                 </div>
                 <div class="ug-tier-nums">
                   <strong class="ok-val">{{ tf('均 {f} 层', 'Avg {f}F', { f: tm.r5.avgFloor }) }}</strong>
@@ -411,7 +650,7 @@ function onSpriteError(id: number) {
                 :slot-no="idx + 1"
                 :badge-text="tm.isLegends[idx] ? t('传说', 'Legend') : undefined"
                 badge-tone="purple"
-                :sub-text="`${trFlavor(tm.flavors[idx])} +20%${tm.isLegends[idx] ? '' : t(' · 闪光', ' · Shiny')}`"
+                :sub-text="slotSubText(tm.flavors[idx], tm.hateFlavors?.[idx])"
                 variant="card"
               />
             </div>
@@ -463,6 +702,7 @@ function onSpriteError(id: number) {
                       <th>{{ t('均/最高', 'Avg/Max') }}</th>
                       <th>{{ t('碎片', 'Shards') }}</th>
                       <th>{{ t('传洞', 'Leg.G') }}</th>
+                      <th>{{ t('蛋白石', 'Opal') }}</th>
                       <th>{{ t('等值', 'Eq.') }}</th>
                       <th>{{ t('耗时', 'Time') }}</th>
                       <th>{{ t('时效', 'Eq/h') }}</th>
@@ -481,6 +721,7 @@ function onSpriteError(id: number) {
                       <td class="pc-num">{{ row.avgFloor }}/{{ row.maxFloor }}</td>
                       <td class="pc-num">{{ row.directShards }}</td>
                       <td class="pc-num">{{ row.g3 }}</td>
+                      <td class="pc-num">{{ row.g4 ?? 0 }}</td>
                       <td class="pc-num"><strong>{{ row.shardEq }}</strong></td>
                       <td class="pc-num">{{ formatDuration(row.durationMin) }}</td>
                       <td class="pc-num">{{ row.shardEqPerHour }}/h</td>
@@ -493,11 +734,171 @@ function onSpriteError(id: number) {
         </div>
       </div>
 
-      <!-- 视图二：懒人有啥上啥（宽敞 4 列卡片，纯选将名单） -->
+      <!-- 视图二：单副本最高冲层（不限每日跨副本出场限制） -->
+      <div v-else-if="viewMode === 'maxpush'" class="ug-push-wrap">
+        <div class="ug-push-note pc-meta">
+          {{
+            tf(
+              '按满配 R5（Lv100 · R5 · 单味 +20% · 满异色 +20%）评估。固定 {f}F 起步，按 {r} 局独立均值排序。不计每日出场限制，单队仍须合法（至多 1 Mega、同形态组与宿敌互斥）。',
+              'Evaluated at Maxed R5 (Lv100 · R5 · +20% Taste · +20% Shiny). Ranked by {r}-run holdout mean from {f}F, ignoring daily UID limits. Single-team rules still apply (max 1 Mega, FORMS.single, TEAM_APART).',
+              { f: data.maxPushMeta?.startFloor ?? 150, r: data.maxPushMeta?.sampleRuns ?? 60 }
+            )
+          }}
+        </div>
+
+        <!-- 6 副本不限出场最高冲层总览表 -->
+        <div class="pc-table-wrap">
+          <table class="pc-table ug-overview-table">
+            <thead>
+              <tr>
+                <th>{{ t('副本', 'Theme') }}</th>
+                <th>{{ t('最高冲层 3 人队', 'Top Push Team') }}</th>
+                <th>{{ t('冲层起点', 'Start') }}</th>
+                <th>{{ t('均 / 最高层', 'Avg / Max') }}</th>
+                <th>{{ t('耗时', 'Time') }}</th>
+                <th>{{ t('期望碎片等值', 'Shard Eq.') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="row in allThemeMaxPushChampions"
+                :key="`ov-${poolMode}-${row.theme.key}`"
+                class="ug-overview-row"
+                :class="{ 'is-best-row': row.theme.key === currentTheme.key }"
+                @click="undergroundTheme = row.theme.key"
+              >
+                <td>
+                  <strong>{{ trUgTheme(row.theme.shortZh) }}</strong>
+                </td>
+                <td>
+                  <template v-if="row.champ">
+                    {{ row.champ.ids.map((id, i) => pokeName(id, shortName(row.champ!.namesZh[i]))).join(' + ') }}
+                  </template>
+                </td>
+                <td class="pc-num">
+                  <span v-if="row.champ" class="pc-badge pc-badge-ok">{{ row.champ.bestPushFromFloor }}F</span>
+                </td>
+                <td class="pc-num">
+                  <strong v-if="row.champ">{{ formatMeanFloor(row.champ) }} / {{ row.champ.maxFloor }}</strong>
+                </td>
+                <td class="pc-num">
+                  <template v-if="row.champ">{{ formatDuration(row.champ.durationMin) }}</template>
+                </td>
+                <td class="pc-num">
+                  <strong v-if="row.champ">{{ row.champ.shardEq }}</strong>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 当前副本不限出场 Top 3 详情卡 -->
+        <div v-if="!activeMaxPushTeams.length" class="pc-meta" style="padding: 16px 0;">
+          {{ t('当前筛选组合还没有冲层数据。切回其他开关组合即可查看。', 'No max-push data for this filter combination yet. Switch filters to view available teams.') }}
+        </div>
+        <div v-else class="ug-teams-grid">
+          <article
+            v-for="tm in activeMaxPushTeams"
+            :key="`mp-${currentTheme.key}-${poolMode}-${tm.tierNo}`"
+            class="ug-team-card"
+            :class="{ 'ug-champ-card': tm.tierNo === 1 }"
+          >
+            <header class="ug-tc-head">
+              <div class="ug-tc-title">
+                <strong>{{ tm.tierNo === 1 ? t('第 1 冲层王牌', 'Push Champion #1') : tf('第 {n} 冲层方案', 'Push Contender #{n}', { n: tm.tierNo }) }}</strong>
+                <span
+                  class="pc-badge"
+                  :class="tm.legendCount > 0 ? 'pc-badge-purple' : 'pc-badge-neutral'"
+                >
+                  {{ teamCompLabel(tm.legendCount, tm.megaCount || 0) }}
+                </span>
+              </div>
+              <span class="pc-badge pc-badge-ok">
+                {{
+                  tf('基准：{f}F 起（{r} 局）', 'Bench: {f}F ({r} runs)', {
+                    f: tm.bestPushFromFloor,
+                    r: tm.sampleRuns || data.maxPushMeta?.sampleRuns || 60
+                  })
+                }}
+              </span>
+            </header>
+
+            <div class="ug-tier-box is-maxed">
+              <div class="ug-tier-head">
+                <span class="pc-badge pc-badge-ok">{{ t('满配 R5 冲层极限（Lv100 · R5 · 单味 +20% · 满异色 +20%）', 'Maxed R5 Push (Lv100 · R5 · +20% Taste · +20% Shiny)') }}</span>
+              </div>
+              <div class="ug-tier-nums">
+                <strong class="ok-val">{{ tf('均 {f} 层', 'Avg {f}F', { f: formatMeanFloor(tm) }) }}</strong>
+                <span class="pc-meta">({{ tf('最高 {m} 层', 'Max {m}F', { m: tm.maxFloor }) }})</span>
+                <span class="pc-meta">· {{ tf('约 {s} 碎片等值', '~{s} Shard Eq.', { s: tm.shardEq }) }} · {{ formatDuration(tm.durationMin) }}</span>
+              </div>
+              <div v-if="tm.r5.bestFromFloor !== tm.bestPushFromFloor" class="pc-meta" style="font-size: 12px;">
+                {{ tf('注：若按单趟碎片等值最高，建议从 {f} 层起（{s} 碎片等值）', 'Note: {f}F start yields highest shards ({s} Shard Eq.)', { f: tm.r5.bestFromFloor, s: tm.r5.shardEq }) }}
+              </div>
+            </div>
+
+            <div class="ug-team-3">
+              <PokemonSlot
+                v-for="(id, idx) in tm.ids"
+                :key="`mpm-${currentTheme.key}-${tm.tierNo}-${id}`"
+                :id="id"
+                :name="pokeName(id, shortName(tm.namesZh[idx]))"
+                :slot-no="idx + 1"
+                :badge-text="tm.isLegends[idx] ? t('传说', 'Legend') : undefined"
+                badge-tone="purple"
+                :sub-text="slotSubText(tm.flavors[idx], tm.hateFlavors?.[idx])"
+                variant="card"
+              />
+            </div>
+
+            <details v-if="tm.r5.byFromFloor?.length" class="pc-details ug-start-details" :open="tm.tierNo === 1">
+              <summary>{{ t('全起步层冲层与收益对照（1 / 25 / 50 / 75 / 100 / 150 层）', 'All Start Floors Comparison (1–150F)') }}</summary>
+              <div class="pc-table-wrap">
+                <table class="pc-table ug-start-table">
+                  <thead>
+                    <tr>
+                      <th>{{ t('起步', 'Start') }}</th>
+                      <th>{{ t('均/最高', 'Avg/Max') }}</th>
+                      <th>{{ t('碎片', 'Shards') }}</th>
+                      <th>{{ t('传洞', 'Leg.G') }}</th>
+                      <th>{{ t('蛋白石', 'Opal') }}</th>
+                      <th>{{ t('等值', 'Eq.') }}</th>
+                      <th>{{ t('耗时', 'Time') }}</th>
+                      <th>{{ t('时效', 'Eq/h') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="row in tm.r5.byFromFloor"
+                      :key="row.fromFloor"
+                      :class="{ 'is-best-row': row.fromFloor === tm.bestPushFromFloor }"
+                    >
+                      <td class="pc-num">
+                        <strong>{{ row.fromFloor }}F</strong>
+                        <span v-if="row.fromFloor === tm.bestPushFromFloor" class="pc-badge pc-badge-ok ug-opt-tag">{{ t('基准', 'Bench') }}</span>
+                        <span v-else-if="row.fromFloor === tm.r5.bestFromFloor" class="pc-badge pc-badge-neutral ug-opt-tag">{{ t('最高收益', 'Loot') }}</span>
+                      </td>
+                      <td class="pc-num"><strong>{{ formatMeanFloor(row) }}</strong>/{{ row.maxFloor }}</td>
+                      <td class="pc-num">{{ row.directShards }}</td>
+                      <td class="pc-num">{{ row.g3 }}</td>
+                      <td class="pc-num">{{ row.g4 ?? 0 }}</td>
+                      <td class="pc-num"><strong>{{ row.shardEq }}</strong></td>
+                      <td class="pc-num">{{ formatDuration(row.durationMin) }}</td>
+                      <td class="pc-num">{{ row.shardEqPerHour }}/h</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </article>
+        </div>
+      </div>
+
+      <!-- 视图三：懒人有啥上啥（宽敞 4 列卡片，纯选将名单） -->
       <div v-else class="ug-pool-grid">
         <article
           v-for="(m, idx) in activePool"
-          :key="`pool-${currentTheme.key}-${includeLegend ? 'leg' : 'non'}-${m.id}`"
+          :key="`pool-${currentTheme.key}-${poolMode}-${m.id}`"
           class="ug-mon-card"
           :class="{ 'is-legend': m.isLegend }"
         >
@@ -505,7 +906,8 @@ function onSpriteError(id: number) {
             <div class="ug-mon-top-left">
               <span class="ug-mon-rank">#{{ idx + 1 }}</span>
               <span v-if="m.isLegend" class="pc-badge pc-badge-purple">{{ t('传说', 'Legend') }}</span>
-              <span v-else class="pc-tag">{{ t('可刷异色', 'Shinyable') }}</span>
+              <span v-else class="pc-tag">{{ t('非传说', 'Regular') }}</span>
+              <span v-if="m.isMega" class="pc-badge pc-badge-brand">Mega</span>
             </div>
           </div>
 
@@ -519,7 +921,7 @@ function onSpriteError(id: number) {
             >
               <img
                 v-if="(failedSpriteIds[m.id] || 0) < 2"
-                :src="spriteUrl(m.id)"
+                :src="poolSpriteUrl(m.id)"
                 :alt="pokeName(m.id, shortName(m.nameZh))"
                 width="64"
                 height="64"
@@ -545,7 +947,7 @@ function onSpriteError(id: number) {
                 </span>
               </div>
               <div class="ug-mon-flavor">
-                <span class="pc-meta">{{ flavorDetail(m.flavorZh) }}</span>
+                <span class="pc-meta">{{ flavorDetail(m.flavorZh, m.hateZh) }}</span>
               </div>
             </div>
           </div>
@@ -584,34 +986,31 @@ function onSpriteError(id: number) {
 }
 
 .ug-theme-name {
-  margin: 0 !important;
-  padding: 0 !important;
-  border: none !important;
-  font-size: var(--pc-fs-xl) !important;
-  font-weight: 800 !important;
-  color: var(--vp-c-text-1);
+  margin: 0;
+  border: 0;
+  padding: 0;
+  font-size: var(--pc-fs-xl);
+  font-weight: 800;
 }
 
 .ug-theme-types {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 6px;
 }
 
 .ug-rules-fold {
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-r-sm);
+  background: var(--vp-c-bg-soft);
+  padding: 6px 10px;
   font-size: var(--pc-fs-xs);
-  color: var(--pc-muted);
 }
 
 .ug-rules-fold summary {
   cursor: pointer;
-  font-weight: 600;
   color: var(--vp-c-text-2);
-  user-select: none;
-}
-
-.ug-rules-fold summary:hover {
-  color: var(--vp-c-brand-1);
+  font-weight: 600;
 }
 
 .ug-rules-inline {
@@ -645,14 +1044,14 @@ function onSpriteError(id: number) {
   font-weight: 600;
 }
 
-/* 二级横幅列表（双格对称并列） */
+/* 三格对称横幅列表 */
 .ug-sub-banners {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 820px) {
   .ug-sub-banners {
     grid-template-columns: 1fr;
   }
@@ -665,7 +1064,7 @@ function onSpriteError(id: number) {
   justify-content: center;
   text-align: center;
   gap: 4px;
-  padding: 12px 16px;
+  padding: 12px 14px;
   border-radius: var(--pc-r-md);
   border: 1px solid var(--pc-border);
   background: var(--vp-c-bg);
@@ -677,6 +1076,11 @@ function onSpriteError(id: number) {
 .ug-sub-banner strong {
   font-size: var(--pc-fs-md);
   font-weight: 700;
+}
+
+.ug-sub-banner span {
+  font-size: var(--pc-fs-xs);
+  opacity: 0.88;
 }
 
 .ug-sub-banner:hover:not(.active) {
@@ -714,11 +1118,86 @@ function onSpriteError(id: number) {
   gap: 8px;
 }
 
-/* 2 列宽敞队卡 */
+.ug-filter-switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ug-switch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 11px 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--pc-border);
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-size: var(--pc-fs-xs);
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.ug-switch-pill:hover:not(:disabled) {
+  border-color: var(--vp-c-brand-1);
+}
+
+.ug-switch-pill.active {
+  border-color: var(--vp-c-brand-1);
+  background: color-mix(in srgb, var(--vp-c-brand-1) 12%, var(--vp-c-bg));
+  color: var(--vp-c-text-1);
+}
+
+.ug-switch-pill.disabled,
+.ug-switch-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ug-switch-track {
+  position: relative;
+  display: inline-block;
+  width: 26px;
+  height: 15px;
+  border-radius: 999px;
+  background: var(--pc-border);
+  transition: background-color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.ug-switch-pill.active .ug-switch-track {
+  background: var(--vp-c-brand-1);
+}
+
+.ug-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease;
+}
+
+.ug-switch-pill.active .ug-switch-thumb {
+  transform: translateX(11px);
+}
+
+/* 2 列宽敞队卡（仅 1 队时占满宽或保持清爽） */
 .ug-teams-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+}
+
+.ug-teams-grid.is-single {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 @media (max-width: 960px) {
@@ -737,6 +1216,10 @@ function onSpriteError(id: number) {
   background: var(--vp-c-bg);
 }
 
+.ug-team-card.ug-champ-card {
+  border-color: var(--vp-c-brand-1);
+}
+
 .ug-tc-head {
   display: flex;
   flex-wrap: wrap;
@@ -752,11 +1235,24 @@ function onSpriteError(id: number) {
   font-size: var(--pc-fs-md);
 }
 
-/* 冲层视图：R0 vs R5 对比框 */
 .ug-push-wrap {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.ug-overview-table th,
+.ug-overview-table td {
+  padding: 8px 10px;
+  font-size: var(--pc-fs-xs);
+}
+
+.ug-overview-row {
+  cursor: pointer;
+}
+
+.ug-overview-row:hover {
+  background: var(--vp-c-bg-soft);
 }
 
 .ug-sched-kpis {
@@ -894,7 +1390,7 @@ function onSpriteError(id: number) {
   font-size: 10.5px;
 }
 
-/* 懒人有啥上啥：桌面 4 列宽敞大卡，充分分行 */
+/* 懒人有啥上啥：桌面 4 列宽敞大卡 */
 .ug-pool-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

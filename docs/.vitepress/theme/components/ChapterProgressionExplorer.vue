@@ -694,7 +694,7 @@ async function copyTeam(label: string, t: TeamEntry) {
           <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb" /></span>
           <span class="setup-copy">
             <strong>{{ t('高门槛', 'High-Barrier') }} · {{ allowHardMons ? t('已开启', 'On') : t('已关闭', 'Off') }}</strong>
-            <small>{{ allowHardMons ? t('含联系绳·游戏城·交换', 'Link Cord · Casino · Trade') : t('仅野生·赠送·商店', 'Wild · Gift · Shop only') }}</small>
+            <small>{{ allowHardMons ? t('含稀有捕捉·联系绳·游戏城·交换', 'Rare Catch · Link Cord · Casino · Trade') : t('不含稀有捕捉·仅常规野生/赠送/商店', 'No Rare Catch · Regular Wild / Gift / Shop') }}</small>
           </span>
         </label>
       </div>
@@ -1157,7 +1157,7 @@ async function copyTeam(label: string, t: TeamEntry) {
   display: flex;
   align-items: center;
   flex: 1 0 auto;
-  height: 44px;
+  min-height: 44px;
   border-radius: var(--pc-r-sm);
   border: 1px solid var(--pc-border);
   background: var(--vp-c-bg);
@@ -1172,12 +1172,12 @@ async function copyTeam(label: string, t: TeamEntry) {
 
 .setup-option {
   gap: 5px;
-  padding: 0 20px 0 6px;
+  padding: 4px 20px 4px 6px;
   font-weight: 700;
 }
 
 .hard-toggle {
-  padding: 0 10px;
+  padding: 4px 10px;
   gap: 8px;
 }
 
@@ -1309,9 +1309,8 @@ async function copyTeam(label: string, t: TeamEntry) {
   }
 
   .hard-toggle:lang(en) .setup-copy {
-    max-width: 100px;
     font-size: var(--pc-fs-xs);
-    line-height: 1.08;
+    line-height: 1.16;
   }
 
   .hard-toggle:lang(en) strong {

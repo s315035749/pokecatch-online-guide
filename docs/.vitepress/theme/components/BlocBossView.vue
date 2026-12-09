@@ -247,13 +247,14 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
         <strong>{{ t('选人铁律', 'Core Rule') }}</strong>{{ t('：', ': ') }}{{
           t(
             data.mechanics.speedNote,
-            'Player Speed has no effect on attack intervals. Basic attacks occur roughly every 1.1s, and special attacks deal triple damage every 12s. Offense, bulk, resistances, and slot order affect results.'
+            'Player Speed has no effect on attack intervals. Over 150 seconds, surviving Pokémon in slots 1–3 can use 13 triple-damage specials, while slots 4–10 can use 12. Teams are ordered by descending solo output so the top three attackers get the extra special. Metrics for each boss are averaged over 70 deterministic runs (50 weekday and 20 weekend).'
           )
         }}
         <div>{{ t(
           data.mechanics.shinyNote ?? '仅保留「终局顶配 R5」与「裸 R0」两套独立最优方案：终局顶配 R5 按 v0.6.01 全员异色（含精英 V 解锁的异色传说与传说超级进化）、全 6 区满异色图鉴 +20%、满单味 +20% 模拟；裸 R0 按无异色（+0%）、无口味（+0%）独立求解。可按需开启「不含传说 Mega」（排除 8 只团体战传说超级进化）与「不含刷取 Mega」（排除 29 只看概率刷取的非传说超级进化，保留主线赠送的关都御三家、大嘴娃、路卡利欧、班基拉斯，以及 R5 自动送、战斗塔 165F、饲育屋孵蛋必给的 6 只 Mega）。',
           'Only two independently optimized presets are shown: Endgame Max R5 (all shiny incl. Elite V Chroma Legendaries/Megas, maxed 6-region Shiny Dex +20%, maxed +20% taste, R5) and Bare R0 (non-shiny +0%, no taste, R0). Toggle "No Legend Megas" to exclude the 8 raid Legendary/Mythical Megas, and "No Farmed Megas" to exclude the 29 RNG-farmed non-legendary Megas while keeping the 7 story-gifted Megas plus 6 milestone Megas (Rank 5, Battle Tower 165F, Daycare hatching).'
         ) }}</div>
+        <div>{{ t('两套战斗方案都计入游戏内升至 R5、战斗塔 165F 和饲育屋孵蛋里程碑解锁的 Mega 石。', 'Both combat presets include Mega Stones unlocked by reaching Rank 5 in-game, clearing Battle Tower 165F, or hatching at the Daycare.') }}</div>
       </div>
     </details>
 
@@ -280,7 +281,7 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
             :aria-checked="excludeFarmedMega"
             class="bb-switch-btn"
             :class="{ active: excludeFarmedMega }"
-            :title="t('排除 29 只看概率刷取的非传说超级进化（保留主线赠送的关都御三家、大嘴娃、路卡利欧、班基拉斯，以及 R5 自动送、战斗塔 165F、饲育屋孵蛋必给的 6 只 Mega）', 'Exclude the 29 RNG-farmed non-legendary Megas (keeps the 7 story-gifted Megas plus 6 milestone Megas: Gardevoir, Salamence, Garchomp, Metagross, Kangaskhan, Audino)')"
+            :title="t('排除 29 只概率刷取的非传说 Mega。两套战斗方案均保留主线赠送的 7 只 Mega，以及通过游戏内升至 R5、战斗塔 165F 或饲育屋孵蛋解锁的 6 只里程碑 Mega。', 'Exclude 29 RNG-farmed non-legendary Megas. Both combat presets keep 7 story-gifted Megas and 6 milestone Megas unlocked through in-game Rank 5, Battle Tower 165F, or Daycare hatching.')"
             @click="excludeFarmedMega = !excludeFarmedMega"
           >
             <span class="bb-switch-track" aria-hidden="true"><span class="bb-switch-thumb" /></span>
@@ -372,9 +373,9 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
             <div class="pc-meta">{{ tf('{g} 颗 / {r} 彩虹', '{g} / {r} Rainbow', { g: activeWeekendStat.got, r: activeWeekendStat.rb }) }}</div>
           </div>
           <div class="pc-kpi">
-            <div class="pc-kpi-label">{{ t('150s 总伤害', '150s Total Damage') }}</div>
+            <div class="pc-kpi-label">{{ t('平日 150s 总伤害', 'Weekday 150s Damage') }}</div>
             <div class="pc-kpi-val">{{ activeWeekdayStat.dmg.toLocaleString() }}</div>
-            <div class="pc-meta">{{ tf('平均存活 {s}s', 'Avg {s}s', { s: activeWeekdayStat.durSec }) }}</div>
+            <div class="pc-meta">{{ tf('周末 {weDmg} · 平日均活 {s}s', 'Weekend {weDmg} · Weekday Avg {s}s', { weDmg: activeWeekendStat.dmg.toLocaleString(), s: activeWeekdayStat.durSec }) }}</div>
           </div>
         </div>
       </div>

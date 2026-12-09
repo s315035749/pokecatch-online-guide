@@ -7,6 +7,7 @@
  */
 
 import fs from 'node:fs';
+import assert from 'node:assert/strict';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +23,15 @@ const META_PATH = path.join(DATA_DIR, 'meta.json');
 const POKEDEX_PATH = path.join(DATA_DIR, 'pokedex-full.json');
 const OUT_PATH = path.join(DATA_DIR, 'candy-factory.json');
 
+export const CANDY_ENV = Object.freeze({ time: '2026-11-28T06:00:00Z', daytime: 'day' });
+export const CANDY_TIER_KEYS = ['r0', 't20', 'r2', 'r5'];
+export const MEGA_BUCKETS = ['legend', 'guaranteed', 'guaranteedR5', 'farmed', 'none'];
+export const RANK5_MEGA_IDS = new Set([72821, 73731, 74451]);
+
+export function readExistingCandyOutput() {
+  return fs.existsSync(OUT_PATH) ? JSON.parse(fs.readFileSync(OUT_PATH, 'utf8')) : null;
+}
+
 export function canAddMon(g, picked, id) {
   if (!hasUniqueTeamSpecies(g, [...picked, id])) return false;
   const family = g.Game.candyFamily?.(id) ?? id;
@@ -31,10 +41,14 @@ export function canAddMon(g, picked, id) {
   );
 }
 
-export function assertCandyTeam(g, ids, label) {
-  if (ids.length !== g.CONFIG.CANDY_RUN.TEAM || !ids.every((id, i) =>
+export function isLegalCandyTeam(g, ids) {
+  return ids.length === g.CONFIG.CANDY_RUN.TEAM && ids.every((id, i) =>
     g.Game.DEX[id] && canAddMon(g, ids.slice(0, i), id)
-  )) {
+  );
+}
+
+export function assertCandyTeam(g, ids, label) {
+  if (!isLegalCandyTeam(g, ids)) {
     throw new Error(`糖果工厂队伍不合法（${label}）：${ids.join(', ')}`);
   }
 }
@@ -44,15 +58,118 @@ export function isCandyLegend(g, id) {
   return Boolean(g.Game.isLegend?.(id) ?? (d?.legendary || d?.mythical));
 }
 
+// 主线赠送 + 里程碑必给的 13 个非传说 Mega：
+// 卡洛斯主线（关都御三家 4、大嘴娃、路卡利欧、班基拉斯）+ R5 自动送（沙奈朵、暴飞龙、烈咬陆鲨）+ 战斗塔 165F（巨金怪）+ 饲育屋孵蛋（袋兽、差不多娃娃）
+export const GUARANTEED_NON_LEGEND_MEGA_IDS = new Set([
+  70031, 70061, 70062, 70091, 71151, 72481, 72821, 73031, 73731, 73761, 74451, 74481, 75311
+]);
+
+export function isLegendMega(g, id) {
+  return Boolean(g.FORMS?.isMega?.(id) && isCandyLegend(g, id));
+}
+
+export function isFarmedMega(g, id) {
+  return Boolean(g.FORMS?.isMega?.(id) && !isCandyLegend(g, id) && !GUARANTEED_NON_LEGEND_MEGA_IDS.has(id));
+}
+
+export function candyMegaBucket(g, ids) {
+  const mega = ids.find((id) => g.FORMS.isMega(id));
+  if (mega == null) return 'none';
+  if (isLegendMega(g, mega)) return 'legend';
+  if (RANK5_MEGA_IDS.has(mega)) return 'guaranteedR5';
+  return isFarmedMega(g, mega) ? 'farmed' : 'guaranteed';
+}
+
+export const CANDY_VARIANTS = {
+  legendTeam: { subs: 'legSubs', legend: true, excluded: [] },
+  legendTeamNoLegMega: { subs: 'legSubsNoLegMega', legend: true, excluded: ['legend'] },
+  legendTeamNoFarmedMega: { subs: 'legSubsNoFarmedMega', legend: true, excluded: ['farmed'] },
+  legendTeamNoExtraMega: { subs: 'legSubsNoExtraMega', legend: true, excluded: ['legend', 'farmed'] },
+  nonLegendTeam: { subs: 'nonLegSubs', legend: false, excluded: [] },
+  nonLegendTeamNoFarmedMega: { subs: 'nonLegSubsNoFarmedMega', legend: false, excluded: ['farmed'] }
+};
+
+const LEGEND_EDGES = [
+  ['legendTeam', 'legendTeamNoLegMega'],
+  ['legendTeam', 'legendTeamNoFarmedMega'],
+  ['legendTeamNoLegMega', 'legendTeamNoExtraMega'],
+  ['legendTeamNoFarmedMega', 'legendTeamNoExtraMega']
+];
+const TYPE_EDGES = [...LEGEND_EDGES, ['nonLegendTeam', 'nonLegendTeamNoFarmedMega']];
+
+export function fitsCandyVariant(g, ids, { legend, excluded }) {
+  return ids.some((id) => isCandyLegend(g, id)) === legend && !excluded.includes(candyMegaBucket(g, ids));
+}
+
+export function fitsCandyTier(g, ids, tierKey) {
+  return tierKey === 'r5' || ids.every((id) => !RANK5_MEGA_IDS.has(id));
+}
+
+export function canSubCandyMon(g, ids, id, variant, tier) {
+  return !ids.includes(id) && ids.some((_, slot) => {
+    const others = ids.filter((_, i) => i !== slot);
+    const next = [...others, id];
+    return canAddMon(g, others, id) && fitsCandyVariant(g, next, variant) && fitsCandyTier(g, next, tier);
+  });
+}
+
+function assertMonotone(teams, edges, compare, label) {
+  for (const [parent, child] of edges) {
+    assert(compare(teams[parent], teams[child]) <= 0, `${label}: ${parent} < ${child}`);
+  }
+}
+
+function assertTeamMetadata(g, getTaste, team, label) {
+  assertCandyTeam(g, team.ids, label);
+  assert.deepEqual(team.flavors, team.ids.map((id) => getTaste(id).flavorZh), `${label}: flavors`);
+  assert.deepEqual(team.isLegendFlags, team.ids.map((id) => isCandyLegend(g, id)), `${label}: isLegendFlags`);
+}
+
+export function assertCandyTypeResult(g, getTaste, row) {
+  const seen = new Map();
+  for (const tier of CANDY_TIER_KEYS) {
+    const teams = {};
+    for (const [key, variant] of Object.entries(CANDY_VARIANTS)) {
+      const label = `${row.type}/${key}/${tier}`;
+      const { byTier, subsByTier, ...legacyTeam } = row[key];
+      const team = teams[key] = byTier[tier];
+      const subs = subsByTier[tier];
+      if (tier === 'r2') {
+        assert.deepEqual(legacyTeam, team, label);
+        assert.deepEqual(row[variant.subs], subs, `${label}: 替补兼容`);
+      }
+      assertTeamMetadata(g, getTaste, team, label);
+      assert(fitsCandyVariant(g, team.ids, variant) && fitsCandyTier(g, team.ids, tier), label);
+      const lineup = team.ids.join(',');
+      for (const statTier of CANDY_TIER_KEYS) {
+        assert(Number.isFinite(team.tiers[statTier].avg) && Number.isInteger(team.tiers[statTier].floorSum), `${label}/${statTier}: 层数`);
+      }
+      if (seen.has(lineup)) assert.deepEqual(team, seen.get(lineup), label);
+      seen.set(lineup, team);
+      const usedBases = new Set();
+      for (const { id, flavorZh, isLegend } of subs) {
+        assert(g.Game.DEX[id] && fitsCandyTier(g, [id], tier), `${label}: 替补 ${id}`);
+        const base = g.FORMS?.baseOf?.(id) ?? id;
+        assert(!usedBases.has(base), `${label}: 替补物种重复 ${base}`);
+        usedBases.add(base);
+        assert.equal(flavorZh, getTaste(id).flavorZh, `${label}: 替补口味 ${id}`);
+        assert.equal(isLegend, isCandyLegend(g, id), `${label}: 替补传说标记 ${id}`);
+        assert.equal(isLegend, variant.legend, `${label}: 替补来源 ${id}`);
+        assert(canSubCandyMon(g, team.ids, id, variant, tier), `${label}: 替补 ${id} 无合法位置`);
+      }
+    }
+    assertMonotone(teams, TYPE_EDGES, (a, b) => {
+      const left = a.tiers[tier];
+      const right = b.tiers[tier];
+      return right.floorSum - left.floorSum || right.min - left.min;
+    }, `${row.type}/${tier}`);
+  }
+}
+
 export async function runCandyOnce(eng, req, seed, captureTrace = false) {
   const candy = eng.g.CandyRun;
-  try {
-    const result = await eng.runOnce({ ...req, mode: 'candy' }, seed, captureTrace);
-    return { ...result, got: (candy.run() ?? candy.last()).got };
-  } finally {
-    // 达到模拟上限时引擎会保留进行中的挑战。结算后才会清空成员缓存。
-    candy.finish();
-  }
+  const result = await eng.runOnce({ ...req, mode: 'candy', env: { ...req.env, ...CANDY_ENV } }, seed, captureTrace);
+  return { ...result, got: candy.last().got };
 }
 
 export async function createCandyContext() {
@@ -70,7 +187,7 @@ export async function createCandyContext() {
   return { eng, g, getTaste };
 }
 
-function runWorkerBatch(tasks, onProgress) {
+export function runWorkerBatch(tasks, onProgress) {
   return Promise.all(
     tasks.map(
       (task, idx) =>
@@ -112,7 +229,16 @@ export function buildUniversalCandidates(g, typeResults) {
   const rankedIds = (scores) => [...scores.keys()].sort((a, b) => scores.get(b) - scores.get(a));
   const regulars = rankedIds(nonLegAgg).filter((id) => hoennPool.has(id) && id !== 201);
   const legends = rankedIds(legAgg).filter((id) => isLegend(id) && !isMega(id));
-  const megas = rankedIds(new Map([...legAgg, ...nonLegAgg])).filter(isMega);
+  const megaByBucket = Map.groupBy(rankedIds(new Map([...legAgg, ...nonLegAgg])).filter(isMega),
+    (id) => candyMegaBucket(g, [id]));
+  const dailyLeads = new Map();
+  for (const row of typeResults) {
+    const leads = new Set(Object.keys(CANDY_VARIANTS).flatMap((key) => {
+      const team = row[key];
+      return (team?.byTier ? Object.values(team.byTier) : [team]).map((entry) => entry?.ids.find(isMega));
+    }));
+    for (const id of leads) if (id != null) dailyLeads.set(id, (dailyLeads.get(id) ?? 0) + 1);
+  }
   const hoennCore = [289, 376, 248, 130, 149, 212];
   const legendCore = [483, 382, 150, 64602, 383, 250];
   const fillTeam = (pool, seed = []) => {
@@ -124,16 +250,24 @@ export function buildUniversalCandidates(g, typeResults) {
     return team;
   };
 
+  const defaultLeads = { legend: [73841, 73831], guaranteed: [73761, 72481], guaranteedR5: [74451], farmed: [72121] };
+  const megaLeads = MEGA_BUCKETS.filter((bucket) => bucket !== 'none').flatMap((bucket) => {
+    const daily = rankedIds(dailyLeads).filter((id) => candyMegaBucket(g, [id]) === bucket);
+    const ranked = megaByBucket.get(bucket) ?? [];
+    const defaults = defaultLeads[bucket];
+    return [...new Set([...defaults, daily[0] ?? ranked[0] ?? defaults[0]])];
+  });
   const candidates = [
     { key: 'nonLegHoenn', group: 'nonLegend', ids: hoennCore },
     { key: 'nonLegBalanced', group: 'nonLegend', ids: [289, 376, 248, 130, 306, 373] },
     { key: 'nonLegAuto', group: 'nonLegend', ids: fillTeam([...regulars, ...hoennCore]) },
     { key: 'mixedBalanced', group: 'mixed', ids: [289, 483, 382, 150, 376, 445] },
     { key: 'mixedHoenn', group: 'mixed', ids: [289, 382, 383, 150, 376, 130] },
+    { key: 'legAuto', group: 'legend', ids: fillTeam([...legends, ...legendCore]) },
     { key: 'legBalancedA', group: 'legend', ids: legendCore },
     { key: 'legKyuremW', group: 'legend', ids: [64602, 150, 384, 382, 383, 644] },
-    { key: 'legAuto', group: 'legend', ids: fillTeam([...legends, ...legendCore]) },
-    ...[...new Set([73841, ...megas.slice(0, 2)])].map((id) => ({
+    { key: 'legBaselineR0', group: 'legend', ids: [73841, 483, 64601, 250, 643, 484] },
+    ...megaLeads.map((id) => ({
       key: `legMega${id}`,
       group: 'legend',
       ids: fillTeam([...legends, ...legendCore], [id])
@@ -147,7 +281,7 @@ export function buildUniversalCandidates(g, typeResults) {
     const fitsGroup = {
       nonLegend: legendaryCount === 0 && megaCount === 0 && ids.every((id) => hoennPool.has(id)),
       mixed: legendaryCount === 3 && megaCount === 0,
-      legend: megaCount === 1 || legendaryCount === ids.length
+      legend: legendaryCount > 0
     };
     if (!fitsGroup[group]) throw new Error(`糖果工厂候选队伍不符合 ${group} 档：${key}`);
     const lineup = `${group}:${ids.join(',')}`;
@@ -157,36 +291,136 @@ export function buildUniversalCandidates(g, typeResults) {
   });
 }
 
+function compareUniversal(a, b, tier) {
+  const left = a.tiers[tier];
+  const right = b.tiers[tier];
+  const pass = right.fullPass50Types - left.fullPass50Types;
+  const floors = right.floorSum - left.floorSum;
+  if (tier === 'r0' || tier === 't20') return pass || right.pass50Types - left.pass50Types || floors;
+  return floors || pass || right.worstMinFloor - left.worstMinFloor;
+}
+
+export function selectUniversalLegends(g, candidates) {
+  const legends = candidates.filter((team) => team.group === 'legend');
+  const selected = {};
+  for (const [key, variant] of Object.entries(CANDY_VARIANTS)) {
+    if (variant.legend) selected[key] = {};
+  }
+  for (const tier of CANDY_TIER_KEYS) {
+    const ranked = [...legends].sort((a, b) => compareUniversal(a, b, tier));
+    const winners = {};
+    for (const [key, byTier] of Object.entries(selected)) {
+      const team = ranked.find(({ ids }) => fitsCandyVariant(g, ids, CANDY_VARIANTS[key]) && fitsCandyTier(g, ids, tier));
+      assert(team, `通用队/${key}/${tier}: 没有合法终选队伍`);
+      winners[key] = byTier[tier] = team;
+    }
+    const label = `通用队/${tier}`;
+    assertMonotone(winners, LEGEND_EDGES, (a, b) => compareUniversal(a, b, tier), label);
+    assertMonotone(winners, LEGEND_EDGES, (a, b) => b.tiers[tier].floorSum - a.tiers[tier].floorSum, `${label}/均层`);
+  }
+  return Object.fromEntries(Object.entries(selected).map(([key, byTier]) => [key, { ...byTier.r2, byTier }]));
+}
+
+export function summarizeUniversal({ eng, g, getTaste }, cand, univByType, typeMeta, baselineFloor) {
+  const tiers = {};
+  for (const tk of CANDY_TIER_KEYS) {
+    const perType = [];
+    let floorSum = 0;
+    let sumBig = 0;
+    let sumXp = 0;
+    let sumSell = 0;
+    let passTypes = 0;
+    let fullPassTypes = 0;
+
+    for (const row of univByType) {
+      const st = row.results[cand.key][tk];
+      perType.push({
+        type: row.type,
+        typeZh: typeMeta[row.type]?.zh || row.type,
+        color: typeMeta[row.type]?.color || '#7c8696',
+        avg: st.avg,
+        min: st.min,
+        max: st.max,
+        pass50Rate: st.pass50Rate,
+        xl: st.xl,
+        big: st.big,
+        totalXp: st.totalXp,
+        sellGold: st.sellGold
+      });
+      floorSum += st.floorSum;
+      sumBig += st.big;
+      sumXp += st.totalXp;
+      sumSell += st.sellGold;
+      if (st.floorSum >= baselineFloor * row.samples) passTypes++;
+      if (st.pass50Rate === 100) fullPassTypes++;
+    }
+
+    const sortedByAvg = [...perType].sort((a, b) => a.avg - b.avg);
+    const worst = sortedByAvg[0];
+    const best = sortedByAvg[sortedByAvg.length - 1];
+    const overallPass50Rate = Math.round(
+      perType.reduce((a, x) => a + x.pass50Rate, 0) / perType.length
+    );
+
+    tiers[tk] = {
+      floorSum,
+      avgFloor: +(floorSum / perType.length / univByType[0].samples).toFixed(1),
+      worstFloor: worst.avg,
+      worstMinFloor: Math.min(...perType.map((x) => x.min)),
+      worstType: worst.type,
+      worstTypeZh: worst.typeZh,
+      bestFloor: best.avg,
+      bestType: best.type,
+      bestTypeZh: best.typeZh,
+      pass50Types: passTypes,
+      fullPass50Types: fullPassTypes,
+      overallPass50Rate,
+      avgBig: Math.round(sumBig / perType.length),
+      avgXp: Math.round(sumXp / perType.length),
+      avgSellGold: Math.round(sumSell / perType.length),
+      perType
+    };
+  }
+
+  return {
+    key: cand.key,
+    group: cand.group,
+    ids: cand.ids,
+    namesZh: cand.ids.map((id) => eng.getMonName(id)),
+    flavors: cand.ids.map((id) => getTaste(id).flavorZh),
+    isLegendFlags: cand.ids.map((id) => isCandyLegend(g, id)),
+    tiers
+  };
+}
+
 async function main() {
   const t0 = Date.now();
   const siteMeta = JSON.parse(fs.readFileSync(META_PATH, 'utf8'));
-  const { eng, g, getTaste } = await createCandyContext();
+  const context = await createCandyContext();
+  const { eng, g, getTaste } = context;
 
   const types = [...g.CandyRun.TYPES];
-  const typeZhMap = Object.fromEntries(Object.entries(siteMeta.types || {}).map(([k, v]) => [k, v.zh]));
   const rules = g.CONFIG.CANDY_RUN;
   const baselineFloor = rules.SB_AT + (Math.ceil(rules.SB_DAY / rules.SB_N) - 1) * rules.SB_EVERY;
 
-  // ===== 阶段一：18 核并行求解全部 18 种属性专属冲层配队（支持 --universal-only 复用已有 18 属性结果） =====
-  const universalOnly = process.argv.includes('--universal-only') && fs.existsSync(OUT_PATH);
-  let rawTypeResults;
-  let typeResultsVersion = siteMeta.gameVersion;
+  // 增量模式也用共用种子重新验证历史队伍。
+  const prevOut = readExistingCandyOutput();
+  const universalOnly = process.argv.includes('--universal-only') && prevOut;
+  let tasks;
+  const typeResultsVersion = universalOnly ? prevOut.typeResultsVersion ?? prevOut.gameVersion : siteMeta.gameVersion;
+  const historical = new Map(prevOut?.types.map((row) => [row.type, row]));
   if (universalOnly) {
-    const prev = JSON.parse(fs.readFileSync(OUT_PATH, 'utf8'));
-    rawTypeResults = prev.types || [];
-    typeResultsVersion = prev.typeResultsVersion ?? prev.gameVersion;
-    console.log(`阶段 1/2：复用已有 ${rawTypeResults.length} 种属性冲层结果（--universal-only）`);
+    tasks = prevOut.types.map((existing) => ({ kind: 'recheck-type', typeKey: existing.type, existing }));
+    console.log(`阶段 1/2：复测已有 ${tasks.length} 种属性阵容（--universal-only）`);
   } else {
-    console.log(`阶段 1/2：启动 ${types.length} 核并行求解 18 种每日属性冲层配队...`);
-    rawTypeResults = await runWorkerBatch(
-      types.map((typeKey) => ({ kind: 'solve-type', typeKey })),
-      (r) => {
-        console.log(
-          `  ✓ ${r.typeZh.padEnd(3)} | 顶配 R0:${r.legendTeam.tiers.r0.avg} / R2:${r.legendTeam.tiers.r2.avg} / R5:${r.legendTeam.tiers.r5.avg}层 | 非传说 R0:${r.nonLegendTeam.tiers.r0.avg} / R2:${r.nonLegendTeam.tiers.r2.avg} / R5:${r.nonLegendTeam.tiers.r5.avg}层 (${((Date.now() - t0) / 1000).toFixed(1)}s)`
-        );
-      }
-    );
+    tasks = types.map((typeKey) => ({ kind: 'solve-type', typeKey, existing: historical.get(typeKey) ?? null }));
+    console.log(`阶段 1/2：并行求解 ${tasks.length} 种每日属性配队${prevOut ? '，并复测仍合法的历史阵容' : ''}`);
   }
+  const rawTypeResults = await runWorkerBatch(tasks, (r) => {
+    console.log(`  ✓ ${r.typeZh.padEnd(3)} | 顶配 R2:${r.legendTeam.tiers.r2.avg} | 无传Mega R2:${r.legendTeamNoLegMega.tiers.r2.avg} | 无刷Mega R2:${r.legendTeamNoFarmedMega.tiers.r2.avg} | 仅赠Mega R2:${r.legendTeamNoExtraMega.tiers.r2.avg} | 非传无刷 R2:${r.nonLegendTeamNoFarmedMega.tiers.r2.avg} (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
+  });
+  assert.deepEqual(rawTypeResults.map((row) => row.type).sort(), [...types].sort(), '每日属性必须完整且唯一');
+  for (const row of rawTypeResults) assertCandyTypeResult(g, getTaste, row);
 
   const candidateUnivTeams = buildUniversalCandidates(g, rawTypeResults);
 
@@ -197,83 +431,24 @@ async function main() {
       kind: 'eval-universal-type',
       typeKey,
       teams: candidateUnivTeams,
-      tierKeys: ['r0', 't20', 'r2', 'r5']
+      tierKeys: CANDY_TIER_KEYS
     }))
   );
-
-  // 聚合每支通用候选队在 18 属性上的全局指标
-  const summarizeUniversal = (cand) => {
-    const tiers = {};
-    for (const tk of ['r0', 't20', 'r2', 'r5']) {
-      const perType = [];
-      let sumAvg = 0;
-      let sumBig = 0;
-      let sumXp = 0;
-      let sumSell = 0;
-      let passTypes = 0;
-      let fullPassTypes = 0;
-
-      for (const row of univByType) {
-        const st = row.results[cand.key][tk];
-        perType.push({
-          type: row.type,
-          typeZh: typeZhMap[row.type] || row.type,
-          color: siteMeta.types?.[row.type]?.color || '#7c8696',
-          avg: st.avg,
-          min: st.min,
-          max: st.max,
-          pass50Rate: st.pass50Rate,
-          xl: st.xl,
-          big: st.big,
-          totalXp: st.totalXp,
-          sellGold: st.sellGold
-        });
-        sumAvg += st.avg;
-        sumBig += st.big;
-        sumXp += st.totalXp;
-        sumSell += st.sellGold;
-        if (st.avg >= baselineFloor) passTypes++;
-        if (st.pass50Rate === 100) fullPassTypes++;
-      }
-
-      const sortedByAvg = [...perType].sort((a, b) => a.avg - b.avg);
-      const worst = sortedByAvg[0];
-      const best = sortedByAvg[sortedByAvg.length - 1];
-      const overallPass50Rate = Math.round(
-        perType.reduce((a, x) => a + x.pass50Rate, 0) / perType.length
-      );
-
-      tiers[tk] = {
-        avgFloor: +(sumAvg / perType.length).toFixed(1),
-        worstFloor: worst.avg,
-        worstMinFloor: Math.min(...perType.map((x) => x.min)),
-        worstType: worst.type,
-        worstTypeZh: worst.typeZh,
-        bestFloor: best.avg,
-        bestType: best.type,
-        bestTypeZh: best.typeZh,
-        pass50Types: passTypes,
-        fullPass50Types: fullPassTypes,
-        overallPass50Rate,
-        avgBig: Math.round(sumBig / perType.length),
-        avgXp: Math.round(sumXp / perType.length),
-        avgSellGold: Math.round(sumSell / perType.length),
-        perType
-      };
+  const seenByType = new Map(rawTypeResults.map((row) => [
+    row.type, new Map(Object.keys(CANDY_VARIANTS).flatMap((key) =>
+      Object.values(row[key].byTier).map((team) => [team.ids.join(','), team.tiers])))
+  ]));
+  for (const row of univByType) {
+    const seen = seenByType.get(row.type);
+    for (const team of candidateUnivTeams) {
+      const ids = team.ids.join(',');
+      if (seen.has(ids)) assert.deepEqual(row.results[team.key], seen.get(ids), `${row.type}/${team.key}`);
+      seen.set(ids, row.results[team.key]);
     }
+  }
 
-    return {
-      key: cand.key,
-      group: cand.group,
-      ids: cand.ids,
-      namesZh: cand.ids.map((id) => eng.getMonName(id)),
-      flavors: cand.ids.map((id) => getTaste(id).flavorZh),
-      isLegendFlags: cand.ids.map((id) => isCandyLegend(g, id)),
-      tiers
-    };
-  };
-
-  const summarizedAll = candidateUnivTeams.map(summarizeUniversal);
+  const summarizedAll = candidateUnivTeams.map((team) =>
+    summarizeUniversal(context, team, univByType, siteMeta.types ?? {}, baselineFloor));
   for (const s of summarizedAll) {
     console.log(
       `  • ${s.key.padEnd(14)} | R0 均${s.tiers.r0.avgFloor}(最弱${s.tiers.r0.worstTypeZh}${s.tiers.r0.worstFloor}, 稳50:${s.tiers.r0.fullPass50Types}/18) | 单味 均${s.tiers.t20.avgFloor}(稳50:${s.tiers.t20.fullPass50Types}/18) | R2 均${s.tiers.r2.avgFloor} | R5 均${s.tiers.r5.avgFloor}`
@@ -303,16 +478,32 @@ async function main() {
       x.tiers.r0.worstFloor * 12 +
       x.tiers.r0.avgFloor * 5
   );
-  const bestLegUniv = pickBestGroup(
-    'legend',
-    (x) =>
-      x.tiers.r0.fullPass50Types * 300 +
-      x.tiers.r0.pass50Types * 120 +
-      x.tiers.r0.worstFloor * 12 +
-      x.tiers.t20.fullPass50Types * 150 +
-      x.tiers.r5.avgFloor * 6 +
-      x.tiers.r2.avgFloor * 4
-  );
+  const universalLegends = selectUniversalLegends(g, summarizedAll);
+  const {
+    legendTeam: bestLegUniv,
+    legendTeamNoLegMega: bestLegUnivNoLegMega,
+    legendTeamNoFarmedMega: bestLegUnivNoFarmedMega,
+    legendTeamNoExtraMega: bestLegUnivNoExtraMega
+  } = universalLegends;
+  for (const team of summarizedAll) assertTeamMetadata(g, getTaste, team, team.key);
+  assert.equal(bestLegUniv.byTier.r0.tiers.r0.fullPass50Types, types.length, '高配通用队 R0 必须覆盖全属性稳过 50 层');
+
+  const describeLegendBaseline = (team) => ({
+    id: 'legend',
+    tierTag: '推荐懒人稳保',
+    title: '高配通用 6 人队（免每日换队）',
+    featured: true,
+    recommendedTier: team.tiers.r0.fullPass50Types === 18 ? 'r0' : 't20',
+    note:
+      team.tiers.r0.fullPass50Types === 18
+        ? '0 闪、0 口味、0 升阶裸面板即可全 18 属性 100% 稳过 50 层拿满 25 颗神奇糖，高练度亦可用于懒人冲层。'
+        : `裸 R0 全 18 属性均 ${team.tiers.r0.avgFloor} 层（${team.tiers.r0.fullPass50Types}/18 属性 100% 稳过，最弱${team.tiers.r0.worstTypeZh} ${team.tiers.r0.worstFloor} 层），单味 +20% 达 ${team.tiers.t20.fullPass50Types}/18 满额稳保。`,
+    ...team
+  });
+  const makeLegendBaseline = ({ byTier, ...team }) => ({
+    ...describeLegendBaseline(team),
+    byTier: Object.fromEntries(Object.entries(byTier).map(([tier, winner]) => [tier, describeLegendBaseline(winner)]))
+  });
 
   // 构建「目标一：50 层低保通吃队」列表（3 档门槛）
   const baselineTeams = [
@@ -338,19 +529,11 @@ async function main() {
           : `3 只主力传说配 3 只常规，裸 R0 全 18 属性均 ${bestMixedUniv.tiers.r0.avgFloor} 层（${bestMixedUniv.tiers.r0.fullPass50Types}/18 属性 100% 稳过，最弱${bestMixedUniv.tiers.r0.worstTypeZh} ${bestMixedUniv.tiers.r0.worstFloor} 层）。`,
       ...bestMixedUniv
     },
-    {
-      id: 'legend',
-      tierTag: '推荐懒人稳保',
-      title: '高配通用 6 人队（免每日换队）',
-      featured: true,
-      recommendedTier: bestLegUniv.tiers.r0.fullPass50Types === 18 ? 'r0' : 't20',
-      note:
-        bestLegUniv.tiers.r0.fullPass50Types === 18
-          ? '0 闪、0 口味、0 升阶裸面板即可全 18 属性 100% 稳过 50 层拿满 25 颗神奇糖，高练度亦可用于懒人冲层。'
-          : `裸 R0 全 18 属性均 ${bestLegUniv.tiers.r0.avgFloor} 层（${bestLegUniv.tiers.r0.fullPass50Types}/18 属性 100% 稳过，最弱${bestLegUniv.tiers.r0.worstTypeZh} ${bestLegUniv.tiers.r0.worstFloor} 层），单味 +20% 达 ${bestLegUniv.tiers.t20.fullPass50Types}/18 满额稳保。`,
-      ...bestLegUniv
-    }
+    makeLegendBaseline(bestLegUniv)
   ];
+  const baselineLegendNoLegMega = makeLegendBaseline(bestLegUnivNoLegMega);
+  const baselineLegendNoFarmedMega = makeLegendBaseline(bestLegUnivNoFarmedMega);
+  const baselineLegendNoExtraMega = makeLegendBaseline(bestLegUnivNoExtraMega);
 
   // 汇总层级奖励与商店价格。
   const xlXp = g.Game.expCandyXp('exp-candy-xl');
@@ -441,25 +624,41 @@ async function main() {
 
   // 汇总特化配队 vs 通用队的跨 18 属性冲层平均提升
   const avgOf = (arr) => +(arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(1);
-  const specSummary = {};
-  for (const tk of ['r0', 't20', 'r2', 'r5']) {
-    const legFloors = typeGuides.map((t) => t.legendTeam.tiers[tk].avg);
-    const nonLegFloors = typeGuides.map((t) => t.nonLegendTeam.tiers[tk].avg);
-    const legBigs = typeGuides.map((t) => t.legendTeam.tiers[tk].big);
-    const nonLegBigs = typeGuides.map((t) => t.nonLegendTeam.tiers[tk].big);
-    specSummary[tk] = {
-      specLegAvgFloor: avgOf(legFloors),
-      univLegAvgFloor: bestLegUniv.tiers[tk].avgFloor,
-      legFloorGain: +(avgOf(legFloors) - bestLegUniv.tiers[tk].avgFloor).toFixed(1),
-      specLegAvgBig: Math.round(legBigs.reduce((a, b) => a + b, 0) / legBigs.length),
-      univLegAvgBig: bestLegUniv.tiers[tk].avgBig,
-      specNonLegAvgFloor: avgOf(nonLegFloors),
-      univNonLegAvgFloor: bestNonLegUniv.tiers[tk].avgFloor,
-      nonLegFloorGain: +(avgOf(nonLegFloors) - bestNonLegUniv.tiers[tk].avgFloor).toFixed(1),
-      specNonLegAvgBig: Math.round(nonLegBigs.reduce((a, b) => a + b, 0) / nonLegBigs.length),
-      univNonLegAvgBig: bestNonLegUniv.tiers[tk].avgBig
-    };
-  }
+  const buildSpecSummary = (pickLegTeam, univLeg, pickNonLegTeam = (t) => t.nonLegendTeam) => {
+    const summary = {};
+    for (const tk of CANDY_TIER_KEYS) {
+      const legStats = typeGuides.map((t) => pickLegTeam(t).byTier[tk].tiers[tk]);
+      const nonLegStats = typeGuides.map((t) => pickNonLegTeam(t).byTier[tk].tiers[tk]);
+      const legFloors = avgOf(legStats.map((st) => st.avg));
+      const nonLegFloors = avgOf(nonLegStats.map((st) => st.avg));
+      const univLegStats = univLeg.byTier[tk].tiers[tk];
+      summary[tk] = {
+        specLegAvgFloor: legFloors,
+        univLegAvgFloor: univLegStats.avgFloor,
+        legFloorGain: +(legFloors - univLegStats.avgFloor).toFixed(1),
+        specLegAvgBig: Math.round(avgOf(legStats.map((st) => st.big))),
+        univLegAvgBig: univLegStats.avgBig,
+        specNonLegAvgFloor: nonLegFloors,
+        univNonLegAvgFloor: bestNonLegUniv.tiers[tk].avgFloor,
+        nonLegFloorGain: +(nonLegFloors - bestNonLegUniv.tiers[tk].avgFloor).toFixed(1),
+        specNonLegAvgBig: Math.round(avgOf(nonLegStats.map((st) => st.big))),
+        univNonLegAvgBig: bestNonLegUniv.tiers[tk].avgBig
+      };
+    }
+    return summary;
+  };
+  const specSummary = buildSpecSummary((t) => t.legendTeam, bestLegUniv);
+  const specSummaryNoLegMega = buildSpecSummary((t) => t.legendTeamNoLegMega ?? t.legendTeam, bestLegUnivNoLegMega);
+  const specSummaryNoFarmedMega = buildSpecSummary(
+    (t) => t.legendTeamNoFarmedMega ?? t.legendTeam,
+    bestLegUnivNoFarmedMega,
+    (t) => t.nonLegendTeamNoFarmedMega ?? t.nonLegendTeam
+  );
+  const specSummaryNoExtraMega = buildSpecSummary(
+    (t) => t.legendTeamNoExtraMega ?? t.legendTeamNoLegMega ?? t.legendTeam,
+    bestLegUnivNoExtraMega,
+    (t) => t.nonLegendTeamNoFarmedMega ?? t.nonLegendTeam
+  );
 
   const out = {
     generatedAt: new Date().toISOString(),
@@ -500,11 +699,20 @@ async function main() {
     ],
     milestones,
     baselineTeams,
+    baselineLegendNoLegMega,
+    baselineLegendNoFarmedMega,
+    baselineLegendNoExtraMega,
     universalHigh: {
       legend: bestLegUniv,
+      legendNoLegMega: bestLegUnivNoLegMega,
+      legendNoFarmedMega: bestLegUnivNoFarmedMega,
+      legendNoExtraMega: bestLegUnivNoExtraMega,
       nonLegend: bestNonLegUniv
     },
     specSummary,
+    specSummaryNoLegMega,
+    specSummaryNoFarmedMega,
+    specSummaryNoExtraMega,
     types: typeGuides,
     candyShop
   };

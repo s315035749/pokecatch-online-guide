@@ -1,9 +1,17 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-08T06:23:41.589Z",
+  "updatedAt": "2026-12-09T00:01:02.856Z",
   "source": "live-raid_today",
-  "latestDate": "2026-12-08",
+  "latestDate": "2026-12-09",
   "days": {
+    "2026-12-09": {
+      "kanto": 75,
+      "johto": 221,
+      "hoenn": 323,
+      "sinnoh": 423,
+      "unova": 623,
+      "kalos": 690
+    },
     "2026-12-08": {
       "kanto": 16,
       "johto": 161,

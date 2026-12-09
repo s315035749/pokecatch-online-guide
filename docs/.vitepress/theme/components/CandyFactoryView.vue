@@ -70,6 +70,7 @@ interface BaselineTeam {
   flavors: string[];
   isLegendFlags: boolean[];
   tiers: Record<TierKey, UnivTierStat>;
+  byTier?: Record<TierKey, BaselineTeam>;
 }
 
 interface TypeTeam {
@@ -78,6 +79,8 @@ interface TypeTeam {
   flavors: string[];
   isLegendFlags: boolean[];
   tiers: Record<TierKey, TierRunStat>;
+  byTier?: Record<TierKey, TypeTeam>;
+  subsByTier?: Record<TierKey, SubMon[]>;
 }
 
 interface SubMon {
@@ -99,9 +102,17 @@ interface TypeGuide {
     topFoes: { id: number; nameZh: string; typesZh: string[] }[];
   };
   legendTeam: TypeTeam;
+  legendTeamNoLegMega?: TypeTeam;
+  legendTeamNoFarmedMega?: TypeTeam;
+  legendTeamNoExtraMega?: TypeTeam;
   nonLegendTeam: TypeTeam;
+  nonLegendTeamNoFarmedMega?: TypeTeam;
   legSubs: SubMon[];
+  legSubsNoLegMega?: SubMon[];
+  legSubsNoFarmedMega?: SubMon[];
+  legSubsNoExtraMega?: SubMon[];
   nonLegSubs: SubMon[];
+  nonLegSubsNoFarmedMega?: SubMon[];
 }
 
 interface MilestoneRow {
@@ -159,8 +170,32 @@ const data = candyData as unknown as {
   tierLabels: { key: TierKey; label: string }[];
   milestones: MilestoneRow[];
   baselineTeams: BaselineTeam[];
-  universalHigh: { legend: BaselineTeam; nonLegend: BaselineTeam };
+  baselineLegendNoLegMega?: BaselineTeam;
+  baselineLegendNoFarmedMega?: BaselineTeam;
+  baselineLegendNoExtraMega?: BaselineTeam;
+  universalHigh: {
+    legend: BaselineTeam;
+    legendNoLegMega?: BaselineTeam;
+    legendNoFarmedMega?: BaselineTeam;
+    legendNoExtraMega?: BaselineTeam;
+    nonLegend: BaselineTeam;
+  };
   specSummary: Record<
+    TierKey,
+    {
+      specLegAvgFloor: number;
+      univLegAvgFloor: number;
+      legFloorGain: number;
+      specLegAvgBig: number;
+      univLegAvgBig: number;
+      specNonLegAvgFloor: number;
+      univNonLegAvgFloor: number;
+      nonLegFloorGain: number;
+      specNonLegAvgBig: number;
+      univNonLegAvgBig: number;
+    }
+  >;
+  specSummaryNoLegMega?: Record<
     TierKey,
     {
       specLegAvgFloor: number;
@@ -199,8 +234,8 @@ const shopRatio = bigCandy && smallCandy && bigCandy.price > 0 && smallCandy.pri
   : null;
 const typeCount = data.types.length;
 const megaRules = computed(() => tf(
-  '满进度敌池覆盖 {regions} 区（#1–{maxDex}）。每队最多 1 只 Mega。Mega 进化前须为 R0，进化后用蛋白石升阶。',
-  'At full progress, foes come from all {regions} regions (#1–{maxDex}). One Mega per team. Mega Evolution requires R0. Use Opals to rank up afterward.',
+  '满进度敌池覆盖 {regions} 区（#1–{maxDex}）。每队最多 1 只 Mega。Mega 进化前须为 R0，进化后用蛋白石升阶。R5 必给 Mega（沙奈朵、暴飞龙、烈咬陆鲨）仅在 R5 档推荐。',
+  'At full progress, foes come from all {regions} regions (#1–{maxDex}). One Mega per team. Mega Evolution requires R0. Use Opals to rank up afterward. The Megas unlocked at R5 (Gardevoir, Salamence, and Garchomp) are recommended only in the R5 tier.',
   { regions: rules.regionCount ?? 6, maxDex: rules.maxDex ?? 721 }
 ));
 
@@ -232,6 +267,8 @@ function trMilestoneTag(tag: string) {
 }
 
 const activeGoal = candyGoal;
+const excludeLegendMega = ref(false);
+const excludeFarmedMega = ref(false);
 const baseTier = ref<TierKey>('r0');
 const expandedBaseIds = ref<Record<string, boolean>>({});
 
@@ -242,25 +279,79 @@ const showMilestones = ref(false);
 const showTypeRanking = ref(false);
 const copiedKey = ref('');
 
+function getLegendVariant(tp: TypeGuide): TypeTeam {
+  if (excludeLegendMega.value && excludeFarmedMega.value) {
+    return tp.legendTeamNoExtraMega ?? tp.legendTeamNoLegMega ?? tp.legendTeam;
+  }
+  if (excludeLegendMega.value) return tp.legendTeamNoLegMega ?? tp.legendTeam;
+  if (excludeFarmedMega.value) return tp.legendTeamNoFarmedMega ?? tp.legendTeam;
+  return tp.legendTeam;
+}
+
+function getLegendTeam(tp: TypeGuide): TypeTeam {
+  const team = getLegendVariant(tp);
+  return team.byTier?.[highTier.value] ?? team;
+}
+
+function getLegSubs(tp: TypeGuide): SubMon[] {
+  const subs = getLegendVariant(tp).subsByTier?.[highTier.value];
+  if (subs) return subs;
+  if (excludeLegendMega.value && excludeFarmedMega.value) {
+    return tp.legSubsNoExtraMega ?? tp.legSubsNoLegMega ?? tp.legSubs;
+  }
+  if (excludeLegendMega.value) return tp.legSubsNoLegMega ?? tp.legSubs;
+  if (excludeFarmedMega.value) return tp.legSubsNoFarmedMega ?? tp.legSubs;
+  return tp.legSubs;
+}
+
+function getNonLegendVariant(tp: TypeGuide): TypeTeam {
+  return excludeFarmedMega.value ? (tp.nonLegendTeamNoFarmedMega ?? tp.nonLegendTeam) : tp.nonLegendTeam;
+}
+
+function getNonLegendTeam(tp: TypeGuide): TypeTeam {
+  const team = getNonLegendVariant(tp);
+  return team.byTier?.[highTier.value] ?? team;
+}
+
+function getNonLegSubs(tp: TypeGuide): SubMon[] {
+  const subs = getNonLegendVariant(tp).subsByTier?.[highTier.value];
+  return subs ?? (excludeFarmedMega.value ? (tp.nonLegSubsNoFarmedMega ?? tp.nonLegSubs) : tp.nonLegSubs);
+}
+
+const visibleBaselineTeams = computed<BaselineTeam[]>(() => {
+  let legAlt: BaselineTeam | undefined;
+  if (excludeLegendMega.value && excludeFarmedMega.value) {
+    legAlt = data.baselineLegendNoExtraMega ?? data.baselineLegendNoLegMega;
+  } else if (excludeLegendMega.value) {
+    legAlt = data.baselineLegendNoLegMega;
+  } else if (excludeFarmedMega.value) {
+    legAlt = data.baselineLegendNoFarmedMega;
+  }
+  return data.baselineTeams.map((bt) => {
+    const team = bt.id === 'legend' ? legAlt ?? bt : bt;
+    return team.byTier?.[baseTier.value] ?? team;
+  });
+});
+
 const currentType = computed<TypeGuide>(
   () => data.types.find((t) => t.type === selectedTypeKey.value) || data.types[0]
 );
 
 const activeHighTeam = computed<TypeTeam>(() =>
-  highKind.value === 'legend' ? currentType.value.legendTeam : currentType.value.nonLegendTeam
+  highKind.value === 'legend' ? getLegendTeam(currentType.value) : getNonLegendTeam(currentType.value)
 );
 
 const activeHighStat = computed<TierRunStat>(() => activeHighTeam.value.tiers[highTier.value]);
 
 const activeSubs = computed<SubMon[]>(() =>
-  highKind.value === 'legend' ? currentType.value.legSubs : currentType.value.nonLegSubs
+  highKind.value === 'legend' ? getLegSubs(currentType.value) : getNonLegSubs(currentType.value)
 );
 
 const sortedTypesByFloor = computed(() => {
   const tk = highTier.value;
   return [...data.types].sort((a, b) => {
-    const fa = highKind.value === 'legend' ? a.legendTeam.tiers[tk].avg : a.nonLegendTeam.tiers[tk].avg;
-    const fb = highKind.value === 'legend' ? b.legendTeam.tiers[tk].avg : b.nonLegendTeam.tiers[tk].avg;
+    const fa = highKind.value === 'legend' ? getLegendTeam(a).tiers[tk].avg : getNonLegendTeam(a).tiers[tk].avg;
+    const fb = highKind.value === 'legend' ? getLegendTeam(b).tiers[tk].avg : getNonLegendTeam(b).tiers[tk].avg;
     return fb - fa;
   });
 });
@@ -403,6 +494,30 @@ function perTypeCellClass(pt: UnivPerType) {
         <div class="pc-section-title" style="margin-bottom: 14px;">
           <span>{{ tf('全 {n} 属性通用低保配队', 'Universal F{floor} Teams Across {n} Types', { n: typeCount, floor: baselineFloor }) }}</span>
           <div class="cf-controls">
+            <button
+              type="button"
+              role="switch"
+              :aria-checked="excludeLegendMega"
+              class="cf-switch-btn"
+              :class="{ active: excludeLegendMega }"
+              :title="t('排除 8 只传说超级团体战获取的传说/幻兽 Mega 与原始形态', 'Exclude the 8 Legendary/Mythical Mega & Primal forms from Mega Raids')"
+              @click="excludeLegendMega = !excludeLegendMega"
+            >
+              <span class="cf-switch-track" aria-hidden="true"><span class="cf-switch-thumb" /></span>
+              <span>{{ t('不含传说 Mega', 'No Legendary Mega') }}</span>
+            </button>
+            <button
+              type="button"
+              role="switch"
+              :aria-checked="excludeFarmedMega"
+              class="cf-switch-btn"
+              :class="{ active: excludeFarmedMega }"
+              :title="t('仅排除看概率刷取的非传说 Mega。保留主线赠送（关都御三家、大嘴娃、路卡利欧、班基拉斯）、R5 必给（沙奈朵、暴飞龙、烈咬陆鲨）、战斗塔 165F 巨金怪与孵蛋必给（袋兽、差不多娃娃）。', 'Exclude RNG-farmed non-legendary Megas. Keeps story-gifted (Kanto starters, Mawile, Lucario, Tyranitar), R5 (Gardevoir, Salamence, Garchomp), Tower 165F Metagross, and Daycare (Kangaskhan, Audino).')"
+              @click="excludeFarmedMega = !excludeFarmedMega"
+            >
+              <span class="cf-switch-track" aria-hidden="true"><span class="cf-switch-thumb" /></span>
+              <span>{{ t('不含刷取 Mega', 'No Farmed Mega') }}</span>
+            </button>
             <div class="pc-seg" role="group" :aria-label="t('切换参考练度', 'Build Tier')">
               <button
                 v-for="tl in data.tierLabels"
@@ -420,7 +535,7 @@ function perTypeCellClass(pt: UnivPerType) {
 
         <div class="cf-list">
           <article
-            v-for="bt in data.baselineTeams"
+            v-for="bt in visibleBaselineTeams"
             :key="bt.id"
             class="cf-card"
             :class="{ featured: bt.featured }"
@@ -428,6 +543,8 @@ function perTypeCellClass(pt: UnivPerType) {
             <div class="cf-head">
               <div class="cf-head-left">
                 <span class="cf-tier-tag">{{ isEn ? BASE_TEAM_TEXT_EN[bt.id]?.tierTag || bt.tierTag : bt.tierTag }}</span>
+                <span v-if="bt.id === 'legend' && excludeLegendMega" class="pc-tag">{{ t('不含传说 Mega', 'No Legendary Mega') }}</span>
+                <span v-if="bt.id === 'legend' && excludeFarmedMega" class="pc-tag">{{ t('不含刷取 Mega', 'No Farmed Mega') }}</span>
                 <strong class="cf-title">{{ isEn ? BASE_TEAM_TEXT_EN[bt.id]?.title || bt.title : bt.title }}</strong>
               </div>
               <div class="cf-badges">
@@ -533,6 +650,30 @@ function perTypeCellClass(pt: UnivPerType) {
         <div class="pc-section-title" style="margin-bottom: 12px;">
           <span>{{ t('按今日属性选冲层 6 人队', 'High-Floor Team by Daily Type') }}</span>
           <div class="cf-controls">
+            <button
+              type="button"
+              role="switch"
+              :aria-checked="excludeLegendMega"
+              class="cf-switch-btn"
+              :class="{ active: excludeLegendMega }"
+              :title="t('排除 8 只传说超级团体战获取的传说/幻兽 Mega 与原始形态', 'Exclude the 8 Legendary/Mythical Mega & Primal forms from Mega Raids')"
+              @click="excludeLegendMega = !excludeLegendMega"
+            >
+              <span class="cf-switch-track" aria-hidden="true"><span class="cf-switch-thumb" /></span>
+              <span>{{ t('不含传说 Mega', 'No Legendary Mega') }}</span>
+            </button>
+            <button
+              type="button"
+              role="switch"
+              :aria-checked="excludeFarmedMega"
+              class="cf-switch-btn"
+              :class="{ active: excludeFarmedMega }"
+              :title="t('仅排除看概率刷取的非传说 Mega。保留主线赠送（关都御三家、大嘴娃、路卡利欧、班基拉斯）、R5 必给（沙奈朵、暴飞龙、烈咬陆鲨）、战斗塔 165F 巨金怪与孵蛋必给（袋兽、差不多娃娃）。', 'Exclude RNG-farmed non-legendary Megas. Keeps story-gifted (Kanto starters, Mawile, Lucario, Tyranitar), R5 (Gardevoir, Salamence, Garchomp), Tower 165F Metagross, and Daycare (Kangaskhan, Audino).')"
+              @click="excludeFarmedMega = !excludeFarmedMega"
+            >
+              <span class="cf-switch-track" aria-hidden="true"><span class="cf-switch-thumb" /></span>
+              <span>{{ t('不含刷取 Mega', 'No Farmed Mega') }}</span>
+            </button>
             <div class="pc-seg" role="group" :aria-label="t('切换含传说或纯非传说', 'Toggle Legendary / 0-Legend')">
               <button
                 type="button"
@@ -584,7 +725,7 @@ function perTypeCellClass(pt: UnivPerType) {
             <span class="cf-dot" :style="{ backgroundColor: tp.color }" />
             <strong class="cf-tb-name">{{ typeName(tp.type, tp.typeZh) }}</strong>
             <span class="cf-tb-fl">
-              {{ (highKind === 'legend' ? tp.legendTeam : tp.nonLegendTeam).tiers[highTier].avg }}F
+              {{ (highKind === 'legend' ? getLegendTeam(tp) : getNonLegendTeam(tp)).tiers[highTier].avg }}F
             </span>
           </button>
         </div>
@@ -641,6 +782,8 @@ function perTypeCellClass(pt: UnivPerType) {
             <div class="cf-head">
               <div class="cf-head-left">
                 <span class="cf-tier-tag">{{ highKind === 'legend' ? t('含传说顶配', 'With Legendaries') : t('纯非传说', '0-Legendary') }}</span>
+                <span v-if="highKind === 'legend' && excludeLegendMega" class="pc-tag">{{ t('不含传说 Mega', 'No Legendary Mega') }}</span>
+                <span v-if="excludeFarmedMega" class="pc-tag">{{ t('不含刷取 Mega', 'No Farmed Mega') }}</span>
                 <strong class="cf-title">{{ tf('{tp}属性日 · 推荐冲层 6 人队', '{tp} Day · Recommended 6-Mon Team', { tp: typeName(currentType.type, currentType.typeZh) }) }}</strong>
               </div>
               <div class="cf-badges">
@@ -811,15 +954,15 @@ function perTypeCellClass(pt: UnivPerType) {
                       {{ typeName(tp.type, tp.typeZh) }}
                     </span>
                   </td>
-                  <td class="pc-num"><strong>{{ tp.legendTeam.tiers[highTier].avg }}F</strong></td>
+                  <td class="pc-num"><strong>{{ getLegendTeam(tp).tiers[highTier].avg }}F</strong></td>
                   <td class="pc-num">
-                    <span class="pc-badge" :class="tp.legendTeam.tiers[highTier].big >= 150 ? 'pc-badge-ok' : 'pc-badge-neutral'">
-                      ×{{ tp.legendTeam.tiers[highTier].big }}
+                    <span class="pc-badge" :class="getLegendTeam(tp).tiers[highTier].big >= 150 ? 'pc-badge-ok' : 'pc-badge-neutral'">
+                      ×{{ getLegendTeam(tp).tiers[highTier].big }}
                     </span>
                   </td>
-                  <td class="pc-num">{{ tp.nonLegendTeam.tiers[highTier].avg }}F</td>
-                  <td class="pc-num">×{{ tp.nonLegendTeam.tiers[highTier].big }}</td>
-                  <td class="cf-roster-cell">{{ tp.legendTeam.ids.map((id, i) => displayName(id, tp.legendTeam.namesZh[i])).join(' / ') }}</td>
+                  <td class="pc-num">{{ getNonLegendTeam(tp).tiers[highTier].avg }}F</td>
+                  <td class="pc-num">×{{ getNonLegendTeam(tp).tiers[highTier].big }}</td>
+                  <td class="cf-roster-cell">{{ getLegendTeam(tp).ids.map((id, i) => displayName(id, getLegendTeam(tp).namesZh[i])).join(' / ') }}</td>
                 </tr>
               </tbody>
             </table>
@@ -861,6 +1004,64 @@ function perTypeCellClass(pt: UnivPerType) {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.cf-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: var(--pc-r-sm);
+  border: 1px solid var(--pc-border);
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-size: var(--pc-fs-xs);
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.cf-switch-btn:hover {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-text-1);
+}
+
+.cf-switch-btn.active {
+  border-color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+}
+
+.cf-switch-track {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--vp-c-divider);
+  transition: background 0.15s ease;
+  flex-shrink: 0;
+}
+
+.cf-switch-btn.active .cf-switch-track {
+  background: var(--vp-c-brand-1);
+}
+
+.cf-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease;
+}
+
+.cf-switch-btn.active .cf-switch-thumb {
+  transform: translateX(12px);
 }
 
 .cf-list {

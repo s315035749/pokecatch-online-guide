@@ -303,16 +303,25 @@ async function handleCandyTop20(task) {
 // =========================================================================
 const ugCfg = g.CONFIG.UNDERGROUND;
 const lootCfg = ugCfg.LOOT;
-const GEM_PRICE = ugCfg.GEM_PRICE || [100, 170, 340, 1000];
+const LOOT_MULT = +(ugCfg.LOOT_MULT || 1);
+const GEM_PRICE = ugCfg.GEM_PRICE || [100, 170, 340, 1000, 5000];
+const GEM_FUSE = ugCfg.GEM_FUSE || 3;
 const GEODE_UP = ugCfg.GEODE_UP || [0.1, 0.06, 0.03];
-const GEODE_SHARD_EQ = [...GEM_PRICE];
-for (let tier = GEODE_SHARD_EQ.length - 2; tier >= 0; tier--) {
-  GEODE_SHARD_EQ[tier] += (GEODE_UP[tier] || 0) * (GEODE_SHARD_EQ[tier + 1] - GEODE_SHARD_EQ[tier]);
-}
+const OPAL_SHARD_EQ = Math.min(Number(GEM_PRICE[4] || Infinity), (GEM_PRICE[3] || 1000) * GEM_FUSE);
+const GEODE_SHARD_EQ = (() => {
+  const eq = [0, 0, 0, 0, 0];
+  for (let tier = 3; tier >= 0; tier--) {
+    const up = GEODE_UP[tier] ?? 0;
+    eq[tier] = (1 - up) * (GEM_PRICE[tier] || 0) + up * (eq[tier + 1] || 0);
+  }
+  // tier 4 蛋白石统一按边际替代成本 min(5000 柜台直购, 3×1000 传说宝石合成) = 3000 折算
+  eq[4] = OPAL_SHARD_EQ;
+  return eq;
+})();
 
 function calcUgExpectedLoot(fromFloor, reachedFloor) {
   if (reachedFloor < fromFloor) return { shardEq: 0 };
-  const bonus = +(ugCfg.START_BONUS?.[fromFloor] || 1);
+  const bonus = +(ugCfg.START_BONUS?.[fromFloor] || 1) * LOOT_MULT;
   let directShards = 0;
   let geodeShards = 0;
   const activeItems = lootCfg.ITEMS.filter((it) => it.kind !== 'plate');

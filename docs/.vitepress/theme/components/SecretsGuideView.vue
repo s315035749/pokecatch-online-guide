@@ -690,15 +690,18 @@ const SECRETS: SecretItem[] = [
     method: [
       '剧情必得超级石：Ch.86 获关都御三家对应超级石；Ch.87 串连地洞击败不可捕获的定点超级大嘴娃（#73031）获大嘴娃进化石；Ch.90 获路卡利欧进化石；Ch.96 冠军之路击败不可捕获的定点超级班基拉斯（#72481）获班基拉斯进化石。超级大嘴娃与超级班基拉斯均为必胜首领战，战败会团灭并阻塞章节推进。',
       '取回超级石：在超级进化宝可梦的资料卡可点击「取回超级石」，退回基础形态并返还超级石以便再次使用；仅限 0 阶（Rank 0）且不在培育屋、地下通道或交易中的超级进化，升阶后锁定不可取回。',
-      '通关卡洛斯联盟后，章节探索有 7.5% 概率触发 Mega 遭遇事件，胜利有 5% 概率掉落对应超级石（含 10% 异色超级石概率）。',
-      '通关卡洛斯联盟并拥有对应基础传说后，每周二（巴黎时间）可参加传说超级团体战，击败对应精英阶直接获得普通超级形态，击败精英 V 阶解锁闪光捕获战。'
+      '通关卡洛斯联盟后，旧地区 9 处章节天气超级团体战按 7.5% 逐小时哈希阈值开启（奇数连中窗口约 6.98%），胜 5% 掉落对应首领颜色的超级石（10% 异色首领，重复色作废）；Ch.90 精练之塔可尔妮战固定异色，胜 100% 必掉异色路卡利欧进化石。',
+      '通关卡洛斯联盟并拥有对应基础传说后，每周二（巴黎时间）可参加传说超级团体战，击败 I 阶直接获得普通超级形态，击败 V 阶解锁 ✦ 异色捕获战。'
     ],
     methodEn: [
       'Story Mega Stones: Kanto starter Mega Stone in Ch.86; Mawilite by defeating the uncatchable Mega Mawile (#73031) in Ch.87 Connecting Cave; Lucarionite in Ch.90; and Tyranitarite by defeating the uncatchable Mega Tyranitar (#72481) on Ch.96 Victory Road. Both Mega Mawile and Mega Tyranitar are mandatory chapter bosses — losing causes a defeat and blocks chapter progression.',
       'Take back the Mega Stone: on a Mega Pokémon’s card, use "Take back the Mega Stone" to revert to the base form and return the stone to your bag. Available only at Rank 0 and when not in Day Care, the Underground, or a trade; once ranked up, the Mega Stone is locked.',
-      'After clearing the Kalos League, chapter battles have a 7.5% chance to trigger a Mega encounter with a 5% Mega Stone drop rate (10% shiny stone chance).',
-      'After clearing the Kalos League and owning the base Legendary, join Tuesday (Paris time) Legendary Mega Raids: clear the capture tier for the normal form and Elite V to unlock the shiny encounter.'
+      'After clearing the Kalos League, 9 chapter weather Mega Raids open via a 7.5% hourly hash threshold (~6.98% odd-streak uptime) with a 5% boss-color stone drop (10% shiny boss; duplicate color discarded). Korrina’s post-League Ch.90 raid is guaranteed shiny and drops Shiny Lucarionite at 100%.',
+      'After clearing the Kalos League and owning the base Legendary, join Tuesday (Paris time) Legendary Mega Raids: clear Elite I for the normal form and Elite V to unlock the ✦ shiny capture battle.'
     ],
+    link: '/reference/mega',
+    linkLabel: '查看完整超级进化资料（84 槽超级石 / 团体战 / 蛋白石） →',
+    linkLabelEn: 'View full Mega Evolution Reference (84 stones / Raids / Opals) →',
     pokemonIds: [73031, 72481, 74481]
   },
 

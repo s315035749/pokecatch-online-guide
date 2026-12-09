@@ -1,0 +1,2231 @@
+{
+  "schemaVersion": 1,
+  "zone": "Safari des Amis",
+  "cycle": [
+    "grass",
+    "fire",
+    "water",
+    "bug",
+    "electric",
+    "rock",
+    "fairy",
+    "ground",
+    "ghost",
+    "flying",
+    "ice",
+    "fighting",
+    "psychic",
+    "poison",
+    "dragon",
+    "normal",
+    "steel",
+    "dark"
+  ],
+  "pools": {
+    "grass": [
+      {
+        "id": 274
+      },
+      {
+        "id": 44
+      },
+      {
+        "id": 286
+      },
+      {
+        "id": 673
+      },
+      {
+        "id": 46,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 114,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 556,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 273,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 331,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 191,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 357,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 459,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 285,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 585,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 43,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 332,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 708,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 710,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 511,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 548,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 597,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 1,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 2,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 540,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 541,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 586,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 650,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 651,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 672,
+        "conds": [
+          "storm"
+        ]
+      }
+    ],
+    "fire": [
+      {
+        "id": 58
+      },
+      {
+        "id": 5
+      },
+      {
+        "id": 38
+      },
+      {
+        "id": 668
+      },
+      {
+        "id": 228,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 126,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 636,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 37,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 77,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 218,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 4,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 653,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 607,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 608,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 662,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 219,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 513,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 322,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 323,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 654,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 667,
+        "conds": [
+          "sun"
+        ]
+      }
+    ],
+    "water": [
+      {
+        "id": 87
+      },
+      {
+        "id": 91
+      },
+      {
+        "id": 131
+      },
+      {
+        "id": 656
+      },
+      {
+        "id": 689
+      },
+      {
+        "id": 7,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 8,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 60,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 98,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 363,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 418,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 657,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 61,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 129,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 183,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 194,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 419,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 423,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 86,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 90,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 130,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 184,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 195,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 222,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 223,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 224,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 283,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 341,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 342,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 400,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 422,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 515,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 535,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 536,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 580,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 581,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 688,
+        "conds": [
+          "sun"
+        ]
+      }
+    ],
+    "bug": [
+      {
+        "id": 49
+      },
+      {
+        "id": 127
+      },
+      {
+        "id": 213
+      },
+      {
+        "id": 205
+      },
+      {
+        "id": 636,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 46,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 48,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 415,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 12,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 666,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 214,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 268,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 13,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 14,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 204,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 451,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 283,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 165,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 290,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 313,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 314,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 557,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 10,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 167,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 168,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 265,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 267,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 284,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 540,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 541,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 543,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 544,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 595,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 596,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 664,
+        "conds": [
+          "storm"
+        ]
+      }
+    ],
+    "electric": [
+      {
+        "id": 25
+      },
+      {
+        "id": 694
+      },
+      {
+        "id": 82
+      },
+      {
+        "id": 101
+      },
+      {
+        "id": 125,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 81,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 522,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 310,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 100,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 523,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 702,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 417,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 587,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 618,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 309,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 403,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 404,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 595,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 596,
+        "conds": [
+          "sun"
+        ]
+      }
+    ],
+    "rock": [
+      {
+        "id": 689
+      },
+      {
+        "id": 95
+      },
+      {
+        "id": 213
+      },
+      {
+        "id": 112
+      },
+      {
+        "id": 111,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 524,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 246,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 247,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 222,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 688,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 219,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 299,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 557,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 525,
+        "conds": [
+          "rain"
+        ]
+      }
+    ],
+    "fairy": [
+      {
+        "id": 35
+      },
+      {
+        "id": 39
+      },
+      {
+        "id": 209
+      },
+      {
+        "id": 682,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 684,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 183,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 303,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 184,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 702,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 280,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 281,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 669,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 670,
+        "conds": [
+          "rain"
+        ]
+      }
+    ],
+    "ground": [
+      {
+        "id": 27
+      },
+      {
+        "id": 95
+      },
+      {
+        "id": 112
+      },
+      {
+        "id": 444
+      },
+      {
+        "id": 622,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 328,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 105,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 111,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 220,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 194,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 423,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 50,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 246,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 247,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 195,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 536,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 551,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 623,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 618,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 231,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 290,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 51,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 104,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 221,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 322,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 323,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 443,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 529,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 530,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 660,
+        "conds": [
+          "storm"
+        ]
+      }
+    ],
+    "ghost": [
+      {
+        "id": 356
+      },
+      {
+        "id": 426
+      },
+      {
+        "id": 442
+      },
+      {
+        "id": 355,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 622,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 302,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 353,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 425,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 607,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 608,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 623,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 708,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 710,
+        "conds": [
+          "sun"
+        ]
+      }
+    ],
+    "flying": [
+      {
+        "id": 426
+      },
+      {
+        "id": 83
+      },
+      {
+        "id": 227
+      },
+      {
+        "id": 178
+      },
+      {
+        "id": 661
+      },
+      {
+        "id": 16,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 21,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 415,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 561,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 12,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 666,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 163,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 84,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 357,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 177,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 519,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 130,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 425,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 580,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 581,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 629,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 662,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 587,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 165,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 225,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 527,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 627,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 701,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 714,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 267,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 284,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 520,
+        "conds": [
+          "rain"
+        ]
+      }
+    ],
+    "ice": [
+      {
+        "id": 87
+      },
+      {
+        "id": 91
+      },
+      {
+        "id": 131
+      },
+      {
+        "id": 363,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 220,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 215,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 459,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 225,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 361,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 712,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 221,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 613,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 614,
+        "conds": [
+          "rain"
+        ]
+      }
+    ],
+    "fighting": [
+      {
+        "id": 56
+      },
+      {
+        "id": 67
+      },
+      {
+        "id": 286
+      },
+      {
+        "id": 539,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 66,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 453,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 214,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 538,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 454,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 307,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 619,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 674,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 701,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 296,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 297,
+        "conds": [
+          "rain"
+        ]
+      }
+    ],
+    "psychic": [
+      {
+        "id": 96
+      },
+      {
+        "id": 63
+      },
+      {
+        "id": 178
+      },
+      {
+        "id": 202,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 561,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 325,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 437,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 203,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 177,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 326,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 574,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 686,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 307,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 517,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 527,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 677,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 280,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 281,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 374,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 375,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 436,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 575,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 577,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 578,
+        "conds": [
+          "storm"
+        ]
+      }
+    ],
+    "poison": [
+      {
+        "id": 49
+      },
+      {
+        "id": 44
+      },
+      {
+        "id": 89
+      },
+      {
+        "id": 452,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 48,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 317,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 453,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 13,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 14,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 451,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 454,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 43,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 336,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 1,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 2,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 88,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 167,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 168,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 316,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 543,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 544,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 568,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 569,
+        "conds": [
+          "storm"
+        ]
+      }
+    ],
+    "dragon": [
+      {
+        "id": 148
+      },
+      {
+        "id": 372
+      },
+      {
+        "id": 444
+      },
+      {
+        "id": 621,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 147,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 371,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 704,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 714,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 443,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 610,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 611,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 705,
+        "conds": [
+          "rain"
+        ]
+      }
+    ],
+    "normal": [
+      {
+        "id": 694
+      },
+      {
+        "id": 39
+      },
+      {
+        "id": 83
+      },
+      {
+        "id": 661
+      },
+      {
+        "id": 668
+      },
+      {
+        "id": 128,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 16,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 21,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 133,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 216,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 352,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 163,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 203,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 84,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 399,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 519,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 585,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 400,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 113,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 132,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 190,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 206,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 235,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 506,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 531,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 572,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 627,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 293,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 294,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 520,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 586,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 659,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 660,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 667,
+        "conds": [
+          "sun"
+        ]
+      }
+    ],
+    "steel": [
+      {
+        "id": 227
+      },
+      {
+        "id": 82
+      },
+      {
+        "id": 205
+      },
+      {
+        "id": 600
+      },
+      {
+        "id": 81,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 437,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 624,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 303,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 597,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 374,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 375,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 436,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 530,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 599,
+        "conds": [
+          "sun"
+        ]
+      }
+    ],
+    "dark": [
+      {
+        "id": 262
+      },
+      {
+        "id": 274
+      },
+      {
+        "id": 442
+      },
+      {
+        "id": 261,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 452,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 228,
+        "conds": [
+          "day"
+        ]
+      },
+      {
+        "id": 215,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 302,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 624,
+        "conds": [
+          "night"
+        ]
+      },
+      {
+        "id": 332,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 342,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 359,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 509,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 510,
+        "conds": [
+          "rain"
+        ]
+      },
+      {
+        "id": 551,
+        "conds": [
+          "sun"
+        ]
+      },
+      {
+        "id": 629,
+        "conds": [
+          "storm"
+        ]
+      },
+      {
+        "id": 686,
+        "conds": [
+          "storm"
+        ]
+      }
+    ]
+  }
+}

@@ -9,6 +9,7 @@ import {
   challengeRegion,
   DEX_REGIONS,
   farmingTab,
+  megaTab,
   pokedexRegion,
   priorityDim,
   priorityTier,
@@ -23,6 +24,7 @@ import {
   worldBossPhase,
   type PriorityDimKey,
   type PriorityTopN,
+  type MegaTabKey,
   type SecretCategoryKey,
   type TypeBuildKey,
   type TypeDimKey,
@@ -72,6 +74,7 @@ const pageKind = computed(() => {
   }
   if (p.endsWith('/guide/type-tier-list')) return 'type-tier';
   if (p.endsWith('/reference/pokedex')) return 'pokedex';
+  if (p.endsWith('/reference/mega')) return 'mega';
   if (p.endsWith('/reference/casino')) return 'casino';
   if (p.endsWith('/reference/secrets')) return 'secrets';
   return 'other';
@@ -390,6 +393,31 @@ onBeforeUnmount(() => {
           @click="pokedexRegion = r"
         >
           {{ regionName(r) }}
+        </button>
+      </div>
+    </template>
+
+    <!-- 超级进化：顶栏切换 5 大分区 -->
+    <template v-else-if="pageKind === 'mega'">
+      <div class="ctx-group" role="tablist" :aria-label="t('切换超级进化板块', 'Select Mega Evolution Section')">
+        <button
+          v-for="tab in ([
+            { key: 'rules', zh: '规则总览', en: 'Rules' },
+            { key: 'stones', zh: '超级石速查', en: 'Mega Stones', cnt: 42 },
+            { key: 'raids', zh: '团体战与晶洞', en: 'Raids & Geodes' },
+            { key: 'opals', zh: '蛋白石与形态', en: 'Opals & Forms', cnt: 50 },
+            { key: 'collection', zh: '收藏奖励', en: 'Collection' }
+          ] as { key: MegaTabKey; zh: string; en: string; cnt?: number }[])"
+          :key="tab.key"
+          type="button"
+          role="tab"
+          :aria-selected="megaTab === tab.key"
+          class="ctx-btn"
+          :class="{ active: megaTab === tab.key }"
+          @click="megaTab = tab.key"
+        >
+          <span>{{ t(tab.zh, tab.en) }}</span>
+          <span v-if="tab.cnt" class="ctx-cnt">{{ tab.cnt }}</span>
         </button>
       </div>
     </template>

@@ -67,32 +67,32 @@ export default defineConfig({
             text: '阵容配队',
             items: [
               { text: '地区开荒', link: '/guide/progression-teams' },
-              // 暂隐藏待校准栏目：挂机资源 / 宝可方块首领 / 地下通道 / 糖果工厂
+              // 暂隐藏待校准栏目：挂机资源
               // { text: '挂机资源', link: '/guide/farming' },
               { text: '从零神兽', link: '/guide/legendary-route' },
               { text: '精英挑战', link: '/guide/legendary-challenges' },
-              // { text: '宝可方块首领', link: '/guide/bloc-boss' },
-              // { text: '地下通道', link: '/guide/underground' },
-              // { text: '糖果工厂', link: '/guide/candy-factory' },
+              { text: '宝可方块首领', link: '/guide/bloc-boss' },
+              { text: '地下通道', link: '/guide/underground' },
+              { text: '糖果工厂', link: '/guide/candy-factory' },
               { text: '世界首领', link: '/guide/world-boss' }
             ]
           },
-          /* 暂隐藏待校准栏目：优先养成
           {
             text: '优先养成',
             items: [
-              { text: '养成路线', link: '/guide/growth-route' },
-              { text: '异色推荐', link: '/guide/shiny-priority' },
-              { text: '口味优先', link: '/guide/taste-priority' },
-              { text: '进阶优先', link: '/guide/rank-priority' },
-              { text: '属性强度', link: '/guide/type-tier-list' }
+              { text: '养成路线', link: '/guide/growth-route' }
+              // 暂隐藏待校准栏目：异色推荐 / 口味优先 / 进阶优先 / 属性强度
+              // { text: '异色推荐', link: '/guide/shiny-priority' },
+              // { text: '口味优先', link: '/guide/taste-priority' },
+              // { text: '进阶优先', link: '/guide/rank-priority' },
+              // { text: '属性强度', link: '/guide/type-tier-list' }
             ]
           },
-          */
           {
             text: '数据资料',
             items: [
               { text: '图鉴大全', link: '/reference/pokedex' },
+              { text: '超级进化', link: '/reference/mega' },
               { text: '游戏城', link: '/reference/casino' },
               { text: '解密方法', link: '/reference/secrets' }
             ]
@@ -138,32 +138,32 @@ export default defineConfig({
             text: 'Team Guides',
             items: [
               { text: 'Progression', link: '/en/guide/progression-teams' },
-              // Temporarily hidden pending calibration: AFK Farming / Pokéblock Boss / Underground / Candy Factory
+              // Temporarily hidden pending calibration: AFK Farming
               // { text: 'AFK Farming', link: '/en/guide/farming' },
               { text: 'Zero-to-All Route', link: '/en/guide/legendary-route' },
               { text: 'Elite Challenges', link: '/en/guide/legendary-challenges' },
-              // { text: 'Pokéblock Boss', link: '/en/guide/bloc-boss' },
-              // { text: 'Underground', link: '/en/guide/underground' },
-              // { text: 'Candy Factory', link: '/en/guide/candy-factory' },
+              { text: 'Pokéblock Boss', link: '/en/guide/bloc-boss' },
+              { text: 'Underground', link: '/en/guide/underground' },
+              { text: 'Candy Factory', link: '/en/guide/candy-factory' },
               { text: 'World Boss', link: '/en/guide/world-boss' }
             ]
           },
-          /* Temporarily hidden pending calibration: Priority & Tiers
           {
             text: 'Priority & Tiers',
             items: [
-              { text: 'Growth Route', link: '/en/guide/growth-route' },
-              { text: 'Shiny Priority', link: '/en/guide/shiny-priority' },
-              { text: 'Taste Priority', link: '/en/guide/taste-priority' },
-              { text: 'Rank Priority', link: '/en/guide/rank-priority' },
-              { text: 'Type Tier List', link: '/en/guide/type-tier-list' }
+              { text: 'Growth Route', link: '/en/guide/growth-route' }
+              // Temporarily hidden pending calibration: Shiny Priority / Taste Priority / Rank Priority / Type Tier List
+              // { text: 'Shiny Priority', link: '/en/guide/shiny-priority' },
+              // { text: 'Taste Priority', link: '/en/guide/taste-priority' },
+              // { text: 'Rank Priority', link: '/en/guide/rank-priority' },
+              // { text: 'Type Tier List', link: '/en/guide/type-tier-list' }
             ]
           },
-          */
           {
             text: 'Reference',
             items: [
               { text: 'Pokédex', link: '/en/reference/pokedex' },
+              { text: 'Mega Evolution', link: '/en/reference/mega' },
               { text: 'Game Corner', link: '/en/reference/casino' },
               { text: 'Secrets & Puzzles', link: '/en/reference/secrets' }
             ]

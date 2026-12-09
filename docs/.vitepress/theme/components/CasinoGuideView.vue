@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { withBase } from 'vitepress';
 import casinoData from '../../data/casino.json';
 import { casinoTab } from '../utils/pageContext';
 import { useLocale } from '../utils/i18n';
 import PokemonSlot from './PokemonSlot.vue';
 
-const { t, tf, isEn, pokeName } = useLocale();
+const { t, tf, isEn, pokeName, localePath } = useLocale();
 const activeTab = casinoTab;
 
 // 预算速算器（单位：万金币）
@@ -445,6 +446,24 @@ const goldenRules = computed(() => [
             </tbody>
           </table>
         </div>
+      </div>
+
+      <!-- 卡洛斯推币机（胡地进化石） -->
+      <div class="pc-panel">
+        <div class="pc-section-title" style="margin-bottom: 12px;">
+          <span>{{ t('卡洛斯推币机（胡地进化石）', 'Kalos Coin Pusher (Alakazite)') }}</span>
+          <a class="pc-btn pc-btn-sm" :href="withBase(localePath('/reference/mega?tab=raids'))" style="text-decoration: none;">
+            {{ t('查看超级进化资料', 'Mega Reference') }} →
+          </a>
+        </div>
+        <div style="margin-bottom: 10px;">
+          <PokemonSlot :id="70651" :sub-text="t('胡地进化石 · 普通 / 异色', 'Alakazite · Normal / Shiny')" variant="inline" />
+        </div>
+        <ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: var(--pc-fs-sm); line-height: 1.55;">
+          <li>{{ t('解锁条件：通关卡洛斯联盟后开放推币机，每次投币消耗 10 游戏城代币。', 'Unlock: Opens after clearing the Kalos League; costs 10 Game Corner Coins per drop.') }}</li>
+          <li>{{ t('出盘保底：两色未齐且盘面与待落队列无石时，第 2,000 次合资格投币必定在中央展示位排入 1 颗胡地进化石（每 100 枚的普通天降分支优先，不推进计数）。', 'Spawn pity: While missing a color and no stone is on tray/queue, the 2,000th eligible coin spawns Alakazite at center (every-100th sky drop skips the counter).') }}</li>
+          <li>{{ t('落槽结算：推入有效奖槽后发放（双缺时 90% 普通 / 10% 异色，已有一色必给另一色）；落入侧边损失格会回传并触发 1,400 ms 冷却，之后重新累计。', 'Award: Awarded only when pushed into a prize slot (90% normal / 10% shiny when missing both; guaranteed missing color next); side-loss resets counter after a 1,400 ms cooldown.') }}</li>
+        </ul>
       </div>
     </template>
   </div>

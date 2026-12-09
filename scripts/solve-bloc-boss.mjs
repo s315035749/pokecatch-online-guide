@@ -121,6 +121,29 @@ export const NO_LEG_OR_FARMED_MEGA_CANDIDATES = ALL_CANDIDATES.filter(
   (id) => !LEGEND_MEGA_SET.has(id) && !FARMED_NON_LEG_MEGA_SET.has(id)
 );
 export const NON_LEG_NO_FARMED_MEGA_CANDIDATES = NON_LEG_CANDIDATES.filter((id) => !FARMED_NON_LEG_MEGA_SET.has(id));
+
+const VARIANTS = [
+  { key: 'nonLegendNoFarmedMega', pool: NON_LEG_NO_FARMED_MEGA_CANDIDATES, rules: { requireNonLegend: true, excludeFarmedMega: true }, narrower: [] },
+  { key: 'nonLegend', pool: NON_LEG_CANDIDATES, rules: { requireNonLegend: true }, narrower: ['nonLegendNoFarmedMega'] },
+  { key: 'legendNoLegendOrFarmedMega', pool: NO_LEG_OR_FARMED_MEGA_CANDIDATES, rules: { excludeLegendMega: true, excludeFarmedMega: true }, narrower: ['nonLegendNoFarmedMega'] },
+  { key: 'legendNoLegendMega', pool: NO_LEG_MEGA_CANDIDATES, rules: { excludeLegendMega: true }, narrower: ['nonLegend', 'legendNoLegendOrFarmedMega'] },
+  { key: 'legendNoFarmedMega', pool: NO_FARMED_MEGA_CANDIDATES, rules: { excludeFarmedMega: true }, narrower: ['legendNoLegendOrFarmedMega'] },
+  { key: 'legend', pool: ALL_CANDIDATES, rules: {}, narrower: ['legendNoLegendMega', 'legendNoFarmedMega'] }
+];
+
+const STRICT_SUBSETS = VARIANTS.flatMap(({ key, pool }) => {
+  const members = new Set(pool);
+  return VARIANTS.filter((other) => other.pool.length < pool.length && other.pool.every((id) => members.has(id)))
+    .map((other) => [other.key, key]);
+});
+
+// Audited R5 incumbent from the previous Mega exclusion policy.
+const HISTORICAL_UNIVERSAL = {
+  gameVersion: '0.6.01',
+  build: 'c8699192f6',
+  tasteConfigVersion: 'v6-451b9f1a63',
+  ids: [382, 73831, 647, 643, 250, 409, 72001, 64601, 717, 103]
+};
 // v0.6.01 ELITE.CHROMA 已开放传说/幻兽与 8 只传说超级进化异色捕捉，仅排除 SPECIALS.noShiny
 const canShine = (id) => !g.SPECIALS?.noShiny?.(id);
 
@@ -175,9 +198,8 @@ export function isValidBlocBossTeam(
   return true;
 }
 
-function assertBlocBossTeam(ids, label, opts = {}) {
-  const normalized = typeof opts === 'boolean' ? { requireNonLegend: opts } : opts;
-  if (!isValidBlocBossTeam(ids, normalized)) {
+function assertBlocBossTeam(ids, label, rules) {
+  if (!isValidBlocBossTeam(ids, rules)) {
     throw new Error(`Invalid BlocBoss team (${label}): ${ids.join(', ')}`);
   }
 }
@@ -186,16 +208,43 @@ const WEEKDAY_TASTES = ['atk', 'def', 'spa', 'spd', 'spe'];
 const EVAL_DAYS = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'];
 const WEEKEND_DAYS = ['2026-12-05', '2026-12-06'];
 const SEARCH_WEEKDAYS = [0, 1, 2, 3, 4];
-const QUICK_WEEKDAYS = [0];
-const UNIVERSAL_WEEKDAYS = [0, 4];
+const SCREEN_WEEKDAYS = [0];
+const QUICK_WEEKDAYS = [0, 4];
+const FINAL_SEEDS = 10;
+const WEEKEND_SCENARIO = EVAL_DAYS.length * FINAL_SEEDS;
 
 function battleSeed(bossId, weekend, caseIdx, seedIdx) {
-  const key = (bossId * 2 + Number(weekend)) * 32 + caseIdx * 4 + seedIdx + 1;
+  const key = (bossId * 2 + Number(weekend)) * 64 + caseIdx * FINAL_SEEDS + seedIdx + 1;
   return Math.imul(key, 0x9e3779b1) >>> 0;
 }
 
-function evaluateBoss(mons, bossId, weekend) {
-  const days = weekend ? WEEKEND_DAYS : EVAL_DAYS;
+const BOSS_SCENARIOS = new Map(g.CONFIG.BLOC_BOSS.BOSSES.map((bossId) => [bossId, makeScenarios(bossId)]));
+
+function makeScenarios(bossId) {
+  return [false, true].flatMap((weekend) =>
+    (weekend ? WEEKEND_DAYS : EVAL_DAYS).flatMap((day, caseIdx) => Array.from({ length: FINAL_SEEDS }, (_, seedIdx) => ({
+      battle: { day, boss: bossId, taste: weekend ? 'all' : WEEKDAY_TASTES[caseIdx] },
+      seed: battleSeed(bossId, weekend, caseIdx, seedIdx)
+    }))));
+}
+
+function scenarioRunner(ids, bossId, tier, runs = []) {
+  const scenarios = BOSS_SCENARIOS.get(bossId) ?? makeScenarios(bossId);
+  let mons;
+  return (index) => {
+    if (!runs[index]) {
+      mons ??= ids.map((id, slot) => makeMonObj(id, tier, slot));
+      const { battle, seed } = scenarios[index];
+      const { step, dmg, got, rb, dur, allKo } = g.BlocBoss.plan(mons, battle, seed);
+      runs[index] = { step, dmg, got, rb, dur, allKo };
+    }
+    return runs[index];
+  };
+}
+
+function evaluateBoss(run, weekend) {
+  const start = weekend ? WEEKEND_SCENARIO : 0;
+  const n = (weekend ? WEEKEND_DAYS : EVAL_DAYS).length * FINAL_SEEDS;
 
   let sumStep = 0;
   let sumDmg = 0;
@@ -204,19 +253,15 @@ function evaluateBoss(mons, bossId, weekend) {
   let sumDur = 0;
   let koRuns = 0;
 
-  for (const [caseIdx, day] of days.entries()) {
-    const bo = { day, boss: bossId, taste: weekend ? 'all' : WEEKDAY_TASTES[caseIdx] };
-    for (let seedIdx = 0; seedIdx < 2; seedIdx++) {
-      const plan = g.BlocBoss.plan(mons, bo, battleSeed(bossId, weekend, caseIdx, seedIdx));
-      sumStep += plan.step;
-      sumDmg += plan.dmg;
-      sumGot += plan.got;
-      sumRb += plan.rb;
-      sumDur += plan.dur;
-      if (plan.allKo) koRuns++;
-    }
+  for (let i = start; i < start + n; i++) {
+    const plan = run(i);
+    sumStep += plan.step;
+    sumDmg += plan.dmg;
+    sumGot += plan.got;
+    sumRb += plan.rb;
+    sumDur += plan.dur;
+    if (plan.allKo) koRuns++;
   }
-  const n = days.length * 2;
   return {
     step: +(sumStep / n).toFixed(1),
     dmg: Math.round(sumDmg / n),
@@ -228,35 +273,44 @@ function evaluateBoss(mons, bossId, weekend) {
 }
 
 export function evalTeamOnBoss(ids, bossId, tier, mode = 'weekday') {
-  return evaluateBoss(ids.map((id, i) => makeMonObj(id, tier, i)), bossId, mode === 'weekend');
+  return evaluateBoss(scenarioRunner(ids, bossId, tier), mode === 'weekend');
 }
 
 export function scoreTeamOnBoss(ids, bossId, tier = TIER_BY_KEY.r5) {
-  const mons = ids.map((id, i) => makeMonObj(id, tier, i));
-  const wd = evaluateBoss(mons, bossId, false);
-  const we = evaluateBoss(mons, bossId, true);
+  return scoreFinalBoss(scenarioRunner(ids, bossId, tier));
+}
+
+function scoreFinalBoss(run) {
+  const wd = evaluateBoss(run, false);
+  const we = evaluateBoss(run, true);
   return (wd.step + we.step) * 1e7 + wd.dmg + we.dmg;
 }
 
-function makeSearchCases(bossId) {
-  const weekdays = EVAL_DAYS.map((day, i) => ({
-    battle: { day, boss: bossId, taste: WEEKDAY_TASTES[i] }, seed: battleSeed(bossId, false, i, 0)
-  }));
-  return {
-    bossId,
-    weekdays,
-    weekend: { battle: { day: WEEKEND_DAYS[0], boss: bossId, taste: 'all' }, seed: battleSeed(bossId, true, 0, 0) }
+function scenarioCache(bossId, tier) {
+  const byTeam = new Map();
+  return (ids) => {
+    const key = ids.join(',');
+    if (!byTeam.has(key)) byTeam.set(key, []);
+    return scenarioRunner(ids, bossId, tier, byTeam.get(key));
   };
 }
 
-function scoreSearchBoss(mons, cases, weekdays, stepWeight, damageWeight) {
-  const scoreCase = ({ battle, seed }) => {
-    const { step, dmg } = g.BlocBoss.plan(mons, battle, seed);
-    return step * stepWeight + dmg * damageWeight;
+function searchScenarios(weekdays, weekendDays, seeds) {
+  const indices = (days, offset) => days.flatMap((day) =>
+    Array.from({ length: seeds }, (_, seed) => offset + day * FINAL_SEEDS + seed));
+  return [indices(weekdays, 0), indices(weekendDays, WEEKEND_SCENARIO)];
+}
+
+function scoreSearchBoss(run, scenarios, stepWeight, damageWeight) {
+  const mean = (indices) => {
+    let sum = 0;
+    for (const index of indices) {
+      const { step, dmg } = run(index);
+      sum += step * stepWeight + dmg * damageWeight;
+    }
+    return sum / indices.length;
   };
-  let sum = 0;
-  for (const i of weekdays) sum += scoreCase(cases.weekdays[i]);
-  return (weekdays.length ? sum / weekdays.length : 0) + scoreCase(cases.weekend);
+  return mean(scenarios[0]) + mean(scenarios[1]);
 }
 
 // 单卡预评分（用 10 只复制品跑原版 BlocBoss.plan 衡量单只真实 DPS × 生存贡献）
@@ -269,7 +323,7 @@ export function rankCandidatesForBoss(bossId, pool, tier) {
     const score = (p1.dmg + p2.dmg) / 2 + (p1.step + p2.step) * 50000;
     rows.push({ id, score, soloDmg: Math.round((p1.dmg + p2.dmg) / 2) });
   }
-  rows.sort((a, b) => b.score - a.score);
+  rows.sort((a, b) => b.score - a.score || a.id - b.id);
   return rows;
 }
 
@@ -301,149 +355,179 @@ async function pickBest(teams, score) {
 
 async function bestCandidates(teams, score, limit) {
   const scores = await score(teams);
-  return teams.map((team, index) => ({ team, score: scores[index] }))
-    .sort((a, b) => b.score - a.score)
+  return teams.map((team, index) => ({ team, score: scores[index], key: team.join(',') }))
+    .sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : Number(a.key > b.key)))
     .slice(0, limit)
     .map(({ team }) => team);
 }
 
-async function optimizeTeam(fullOrdered, candidates, score, startOrdered = fullOrdered) {
+function uniqueTeams(teams) {
+  return [...new Map(teams.map((team) => [team.join(','), team])).values()];
+}
+
+function canonicalOrder(ids, scoreById) {
+  return [...ids].sort((a, b) => scoreById.get(b) - scoreById.get(a) || a - b);
+}
+
+async function optimizeTeam(fullOrdered, candidates, scoreById, score, {
+  startOrdered = fullOrdered, protectedSeeds = [], universal = false
+} = {}) {
   const teamSize = g.CONFIG.BLOC_BOSS.TEAM;
-  const megas = fullOrdered.filter(isMega);
+  const megas = [...new Set(fullOrdered.filter(isMega))].slice(0, 10);
   const nonMegas = startOrdered.filter((id) => !isMega(id));
   const shortlist = fullOrdered.slice(0, 80);
   const shortlistNonMegas = shortlist.filter((id) => !isMega(id));
   const quick = cachedScorer(score.quick);
   const detailed = cachedScorer(score.detailed);
   const screeners = score.screen.map(cachedScorer);
+  const finalScore = score.final;
 
-  function memberChoices(team, slot, pool, limit = Infinity) {
+  function memberChoices(team, slot, pool, limit) {
     const others = team.filter((_, i) => i !== slot);
     const choices = [];
     for (const id of pool) {
       if (id === team[slot] || !canAddMon(others, id)) continue;
       const next = [...team];
       next[slot] = id;
-      choices.push(next);
+      choices.push(canonicalOrder(next, scoreById));
       if (choices.length === limit) break;
     }
     return choices;
   }
 
-  async function improveMembers(team, pool, limit) {
-    for (let slot = teamSize - 1; slot >= 0; slot--) {
-      const choices = memberChoices(team, slot, pool, limit);
+  async function improveMembers(team) {
+    for (const member of [...team].reverse()) {
+      const slot = team.indexOf(member);
+      const choices = memberChoices(team, slot, candidates, universal ? 16 : 24);
       const screened = choices.length > 16
         ? await bestCandidates(choices, screeners[slot % screeners.length], 16)
         : choices;
-      const top = await bestCandidates(screened, quick, 6);
+      const top = await bestCandidates(screened, quick, 8);
       team = await pickBest([team, ...top], detailed);
     }
     return team;
   }
 
-  const starts = [];
-  for (const mega of [undefined, ...megas.slice(0, 8)]) {
+  function megaTransitions(team) {
+    const megaSlot = team.findIndex(isMega);
+    const oldBase = megaSlot === -1 ? null : g.FORMS.baseOf(team[megaSlot]);
+    const refills = fullOrdered.filter((id) => !isMega(id) && !team.includes(id)).slice(0, 10);
+    if (fullOrdered.includes(oldBase) && !refills.includes(oldBase)) refills.unshift(oldBase);
+    const transitions = [];
+    const replacePair = (i, j, id, other) => {
+      const next = [...team];
+      next[i] = id;
+      next[j] = other;
+      transitions.push(canonicalOrder(next, scoreById));
+    };
+
+    if (megaSlot === -1) {
+      for (const mega of megas) {
+        const family = g.Game.candyFamily?.(mega) ?? mega;
+        const conflict = team.findIndex((id) =>
+          g.FORMS.baseOf(id) === g.FORMS.baseOf(mega) || (g.Game.candyFamily?.(id) ?? id) === family);
+        if (conflict === -1) {
+          for (let slot = 0; slot < teamSize; slot++) {
+            transitions.push(...memberChoices(team, slot, [mega], 1));
+          }
+          continue;
+        }
+        transitions.push(...memberChoices(team, conflict, [mega], 1));
+      }
+      return transitions;
+    }
+
+    // Include direct Mega removal and legal two-member changes.
+    transitions.push(...memberChoices(team, megaSlot, refills, refills.length));
+    for (let slot = 0; slot < teamSize; slot++) {
+      if (slot === megaSlot) continue;
+      const others = team.filter((_, i) => i !== megaSlot && i !== slot);
+      for (const first of [...megas, ...refills]) {
+        if (!canAddMon(others, first)) continue;
+        const withFirst = [...others, first];
+        for (const second of [team[slot], ...refills]) {
+          if (!canAddMon(withFirst, second)) continue;
+          replacePair(megaSlot, slot, first, second);
+        }
+      }
+    }
+    return transitions;
+  }
+
+  // Greedy branches start with a different Mega, or without a Mega.
+  const greedyStarts = [];
+  for (const mega of [undefined, ...megas]) {
     const team = mega === undefined ? [] : [mega];
     for (const id of nonMegas) {
       if (team.length === teamSize) break;
       if (canAddMon(team, id)) team.push(id);
     }
-    if (team.length === teamSize) starts.push(team);
+    if (team.length === teamSize) greedyStarts.push(canonicalOrder(team, scoreById));
   }
-  if (!starts.length) throw new Error(`Cannot fill a legal ${teamSize}-mon BlocBoss team`);
 
-  const greedyStarts = [...starts];
-  // Tune every start using its strongest nearby options while preserving its Mega choice.
+  // Keep the original starts as well as the screened member variants.
+  let tunedStarts = uniqueTeams([...greedyStarts, ...protectedSeeds]);
   for (let slot = teamSize - 1; slot >= 0; slot--) {
-    const choices = starts.map((team) => [
+    const groups = tunedStarts.map((team) => [
       team,
-      ...(slot === 0 && isMega(team[0]) ? [] : memberChoices(team, slot, shortlistNonMegas, 2))
+      ...(isMega(team[slot]) ? [] : memberChoices(team, slot, shortlistNonMegas, 2))
     ]);
-    const scores = await screeners[slot % screeners.length](choices.flat());
+    const scores = await screeners[slot % screeners.length](groups.flat());
     let offset = 0;
-    for (const [i, group] of choices.entries()) {
+    tunedStarts = groups.map((group) => {
       let best = offset;
-      for (let j = offset + 1; j < offset + group.length; j++) {
-        if (scores[j] > scores[best]) best = j;
+      for (let i = offset + 1; i < offset + group.length; i++) {
+        if (scores[i] > scores[best]) best = i;
       }
-      starts[i] = group[best - offset];
+      const winner = group[best - offset];
       offset += group.length;
-    }
-  }
-  const startingTeams = [...new Set([...greedyStarts, ...starts])];
-  const finalists = await bestCandidates(startingTeams, detailed, 6);
-  let team = finalists[0];
-  team = await improveMembers(team, candidates);
-  finalists.push(team);
-
-  const megaSlot = team.findIndex(isMega);
-  const beforeTransitions = team;
-  if (megaSlot !== -1) {
-    const bySlot = [];
-    const replacements = fullOrdered.filter((id) => !isMega(id) && !team.includes(id)).slice(0, 6);
-    // Evaluate both replacements together to cross the one-Mega constraint.
-    for (let slot = 0; slot < teamSize; slot++) {
-      if (slot === megaSlot) continue;
-      const transitions = [];
-      const others = team.filter((_, i) => i !== megaSlot && i !== slot);
-      for (const mega of megas.slice(0, 16)) {
-        if (!canAddMon(others, mega)) continue;
-        const withMega = [...others, mega];
-        for (const id of [team[slot], ...replacements]) {
-          if (!canAddMon(withMega, id)) continue;
-          const next = [...team];
-          next[megaSlot] = id;
-          next[slot] = mega;
-          transitions.push(next);
-        }
-      }
-      bySlot.push(transitions);
-    }
-    // Keep alternatives for every target slot after the inexpensive screen.
-    const transitions = bySlot.flat();
-    const scores = await screeners[0](transitions);
-    const scoreByTeam = new Map(transitions.map((next, i) => [next, scores[i]]));
-    const screened = bySlot.flatMap((group) =>
-      group.sort((a, b) => scoreByTeam.get(b) - scoreByTeam.get(a)).slice(0, 10));
-    const promising = await bestCandidates(screened, quick, 36);
-    team = await pickBest([team, ...promising], detailed);
-    finalists.push(team);
+      return winner;
+    });
+    tunedStarts = uniqueTeams(tunedStarts);
   }
 
-  for (let pass = 0; pass < 2; pass++) {
-    const swaps = [team];
-    for (let i = 0; i < teamSize; i++) {
-      for (let j = i + 1; j < teamSize; j++) {
-        const next = [...team];
-        [next[i], next[j]] = [next[j], next[i]];
-        swaps.push(next);
-      }
-    }
-    const best = await pickBest(swaps, detailed);
-    if (best === team) break;
-    team = best;
-    finalists.push(team);
+  const starts = uniqueTeams([...greedyStarts, ...tunedStarts, ...protectedSeeds]);
+  if (!starts.length) throw new Error(`Cannot fill a legal ${teamSize}-mon BlocBoss team`);
+  const rankedStarts = await bestCandidates(starts, detailed, starts.length);
+  const finalists = rankedStarts.slice(0, 8);
+  const bestByMega = new Map();
+  for (const team of rankedStarts) {
+    const mega = team.find(isMega);
+    if (!bestByMega.has(mega)) bestByMega.set(mega, team);
   }
-  if (team !== beforeTransitions) {
-    team = await improveMembers(team, shortlist, 12);
-    finalists.push(team);
+  const beam = [...bestByMega.values()].slice(0, universal ? 2 : 4);
+  if (protectedSeeds.length) beam.push(await pickBest(protectedSeeds, detailed));
+
+  const developed = [];
+  for (const team of uniqueTeams(beam)) developed.push(await improveMembers(team));
+  finalists.push(...developed);
+
+  // Try changes from a Mega branch and a no-Mega branch when available.
+  const branchTeams = uniqueTeams([...beam, ...developed, ...bestByMega.values()]);
+  const transitionStarts = await bestCandidates(branchTeams, detailed, branchTeams.length);
+  for (const hasMega of [true, false]) {
+    const start = transitionStarts.find((team) => team.some(isMega) === hasMega);
+    if (!start) continue;
+    const transitions = uniqueTeams(megaTransitions(start));
+    const screened = await bestCandidates(transitions, screeners[0], 16);
+    const promising = await bestCandidates(screened, quick, 8);
+    finalists.push(...await bestCandidates(promising, detailed, 4));
   }
 
-  const finalScore = cachedScorer(score.final);
-  let best = await pickBest(finalists, finalScore);
-  if (score.refineFinal) {
-    // A short all-seed check can recover gains missed by the universal screen.
-    for (let slot = teamSize - 1; slot >= 0; slot--) {
-      const nearby = memberChoices(best, slot, shortlist, 12);
-      const promising = await bestCandidates(nearby, detailed, 2);
-      best = await pickBest([best, ...promising], finalScore);
+  const archive = uniqueTeams([...finalists, ...protectedSeeds]);
+  const exactFinalists = await bestCandidates(archive, finalScore, 3);
+  const polished = [];
+  if (!universal) {
+    for (const team of exactFinalists) {
+      const neighbors = uniqueTeams(team.flatMap((_, slot) => memberChoices(team, slot, shortlist, 4)));
+      const promising = await bestCandidates(neighbors, detailed, 6);
+      polished.push(...promising);
     }
   }
-  const ranks = new Map(fullOrdered.map((id, rank) => [id, rank]));
-  const readable = [...best].sort((a, b) => ranks.get(a) - ranks.get(b));
-  return pickBest([readable, best], finalScore);
+  const finalArchive = uniqueTeams([...archive, ...polished]);
+  return bestCandidates(finalArchive, finalScore, finalArchive.length);
 }
+
 
 function teamOutput(ids, tiers, tier = TIER_BY_KEY.r5) {
   return {
@@ -474,29 +558,38 @@ function packDualPlanTeam(r5Team, r0Team) {
   };
 }
 
-export async function solveBestTeam10(bossId, pool, tier = TIER_BY_KEY.r5, ranked = rankCandidatesForBoss(bossId, pool, tier)) {
-  const fullOrdered = ranked.map(({ id }) => id);
-  const cases = makeSearchCases(bossId);
-  const scoreBatch = (weekdays) => (teams) => teams.map((ids) => {
-    const mons = ids.map((id, i) => makeMonObj(id, tier, i));
-    return scoreSearchBoss(mons, cases, weekdays, 1e7, 1);
-  });
-  const team = await optimizeTeam(fullOrdered, fullOrdered, {
-    screen: [scoreBatch([])],
-    quick: scoreBatch(QUICK_WEEKDAYS),
-    detailed: scoreBatch(SEARCH_WEEKDAYS),
-    final: (teams) => teams.map((ids) => scoreTeamOnBoss(ids, bossId, tier))
-  });
+function bossScorers(runForTeam) {
+  const batch = (scenarios) => (teams) =>
+    teams.map((ids) => scoreSearchBoss(runForTeam(ids), scenarios, 1e7, 1));
+  return {
+    screen: [batch(searchScenarios(SCREEN_WEEKDAYS, [0], 1))],
+    quick: batch(searchScenarios(QUICK_WEEKDAYS, [0], 2)),
+    detailed: batch(searchScenarios(SEARCH_WEEKDAYS, [0, 1], 2)),
+    final: cachedScorer((teams) => teams.map((ids) => scoreFinalBoss(runForTeam(ids))))
+  };
+}
 
-  const tiers = {};
-  for (const t of TIERS) {
-    tiers[t.key] = {
-      weekday: evalTeamOnBoss(team, bossId, t, 'weekday'),
-      weekend: evalTeamOnBoss(team, bossId, t, 'weekend')
-    };
-  }
-
+function bossTeamOutput(team, caches, tier) {
+  const tiers = Object.fromEntries(TIERS.map(({ key }) => {
+    const run = caches[key](team);
+    return [key, { weekday: evaluateBoss(run, false), weekend: evaluateBoss(run, true) }];
+  }));
   return teamOutput(team, tiers, tier);
+}
+
+function bossRanking(bossId, tier, ranked = []) {
+  const scoreById = new Map(ranked.map(({ id, score }) => [id, score]));
+  const missing = ALL_CANDIDATES.filter((id) => !scoreById.has(id));
+  for (const { id, score } of rankCandidatesForBoss(bossId, missing, tier)) scoreById.set(id, score);
+  return scoreById;
+}
+
+export async function solveBestTeam10(bossId, pool, tier = TIER_BY_KEY.r5, ranked) {
+  const scoreById = bossRanking(bossId, tier, ranked);
+  const ordered = canonicalOrder(pool, scoreById);
+  const caches = Object.fromEntries(TIERS.map((t) => [t.key, scenarioCache(bossId, t.key === tier.key ? tier : t)]));
+  const [team] = await optimizeTeam(ordered, ordered, scoreById, bossScorers(caches[tier.key]));
+  return bossTeamOutput(team, caches, tier);
 }
 
 function calcWeaknesses(types) {
@@ -511,9 +604,9 @@ function calcWeaknesses(types) {
   return { weak4x, weak2x };
 }
 
-// 按所有首领的单卡预评分覆盖全池，再与各首领高频队员合并。
-async function buildUniversalTeam(freqMap, pool, bossIds, prescores, workers, tier) {
-  const fullOrdered = [...pool].sort((a, b) => prescores.get(b) - prescores.get(a));
+// Combine the closed boss lineups with the solo rankings across all bosses.
+async function buildUniversalTeam(freqMap, pool, prescores, score, protectedSeeds) {
+  const fullOrdered = canonicalOrder(pool, prescores);
   const poolSet = new Set(pool);
   const frequencyOrdered = [...freqMap.entries()]
     .filter(([id]) => poolSet.has(id))
@@ -521,22 +614,10 @@ async function buildUniversalTeam(freqMap, pool, bossIds, prescores, workers, ti
     .map(([id]) => id);
   const candidates = [...new Set([...frequencyOrdered, ...fullOrdered.slice(0, 120), ...fullOrdered.filter(isMega)])];
   const startOrdered = [...new Set([...candidates, ...fullOrdered])];
-  const scoreBatch = (weekdays, bossIds) => async (teams) => {
-    const batchSize = Math.ceil(teams.length / workers.length);
-    const batches = [];
-    for (let i = 0; i < teams.length; i += batchSize) {
-      batches.push(workers[batches.length].run({ type: 'scores', teams: teams.slice(i, i + batchSize), weekdays, bossIds, tierKey: tier.key }));
-    }
-    return (await Promise.all(batches)).flat();
-  };
-  const team = await optimizeTeam(fullOrdered, candidates, {
-    screen: [0, 1, 2, 3].map((group) => scoreBatch(UNIVERSAL_WEEKDAYS, bossIds.filter((_, i) => i % 4 === group))),
-    quick: scoreBatch(UNIVERSAL_WEEKDAYS),
-    detailed: scoreBatch(SEARCH_WEEKDAYS),
-    final: scoreBatch(null),
-    refineFinal: true
-  }, startOrdered);
+  return optimizeTeam(fullOrdered, candidates, prescores, score, { startOrdered, protectedSeeds, universal: true });
+}
 
+function universalTeamOutput(team, bossIds, tier) {
   const tiers = {};
   for (const t of TIERS) {
     let wdStep = 0, wdGot = 0, wdRb = 0, wdMinStep = 99;
@@ -558,74 +639,145 @@ async function buildUniversalTeam(freqMap, pool, bossIds, prescores, workers, ti
   return teamOutput(team, tiers, tier);
 }
 
-async function solveBossTierVariants(bossId, tier, ranked, reusedBase = null) {
-  const legend = reusedBase?.legend
-    ?? await solveBestTeam10(bossId, ALL_CANDIDATES, tier, ranked);
-  const legendNoLegMega = reusedBase?.legendNoLegMega
-    ?? (legend.ids.some((id) => LEGEND_MEGA_SET.has(id))
-      ? await solveBestTeam10(bossId, NO_LEG_MEGA_CANDIDATES, tier, ranked.filter(({ id }) => !LEGEND_MEGA_SET.has(id)))
-      : legend);
-  const legendNoFarmedMega = legend.ids.some((id) => FARMED_NON_LEG_MEGA_SET.has(id))
-    ? await solveBestTeam10(bossId, NO_FARMED_MEGA_CANDIDATES, tier, ranked.filter(({ id }) => !FARMED_NON_LEG_MEGA_SET.has(id)))
-    : legend;
-  const isGuaranteedOrNoMega = (t) => !t.ids.some((id) => LEGEND_MEGA_SET.has(id) || FARMED_NON_LEG_MEGA_SET.has(id));
-  const noLegOrFarmedReuse = [legend, legendNoLegMega, legendNoFarmedMega].find(isGuaranteedOrNoMega);
-  const legendNoLegOrFarmedMega = noLegOrFarmedReuse
-    ?? await solveBestTeam10(
-      bossId,
-      NO_LEG_OR_FARMED_MEGA_CANDIDATES,
-      tier,
-      ranked.filter(({ id }) => !LEGEND_MEGA_SET.has(id) && !FARMED_NON_LEG_MEGA_SET.has(id))
+function readPriorData() {
+  if (!fs.existsSync(OUT_PATH)) return null;
+  const data = JSON.parse(fs.readFileSync(OUT_PATH, 'utf8'));
+  return matchesScoringProfile(data) ? data : null;
+}
+
+function matchesScoringProfile(data) {
+  return (
+    data.gameVersion === (g.CONFIG?.VERSION || siteMeta.gameVersion) &&
+    data.build === (eng.manifest?.build || siteMeta.build) &&
+    data.tasteConfigVersion === TASTE_CONFIG_VERSION
+  );
+}
+
+async function solveVariants(solve, scoreById, finalScore, priorSeeds) {
+  const incumbents = {};
+  const archive = [];
+  for (const variant of VARIANTS) {
+    const inherited = variant.narrower.map((key) => incumbents[key]);
+    const historical = priorSeeds(variant)
+      .filter((ids) => isValidBlocBossTeam(ids, variant.rules))
+      .map((ids) => canonicalOrder(ids, scoreById));
+    const protectedSeeds = uniqueTeams([...inherited, ...historical]);
+    const candidates = await solve(variant, protectedSeeds);
+    incumbents[variant.key] = candidates[0];
+    archive.push(...candidates, ...historical);
+  }
+
+  // Every pool chooses from the same total order, including on tied scores.
+  const teams = uniqueTeams(archive);
+  const ranked = await bestCandidates(teams, finalScore, teams.length);
+  return Object.fromEntries(VARIANTS.map(({ key, rules }) => [
+    key, ranked.find((team) => isValidBlocBossTeam(team, rules))
+  ]));
+}
+
+async function assertVariants(winners, finalScore, label) {
+  for (const { key, rules } of VARIANTS) {
+    assertBlocBossTeam(winners[key], `${label} ${key}`, rules);
+  }
+  if (STRICT_SUBSETS.length !== 12) {
+    throw new Error(`Expected 12 strict BlocBoss subset pairs, got ${STRICT_SUBSETS.length}`);
+  }
+  const values = await finalScore(VARIANTS.map(({ key }) => winners[key]));
+  const scores = Object.fromEntries(VARIANTS.map(({ key }, i) => [key, values[i]]));
+  const rulesByKey = Object.fromEntries(VARIANTS.map(({ key, rules }) => [key, rules]));
+  for (const [narrower, wider] of STRICT_SUBSETS) {
+    const narrowScore = scores[narrower];
+    const wideScore = scores[wider];
+    if (!(wideScore >= narrowScore)) {
+      throw new Error(`BlocBoss score inversion (${label}): ${wider} ${wideScore} < ${narrower} ${narrowScore}`);
+    }
+    if (isValidBlocBossTeam(winners[wider], rulesByKey[narrower]) &&
+        winners[wider].join(',') !== winners[narrower].join(',')) {
+      throw new Error(`BlocBoss downward legality identity failed (${label}): ${wider} != ${narrower}`);
+    }
+  }
+}
+
+export async function solveBoss(bossId, priorBoss = readPriorData()?.bosses.find((boss) => boss.bossId === bossId)) {
+  const caches = Object.fromEntries(TIERS.map((tier) => [tier.key, scenarioCache(bossId, tier)]));
+  const ranked = {};
+  const plans = {};
+  for (const tier of TIERS) {
+    ranked[tier.key] = rankCandidatesForBoss(bossId, ALL_CANDIDATES, tier);
+    const scoreById = new Map(ranked[tier.key].map(({ id, score }) => [id, score]));
+    const score = bossScorers(caches[tier.key]);
+    plans[tier.key] = await solveVariants(
+      ({ pool }, protectedSeeds) => {
+        const allowed = new Set(pool);
+        const ordered = ranked[tier.key].map(({ id }) => id).filter((id) => allowed.has(id));
+        return optimizeTeam(ordered, ordered, scoreById, score, { protectedSeeds });
+      },
+      scoreById,
+      score.final,
+      ({ key }) => [priorBoss?.[`${key}Team`]?.plans?.[tier.key]?.ids]
     );
-  const nonLegend = reusedBase?.nonLegend
-    ?? await solveBestTeam10(bossId, NON_LEG_CANDIDATES, tier, ranked.filter(({ id }) => !LEGEND_SET.has(id)));
-  const nonLegendNoFarmedMega = nonLegend.ids.some((id) => FARMED_NON_LEG_MEGA_SET.has(id))
-    ? await solveBestTeam10(
-      bossId,
-      NON_LEG_NO_FARMED_MEGA_CANDIDATES,
-      tier,
-      ranked.filter(({ id }) => !LEGEND_SET.has(id) && !FARMED_NON_LEG_MEGA_SET.has(id))
-    )
-    : nonLegend;
-  return { legend, legendNoLegMega, legendNoFarmedMega, legendNoLegOrFarmedMega, nonLegend, nonLegendNoFarmedMega };
+    await assertVariants(plans[tier.key], score.final, `boss ${bossId} ${tier.key}`);
+  }
+
+  const result = { rankedR5: ranked.r5, rankedR0: ranked.r0 };
+  for (const { key } of VARIANTS) {
+    result[`${key}Team`] = packDualPlanTeam(
+      bossTeamOutput(plans.r5[key], caches, TIER_BY_KEY.r5),
+      bossTeamOutput(plans.r0[key], caches, TIER_BY_KEY.r0)
+    );
+  }
+  return result;
 }
 
-async function solveBoss(bossId, reusedBase = null) {
-  const rankedR5 = rankCandidatesForBoss(bossId, ALL_CANDIDATES, TIER_BY_KEY.r5);
-  const rankedR0 = rankCandidatesForBoss(bossId, ALL_CANDIDATES, TIER_BY_KEY.r0);
-  const r5 = await solveBossTierVariants(bossId, TIER_BY_KEY.r5, rankedR5, reusedBase?.r5);
-  const r0 = await solveBossTierVariants(bossId, TIER_BY_KEY.r0, rankedR0, reusedBase?.r0);
-  return {
-    rankedR5,
-    rankedR0,
-    legendTeam: packDualPlanTeam(r5.legend, r0.legend),
-    legendNoLegendMegaTeam: packDualPlanTeam(r5.legendNoLegMega, r0.legendNoLegMega),
-    legendNoFarmedMegaTeam: packDualPlanTeam(r5.legendNoFarmedMega, r0.legendNoFarmedMega),
-    legendNoLegendOrFarmedMegaTeam: packDualPlanTeam(r5.legendNoLegOrFarmedMega, r0.legendNoLegOrFarmedMega),
-    nonLegendTeam: packDualPlanTeam(r5.nonLegend, r0.nonLegend),
-    nonLegendNoFarmedMegaTeam: packDualPlanTeam(r5.nonLegendNoFarmedMega, r0.nonLegendNoFarmedMega)
-  };
-}
+const universalCaches = new Map();
 
-const allBossCases = g.CONFIG.BLOC_BOSS.BOSSES.map(makeSearchCases);
-
-function scoreUniversalTeams(teams, weekdays, bossIds, tierKey = 'r5') {
-  const tier = TIER_BY_KEY[tierKey] || TIER_BY_KEY.r5;
-  const searchCases = bossIds ? allBossCases.filter(({ bossId }) => bossIds.includes(bossId)) : allBossCases;
+export function scoreUniversalTeams(teams, weekdays, bossIds = g.CONFIG.BLOC_BOSS.BOSSES, tierKey = 'r5') {
+  const tier = TIER_BY_KEY[tierKey];
+  const activeBosses = g.CONFIG.BLOC_BOSS.BOSSES.filter((id) => bossIds.includes(id));
+  const scenarios = weekdays && searchScenarios(weekdays, [0], 1);
   return teams.map((ids) => {
-    const mons = ids.map((id, i) => makeMonObj(id, tier, i));
     let score = 0;
-    for (const cases of searchCases) {
-      if (weekdays) {
-        score += scoreSearchBoss(mons, cases, weekdays, 1e6, 0.01);
+    for (const bossId of activeBosses) {
+      const key = `${tierKey}:${bossId}`;
+      if (!universalCaches.has(key)) universalCaches.set(key, scenarioCache(bossId, tier));
+      const run = universalCaches.get(key)(ids);
+      if (scenarios) {
+        score += scoreSearchBoss(run, scenarios, 1e6, 0.01);
       } else {
-        const wd = evaluateBoss(mons, cases.bossId, false);
-        const we = evaluateBoss(mons, cases.bossId, true);
+        const wd = evaluateBoss(run, false);
+        const we = evaluateBoss(run, true);
         score += (wd.step + we.step) * 1e6 + (wd.dmg + we.dmg) / 100;
       }
     }
     return score;
   });
+}
+
+function universalScorers(workers, bossIds, tierKey) {
+  const batch = (weekdays, selectedBossIds = bossIds) => async (teams) => {
+    const groups = workers.map(() => []);
+    for (const [index, team] of teams.entries()) {
+      // Keep each ordered lineup on the same worker through every scoring stage.
+      let hash = 0;
+      for (const id of team) hash = Math.imul(hash ^ id, 16777619);
+      groups[(hash >>> 0) % workers.length].push({ index, team });
+    }
+    const scores = new Array(teams.length);
+    await Promise.all(groups.map(async (group, i) => {
+      if (!group.length) return;
+      const values = await workers[i].run({
+        type: 'scores', teams: group.map(({ team }) => team), weekdays, bossIds: selectedBossIds, tierKey
+      });
+      group.forEach(({ index }, j) => { scores[index] = values[j]; });
+    }));
+    return scores;
+  };
+  return {
+    screen: [0, 1, 2, 3].map((group) => batch(QUICK_WEEKDAYS, bossIds.filter((_, i) => i % 4 === group))),
+    quick: batch(QUICK_WEEKDAYS),
+    detailed: batch(SEARCH_WEEKDAYS),
+    final: cachedScorer(batch(null))
+  };
 }
 
 function startSolveWorker() {
@@ -657,46 +809,22 @@ function startSolveWorker() {
   };
 }
 
-async function generateBlocBoss(workers, { reuseBase = false } = {}) {
+async function generateBlocBoss(workers) {
   const t0 = Date.now();
   const cfg = g.CONFIG.BLOC_BOSS;
-  const bossIds = cfg.BOSSES || [];
+  const bossIds = cfg.BOSSES;
+  if (bossIds.length !== 16) throw new Error(`Expected 16 BlocBoss bosses, got ${bossIds.length}`);
   const spreadSet = new Set(cfg.SPREAD || []);
-  const currentVersion = g.CONFIG?.VERSION || siteMeta.gameVersion;
-  const currentBuild = eng.manifest?.build || siteMeta.build;
-
-  let prevData = null;
-  if (reuseBase && fs.existsSync(OUT_PATH)) {
-    const parsed = JSON.parse(fs.readFileSync(OUT_PATH, 'utf8'));
-    if (
-      parsed.gameVersion === currentVersion &&
-      parsed.build === currentBuild &&
-      parsed.tasteConfigVersion === TASTE_CONFIG_VERSION
-    ) {
-      prevData = parsed;
-      console.log(`  复用同版本 (${currentVersion}/${currentBuild}) 的基础变体，仅重算刷取 Mega 相关组合`);
-    }
-  }
-  const prevBossMap = new Map((prevData?.bosses || []).map((b) => [b.bossId, b]));
+  const prior = readPriorData();
+  const priorBosses = new Map((prior?.bosses ?? []).map((boss) => [boss.bossId, boss]));
 
   console.log(`求解全部 ${bossIds.length} 只宝可方块首领 10 人配队（终局顶配 R5 满异色图鉴 +20% 含传说闪 / 裸 R0 独立双方案）...`);
 
   const bosses = [];
-  const freqAllR5 = new Map();
-  const freqNoLegMegaR5 = new Map();
-  const freqNoFarmedMegaR5 = new Map();
-  const freqNoLegOrFarmedMegaR5 = new Map();
-  const freqNonLegR5 = new Map();
-  const freqNonLegNoFarmedMegaR5 = new Map();
-  const freqAllR0 = new Map();
-  const freqNoLegMegaR0 = new Map();
-  const freqNoFarmedMegaR0 = new Map();
-  const freqNoLegOrFarmedMegaR0 = new Map();
-  const freqNonLegR0 = new Map();
-  const freqNonLegNoFarmedMegaR0 = new Map();
-  const universalPrescoresR5 = new Map();
-  const universalPrescoresR0 = new Map();
-
+  const frequencies = Object.fromEntries(TIERS.map(({ key }) => [
+    key, Object.fromEntries(VARIANTS.map((variant) => [variant.key, new Map()]))
+  ]));
+  const prescores = Object.fromEntries(TIERS.map(({ key }) => [key, new Map()]));
   const solved = new Array(bossIds.length);
   let nextBoss = 0;
   let complete = 0;
@@ -704,22 +832,7 @@ async function generateBlocBoss(workers, { reuseBase = false } = {}) {
     while (nextBoss < bossIds.length) {
       const index = nextBoss++;
       const bossId = bossIds[index];
-      const prevBoss = prevBossMap.get(bossId);
-      const reusedBase = prevBoss?.legendTeam?.plans?.r5 && prevBoss?.legendNoLegendMegaTeam?.plans?.r5 && prevBoss?.nonLegendTeam?.plans?.r5
-        ? {
-            r5: {
-              legend: prevBoss.legendTeam.plans.r5,
-              legendNoLegMega: prevBoss.legendNoLegendMegaTeam.plans.r5,
-              nonLegend: prevBoss.nonLegendTeam.plans.r5
-            },
-            r0: {
-              legend: prevBoss.legendTeam.plans.r0,
-              legendNoLegMega: prevBoss.legendNoLegendMegaTeam.plans.r0,
-              nonLegend: prevBoss.nonLegendTeam.plans.r0
-            }
-          }
-        : null;
-      const result = await worker.run({ type: 'boss', bossId, reusedBase });
+      const result = await worker.run({ type: 'boss', bossId, priorBoss: priorBosses.get(bossId) ?? null });
       solved[index] = result;
       const r5 = result.legendTeam.tiers.r5;
       const r0 = result.legendTeam.tiers.r0;
@@ -746,35 +859,19 @@ async function generateBlocBoss(workers, { reuseBase = false } = {}) {
     });
     const { weak4x, weak2x } = calcWeaknesses(dex.types || []);
 
-    const {
-      rankedR5,
-      rankedR0,
-      legendTeam,
-      legendNoLegendMegaTeam,
-      legendNoFarmedMegaTeam,
-      legendNoLegendOrFarmedMegaTeam,
-      nonLegendTeam,
-      nonLegendNoFarmedMegaTeam
-    } = solved[bi];
-    for (const { id, score } of rankedR5) {
-      universalPrescoresR5.set(id, (universalPrescoresR5.get(id) ?? 0) + score);
+    const { rankedR5, rankedR0, ...teams } = solved[bi];
+    for (const [key, ranked] of [['r5', rankedR5], ['r0', rankedR0]]) {
+      for (const { id, score } of ranked) {
+        const map = prescores[key];
+        map.set(id, (map.get(id) ?? 0) + score);
+      }
+      for (const variant of VARIANTS) {
+        const map = frequencies[key][variant.key];
+        teams[`${variant.key}Team`].plans[key].ids.forEach((id, idx) => {
+          map.set(id, (map.get(id) ?? 0) + (12 - idx));
+        });
+      }
     }
-    for (const { id, score } of rankedR0) {
-      universalPrescoresR0.set(id, (universalPrescoresR0.get(id) ?? 0) + score);
-    }
-    const addFreq = (map, ids) => ids.forEach((id, idx) => map.set(id, (map.get(id) || 0) + (12 - idx)));
-    addFreq(freqAllR5, legendTeam.plans.r5.ids);
-    addFreq(freqNoLegMegaR5, legendNoLegendMegaTeam.plans.r5.ids);
-    addFreq(freqNoFarmedMegaR5, legendNoFarmedMegaTeam.plans.r5.ids);
-    addFreq(freqNoLegOrFarmedMegaR5, legendNoLegendOrFarmedMegaTeam.plans.r5.ids);
-    addFreq(freqNonLegR5, nonLegendTeam.plans.r5.ids);
-    addFreq(freqNonLegNoFarmedMegaR5, nonLegendNoFarmedMegaTeam.plans.r5.ids);
-    addFreq(freqAllR0, legendTeam.plans.r0.ids);
-    addFreq(freqNoLegMegaR0, legendNoLegendMegaTeam.plans.r0.ids);
-    addFreq(freqNoFarmedMegaR0, legendNoFarmedMegaTeam.plans.r0.ids);
-    addFreq(freqNoLegOrFarmedMegaR0, legendNoLegendOrFarmedMegaTeam.plans.r0.ids);
-    addFreq(freqNonLegR0, nonLegendTeam.plans.r0.ids);
-    addFreq(freqNonLegNoFarmedMegaR0, nonLegendNoFarmedMegaTeam.plans.r0.ids);
 
     bosses.push({
       bossId,
@@ -785,118 +882,38 @@ async function generateBlocBoss(workers, { reuseBase = false } = {}) {
       weak2x,
       hasSpread: moves.some((m) => m.isSpread),
       moves,
-      legendTeam,
-      legendNoLegendMegaTeam,
-      legendNoFarmedMegaTeam,
-      legendNoLegendOrFarmedMegaTeam,
-      nonLegendTeam,
-      nonLegendNoFarmedMegaTeam
+      ...teams
     });
   }
 
   console.log(`  单首领阶段耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s，开始通用队双方案优化`);
   const split = Math.ceil(workers.length / 2);
-  async function runPair(taskA, taskB) {
-    if (taskA && taskB) {
-      return Promise.all([taskA(workers.slice(0, split)), taskB(workers.slice(split))]);
-    }
-    return [taskA ? await taskA(workers) : null, taskB ? await taskB(workers) : null];
-  }
-  const prevUniv = prevData?.universal;
-  const [univLegendR5, univNonLegendR5] = prevUniv?.legend?.plans?.r5 && prevUniv?.nonLegend?.plans?.r5
-    ? [prevUniv.legend.plans.r5, prevUniv.nonLegend.plans.r5]
-    : await runPair(
-      (ws) => buildUniversalTeam(freqAllR5, ALL_CANDIDATES, bossIds, universalPrescoresR5, ws, TIER_BY_KEY.r5),
-      (ws) => buildUniversalTeam(freqNonLegR5, NON_LEG_CANDIDATES, bossIds, universalPrescoresR5, ws, TIER_BY_KEY.r5)
+  const universalPlans = Object.fromEntries(await Promise.all(TIERS.map(async (tier, index) => {
+    const tierWorkers = index === 0 ? workers.slice(0, split) : workers.slice(split);
+    const score = universalScorers(tierWorkers, bossIds, tier.key);
+    const plans = await solveVariants(
+      ({ key, pool }, protectedSeeds) =>
+        buildUniversalTeam(frequencies[tier.key][key], pool, prescores[tier.key], score, protectedSeeds),
+      prescores[tier.key],
+      score.final,
+      ({ key }) => {
+        const scanAllPools = tier.key === 'r5' && ['legendNoFarmedMega', 'legend', 'legendNoLegendMega'].includes(key);
+        const keys = scanAllPools ? VARIANTS.map((variant) => variant.key) : [key];
+        const seeds = keys.map((priorKey) => prior?.universal?.[priorKey]?.plans?.[tier.key]?.ids);
+        if (scanAllPools && matchesScoringProfile(HISTORICAL_UNIVERSAL)) seeds.push(HISTORICAL_UNIVERSAL.ids);
+        return seeds;
+      }
     );
-  const [univLegendR0, univNonLegendR0] = prevUniv?.legend?.plans?.r0 && prevUniv?.nonLegend?.plans?.r0
-    ? [prevUniv.legend.plans.r0, prevUniv.nonLegend.plans.r0]
-    : await runPair(
-      (ws) => buildUniversalTeam(freqAllR0, ALL_CANDIDATES, bossIds, universalPrescoresR0, ws, TIER_BY_KEY.r0),
-      (ws) => buildUniversalTeam(freqNonLegR0, NON_LEG_CANDIDATES, bossIds, universalPrescoresR0, ws, TIER_BY_KEY.r0)
-    );
-  const [solvedNoLegMegaR5, solvedNoLegMegaR0] = prevUniv?.legendNoLegendMega?.plans?.r5 && prevUniv?.legendNoLegendMega?.plans?.r0
-    ? [prevUniv.legendNoLegendMega.plans.r5, prevUniv.legendNoLegendMega.plans.r0]
-    : await runPair(
-      univLegendR5.ids.some((id) => LEGEND_MEGA_SET.has(id))
-        ? (ws) => buildUniversalTeam(freqNoLegMegaR5, NO_LEG_MEGA_CANDIDATES, bossIds, universalPrescoresR5, ws, TIER_BY_KEY.r5)
-        : null,
-      univLegendR0.ids.some((id) => LEGEND_MEGA_SET.has(id))
-        ? (ws) => buildUniversalTeam(freqNoLegMegaR0, NO_LEG_MEGA_CANDIDATES, bossIds, universalPrescoresR0, ws, TIER_BY_KEY.r0)
-        : null
-    );
-  const univLegendNoLegMegaR5 = solvedNoLegMegaR5 ?? univLegendR5;
-  const univLegendNoLegMegaR0 = solvedNoLegMegaR0 ?? univLegendR0;
-
-  const [solvedNoFarmedMegaR5, solvedNoFarmedMegaR0] = await runPair(
-    univLegendR5.ids.some((id) => FARMED_NON_LEG_MEGA_SET.has(id))
-      ? (ws) => buildUniversalTeam(freqNoFarmedMegaR5, NO_FARMED_MEGA_CANDIDATES, bossIds, universalPrescoresR5, ws, TIER_BY_KEY.r5)
-      : null,
-    univLegendR0.ids.some((id) => FARMED_NON_LEG_MEGA_SET.has(id))
-      ? (ws) => buildUniversalTeam(freqNoFarmedMegaR0, NO_FARMED_MEGA_CANDIDATES, bossIds, universalPrescoresR0, ws, TIER_BY_KEY.r0)
-      : null
-  );
-  const univLegendNoFarmedMegaR5 = solvedNoFarmedMegaR5 ?? univLegendR5;
-  const univLegendNoFarmedMegaR0 = solvedNoFarmedMegaR0 ?? univLegendR0;
-
-  const isStoryOrNoMega = (t) => !t.ids.some((id) => LEGEND_MEGA_SET.has(id) || FARMED_NON_LEG_MEGA_SET.has(id));
-  const reuseUnivNoLegOrFarmedR5 = [univLegendR5, univLegendNoLegMegaR5, univLegendNoFarmedMegaR5].find(isStoryOrNoMega);
-  const reuseUnivNoLegOrFarmedR0 = [univLegendR0, univLegendNoLegMegaR0, univLegendNoFarmedMegaR0].find(isStoryOrNoMega);
-  const [solvedNoLegOrFarmedR5, solvedNoLegOrFarmedR0] = await runPair(
-    reuseUnivNoLegOrFarmedR5
-      ? null
-      : (ws) => buildUniversalTeam(freqNoLegOrFarmedMegaR5, NO_LEG_OR_FARMED_MEGA_CANDIDATES, bossIds, universalPrescoresR5, ws, TIER_BY_KEY.r5),
-    reuseUnivNoLegOrFarmedR0
-      ? null
-      : (ws) => buildUniversalTeam(freqNoLegOrFarmedMegaR0, NO_LEG_OR_FARMED_MEGA_CANDIDATES, bossIds, universalPrescoresR0, ws, TIER_BY_KEY.r0)
-  );
-  const univLegendNoLegOrFarmedR5 = reuseUnivNoLegOrFarmedR5 ?? solvedNoLegOrFarmedR5;
-  const univLegendNoLegOrFarmedR0 = reuseUnivNoLegOrFarmedR0 ?? solvedNoLegOrFarmedR0;
-
-  const [solvedNonLegNoFarmedR5, solvedNonLegNoFarmedR0] = await runPair(
-    univNonLegendR5.ids.some((id) => FARMED_NON_LEG_MEGA_SET.has(id))
-      ? (ws) => buildUniversalTeam(freqNonLegNoFarmedMegaR5, NON_LEG_NO_FARMED_MEGA_CANDIDATES, bossIds, universalPrescoresR5, ws, TIER_BY_KEY.r5)
-      : null,
-    univNonLegendR0.ids.some((id) => FARMED_NON_LEG_MEGA_SET.has(id))
-      ? (ws) => buildUniversalTeam(freqNonLegNoFarmedMegaR0, NON_LEG_NO_FARMED_MEGA_CANDIDATES, bossIds, universalPrescoresR0, ws, TIER_BY_KEY.r0)
-      : null
-  );
-  const univNonLegendNoFarmedR5 = solvedNonLegNoFarmedR5 ?? univNonLegendR5;
-  const univNonLegendNoFarmedR0 = solvedNonLegNoFarmedR0 ?? univNonLegendR0;
-
-  const universalLegend = packDualPlanTeam(univLegendR5, univLegendR0);
-  const universalLegendNoLegMega = packDualPlanTeam(univLegendNoLegMegaR5, univLegendNoLegMegaR0);
-  const universalLegendNoFarmedMega = packDualPlanTeam(univLegendNoFarmedMegaR5, univLegendNoFarmedMegaR0);
-  const universalLegendNoLegOrFarmedMega = packDualPlanTeam(univLegendNoLegOrFarmedR5, univLegendNoLegOrFarmedR0);
-  const universalNonLegend = packDualPlanTeam(univNonLegendR5, univNonLegendR0);
-  const universalNonLegendNoFarmedMega = packDualPlanTeam(univNonLegendNoFarmedR5, univNonLegendNoFarmedR0);
-
-  for (const boss of bosses) {
-    assertBlocBossTeam(boss.legendTeam.plans.r5.ids, `${boss.bossId} with legendaries (r5)`);
-    assertBlocBossTeam(boss.legendTeam.plans.r0.ids, `${boss.bossId} with legendaries (r0)`);
-    assertBlocBossTeam(boss.legendNoLegendMegaTeam.plans.r5.ids, `${boss.bossId} no legend mega (r5)`, { excludeLegendMega: true });
-    assertBlocBossTeam(boss.legendNoLegendMegaTeam.plans.r0.ids, `${boss.bossId} no legend mega (r0)`, { excludeLegendMega: true });
-    assertBlocBossTeam(boss.legendNoFarmedMegaTeam.plans.r5.ids, `${boss.bossId} no farmed mega (r5)`, { excludeFarmedMega: true });
-    assertBlocBossTeam(boss.legendNoFarmedMegaTeam.plans.r0.ids, `${boss.bossId} no farmed mega (r0)`, { excludeFarmedMega: true });
-    assertBlocBossTeam(boss.legendNoLegendOrFarmedMegaTeam.plans.r5.ids, `${boss.bossId} no legend/farmed mega (r5)`, { excludeLegendMega: true, excludeFarmedMega: true });
-    assertBlocBossTeam(boss.legendNoLegendOrFarmedMegaTeam.plans.r0.ids, `${boss.bossId} no legend/farmed mega (r0)`, { excludeLegendMega: true, excludeFarmedMega: true });
-    assertBlocBossTeam(boss.nonLegendTeam.plans.r5.ids, `${boss.bossId} non-legendary (r5)`, { requireNonLegend: true });
-    assertBlocBossTeam(boss.nonLegendTeam.plans.r0.ids, `${boss.bossId} non-legendary (r0)`, { requireNonLegend: true });
-    assertBlocBossTeam(boss.nonLegendNoFarmedMegaTeam.plans.r5.ids, `${boss.bossId} non-legendary no farmed mega (r5)`, { requireNonLegend: true, excludeFarmedMega: true });
-    assertBlocBossTeam(boss.nonLegendNoFarmedMegaTeam.plans.r0.ids, `${boss.bossId} non-legendary no farmed mega (r0)`, { requireNonLegend: true, excludeFarmedMega: true });
-  }
-  assertBlocBossTeam(universalLegend.plans.r5.ids, 'universal with legendaries (r5)');
-  assertBlocBossTeam(universalLegend.plans.r0.ids, 'universal with legendaries (r0)');
-  assertBlocBossTeam(universalLegendNoLegMega.plans.r5.ids, 'universal no legend mega (r5)', { excludeLegendMega: true });
-  assertBlocBossTeam(universalLegendNoLegMega.plans.r0.ids, 'universal no legend mega (r0)', { excludeLegendMega: true });
-  assertBlocBossTeam(universalLegendNoFarmedMega.plans.r5.ids, 'universal no farmed mega (r5)', { excludeFarmedMega: true });
-  assertBlocBossTeam(universalLegendNoFarmedMega.plans.r0.ids, 'universal no farmed mega (r0)', { excludeFarmedMega: true });
-  assertBlocBossTeam(universalLegendNoLegOrFarmedMega.plans.r5.ids, 'universal no legend/farmed mega (r5)', { excludeLegendMega: true, excludeFarmedMega: true });
-  assertBlocBossTeam(universalLegendNoLegOrFarmedMega.plans.r0.ids, 'universal no legend/farmed mega (r0)', { excludeLegendMega: true, excludeFarmedMega: true });
-  assertBlocBossTeam(universalNonLegend.plans.r5.ids, 'universal non-legendary (r5)', { requireNonLegend: true });
-  assertBlocBossTeam(universalNonLegend.plans.r0.ids, 'universal non-legendary (r0)', { requireNonLegend: true });
-  assertBlocBossTeam(universalNonLegendNoFarmedMega.plans.r5.ids, 'universal non-legendary no farmed mega (r5)', { requireNonLegend: true, excludeFarmedMega: true });
-  assertBlocBossTeam(universalNonLegendNoFarmedMega.plans.r0.ids, 'universal non-legendary no farmed mega (r0)', { requireNonLegend: true, excludeFarmedMega: true });
+    await assertVariants(plans, score.final, `universal ${tier.key}`);
+    return [tier.key, plans];
+  })));
+  const universal = Object.fromEntries(VARIANTS.map(({ key }) => [
+    key,
+    packDualPlanTeam(
+      universalTeamOutput(universalPlans.r5[key], bossIds, TIER_BY_KEY.r5),
+      universalTeamOutput(universalPlans.r0[key], bossIds, TIER_BY_KEY.r0)
+    )
+  ]));
 
   const out = {
     generatedAt: new Date().toISOString(),
@@ -926,44 +943,31 @@ async function generateBlocBoss(workers, { reuseBase = false } = {}) {
       guaranteedNonLegendMegaIds: [...GUARANTEED_NON_LEG_MEGA_SET],
       farmedNonLegendMegaIds: [...FARMED_NON_LEG_MEGA_SET],
       shinyDexMaxPct: Math.round((g.CONFIG?.SHINY_DEX?.MAX ?? 0.2) * 100),
-      speedNote: '我方速度属性不影响出手间隔。普攻约每 1.1 秒一次，大招每 12 秒一次、伤害为三倍。输出、耐久、抗性和站位顺序均影响结果。',
+      speedNote: '我方速度属性不影响出手间隔。若全程存活，150 秒内 1–3 号位可释放 13 次三倍伤害大招，4–10 号位可释放 12 次。队伍按单卡输出从高到低排列，让输出最高的三只占据前排。每只首领的结果取 70 次固定种子模拟的平均值（工作日 50 次，周末 20 次）。',
       shinyNote: '仅保留「终局顶配 R5」与「裸 R0」两套独立最优方案：终局顶配 R5 按 v0.6.01 全员异色（含精英 V 解锁的异色传说与传说超级进化）、全 6 区满异色图鉴 +20%、满单味 +20% 模拟；裸 R0 按无异色（+0%）、无口味（+0%）独立求解。可按需开启「不含传说 Mega」（排除 8 只团体战传说超级进化）与「不含刷取 Mega」（排除 29 只看概率刷取的非传说超级进化，保留主线赠送的关都御三家、大嘴娃、路卡利欧、班基拉斯，以及 R5 自动送、战斗塔 165F、饲育屋孵蛋必给的 6 只 Mega）。'
     },
     tierLabels: TIERS.map((t) => ({ key: t.key, label: t.label })),
-    universal: {
-      legend: universalLegend,
-      legendNoLegendMega: universalLegendNoLegMega,
-      legendNoFarmedMega: universalLegendNoFarmedMega,
-      legendNoLegendOrFarmedMega: universalLegendNoLegOrFarmedMega,
-      nonLegend: universalNonLegend,
-      nonLegendNoFarmedMega: universalNonLegendNoFarmedMega
-    },
+    universal,
     bosses
   };
 
   fs.writeFileSync(OUT_PATH, JSON.stringify(out), 'utf8');
   const kb = (fs.statSync(OUT_PATH).size / 1024).toFixed(1);
   console.log(`\n✓ 已生成 ${OUT_PATH} (${kb} KB，耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s)`);
-  console.log('  全16首领通用顶配 R5:', universalLegend.plans.r5.namesZh.join(' / '), universalLegend.tiers.r5);
-  console.log('  全16首领通用顶配(不含传说Mega) R5:', universalLegendNoLegMega.plans.r5.namesZh.join(' / '), universalLegendNoLegMega.tiers.r5);
-  console.log('  全16首领通用顶配(不含刷取Mega) R5:', universalLegendNoFarmedMega.plans.r5.namesZh.join(' / '), universalLegendNoFarmedMega.tiers.r5);
-  console.log('  全16首领通用顶配(仅剧情Mega) R5:', universalLegendNoLegOrFarmedMega.plans.r5.namesZh.join(' / '), universalLegendNoLegOrFarmedMega.tiers.r5);
-  console.log('  全16首领通用顶配 R0:', universalLegend.plans.r0.namesZh.join(' / '), universalLegend.tiers.r0);
-  console.log('  全16首领通用顶配(不含传说Mega) R0:', universalLegendNoLegMega.plans.r0.namesZh.join(' / '), universalLegendNoLegMega.tiers.r0);
-  console.log('  全16首领通用顶配(不含刷取Mega) R0:', universalLegendNoFarmedMega.plans.r0.namesZh.join(' / '), universalLegendNoFarmedMega.tiers.r0);
-  console.log('  全16首领通用顶配(仅剧情Mega) R0:', universalLegendNoLegOrFarmedMega.plans.r0.namesZh.join(' / '), universalLegendNoLegOrFarmedMega.tiers.r0);
-  console.log('  全16首领通用非传说 R5:', universalNonLegend.plans.r5.namesZh.join(' / '), universalNonLegend.tiers.r5);
-  console.log('  全16首领通用非传说(不含刷取Mega) R5:', universalNonLegendNoFarmedMega.plans.r5.namesZh.join(' / '), universalNonLegendNoFarmedMega.tiers.r5);
-  console.log('  全16首领通用非传说 R0:', universalNonLegend.plans.r0.namesZh.join(' / '), universalNonLegend.tiers.r0);
-  console.log('  全16首领通用非传说(不含刷取Mega) R0:', universalNonLegendNoFarmedMega.plans.r0.namesZh.join(' / '), universalNonLegendNoFarmedMega.tiers.r0);
+  for (const { key } of VARIANTS) {
+    for (const tierKey of ['r5', 'r0']) {
+      const { plans, tiers } = universal[key];
+      console.log(`  通用队 ${key} ${tierKey.toUpperCase()}:`, plans[tierKey].namesZh.join(' / '), tiers[tierKey]);
+    }
+  }
   return out;
 }
 
-export async function runSolveBlocBoss(opts = {}) {
+export async function runSolveBlocBoss() {
   const workerCount = Math.min(16, Math.max(2, availableParallelism()));
   const workers = Array.from({ length: workerCount }, startSolveWorker);
   try {
-    return await generateBlocBoss(workers, opts);
+    return await generateBlocBoss(workers);
   } finally {
     await Promise.all(workers.map((worker) => worker.close()));
   }
@@ -973,7 +977,7 @@ if (!isMainThread && workerData === 'bloc-boss-solver') {
   parentPort.on('message', async (task) => {
     try {
       const result = task.type === 'boss'
-        ? await solveBoss(task.bossId, task.reusedBase)
+        ? await solveBoss(task.bossId, task.priorBoss)
         : scoreUniversalTeams(task.teams, task.weekdays, task.bossIds, task.tierKey);
       parentPort.postMessage({ result });
     } catch (error) {
@@ -981,5 +985,5 @@ if (!isMainThread && workerData === 'bloc-boss-solver') {
     }
   });
 } else if (isMainThread && process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  await runSolveBlocBoss({ reuseBase: process.argv.includes('--reuse-base') });
+  await runSolveBlocBoss();
 }

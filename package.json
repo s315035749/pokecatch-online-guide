@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "sync": "node scripts/sync-data.mjs",
+    "mega:sync": "node scripts/build-mega-guide.mjs",
     "raids:update": "node scripts/update-daily-raids.mjs",
     "sprites": "node scripts/fetch-sprites.mjs",
     "dev": "vitepress dev docs",
