@@ -743,8 +743,22 @@ async function copyTeam(label: string, t: TeamEntry) {
                   {{ t('上限', 'Cap') }} Lv.{{ currentItem.br.chapterCap ?? currentItem.ch.chapterCap ?? 100 }}
                 </span>
                 <span v-if="currentItem.ch.isLeague" class="pc-tag">{{ t('联盟不切队', 'No-Swap League') }}</span>
+                <span
+                  v-if="activeRegion === 'kalos' && currentItem.ch.isLeague"
+                  class="pc-tag"
+                  :title="t('v0.6.2 起，卡洛斯联盟训练家经验倍率由 1.5× 上调至 2.0×（与合众持平）', 'Since v0.6.2, Kalos League trainer XP multiplier increased from 1.5× to 2.0× (matching Unova).')"
+                >
+                  {{ t('联盟经验 2.0×', 'League XP 2.0×') }}
+                </span>
+                <span
+                  v-if="activeRegion !== 'kanto' && !currentItem.ch.isPostLeague"
+                  class="pc-tag"
+                  :title="t('v0.6.2 起，未通关本地区联盟前，本区背包（糖果/进化道具）与相连地区互不通用，无法跨区使用', 'Since v0.6.2, until this region\'s League is cleared, its Bag (candies & evo items) cannot be used on linked-region Pokémon, and vice versa.')"
+                >
+                  {{ t('背包仅限本区', 'Region-Locked Bag') }}
+                </span>
                 <span v-else-if="currentItem.ch.isPostLeague" class="pc-tag">
-                  {{ t('联盟后终局章（跨区合池）', 'Post-League (Cross-Region Pool)') }}
+                  {{ t('联盟后终局章（跨区合池·背包互通）', 'Post-League (Cross-Region Pool & Bag)') }}
                 </span>
               </div>
               <div v-if="currentItem.br.weaknesses?.length" class="hero-weak">

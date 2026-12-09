@@ -406,134 +406,174 @@ async function main() {
   // 增量模式也用共用种子重新验证历史队伍。
   const prevOut = readExistingCandyOutput();
   const universalOnly = process.argv.includes('--universal-only') && prevOut;
-  let tasks;
+  const typesArg = process.argv.find((arg) => arg.startsWith('--types='));
+  const targetTypes = typesArg
+    ? new Set(typesArg.slice('--types='.length).split(',').map((s) => s.trim()).filter(Boolean))
+    : null;
+  const reuseUniversal = process.argv.includes('--reuse-universal') && prevOut?.baselineTeams?.length === 3 && prevOut?.universalHigh?.legendNoExtraMega;
+  let rawTypeResults;
   const typeResultsVersion = universalOnly ? prevOut.typeResultsVersion ?? prevOut.gameVersion : siteMeta.gameVersion;
   const historical = new Map(prevOut?.types.map((row) => [row.type, row]));
   if (universalOnly) {
-    tasks = prevOut.types.map((existing) => ({ kind: 'recheck-type', typeKey: existing.type, existing }));
+    const tasks = prevOut.types.map((existing) => ({ kind: 'recheck-type', typeKey: existing.type, existing }));
     console.log(`阶段 1/2：复测已有 ${tasks.length} 种属性阵容（--universal-only）`);
+    rawTypeResults = await runWorkerBatch(tasks, (r) => {
+      console.log(`  ✓ ${r.typeZh.padEnd(3)} | 顶配 R2:${r.legendTeam.tiers.r2.avg} | 无传Mega R2:${r.legendTeamNoLegMega.tiers.r2.avg} | 无刷Mega R2:${r.legendTeamNoFarmedMega.tiers.r2.avg} | 仅赠Mega R2:${r.legendTeamNoExtraMega.tiers.r2.avg} | 非传无刷 R2:${r.nonLegendTeamNoFarmedMega.tiers.r2.avg} (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
+    });
+  } else if (targetTypes?.size && prevOut) {
+    const solveList = types.filter((tk) => targetTypes.has(tk));
+    const tasks = solveList.map((typeKey) => ({ kind: 'solve-type', typeKey, existing: historical.get(typeKey) ?? null }));
+    console.log(`阶段 1/2：局部重算 ${solveList.length} 种受影响属性（${solveList.join(', ')}），保留其余 ${types.length - solveList.length} 种属性`);
+    const updated = await runWorkerBatch(tasks, (r) => {
+      console.log(`  ✓ ${r.typeZh.padEnd(3)} | 顶配 R2:${r.legendTeam.tiers.r2.avg} | 无传Mega R2:${r.legendTeamNoLegMega.tiers.r2.avg} | 无刷Mega R2:${r.legendTeamNoFarmedMega.tiers.r2.avg} | 仅赠Mega R2:${r.legendTeamNoExtraMega.tiers.r2.avg} | 非传无刷 R2:${r.nonLegendTeamNoFarmedMega.tiers.r2.avg} (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
+    });
+    const updatedMap = new Map(updated.map((r) => [r.type, r]));
+    rawTypeResults = types.map((tk) => updatedMap.get(tk) ?? historical.get(tk));
   } else {
-    tasks = types.map((typeKey) => ({ kind: 'solve-type', typeKey, existing: historical.get(typeKey) ?? null }));
+    const tasks = types.map((typeKey) => ({ kind: 'solve-type', typeKey, existing: historical.get(typeKey) ?? null }));
     console.log(`阶段 1/2：并行求解 ${tasks.length} 种每日属性配队${prevOut ? '，并复测仍合法的历史阵容' : ''}`);
+    rawTypeResults = await runWorkerBatch(tasks, (r) => {
+      console.log(`  ✓ ${r.typeZh.padEnd(3)} | 顶配 R2:${r.legendTeam.tiers.r2.avg} | 无传Mega R2:${r.legendTeamNoLegMega.tiers.r2.avg} | 无刷Mega R2:${r.legendTeamNoFarmedMega.tiers.r2.avg} | 仅赠Mega R2:${r.legendTeamNoExtraMega.tiers.r2.avg} | 非传无刷 R2:${r.nonLegendTeamNoFarmedMega.tiers.r2.avg} (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
+    });
   }
-  const rawTypeResults = await runWorkerBatch(tasks, (r) => {
-    console.log(`  ✓ ${r.typeZh.padEnd(3)} | 顶配 R2:${r.legendTeam.tiers.r2.avg} | 无传Mega R2:${r.legendTeamNoLegMega.tiers.r2.avg} | 无刷Mega R2:${r.legendTeamNoFarmedMega.tiers.r2.avg} | 仅赠Mega R2:${r.legendTeamNoExtraMega.tiers.r2.avg} | 非传无刷 R2:${r.nonLegendTeamNoFarmedMega.tiers.r2.avg} (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
-  });
   assert.deepEqual(rawTypeResults.map((row) => row.type).sort(), [...types].sort(), '每日属性必须完整且唯一');
   for (const row of rawTypeResults) assertCandyTypeResult(g, getTaste, row);
 
-  const candidateUnivTeams = buildUniversalCandidates(g, rawTypeResults);
+  let bestNonLegUniv;
+  let bestLegUniv;
+  let bestLegUnivNoLegMega;
+  let bestLegUnivNoFarmedMega;
+  let bestLegUnivNoExtraMega;
+  let baselineTeams;
+  let baselineLegendNoLegMega;
+  let baselineLegendNoFarmedMega;
+  let baselineLegendNoExtraMega;
 
-  // ===== 阶段二：18 核并行评测通用队在全 18 属性 × 4 档练度下的真实表现 =====
-  console.log(`\n阶段 2/2：18 核并行验证 ${candidateUnivTeams.length} 支通用候选队在全 18 属性 × 4 档练度的表现...`);
-  const univByType = await runWorkerBatch(
-    types.map((typeKey) => ({
-      kind: 'eval-universal-type',
-      typeKey,
-      teams: candidateUnivTeams,
-      tierKeys: CANDY_TIER_KEYS
-    }))
-  );
-  const seenByType = new Map(rawTypeResults.map((row) => [
-    row.type, new Map(Object.keys(CANDY_VARIANTS).flatMap((key) =>
-      Object.values(row[key].byTier).map((team) => [team.ids.join(','), team.tiers])))
-  ]));
-  for (const row of univByType) {
-    const seen = seenByType.get(row.type);
-    for (const team of candidateUnivTeams) {
-      const ids = team.ids.join(',');
-      if (seen.has(ids)) assert.deepEqual(row.results[team.key], seen.get(ids), `${row.type}/${team.key}`);
-      seen.set(ids, row.results[team.key]);
-    }
-  }
+  if (reuseUniversal) {
+    console.log('\n阶段 2/2：复用已有全 18 属性通用队评测结果（--reuse-universal）。');
+    baselineTeams = prevOut.baselineTeams;
+    baselineLegendNoLegMega = prevOut.baselineLegendNoLegMega;
+    baselineLegendNoFarmedMega = prevOut.baselineLegendNoFarmedMega;
+    baselineLegendNoExtraMega = prevOut.baselineLegendNoExtraMega;
+    bestNonLegUniv = prevOut.universalHigh.nonLegend;
+    bestLegUniv = prevOut.universalHigh.legend;
+    bestLegUnivNoLegMega = prevOut.universalHigh.legendNoLegMega;
+    bestLegUnivNoFarmedMega = prevOut.universalHigh.legendNoFarmedMega;
+    bestLegUnivNoExtraMega = prevOut.universalHigh.legendNoExtraMega;
+  } else {
+    const candidateUnivTeams = buildUniversalCandidates(g, rawTypeResults);
 
-  const summarizedAll = candidateUnivTeams.map((team) =>
-    summarizeUniversal(context, team, univByType, siteMeta.types ?? {}, baselineFloor));
-  for (const s of summarizedAll) {
-    console.log(
-      `  • ${s.key.padEnd(14)} | R0 均${s.tiers.r0.avgFloor}(最弱${s.tiers.r0.worstTypeZh}${s.tiers.r0.worstFloor}, 稳50:${s.tiers.r0.fullPass50Types}/18) | 单味 均${s.tiers.t20.avgFloor}(稳50:${s.tiers.t20.fullPass50Types}/18) | R2 均${s.tiers.r2.avgFloor} | R5 均${s.tiers.r5.avgFloor}`
+    // ===== 阶段二：18 核并行评测通用队在全 18 属性 × 4 档练度下的真实表现 =====
+    console.log(`\n阶段 2/2：18 核并行验证 ${candidateUnivTeams.length} 支通用候选队在全 18 属性 × 4 档练度的表现...`);
+    const univByType = await runWorkerBatch(
+      types.map((typeKey) => ({
+        kind: 'eval-universal-type',
+        typeKey,
+        teams: candidateUnivTeams,
+        tierKeys: CANDY_TIER_KEYS
+      }))
     );
+    const seenByType = new Map(rawTypeResults.map((row) => [
+      row.type, new Map(Object.keys(CANDY_VARIANTS).flatMap((key) =>
+        Object.values(row[key].byTier).map((team) => [team.ids.join(','), team.tiers])))
+    ]));
+    for (const row of univByType) {
+      const seen = seenByType.get(row.type);
+      for (const team of candidateUnivTeams) {
+        const ids = team.ids.join(',');
+        if (seen.has(ids)) assert.deepEqual(row.results[team.key], seen.get(ids), `${row.type}/${team.key}`);
+        seen.set(ids, row.results[team.key]);
+      }
+    }
+
+    const summarizedAll = candidateUnivTeams.map((team) =>
+      summarizeUniversal(context, team, univByType, siteMeta.types ?? {}, baselineFloor));
+    for (const s of summarizedAll) {
+      console.log(
+        `  • ${s.key.padEnd(14)} | R0 均${s.tiers.r0.avgFloor}(最弱${s.tiers.r0.worstTypeZh}${s.tiers.r0.worstFloor}, 稳50:${s.tiers.r0.fullPass50Types}/18) | 单味 均${s.tiers.t20.avgFloor}(稳50:${s.tiers.t20.fullPass50Types}/18) | R2 均${s.tiers.r2.avgFloor} | R5 均${s.tiers.r5.avgFloor}`
+      );
+    }
+
+    // 每组挑出实测最优的一支通用队
+    const pickBestGroup = (group, scoreFn) =>
+      summarizedAll
+        .filter((x) => x.group === group)
+        .sort((a, b) => scoreFn(b) - scoreFn(a))[0];
+
+    bestNonLegUniv = pickBestGroup(
+      'nonLegend',
+      (x) =>
+        x.tiers.r0.fullPass50Types * 300 +
+        x.tiers.r0.pass50Types * 120 +
+        x.tiers.r0.worstFloor * 12 +
+        x.tiers.t20.fullPass50Types * 150 +
+        x.tiers.r2.avgFloor * 4
+    );
+    const bestMixedUniv = pickBestGroup(
+      'mixed',
+      (x) =>
+        x.tiers.r0.fullPass50Types * 300 +
+        x.tiers.r0.pass50Types * 120 +
+        x.tiers.r0.worstFloor * 12 +
+        x.tiers.r0.avgFloor * 5
+    );
+    const universalLegends = selectUniversalLegends(g, summarizedAll);
+    ({
+      legendTeam: bestLegUniv,
+      legendTeamNoLegMega: bestLegUnivNoLegMega,
+      legendTeamNoFarmedMega: bestLegUnivNoFarmedMega,
+      legendTeamNoExtraMega: bestLegUnivNoExtraMega
+    } = universalLegends);
+    for (const team of summarizedAll) assertTeamMetadata(g, getTaste, team, team.key);
+    assert.equal(bestLegUniv.byTier.r0.tiers.r0.fullPass50Types, types.length, '高配通用队 R0 必须覆盖全属性稳过 50 层');
+
+    const describeLegendBaseline = (team) => ({
+      id: 'legend',
+      tierTag: '推荐懒人稳保',
+      title: '高配通用 6 人队（免每日换队）',
+      featured: true,
+      recommendedTier: team.tiers.r0.fullPass50Types === 18 ? 'r0' : 't20',
+      note:
+        team.tiers.r0.fullPass50Types === 18
+          ? '0 闪、0 口味、0 升阶裸面板即可全 18 属性 100% 稳过 50 层拿满 25 颗神奇糖，高练度亦可用于懒人冲层。'
+          : `裸 R0 全 18 属性均 ${team.tiers.r0.avgFloor} 层（${team.tiers.r0.fullPass50Types}/18 属性 100% 稳过，最弱${team.tiers.r0.worstTypeZh} ${team.tiers.r0.worstFloor} 层），单味 +20% 达 ${team.tiers.t20.fullPass50Types}/18 满额稳保。`,
+      ...team
+    });
+    const makeLegendBaseline = ({ byTier, ...team }) => ({
+      ...describeLegendBaseline(team),
+      byTier: Object.fromEntries(Object.entries(byTier).map(([tier, winner]) => [tier, describeLegendBaseline(winner)]))
+    });
+
+    // 构建「目标一：50 层低保通吃队」列表（3 档门槛）
+    baselineTeams = [
+      {
+        id: 'non-legend',
+        tierTag: '零传说过渡',
+        title: '纯非传说通用 6 人队',
+        recommendedTier: bestNonLegUniv.tiers.r0.fullPass50Types === 18 ? 'r0' : 't20',
+        note:
+          bestNonLegUniv.tiers.r0.fullPass50Types === 18
+            ? '全程零传说、零口味裸 R0 即可在全 18 属性下 100% 稳拿每日 25 颗神奇糖。'
+            : `裸 R0 全 18 属性均 ${bestNonLegUniv.tiers.r0.avgFloor} 层（最弱${bestNonLegUniv.tiers.r0.worstTypeZh} ${bestNonLegUniv.tiers.r0.worstFloor} 层，${bestNonLegUniv.tiers.r0.fullPass50Types}/18 属性 100% 稳过）；喂单味 +20% 即可达 ${bestNonLegUniv.tiers.t20.fullPass50Types}/18 属性稳过 50 层。`,
+        ...bestNonLegUniv
+      },
+      {
+        id: 'mixed',
+        tierTag: '半神兽过渡',
+        title: '3 传说 + 3 常规通用队',
+        recommendedTier: bestMixedUniv.tiers.r0.fullPass50Types === 18 ? 'r0' : 't20',
+        note:
+          bestMixedUniv.tiers.r0.fullPass50Types === 18
+            ? '3 只主力传说配 3 只高泛用常规，裸 R0 即可全 18 属性 100% 稳拿每日 25 颗神奇糖。'
+            : `3 只主力传说配 3 只常规，裸 R0 全 18 属性均 ${bestMixedUniv.tiers.r0.avgFloor} 层（${bestMixedUniv.tiers.r0.fullPass50Types}/18 属性 100% 稳过，最弱${bestMixedUniv.tiers.r0.worstTypeZh} ${bestMixedUniv.tiers.r0.worstFloor} 层）。`,
+        ...bestMixedUniv
+      },
+      makeLegendBaseline(bestLegUniv)
+    ];
+    baselineLegendNoLegMega = makeLegendBaseline(bestLegUnivNoLegMega);
+    baselineLegendNoFarmedMega = makeLegendBaseline(bestLegUnivNoFarmedMega);
+    baselineLegendNoExtraMega = makeLegendBaseline(bestLegUnivNoExtraMega);
   }
-
-  // 每组挑出实测最优的一支通用队
-  const pickBestGroup = (group, scoreFn) =>
-    summarizedAll
-      .filter((x) => x.group === group)
-      .sort((a, b) => scoreFn(b) - scoreFn(a))[0];
-
-  const bestNonLegUniv = pickBestGroup(
-    'nonLegend',
-    (x) =>
-      x.tiers.r0.fullPass50Types * 300 +
-      x.tiers.r0.pass50Types * 120 +
-      x.tiers.r0.worstFloor * 12 +
-      x.tiers.t20.fullPass50Types * 150 +
-      x.tiers.r2.avgFloor * 4
-  );
-  const bestMixedUniv = pickBestGroup(
-    'mixed',
-    (x) =>
-      x.tiers.r0.fullPass50Types * 300 +
-      x.tiers.r0.pass50Types * 120 +
-      x.tiers.r0.worstFloor * 12 +
-      x.tiers.r0.avgFloor * 5
-  );
-  const universalLegends = selectUniversalLegends(g, summarizedAll);
-  const {
-    legendTeam: bestLegUniv,
-    legendTeamNoLegMega: bestLegUnivNoLegMega,
-    legendTeamNoFarmedMega: bestLegUnivNoFarmedMega,
-    legendTeamNoExtraMega: bestLegUnivNoExtraMega
-  } = universalLegends;
-  for (const team of summarizedAll) assertTeamMetadata(g, getTaste, team, team.key);
-  assert.equal(bestLegUniv.byTier.r0.tiers.r0.fullPass50Types, types.length, '高配通用队 R0 必须覆盖全属性稳过 50 层');
-
-  const describeLegendBaseline = (team) => ({
-    id: 'legend',
-    tierTag: '推荐懒人稳保',
-    title: '高配通用 6 人队（免每日换队）',
-    featured: true,
-    recommendedTier: team.tiers.r0.fullPass50Types === 18 ? 'r0' : 't20',
-    note:
-      team.tiers.r0.fullPass50Types === 18
-        ? '0 闪、0 口味、0 升阶裸面板即可全 18 属性 100% 稳过 50 层拿满 25 颗神奇糖，高练度亦可用于懒人冲层。'
-        : `裸 R0 全 18 属性均 ${team.tiers.r0.avgFloor} 层（${team.tiers.r0.fullPass50Types}/18 属性 100% 稳过，最弱${team.tiers.r0.worstTypeZh} ${team.tiers.r0.worstFloor} 层），单味 +20% 达 ${team.tiers.t20.fullPass50Types}/18 满额稳保。`,
-    ...team
-  });
-  const makeLegendBaseline = ({ byTier, ...team }) => ({
-    ...describeLegendBaseline(team),
-    byTier: Object.fromEntries(Object.entries(byTier).map(([tier, winner]) => [tier, describeLegendBaseline(winner)]))
-  });
-
-  // 构建「目标一：50 层低保通吃队」列表（3 档门槛）
-  const baselineTeams = [
-    {
-      id: 'non-legend',
-      tierTag: '零传说过渡',
-      title: '纯非传说通用 6 人队',
-      recommendedTier: bestNonLegUniv.tiers.r0.fullPass50Types === 18 ? 'r0' : 't20',
-      note:
-        bestNonLegUniv.tiers.r0.fullPass50Types === 18
-          ? '全程零传说、零口味裸 R0 即可在全 18 属性下 100% 稳拿每日 25 颗神奇糖。'
-          : `裸 R0 全 18 属性均 ${bestNonLegUniv.tiers.r0.avgFloor} 层（最弱${bestNonLegUniv.tiers.r0.worstTypeZh} ${bestNonLegUniv.tiers.r0.worstFloor} 层，${bestNonLegUniv.tiers.r0.fullPass50Types}/18 属性 100% 稳过）；喂单味 +20% 即可达 ${bestNonLegUniv.tiers.t20.fullPass50Types}/18 属性稳过 50 层。`,
-      ...bestNonLegUniv
-    },
-    {
-      id: 'mixed',
-      tierTag: '半神兽过渡',
-      title: '3 传说 + 3 常规通用队',
-      recommendedTier: bestMixedUniv.tiers.r0.fullPass50Types === 18 ? 'r0' : 't20',
-      note:
-        bestMixedUniv.tiers.r0.fullPass50Types === 18
-          ? '3 只主力传说配 3 只高泛用常规，裸 R0 即可全 18 属性 100% 稳拿每日 25 颗神奇糖。'
-          : `3 只主力传说配 3 只常规，裸 R0 全 18 属性均 ${bestMixedUniv.tiers.r0.avgFloor} 层（${bestMixedUniv.tiers.r0.fullPass50Types}/18 属性 100% 稳过，最弱${bestMixedUniv.tiers.r0.worstTypeZh} ${bestMixedUniv.tiers.r0.worstFloor} 层）。`,
-      ...bestMixedUniv
-    },
-    makeLegendBaseline(bestLegUniv)
-  ];
-  const baselineLegendNoLegMega = makeLegendBaseline(bestLegUnivNoLegMega);
-  const baselineLegendNoFarmedMega = makeLegendBaseline(bestLegUnivNoFarmedMega);
-  const baselineLegendNoExtraMega = makeLegendBaseline(bestLegUnivNoExtraMega);
 
   // 汇总层级奖励与商店价格。
   const xlXp = g.Game.expCandyXp('exp-candy-xl');

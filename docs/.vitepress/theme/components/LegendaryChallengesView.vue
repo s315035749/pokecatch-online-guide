@@ -4,6 +4,7 @@ import { useRouter } from 'vitepress';
 import challengesData from '../../data/legend-challenges.json';
 import leagueChallengesData from '../../data/league-challenges.json';
 import megaRaidData from '../../data/mega-raid-challenges.json';
+import chapterMegaRaidData from '../../data/chapter-mega-raids.json';
 import metaData from '../../data/meta.json';
 import pokedexFull from '../../data/pokedex-full.json';
 import { challengeRegion, DEX_REGIONS, type ChallengeRegionKey, type TeamIconSizeKey } from '../utils/pageContext';
@@ -25,6 +26,7 @@ const WEATHER_LABEL: Record<string, { zh: string; en: string }> = {
   rain: { zh: '下雨', en: 'Rain' },
   storm: { zh: '雷暴', en: 'Storm' },
   snow: { zh: '下雪', en: 'Snow' },
+  blizzard: { zh: '暴风雪', en: 'Blizzard' },
   sand: { zh: '沙暴', en: 'Sandstorm' },
   fog: { zh: '浓雾', en: 'Fog' },
   breeze: { zh: '微风', en: 'Breeze' },
@@ -34,7 +36,8 @@ const WEATHER_LABEL: Record<string, { zh: string; en: string }> = {
 
 type EliteDiffKey = '1' | '2' | '3' | '4' | '5';
 type DiffKey = '0' | EliteDiffKey;
-type ChallengeMode = 'boss' | 'league' | 'mega-raid';
+type ChapterDiffKey = 'normal' | 'shiny';
+type ChallengeMode = 'boss' | 'league' | 'mega-raid' | 'chapter-mega-raid';
 type SortMode = 'default' | 'cost' | 'winRate';
 type MemberConstraint = 'noShiny' | 'noTaste' | 'missing';
 
@@ -184,11 +187,35 @@ interface MegaRaidChallenge {
   elites: Partial<Record<EliteDiffKey, DiffBucket>>;
 }
 
+interface ChapterMegaRaidChallenge {
+  foeId: number;
+  baseId: number;
+  nameZh: string;
+  nameEn: string;
+  baseNameZh: string;
+  baseNameEn: string;
+  stoneZh: string;
+  stoneEn: string;
+  regionZh: string;
+  regionEn: string;
+  chapterNum: number;
+  zoneZh: string;
+  zoneEn: string;
+  weather: string | null;
+  trainerZh: string | null;
+  trainerEn: string | null;
+  shinyOnly: boolean;
+  dropRate: number;
+  shinyEncounterRate: number;
+  encounters: { normal?: DiffBucket; shiny: DiffBucket };
+}
+
 const bosses = (challengesData as unknown as { bosses: BossChallenge[] }).bosses || [];
 const universal = (challengesData as unknown as { universal?: Record<string, any[]> }).universal || {};
 const leagues = (leagueChallengesData as { leagues: LeagueChallenge[] }).leagues;
 const megaRaids = [...(megaRaidData as { bosses: MegaRaidChallenge[] }).bosses]
   .sort((a, b) => a.rotationOrder - b.rotationOrder);
+const chapterMegaRaids = (chapterMegaRaidData as { bosses: ChapterMegaRaidChallenge[] }).bosses;
 const LEGENDARY_MEGA_IDS = new Set(megaRaids.map((b) => b.foeId));
 // 主线赠送（Ch.86 关都御三家 4 只 + Ch.87 大嘴娃 + Ch.90 路卡利欧 + Ch.96 班基拉斯）
 // + 里程碑必给（R5 自动送：沙奈朵/暴飞龙/烈咬陆鲨；战斗塔 165F：巨金怪；饲育屋孵蛋：袋兽/差不多娃娃）
@@ -209,17 +236,28 @@ const selectedLeagueRegion = ref<ChallengeRegionKey>('kanto');
 const searchQuery = ref('');
 const selectedFoeId = ref<number>(bosses[0]?.foeId ?? 150);
 const selectedMegaRaidId = ref(megaRaids[0].foeId);
+const selectedChapterMegaRaidId = ref(chapterMegaRaids[0].foeId);
 const bossDiff = ref<DiffKey>('1');
 const leagueDiff = ref<EliteDiffKey>('1');
 const megaRaidDiff = ref<EliteDiffKey>('1');
+const chapterMegaRaidDiff = ref<ChapterDiffKey>('normal');
 const isBoss = computed(() => mode.value === 'boss');
 const isLeague = computed(() => mode.value === 'league');
 const isMegaRaid = computed(() => mode.value === 'mega-raid');
+const isChapterMegaRaid = computed(() => mode.value === 'chapter-mega-raid');
+const currentChapterMegaRaid = computed(() => isChapterMegaRaid.value
+  ? chapterMegaRaids.find((raid) => raid.foeId === selectedChapterMegaRaidId.value) ?? chapterMegaRaids[0]
+  : null
+);
+function chapterEncounter(raid: ChapterMegaRaidChallenge): ChapterDiffKey {
+  return raid.shinyOnly ? 'shiny' : chapterMegaRaidDiff.value;
+}
+
 const selectedDiff = computed(() => {
+  if (currentChapterMegaRaid.value) return chapterEncounter(currentChapterMegaRaid.value);
   if (isMegaRaid.value) return megaRaidDiff.value;
   return isLeague.value ? leagueDiff.value : bossDiff.value;
 });
-const diffOptions = computed(() => isBoss.value ? DIFF_META : DIFF_META.slice(1));
 const iconSize = ref<TeamIconSizeKey>('md');
 const sortMode = ref<SortMode>('default');
 const filtersOpen = ref(true);
@@ -250,6 +288,13 @@ function selectChallengeFromUrl() {
   const diff = DIFF_META.find((d) => d.key === params.get('diff'))?.key;
   const target = bosses.find((boss) => boss.foeId === Number(raw));
   const raid = megaRaids.find((boss) => boss.foeId === Number(raw));
+  if (requestedMode === 'chapter-mega-raid') {
+    mode.value = 'chapter-mega-raid';
+    const chapterRaid = chapterMegaRaids.find((boss) => boss.foeId === Number(raw)) ?? chapterMegaRaids[0];
+    selectedChapterMegaRaidId.value = chapterRaid.foeId;
+    chapterMegaRaidDiff.value = params.get('diff') === 'shiny' ? 'shiny' : 'normal';
+    return;
+  }
   if (requestedMode === 'mega-raid' || (requestedMode === null && raid && !target)) {
     mode.value = 'mega-raid';
     selectedMegaRaidId.value = (raid ?? megaRaids[0]).foeId;
@@ -284,8 +329,9 @@ function selectChallengeFromUrl() {
   }
 }
 
-function selectDifficulty(diff: DiffKey) {
-  if (isBoss.value) bossDiff.value = diff;
+function selectDifficulty(diff: DiffKey | ChapterDiffKey) {
+  if (diff === 'normal' || diff === 'shiny') chapterMegaRaidDiff.value = diff;
+  else if (isBoss.value) bossDiff.value = diff;
   else if (diff !== '0') {
     if (isMegaRaid.value) megaRaidDiff.value = diff;
     else leagueDiff.value = diff;
@@ -299,7 +345,7 @@ function selectMode(nextMode: ChallengeMode) {
   if (nextMode === 'boss') {
     const url = new URL(window.location.href);
     for (const key of ['mode', 'region', 'diff']) url.searchParams.delete(key);
-    if (previousMode === 'mega-raid') url.searchParams.delete('boss');
+    if (previousMode === 'mega-raid' || previousMode === 'chapter-mega-raid') url.searchParams.delete('boss');
     window.history.replaceState(window.history.state, '', url);
   }
 }
@@ -385,7 +431,7 @@ watch(
   { immediate: true }
 );
 
-watch([selectedFoeId, selectedMegaRaidId, mode], () => nextTick(revealActiveBoss));
+watch([selectedFoeId, selectedMegaRaidId, selectedChapterMegaRaidId, mode], () => nextTick(revealActiveBoss));
 
 const currentBoss = computed<BossChallenge | null>(
   () => filteredBosses.value.find((b) => b.foeId === selectedFoeId.value) || filteredBosses.value[0] || null
@@ -425,12 +471,33 @@ const currentMegaRaid = computed(() => isMegaRaid.value
   : null
 );
 
-watch([currentLeague, currentMegaRaid, selectedDiff], ([league, raid, diff]) => {
-  if (!league && !raid) return;
+const diffOptions = computed(() => {
+  const chapterRaid = currentChapterMegaRaid.value;
+  if (chapterRaid) {
+    const encounters: ChapterDiffKey[] = chapterRaid.shinyOnly ? ['shiny'] : ['normal', 'shiny'];
+    return encounters.map((key) => {
+      const rate = Math.round(100 * (key === 'shiny' ? chapterRaid.shinyEncounterRate : 1 - chapterRaid.shinyEncounterRate));
+      return {
+        key,
+        zh: key === 'shiny' ? `闪光（${rate}%）` : `普通（${rate}%）`,
+        en: key === 'shiny' ? `Shiny (${rate}%)` : `Normal (${rate}%)`,
+        bucket: chapterRaid.encounters[key]
+      };
+    });
+  }
+  return DIFF_META.filter((d) => isBoss.value || d.key !== '0').map(({ key, zh, en }) => ({
+    key, zh, en,
+    bucket: key === '0' ? undefined : currentMegaRaid.value?.elites[key] ?? currentLeague.value?.elites[key]
+  }));
+});
+
+watch([currentLeague, currentMegaRaid, currentChapterMegaRaid, selectedDiff], ([league, raid, chapterRaid, diff]) => {
+  const raidBoss = chapterRaid ?? raid;
+  if (!league && !raidBoss) return;
   const url = new URL(window.location.href);
-  if (raid) {
-    url.searchParams.set('mode', 'mega-raid');
-    url.searchParams.set('boss', String(raid.foeId));
+  if (raidBoss) {
+    url.searchParams.set('mode', chapterRaid ? 'chapter-mega-raid' : 'mega-raid');
+    url.searchParams.set('boss', String(raidBoss.foeId));
     url.searchParams.delete('region');
   } else if (league) {
     url.searchParams.set('mode', 'league');
@@ -441,22 +508,24 @@ watch([currentLeague, currentMegaRaid, selectedDiff], ([league, raid, diff]) => 
   if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
 });
 
-const heroBoss = computed(() => currentMegaRaid.value ?? (isBoss.value ? currentBoss.value : null));
+const heroBoss = computed(() => currentChapterMegaRaid.value ?? currentMegaRaid.value ?? (isBoss.value ? currentBoss.value : null));
 const challengeKey = computed(() => currentLeague.value?.region ?? heroBoss.value?.foeId);
 const challengeName = computed(() => {
   const league = currentLeague.value;
   if (league) return tf('{region}联盟', '{region} League', { region: t(league.regionZh, league.regionEn) });
-  const raid = currentMegaRaid.value;
+  const raid = currentChapterMegaRaid.value ?? currentMegaRaid.value;
   if (raid) return t(raid.nameZh, raid.nameEn);
   const boss = heroBoss.value;
   return boss ? pokeName(boss.foeId, boss.nameZh) : '';
 });
 
 const currentBucket = computed<DiffBucket | null>(() => {
+  const chapterRaid = currentChapterMegaRaid.value;
+  if (chapterRaid) return chapterRaid.encounters[chapterEncounter(chapterRaid)] ?? null;
   if (isMegaRaid.value) return currentMegaRaid.value?.elites[megaRaidDiff.value] ?? null;
   if (isLeague.value) return currentLeague.value?.elites[leagueDiff.value] ?? null;
   if (!currentBoss.value) return null;
-  return getBucket(currentBoss.value, selectedDiff.value);
+  return getBucket(currentBoss.value, bossDiff.value);
 });
 
 // 有多阵容数据时用阵容列表，否则回退到 top10 列表
@@ -754,6 +823,7 @@ const quickChipVisible = computed(() => {
   const totalCount = (hasSquads.value ? currentBucket.value?.squads : currentBucket.value?.top10)?.length ?? 0;
   return {
     noLegendMega: (isMegaRaid.value && selectedDiff.value === '1') ||
+      (isChapterMegaRaid.value && stats.noLegendMega < totalCount) ||
       (elite && (onlyNoLegendMega.value || (stats.noLegendMega > 0 && stats.noLegendMega < totalCount))),
     noRegularMega: elite && (stats.noRegularMega > 0 || onlyNoRegularMega.value),
     zeroShiny: elite && (stats.zeroShiny > 0 || onlyZeroShiny.value),
@@ -839,7 +909,8 @@ function leagueBattleCount(league: LeagueChallenge): string {
   return tf('{n} 战', '{n} Battles', { n: league.battleCount });
 }
 
-function formatWeather(w?: string) {
+function formatWeather(w?: string | null) {
+  if (w === null) return t('任意天气', 'Any Weather');
   if (!w) return t('晴朗', 'Clear');
   const entry = WEATHER_LABEL[w];
   if (entry) return isEn.value ? entry.en : entry.zh;
@@ -864,7 +935,7 @@ function jumpToBaseBoss(baseId: number) {
 }
 
 async function copyBuild(key: string, ids: number[], namesZh: string[], monBuilds: MonBuild[] | undefined, summaryRaw: string, winRate: number, avgTurns?: number) {
-  const diffMeta = DIFF_META.find((d) => d.key === selectedDiff.value);
+  const diffMeta = diffOptions.value.find((d) => d.key === selectedDiff.value);
   const diffLabel = diffMeta ? (isEn.value ? diffMeta.en : diffMeta.zh) : '';
   const summary = trCostStr(summaryRaw);
   const members = ids
@@ -904,6 +975,9 @@ const UNIVERSAL_GROUPS = computed(() => [
       </button>
       <button type="button" class="pc-seg-btn" :class="{ active: isMegaRaid }" :aria-pressed="isMegaRaid" @click="selectMode('mega-raid')">
         {{ tf('传说超级团体战（{n}）', 'Legendary Mega Raids ({n})', { n: megaRaids.length }) }}
+      </button>
+      <button type="button" class="pc-seg-btn" :class="{ active: isChapterMegaRaid }" :aria-pressed="isChapterMegaRaid" @click="selectMode('chapter-mega-raid')">
+        {{ tf('章节超级团体战（{n}）', 'Chapter Mega Raids ({n})', { n: chapterMegaRaids.length }) }}
       </button>
     </div>
     <div class="lc-layout" :class="{ 'lc-layout-league': isLeague }">
@@ -954,6 +1028,29 @@ const UNIVERSAL_GROUPS = computed(() => [
               <img :src="spriteUrl(raid.foeId)" alt="" width="40" height="40" class="lc-boss-sprite" loading="lazy" />
               <span>{{ t(raid.nameZh, raid.nameEn) }}</span>
               <span class="mega-raid-cost">{{ compactBucketCost(raid.elites[megaRaidDiff]) }}</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+      <aside v-else-if="isChapterMegaRaid" class="pc-panel lc-side" :aria-label="t('章节团体战首领', 'Chapter Mega Raid Bosses')">
+        <div ref="bossListEl" class="lc-boss-list">
+          <div class="lc-group-grid mega-raid-grid">
+            <button
+              v-for="raid in chapterMegaRaids"
+              :key="raid.foeId"
+              type="button"
+              class="lc-boss"
+              :class="{ active: currentChapterMegaRaid?.foeId === raid.foeId }"
+              :aria-current="currentChapterMegaRaid?.foeId === raid.foeId ? 'true' : undefined"
+              @click="selectedChapterMegaRaidId = raid.foeId"
+            >
+              <span class="pc-badge pc-badge-purple">Ch.{{ raid.chapterNum }} · {{ t(raid.regionZh, raid.regionEn) }}</span>
+              <img :src="spriteUrl(raid.foeId)" alt="" width="40" height="40" class="lc-boss-sprite" loading="lazy" />
+              <span>{{ t(raid.nameZh, raid.nameEn) }}</span>
+              <span class="pc-badge pc-badge-neutral">
+                {{ raid.shinyOnly ? t('必定闪光', 'Always Shiny') : formatWeather(raid.weather) }}
+              </span>
+              <span class="mega-raid-cost">{{ compactBucketCost(raid.encounters[chapterEncounter(raid)]) }}</span>
             </button>
           </div>
         </div>
@@ -1038,7 +1135,31 @@ const UNIVERSAL_GROUPS = computed(() => [
                   {{ tf('满怒气大招 {move}', 'Max-Rage Move · {move}', { move: trMove(currentMegaRaid.burstZh) }) }}
                 </span>
               </div>
-              <span v-else-if="currentBoss" class="pc-meta">
+              <div v-else-if="currentChapterMegaRaid" class="mega-raid-tags">
+                <span class="pc-badge pc-badge-purple">
+                  Ch.{{ currentChapterMegaRaid.chapterNum }}
+                  {{ t(currentChapterMegaRaid.regionZh, currentChapterMegaRaid.regionEn) }} ·
+                  {{ t(currentChapterMegaRaid.zoneZh, currentChapterMegaRaid.zoneEn) }}
+                </span>
+                <span class="pc-badge pc-badge-neutral">
+                  {{ currentChapterMegaRaid.weather === null
+                    ? formatWeather(null)
+                    : tf('天气 · {weather}', 'Weather · {weather}', { weather: formatWeather(currentChapterMegaRaid.weather) }) }}
+                </span>
+                <span class="pc-badge pc-badge-neutral">
+                  {{ tf('掉落 {stone}', 'Drops {stone}', { stone: t(currentChapterMegaRaid.stoneZh, currentChapterMegaRaid.stoneEn) }) }} ·
+                  {{ currentChapterMegaRaid.shinyOnly
+                    ? t('100% 必掉闪光石', '100% Guaranteed Shiny Stone')
+                    : tf('{rate}% 掉落', '{rate}% Drop Rate', { rate: Math.round(currentChapterMegaRaid.dropRate * 100) }) }}
+                </span>
+                <button type="button" class="pc-btn pc-btn-sm" @click="openQuickDex(currentChapterMegaRaid.baseId)">
+                  {{ tf('需持有 {name}', 'Requires {name}', { name: t(currentChapterMegaRaid.baseNameZh, currentChapterMegaRaid.baseNameEn) }) }} ↗
+                </button>
+                <span v-if="currentChapterMegaRaid.trainerZh" class="pc-badge pc-badge-neutral">
+                  {{ tf('训练家 · {name}', 'Trainer · {name}', { name: t(currentChapterMegaRaid.trainerZh, currentChapterMegaRaid.trainerEn ?? currentChapterMegaRaid.trainerZh) }) }}
+                </span>
+              </div>
+              <span v-else-if="isBoss && currentBoss" class="pc-meta">
                 {{ regionName(currentBoss.region) }} · {{ formatWeather(currentBoss.weather) }}
                 <template v-if="currentBoss.when"> · {{ currentBoss.when === 'day' ? t('白天', 'Day') : t('夜晚', 'Night') }}</template>
               </span>
@@ -1055,6 +1176,21 @@ const UNIVERSAL_GROUPS = computed(() => [
               'The first Tier I clear grants the regular Mega or Primal form · Tiers II, IV, and V award type-specific Opals · Tier III unlocks a border · Clearing Tier V unlocks the Shiny capture battle'
             ) }}</p>
           </div>
+          <div v-else-if="isChapterMegaRaid" class="mega-raid-rules">
+            <p>
+              {{ t('卡洛斯联盟通关后开放，按 7.5% 概率在对应天气时段轮换', 'Unlocks after the Kalos League with a 7.5% rotation chance in matching weather slots') }} ·
+              <strong>{{ t('传说与幻兽数量不限', 'No Legendary or Mythical limit') }}</strong> ·
+              {{ t('最多 1 只 Mega · 推荐配队的传说与幻兽仅用非闪形态 · 跨区通池 #1–#721（含 Mega）',
+                'Max 1 Mega · Recommended teams use non-Shiny Legendary and Mythical Pokémon · Cross-region pool #1–#721 (including Mega forms)') }}
+            </p>
+            <p>
+              <strong>{{ t('阶级光环（AURA = 1）', 'Rank Aura (AURA = 1)') }}</strong>
+              {{ t('下，非闪光 R1–R5 会放大首领生命值（×Xt）与攻击（×Xt²）。', ' makes non-Shiny R1–R5 amplify boss HP (×Xt) and Attack (×Xt²).') }}
+              <strong>{{ t('推荐使用 R0 配队。', 'Use R0 builds for best results.') }}</strong>
+              {{ t('闪光宝可梦免受光环惩罚，享地区异色图鉴 +2%–+20% 加成。9 场天气团体战有 90% 普通、10% 闪光（属性 +10%）。Ch.90 超级路卡利欧 100% 闪光，首胜必掉闪光进化石。',
+                'Shiny Pokémon ignore the aura penalty and gain +2%–+20% from the regional Shiny Dex. The nine weather raids are 90% Normal and 10% Shiny (+10% stats). Ch.90 Mega Lucario is always Shiny and guarantees a Shiny Stone on the first win.') }}
+            </p>
+          </div>
 
           <div class="diff-tabs" :class="{ 'league-diffs': !isBoss }" role="tablist" :aria-label="t('切换挑战难度', 'Select Difficulty')">
             <button
@@ -1070,7 +1206,7 @@ const UNIVERSAL_GROUPS = computed(() => [
             >
               <span>{{ isEn ? d.en : d.zh }}</span>
               <span v-if="!isBoss && d.key !== '0'" class="tab-detail">
-                {{ compactBucketCost(currentMegaRaid?.elites[d.key] ?? currentLeague?.elites[d.key]) }}
+                {{ compactBucketCost(d.bucket) }}
               </span>
             </button>
           </div>

@@ -24,7 +24,8 @@ export default defineConfig({
             if (
               norm.includes('/.vitepress/data/legend-challenges.json') ||
               norm.includes('/.vitepress/data/league-challenges.json') ||
-              norm.includes('/.vitepress/data/mega-raid-challenges.json')
+              norm.includes('/.vitepress/data/mega-raid-challenges.json') ||
+              norm.includes('/.vitepress/data/chapter-mega-raids.json')
             ) {
               return 'data-challenges';
             }

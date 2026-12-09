@@ -410,7 +410,7 @@ export async function solveType(typeKey, existing = readExistingCandyOutput()?.t
     ...LEG_POOL.filter(isMega)
   ], typeKey, 56);
   const nonLegRanked = await rankSolo([
-    ...screen(NON_LEG_POOL.filter((id) => !isMega(id)), foes, 16),
+    ...screen(NON_LEG_POOL.filter((id) => !isMega(id)), foes, 18),
     ...screen(NON_LEG_POOL.filter((id) => bucketOf(id) === 'guaranteed'), foes, 5),
     ...NON_LEG_POOL.filter((id) => bucketOf(id) === 'guaranteedR5'),
     ...screen(NON_LEG_POOL.filter((id) => bucketOf(id) === 'farmed'), foes, 5)

@@ -234,8 +234,8 @@ const shopRatio = bigCandy && smallCandy && bigCandy.price > 0 && smallCandy.pri
   : null;
 const typeCount = data.types.length;
 const megaRules = computed(() => tf(
-  '满进度敌池覆盖 {regions} 区（#1–{maxDex}）。每队最多 1 只 Mega。Mega 进化前须为 R0，进化后用蛋白石升阶。R5 必给 Mega（沙奈朵、暴飞龙、烈咬陆鲨）仅在 R5 档推荐。',
-  'At full progress, foes come from all {regions} regions (#1–{maxDex}). One Mega per team. Mega Evolution requires R0. Use Opals to rank up afterward. The Megas unlocked at R5 (Gardevoir, Salamence, and Garchomp) are recommended only in the R5 tier.',
+  '满进度敌池覆盖 {regions} 区（#1–{maxDex}）。每队最多 1 只 Mega。已升阶个体可直接超级进化并保留等阶；非传说 Mega 用常规宝石升阶，仅传说 Mega 消耗至尊宝石。R5 必给 Mega（沙奈朵、暴飞龙、烈咬陆鲨）仅在 R5 档推荐。',
+  'At full progress, foes come from all {regions} regions (#1–{maxDex}). One Mega per team. Ranked Pokémon can Mega Evolve directly and keep their rank; non-legendary Megas rank up with regular rarity gems, while only Legendary Megas use Supreme Gems. The Megas unlocked at R5 (Gardevoir, Salamence, and Garchomp) are recommended only in the R5 tier.',
   { regions: rules.regionCount ?? 6, maxDex: rules.maxDex ?? 721 }
 ));
 
@@ -512,7 +512,7 @@ function perTypeCellClass(pt: UnivPerType) {
               :aria-checked="excludeFarmedMega"
               class="cf-switch-btn"
               :class="{ active: excludeFarmedMega }"
-              :title="t('仅排除看概率刷取的非传说 Mega。保留主线赠送（关都御三家、大嘴娃、路卡利欧、班基拉斯）、R5 必给（沙奈朵、暴飞龙、烈咬陆鲨）、战斗塔 165F 巨金怪与孵蛋必给（袋兽、差不多娃娃）。', 'Exclude RNG-farmed non-legendary Megas. Keeps story-gifted (Kanto starters, Mawile, Lucario, Tyranitar), R5 (Gardevoir, Salamence, Garchomp), Tower 165F Metagross, and Daycare (Kangaskhan, Audino).')"
+              :title="t('仅排除 29 只概率刷取的非传说 Mega。保留主线赠送池（单档必得 4 只：Ch.86 关都御三家四选一 + 大嘴娃/路卡利欧/班基拉斯，其余 3 只御三家需野生刷取）、R5 必给（沙奈朵/暴飞龙/烈咬陆鲨）、对战塔 165F 巨金怪与孵蛋必给（袋兽/差不多娃娃）。', 'Exclude 29 RNG-farmed non-legendary Megas. Keeps the story pool (4 guaranteed per save: 1 of 4 Kanto starters in Ch.86 plus Mawile/Lucario/Tyranitar; other 3 starters require wild drops), R5 (Gardevoir, Salamence, Garchomp), Tower 165F Metagross, and Daycare (Kangaskhan, Audino).')"
               @click="excludeFarmedMega = !excludeFarmedMega"
             >
               <span class="cf-switch-track" aria-hidden="true"><span class="cf-switch-thumb" /></span>
@@ -668,7 +668,7 @@ function perTypeCellClass(pt: UnivPerType) {
               :aria-checked="excludeFarmedMega"
               class="cf-switch-btn"
               :class="{ active: excludeFarmedMega }"
-              :title="t('仅排除看概率刷取的非传说 Mega。保留主线赠送（关都御三家、大嘴娃、路卡利欧、班基拉斯）、R5 必给（沙奈朵、暴飞龙、烈咬陆鲨）、战斗塔 165F 巨金怪与孵蛋必给（袋兽、差不多娃娃）。', 'Exclude RNG-farmed non-legendary Megas. Keeps story-gifted (Kanto starters, Mawile, Lucario, Tyranitar), R5 (Gardevoir, Salamence, Garchomp), Tower 165F Metagross, and Daycare (Kangaskhan, Audino).')"
+              :title="t('仅排除 29 只概率刷取的非传说 Mega。保留主线赠送池（单档必得 4 只：Ch.86 关都御三家四选一 + 大嘴娃/路卡利欧/班基拉斯，其余 3 只御三家需野生刷取）、R5 必给（沙奈朵/暴飞龙/烈咬陆鲨）、对战塔 165F 巨金怪与孵蛋必给（袋兽/差不多娃娃）。', 'Exclude 29 RNG-farmed non-legendary Megas. Keeps the story pool (4 guaranteed per save: 1 of 4 Kanto starters in Ch.86 plus Mawile/Lucario/Tyranitar; other 3 starters require wild drops), R5 (Gardevoir, Salamence, Garchomp), Tower 165F Metagross, and Daycare (Kangaskhan, Audino).')"
               @click="excludeFarmedMega = !excludeFarmedMega"
             >
               <span class="cf-switch-track" aria-hidden="true"><span class="cf-switch-thumb" /></span>
