@@ -1,10 +1,10 @@
 /**
- * 6 核常驻并行求解「地下通道（Underground）」全局最优配队（对齐游戏 v0.6.1 / 1000 层 / 每日 10 趟）：
+ * 6 核常驻并行求解「地下通道（Underground）」全局最优配队（对齐游戏 v0.6.21 / 1000 层 / 每日 10 趟）：
  * 1. 单主题 8 队裸 R0 轮换梯队（保留兼容字段）
  * 2. 全局每日 10 趟日刷优化（4 槽满买共计 10 趟 = 30 只不重复形态 ID）：
  *    - 单队严格遵守原版 EventTeam.We -> Game.keepOne（至多 1 Mega、FORMS.single 同组互斥、TEAM_APART 互斥，排除 493 阿尔宙斯）
  *    - 跨队允许使用不同 Mega 与同一形态族的独立形态（如 64601 与 64602 分属不同队），按每日总碎片等值最大化分配 6 副本（1..2 队/副本，合计 10 趟）
- *    - 4 槽 10 趟精确最小化最大槽耗时排班（保证 24 小时巴黎日切前打完）
+ *    - 4 槽 10 趟精确最小化最大槽耗时排班（按样本平均耗时估算控制在 24 小时内）
  * 3. 新增需求：不考虑每日跨副本出场限制时，6 大副本各自最高冲层 3 人队与全起步层配置（含传说 & 不含传说各 Top 3）
  * 4. 懒人单卡池（12 传说 + 24 非传说）
  * 输出：site/docs/.vitepress/data/underground-full.json
@@ -1425,18 +1425,25 @@ async function main() {
       enforceDailyMonotonicity(themes, pushSchedules);
     }
 
-    const opalShardEq = Math.min(
-      Number(ugCfg.GEM_PRICE?.[4] || Infinity),
-      (ugCfg.GEM_PRICE?.[3] || 1000) * (ugCfg.GEM_FUSE || 3)
-    );
+    const gemFuseTop = ugCfg.GEM_FUSE_TOP ?? 2;
+    const gemFuseMega = ugCfg.GEM_FUSE_MEGA || 5;
+    // v0.6.21 柜台已暂撤至尊宝石（Underground.offer 过滤 tier === 4），传说 3 合 1 仍暂停；
+    // 至尊晶洞暂沿用配置参考价 GEM_PRICE[4] = 5000 碎片估值
+    const supremeGemShardEq =
+      gemFuseTop >= 4
+        ? Math.min(Number(ugCfg.GEM_PRICE?.[4] || Infinity), (ugCfg.GEM_PRICE?.[3] || 1000) * gemFuseMega)
+        : Number(ugCfg.GEM_PRICE?.[4] || 5000);
     const maxPushMeta = {
       startFloor: 150,
       sampleRuns: 60,
       holdoutSeedOffset: 100,
       fixedClock: 1765195200000,
       shinyDexBonusPct: 20,
+      shinyDexRegion: 'baseSpecies',
       r5AllShiny: true,
-      opalShardEq
+      supremeGemShardEq,
+      supremeGemShardEqBasis: 'config_ref_price',
+      nativeMegaRankBackInSandbox: true
     };
 
     if (!maxPushOnly) {
@@ -1477,7 +1484,9 @@ async function main() {
             lootMult: ugCfg.LOOT_MULT || 1,
             gemPrices: ugCfg.GEM_PRICE || [100, 170, 340, 1000, 5000],
             gemFuse: ugCfg.GEM_FUSE || 3,
-            opalShardEq,
+            gemFuseTop,
+            supremeGemShardEq,
+            supremeGemInCounter: false,
             startFloors: [1, ...(ugCfg.START_FLOORS || [])],
             startBonus: ugCfg.START_BONUS || {}
           },

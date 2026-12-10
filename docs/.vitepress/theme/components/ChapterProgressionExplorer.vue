@@ -245,6 +245,27 @@ const secondStarterLocationTitle = computed(() => {
 const currentStarterId = computed(
   () => selectedStarters.value[activeRegion.value] ?? currentRegionMeta.value?.starters?.[0]?.id ?? 1
 );
+const starterGroupTitle = computed(() =>
+  activeRegion.value === 'kalos'
+    ? t(
+        'v0.6.21 起卡洛斯三御三家在 Ch.85 均开放稀有野生（哈力栗 2号道路白天 / 火狐狸 白檀森林晴天 / 呱呱泡蛙 3号道路雨天）；关闭高门槛池时仅含所选初始，开启后可跨分支共用',
+        'Since v0.6.21, all 3 Kalos starters spawn as Rare wild encounters in Ch.85 (Chespin: Route 2 Day / Fennekin: Santalune Forest Sun / Froakie: Route 3 Rain); included only when High-Barrier is On.'
+      )
+    : undefined
+);
+function starterOptionTitle(st: { id: number; noteZh?: string }) {
+  if (st.noteZh) return t('选御三家界面按 Esc 键触发隐藏领取', 'Press Esc on starter selection to unlock');
+  if (activeRegion.value === 'kalos') {
+    const wildHint: Record<number, [string, string]> = {
+      650: ['Ch.85 2号道路白天野生（稀有，开启高门槛池可跨分支共用）', 'Ch.85 Route 2 Day wild (Rare; shared when High-Barrier is On)'],
+      653: ['Ch.85 白檀森林晴天野生（稀有，开启高门槛池可跨分支共用）', 'Ch.85 Santalune Forest Sun wild (Rare; shared when High-Barrier is On)'],
+      656: ['Ch.85 3号道路雨天野生（稀有，开启高门槛池可跨分支共用）', 'Ch.85 Route 3 Rain wild (Rare; shared when High-Barrier is On)'],
+    };
+    const h = wildHint[st.id];
+    if (h) return `${monName(st.id)} · ${t(h[0], h[1])}`;
+  }
+  return monName(st.id);
+}
 const currentFossilItem = computed(() => {
   const f = currentRegionMeta.value?.fossil;
   if (!f) return null;
@@ -616,7 +637,7 @@ async function copyTeam(label: string, t: TeamEntry) {
       :aria-label="tf('{reg}开荒配置', '{reg} Progression Setup', { reg: regionName(activeRegion) })"
     >
       <div class="setup-group">
-        <span id="pc-starter-label" class="setup-label">{{ t('选择御三家', 'Starter') }}</span>
+        <span id="pc-starter-label" class="setup-label" :title="starterGroupTitle">{{ t('选择御三家', 'Starter') }}</span>
         <div class="setup-options" role="radiogroup" aria-labelledby="pc-starter-label" @keydown="moveRadio">
           <button
             v-for="st in currentRegionMeta.starters"
@@ -626,7 +647,7 @@ async function copyTeam(label: string, t: TeamEntry) {
             role="radio"
             :aria-checked="currentStarterId === st.id"
             :tabindex="currentStarterId === st.id ? 0 : -1"
-            :title="st.noteZh ? t('选御三家界面按 Esc 键触发隐藏领取', 'Press Esc on starter selection to unlock') : monName(st.id)"
+            :title="starterOptionTitle(st)"
             @click="selectStarter(st.id)"
           >
             <img class="setup-sprite" :src="spriteUrl(st.id)" alt="" width="42" height="42" />

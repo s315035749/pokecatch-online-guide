@@ -18,7 +18,7 @@ const TABS: { key: MegaTabKey; zh: string; en: string; cnt?: number }[] = [
   { key: 'rules', zh: '规则总览', en: 'Rules' },
   { key: 'stones', zh: '超级石速查', en: 'Mega Stones', cnt: megaGuide.counts.regularMegas },
   { key: 'raids', zh: '团体战与晶洞', en: 'Raids & Geodes' },
-  { key: 'opals', zh: '蛋白石与形态', en: 'Opals & Forms', cnt: megaGuide.counts.totalForms },
+  { key: 'gems', zh: '至尊宝石与形态', en: 'Supreme Gems & Forms', cnt: megaGuide.counts.totalForms },
   { key: 'collection', zh: '收藏奖励', en: 'Collection' }
 ];
 
@@ -32,23 +32,24 @@ const currentToc = computed<TocItem[]>(() => {
         { id: 'sec-lifecycle', zh: '进化 / 取回 / 放生', en: 'Evolve / Revert / Release' },
         { id: 'sec-modes', zh: '14 玩法准入矩阵', en: '14-Mode Matrix' },
         { id: 'sec-dex', zh: '图鉴与异色加成', en: 'Dex & Shiny Bonus' },
-        { id: 'sec-changelog', zh: 'v0.6.0–0.6.1 变更', en: 'v0.6.0–0.6.1 Notes' }
+        { id: 'sec-changelog', zh: 'v0.6.0–0.6.21 变更', en: 'v0.6.0–0.6.21 Notes' }
       ];
     case 'stones':
       return [
         { id: 'sec-stone-finder', zh: '搜索与筛选', en: 'Search & Filter' },
+        { id: 'sec-multi-farm', zh: '多石同图连刷', en: 'Multi-Stone Routes', badge: megaGuide.multiStoneRoutes.length },
         { id: 'sec-stone-list', zh: '超级石清单', en: 'Stone Directory', badge: `${filteredStones.value.length}/${megaGuide.counts.regularMegas}` }
       ];
     case 'raids':
       return [
         { id: 'sec-legend-raids', zh: '周二传说超级团体战', en: 'Tuesday Legendary Raids', badge: megaGuide.counts.legendRaids },
         { id: 'sec-chapter-raids', zh: '章节天气超级团体战', en: 'Chapter Mega Raids', badge: megaGuide.counts.chapterRaids },
-        { id: 'sec-geode-shop', zh: '地下超级晶洞与柜台', en: 'Mega Geode & Shop' },
+        { id: 'sec-geode-shop', zh: '地下至尊晶洞', en: 'Supreme Geode' },
         { id: 'sec-coin-pusher', zh: '密阿雷推币机', en: 'Coin Pusher' }
       ];
-    case 'opals':
+    case 'gems':
       return [
-        { id: 'sec-opal-sources', zh: '蛋白石 4 大来源', en: 'Opal Sources' },
+        { id: 'sec-gem-sources', zh: '至尊宝石 2 大来源', en: '2 Supreme Gem Sources' },
         { id: 'sec-rank-table', zh: 'R1–R5 升阶与倍率', en: 'Rank 1–5 Scaling' },
         { id: 'sec-form-diffs', zh: '50 形态变化速查', en: '50 Form Changes', badge: filteredForms.value.length }
       ];
@@ -147,15 +148,15 @@ const UNLOCK_STEPS = [
     step: 3,
     titleZh: '联盟前分区限制',
     titleEn: 'Pre-League Region Lock',
-    descZh: '通关卡洛斯联盟前，卡洛斯获得的超级石仅可用于卡洛斯侧的 Rank 0 宝可梦。',
-    descEn: 'Until the Kalos League is cleared, Kalos Mega Stones only work on Kalos-side Rank 0 Pokémon.'
+    descZh: '通关卡洛斯联盟前，卡洛斯超级石仅用于卡洛斯侧宝可梦，已升阶个体可直接进化并保留等阶。',
+    descEn: 'Until the Kalos League is cleared, Kalos Mega Stones only work on Kalos-side Pokémon (ranked Pokémon can Mega Evolve and keep their rank).'
   },
   {
     step: 4,
     titleZh: '通关卡洛斯联盟全解禁',
     titleEn: 'Post-League Full Unlock',
-    descZh: '解除跨区隔离，同时开放其余 80 槽超级石渠道、晶洞 5% 掉石与周二传说超级团体战。',
-    descEn: 'Lifts region separation and unlocks the remaining 80 stone slots, 5% Geode stone drops, and Tuesday Legendary Mega Raids.'
+    descZh: '解除跨区隔离，同时开放其余 80 槽超级石渠道、至尊晶洞 10% 掉石与周二传说超级团体战。',
+    descEn: 'Lifts region separation and unlocks the remaining 80 stone slots, 10% Supreme Geode stone drops, and Tuesday Legendary Mega Raids.'
   }
 ];
 
@@ -327,8 +328,8 @@ const MODE_RULES: ModeRule[] = [
     tone: 'neutral',
     optZh: '启用时支持',
     optEn: 'Yes when active',
-    noteZh: 'v0.6.1 中 CONFIG.EVENT.ENABLED = false。',
-    noteEn: 'CONFIG.EVENT.ENABLED = false in v0.6.1.'
+    noteZh: 'v0.6.21 中 CONFIG.EVENT.ENABLED = false。',
+    noteEn: 'CONFIG.EVENT.ENABLED = false in v0.6.21.'
   },
   {
     modeZh: '培育屋',
@@ -368,7 +369,7 @@ const STONE_CATS: { key: StoneCategoryFilter; zh: string; en: string }[] = [
   { key: 'chapter_raid', zh: '章节团体战', en: 'Chapter Raids' },
   { key: 'spot', zh: '带队拾取', en: 'Team Spots' },
   { key: 'wild', zh: '野怪掉落', en: 'Wild Drops' },
-  { key: 'geode', zh: '地下超级晶洞', en: 'Mega Geode' },
+  { key: 'geode', zh: '地下至尊晶洞', en: 'Supreme Geode' },
   { key: 'casino', zh: '游戏城推币机', en: 'Coin Pusher' }
 ];
 const STONE_CAT_KEYS = new Set<string>(STONE_CATS.map((c) => c.key));
@@ -481,33 +482,37 @@ const filteredChapterRaids = computed(() => {
 
 const LEGEND_TIERS = [
   { tier: 'I', zh: '直获普通 Lv.100 形态', en: 'Direct Normal Lv.100 Form', tone: 'brand' },
-  { tier: 'II', zh: '主属性蛋白石 ×1', en: 'Primary Type Opal ×1', tone: 'neutral' },
+  { tier: 'II', zh: '主属性至尊宝石 ×1', en: 'Primary Supreme Gem ×1', tone: 'neutral' },
   { tier: 'III', zh: '专属动态相框', en: 'Animated Frame', tone: 'purple' },
-  { tier: 'IV', zh: '主属性蛋白石 ×1', en: 'Primary Type Opal ×1', tone: 'neutral' },
-  { tier: 'V', zh: '副属性蛋白石 ×1 + 开 ✦', en: 'Secondary Opal ×1 + Unlock ✦', tone: 'ok' },
+  { tier: 'IV', zh: '主属性至尊宝石 ×1', en: 'Primary Supreme Gem ×1', tone: 'neutral' },
+  { tier: 'V', zh: '副属性至尊宝石 ×1 + 开 ✦', en: 'Secondary Supreme Gem ×1 + Unlock ✦', tone: 'ok' },
   { tier: '✦', zh: '异色 1% 捕获（无保底）', en: '1% Shiny Catch (No Pity)', tone: 'warn' }
 ];
 
-// --- Tab 4: Opals & Forms ---
-type FormFilterKey = 'all' | 'type_changed' | 'stat_drop' | 'move_diff' | 'legend';
+// --- Tab 4: Supreme Gems & Forms ---
+type FormFilterKey = 'all' | 'supreme' | 'rare' | 'uncommon' | 'type_changed' | 'stat_drop' | 'move_diff';
 const formFilter = ref<FormFilterKey>('all');
 const formQuery = ref('');
 
 const FORM_FILTERS: { key: FormFilterKey; zh: string; en: string; cnt: number }[] = [
   { key: 'all', zh: '全部形态', en: 'All Forms', cnt: megaGuide.counts.totalForms },
+  { key: 'supreme', zh: '至尊（传说／原始）', en: 'Supreme (Legend/Primal)', cnt: megaGuide.counts.supremeForms },
+  { key: 'rare', zh: '稀有', en: 'Rare', cnt: megaGuide.counts.rareForms },
+  { key: 'uncommon', zh: '罕见', en: 'Uncommon', cnt: megaGuide.counts.uncommonForms },
   { key: 'type_changed', zh: '属性变化', en: 'Type Changed', cnt: megaGuide.counts.typeChanged },
   { key: 'stat_drop', zh: '能力降档', en: 'Stat Drops', cnt: megaGuide.counts.statDrop },
-  { key: 'move_diff', zh: '招式增减', en: 'Move Changes', cnt: megaGuide.counts.moveDiff },
-  { key: 'legend', zh: '传说／原始', en: 'Legend / Primal', cnt: megaGuide.counts.legendRaids }
+  { key: 'move_diff', zh: '招式增减', en: 'Move Changes', cnt: megaGuide.counts.moveDiff }
 ];
 
 const filteredForms = computed(() => {
   const q = normalizeQuery(formQuery.value);
   return megaGuide.forms.filter((f) => {
+    if (formFilter.value === 'supreme' && f.rarity !== 'supreme') return false;
+    if (formFilter.value === 'rare' && f.rarity !== 'rare') return false;
+    if (formFilter.value === 'uncommon' && f.rarity !== 'uncommon') return false;
     if (formFilter.value === 'type_changed' && !f.typeChanged) return false;
     if (formFilter.value === 'stat_drop' && !f.hasStatDrop) return false;
     if (formFilter.value === 'move_diff' && !f.hasMoveDiff) return false;
-    if (formFilter.value === 'legend' && f.kind !== 'legend') return false;
     if (!q) return true;
     const hay = normalizeQuery(
       [
@@ -515,6 +520,10 @@ const filteredForms = computed(() => {
         f.nameEn,
         f.baseNameZh,
         f.baseNameEn,
+        f.rarityZh,
+        f.rarityEn,
+        f.rankGemZh,
+        f.rankGemEn,
         ...f.types.map((tp) => typeName(tp)),
         ...f.movesAdded.map((m) => `${m.zh} ${m.en}`),
         ...f.movesRemoved.map((m) => `${m.zh} ${m.en}`)
@@ -602,8 +611,8 @@ function fmtDiff(v: number): string {
             <div class="pc-kpi-val">{{ megaGuide.counts.legendRaids }}</div>
           </div>
           <div class="pc-kpi">
-            <div class="pc-kpi-label">{{ t('蛋白石属性池', 'Opal Type Pool') }}</div>
-            <div class="pc-kpi-val">18</div>
+            <div class="pc-kpi-label">{{ t('至尊宝石属性池', 'Supreme Gem Types') }}</div>
+            <div class="pc-kpi-val">{{ megaGuide.mechanics.supremeGemTypes.length }}</div>
           </div>
         </div>
         <div class="mega-hero-actions">
@@ -639,35 +648,35 @@ function fmtDiff(v: number): string {
           <span>{{ t('2. 超级进化、取回超级石与放生规则', '2. Mega Evolve, Take Back Stone & Release') }}</span>
         </div>
 
-        <div class="mega-alert danger">
-          <strong>{{ t('警告：', 'Warning: ') }}</strong>
-          <span>{{ t('对超级进化使用蛋白石升阶（R1 及以上）后，该个体会永久锁定超级石，无法再执行“取回超级石”。投入蛋白石前先确认属性与招式变化。', 'Once a Mega Pokémon is ranked up with Opals (Rank 1+), its Mega Stone is permanently locked and cannot be taken back. Check type and move changes before ranking up.') }}</span>
+        <div class="mega-alert ok">
+          <strong>{{ t('说明（v0.6.2 双向保阶与稀有度拆轨）：', 'Note (v0.6.2 Rank Preservation & Rarity Split): ') }}</strong>
+          <span>{{ t('已升阶宝可梦可直接超级进化并保留等阶；非传说 Mega 升阶后也可“取回超级石”并保留等阶。42 只非传说 Mega 按各自稀有度（罕见／稀有）用常规宝石升阶；仅 8 只传说／原始 Mega 为“至尊”并用至尊宝石。', 'Ranked Pokémon can now Mega Evolve directly and keep their rank, and ranked non-legendary Megas can still "Take back the Mega Stone" while keeping their rank. All 42 non-legendary Megas use regular Uncommon/Rare Gems; only the 8 Legendary/Primal Megas belong to Supreme rarity and use Supreme Gems.') }}</span>
         </div>
 
         <div class="mega-tri-grid">
           <div class="mega-info-card">
             <div class="mega-card-head">
               <strong>{{ t('超级进化', 'Mega Evolve') }}</strong>
-              <span class="pc-badge pc-badge-ok">{{ t('永久转化', 'Permanent') }}</span>
+              <span class="pc-badge pc-badge-ok">{{ t('保留等阶', 'Keeps Rank') }}</span>
             </div>
             <ul class="mega-list">
-              <li>{{ t('须为对应基础种且 Rank 0，普通石配普通、异色石配异色。', 'Requires exact base species at Rank 0; normal stone for normal, shiny stone for shiny.') }}</li>
+              <li>{{ t('须为对应基础种（任意等阶均可直接进化并保留 Rank）；普通石配普通、异色石配异色。', 'Requires exact base species at any rank (preserves current Rank); normal stone for normal, shiny stone for shiny.') }}</li>
               <li>{{ t('在培育屋、地下远征、交易／寄售中或已持有同形态同色时不可进化。', 'Blocked while in Day Care, Underground, trade/market, or if you already own that same form and color.') }}</li>
-              <li>{{ t('保留等级、XP、口味、禁招、闪光、出身地区与按比例换算的当前 HP。', 'Keeps level, XP, Taste, banned moves, shiny status, origin region, and proportional HP.') }}</li>
-              <li>{{ t('v0.6.1：从超级石盒进化同样执行每队 1 Mega，自动移出队内冲突 Mega。', 'v0.6.1: Evolving from Mega Stones enforces the 1-Mega limit across active and saved teams.') }}</li>
+              <li>{{ t('保留等级、XP、等阶（Rank）、口味、禁招、闪光、出身地区与按比例换算的当前 HP。', 'Keeps level, XP, Rank, Taste, banned moves, shiny status, origin region, and proportional HP.') }}</li>
+              <li>{{ t('从超级石盒进化同样执行每队 1 Mega，自动移出队内冲突 Mega。', 'Evolving from Mega Stones enforces the 1-Mega limit across active and saved teams.') }}</li>
             </ul>
           </div>
 
           <div class="mega-info-card">
             <div class="mega-card-head">
               <strong>{{ t('取回超级石', 'Take Back Mega Stone') }}</strong>
-              <span class="pc-badge pc-badge-purple">{{ t('v0.6.1 新增', 'New in v0.6.1') }}</span>
+              <span class="pc-badge pc-badge-purple">{{ t('v0.6.2 支持带阶取回', 'Rank Kept in v0.6.2') }}</span>
             </div>
             <ul class="mega-list">
-              <li>{{ t('在 Mega 宝可梦资料卡操作，退回基础形态并返还同色超级石。', 'Reverts the Pokémon on its card to base form and returns its matching stone to your bag.') }}</li>
-              <li>{{ t('仅限 42 种超级石形态且 Rank 0；8 只周二传说直获形态不可取回。', 'Only for the 42 stone-evolved Megas at Rank 0; the 8 raid-obtained forms have no stone to take back.') }}</li>
+              <li>{{ t('在 Mega 宝可梦资料卡操作，退回基础形态并返还同色超级石，同时保留当前等阶。', 'Reverts the Pokémon on its card to base form, returns its matching stone to your bag, and preserves its current Rank.') }}</li>
+              <li>{{ t('适用于全部 42 种超级石形态（各等阶均可取回）；仅 8 只周二传说直获形态无超级石可取回。', 'Works for all 42 stone-evolved Megas at any rank; only the 8 Tuesday raid-obtained forms have no stone to take back.') }}</li>
               <li>{{ t('在培育屋、地下远征或交易中不可取回；当前在冒险队内允许直接取回。', 'Blocked in Day Care, Underground, or trade; allowed while inside your adventure party.') }}</li>
-              <li>{{ t('保留等级、XP、口味、禁招、闪光及已登记的 Mega 图鉴。', 'Preserves level, XP, Taste, banned moves, shiny status, and Mega Pokédex registration.') }}</li>
+              <li>{{ t('保留等级、XP、等阶、口味、禁招、闪光及已登记的 Mega 图鉴。', 'Preserves level, XP, Rank, Taste, banned moves, shiny status, and Mega Pokédex registration.') }}</li>
             </ul>
           </div>
 
@@ -680,7 +689,7 @@ function fmtDiff(v: number): string {
               <li>{{ t('放生非传说 Mega（含已升阶个体）后，同色超级石自动返还至可用库存。', 'Releasing a non-legendary Mega (even if ranked) refunds its matching Mega Stone.') }}</li>
               <li>{{ t('旧档历史放生记录在重新加载游戏时由系统自动核对补发。', 'Historically released Megas are reconciled and refunded automatically on load.') }}</li>
               <li>{{ t('抵达卡洛斯后，每个可用的非传说 Mega 形态为其家族额外增加 +1 容量（喷火龙 X/Y 共 +2）。', 'In Kalos, each available non-legendary Mega adds +1 family storage slot (+2 for Charizard X/Y).') }}</li>
-              <li>{{ t('可保留原有高阶基础种，再另练一只 Rank 0 用于超级进化。', 'You can keep an existing ranked base Pokémon and Mega Evolve a fresh Rank 0 copy.') }}</li>
+              <li>{{ t('既可直接对已有高阶基础种超级进化并保阶，也可利用额外家族位同时保留基础种与 Mega 形态。', 'You can either Mega Evolve an already-ranked base Pokémon directly (keeping its rank) or use the extra family slot to keep both base and Mega forms.') }}</li>
             </ul>
           </div>
         </div>
@@ -735,8 +744,8 @@ function fmtDiff(v: number): string {
               {{ t('拥有某基础种的异色 Mega 登记，即视同点亮原基础种在原地区的异色图鉴格。', 'Registering a Shiny Mega credits its base species in that base species’ regional Shiny Dex.') }}
             </li>
             <li>
-              <strong>{{ t('异色加成固定读卡洛斯：', 'Shiny combat bonus reads Kalos: ') }}</strong>
-              {{ t('全部 50 只 Mega 图鉴归属卡洛斯。异色 Mega 战斗全属性加成按卡洛斯异色图鉴计算，每满 10% 加 2%，上限 +20%。', 'All 50 Megas belong to Kalos for dex bonus. Regardless of origin region, a Shiny Mega’s stat bonus uses your Kalos Shiny Dex (+2% per 10%, up to +20%).') }}
+              <strong>{{ t('异色加成按基础种原地区计算（v0.6.21）：', 'Shiny combat bonus reads base species’ region (v0.6.21): ') }}</strong>
+              {{ t('开启卡洛斯后，各 Mega 归入基础种所属地区并紧随基础种排列。异色 Mega 战斗全属性加成读基础种原地区异色图鉴，每满 10% 加 2%（上限 +20%）；如异色超级喷火龙读关都、异色超级巨金怪读丰缘、异色超级蒂安希读卡洛斯。', 'Once Kalos opens, each Mega sits right after its base species in that species’ regional Pokédex. A Shiny Mega’s stat bonus uses its base species’ regional Shiny Dex (+2% per 10%, up to +20%; e.g., Kanto for Shiny Mega Charizard, Hoenn for Shiny Mega Metagross, Kalos for Shiny Mega Diancie).') }}
             </li>
             <li>
               <strong>{{ t('副本特例：', 'Mode notes: ') }}</strong>
@@ -747,20 +756,28 @@ function fmtDiff(v: number): string {
 
         <section id="sec-changelog" class="pc-panel mega-sec">
           <div class="pc-section-title">
-            <span>{{ t('5. v0.6.0 → v0.6.1 核心变动核实', '5. v0.6.0 → v0.6.1 Key Changes') }}</span>
+            <span>{{ t('5. v0.6.0 → v0.6.21 核心变动核实', '5. v0.6.0 → v0.6.21 Key Changes') }}</span>
           </div>
           <ul class="mega-list">
             <li>
               <span class="pc-badge pc-badge-neutral">v0.6.0</span>
-              {{ t('开放卡洛斯地区与超级石盒。上线 42 种双色超级石、8 只周二传说团体战、章节超级团体战与超级晶洞。', 'Added Kalos, Mega Stone case, 42 dual-color stones, 8 Tuesday Legendary Mega Raids, chapter Mega Raids, and Mega Geode.') }}
+              {{ t('开放卡洛斯地区与超级石盒。上线 42 种双色超级石、8 只周二传说团体战、章节超级团体战与地下 150F+ 第 5 档晶洞。', 'Added Kalos, Mega Stone case, 42 dual-color stones, 8 Tuesday Legendary Mega Raids, chapter Mega Raids, and 150F+ Tier-5 Geodes.') }}
             </li>
             <li>
-              <span class="pc-badge pc-badge-purple">v0.6.01</span>
-              {{ t('修复整条进化链招式继承。新增放生返石、旧档补发、3 传说宝石合 1 蛋白石、联盟前限区与多余喷火龙石回收。', 'Fixed full-line move inheritance; added release refunds, 3 Legendary Gems → 1 Opal fusion, pre-League stone side lock, and duplicate Charizardite cleanup.') }}
+              <span class="pc-badge pc-badge-neutral">v0.6.01</span>
+              {{ t('修复整条进化链招式继承。新增放生返石、旧档补发、高阶宝石合成（v0.6.2 暂撤）、联盟前限区与多余喷火龙石回收。', 'Fixed full-line move inheritance; added release refunds, high-tier gem fusion (temporarily removed in v0.6.2), pre-League stone side lock, and duplicate Charizardite cleanup.') }}
             </li>
             <li>
-              <span class="pc-badge pc-badge-ok">v0.6.1</span>
-              {{ t('新增 R0“取回超级石”与柜台 5,000 碎片蛋白石。石盒进化执行 1 Mega 限制，超级大嘴娃／班基拉斯改为必胜首领，并修复呆壳兽贴图与远征异色加成。', 'Added Rank 0 "Take back the Mega Stone", 1-Mega enforcement from Mega Stones, 5,000-Shard Opal counter offers, mandatory Mega Mawile/Tyranitar boss rules, Mega Slowbro sprite, and Underground shiny bonus.') }}
+              <span class="pc-badge pc-badge-neutral">v0.6.1</span>
+              {{ t('新增“取回超级石”与柜台 5,000 碎片高阶宝石（v0.6.21 暂撤）。石盒进化执行 1 Mega 限制，超级大嘴娃／班基拉斯改为必胜首领，并修复呆壳兽贴图与远征异色加成。', 'Added "Take back the Mega Stone", 1-Mega enforcement from Mega Stones, 5,000-Shard high-tier counter offers (removed in v0.6.21), mandatory Mega Mawile/Tyranitar boss rules, Mega Slowbro sprite, and Underground shiny bonus.') }}
+            </li>
+            <li>
+              <span class="pc-badge pc-badge-purple">v0.6.2</span>
+              {{ t('支持带阶双向进化与取回超级石。新增“至尊”稀有度：仅 8 只传说／原始 Mega 消耗 9 属性至尊宝石，42 只非传说 Mega 改用常规宝石并退还历史投入。更名至尊宝石与至尊晶洞，移除 3 传说宝石合成。章节团体战掉石 5%→3%，6 颗野外石下调，至尊晶洞权重 1/4 但掉石 5%→10%，差不多娃娃进化石 100→25 蛋。', 'Enabled rank-preserving bidirectional Mega Evolve & Take Back Stone; added Supreme rarity (only the 8 Legendary/Primal Megas use 9-type Supreme Gems; the 42 non-legendary Megas use regular gems with past gem refunds); renamed Supreme Gem / Supreme Geode and removed 3-Legendary-Gem fusion; chapter raid drop 5%→3%, 6 wild stone drops lowered, Supreme Geode weight cut to 1/4 with stone drop raised 5%→10%, and Audinite lowered 100→25 eggs.') }}
+            </li>
+            <li>
+              <span class="pc-badge pc-badge-ok">v0.6.21</span>
+              {{ t('异色 Mega 战斗加成与图鉴排布改归基础种原地区（紧随基础种之后）。章节天气超级团体战支持离线推进，天气结束后剩余时间回原章节继续。地下柜台暂撤至尊宝石；修复远征带阶 Mega 归零。差不多娃娃单独配百变怪恢复产自己蛋，仅同屋有其他亲代时照看孵蛋。9 只基础种升档，与对应 Mega 稀有度统一。', 'Shiny Mega combat bonus and Pokédex placement now follow the base species’ region (listed right after their base form). Chapter weather Mega Raids progress offline and resume the origin chapter after weather ends. Removed Supreme Gems from the Underground Counter and fixed ranked Megas resetting in expeditions. Audino alone with Ditto lays its own eggs again (watches over births only with another parent). Raised 9 base species to match their Megas’ rarities.') }}
             </li>
           </ul>
         </section>
@@ -812,12 +829,12 @@ function fmtDiff(v: number): string {
           <summary>{{ t('双色分流规则说明（普通石 vs 异色石）', 'Normal vs. Shiny Stone Distribution Rules') }}</summary>
           <ul class="mega-list" style="margin-top: 6px;">
             <li>
-              <strong>{{ t('缺色 90 / 10 补齐（野怪、带队拾取、推币机、超级晶洞）：', '90 / 10 Missing-Color Fill (Wild, Spots, Coin Pusher, Geodes): ') }}</strong>
+              <strong>{{ t('缺色 90 / 10 补齐（野怪、带队拾取、推币机、至尊晶洞）：', '90 / 10 Missing-Color Fill (Wild, Spots, Coin Pusher, Supreme Geodes): ') }}</strong>
               {{ t('两色都缺时 90% 出普通石、10% 出异色石；已有一色时下次必定出另一色；两色集齐后移出候选。与野怪或队员是否异色无关。', 'When missing both colors: 90% Normal / 10% Shiny. Owning one guarantees the other next; owning both removes it from the pool. Independent of foe/team shininess.') }}
             </li>
             <li>
               <strong>{{ t('首领颜色直掉（旧地区 9 场章节天气团体战）：', 'Boss-Color Drop (9 Chapter Weather Raids): ') }}</strong>
-              {{ t('每场独立 10% 刷出异色首领，胜后 5% 掉同色石（双缺时每胜普通 4.5%、异色 0.5%）。抽到已拥有颜色作废，不会转为另一色。', 'Each battle rolls 10% shiny boss; winning has a 5% chance to drop that boss’s color (4.5% normal / 0.5% shiny when missing both). Duplicate colors are discarded.') }}
+              {{ t('每场独立 10% 刷出异色首领，胜后 3% 掉同色石（双缺时每胜普通 2.7%、异色 0.3%）。抽到已拥有颜色作废，不会转为另一色。', 'Each battle rolls 10% shiny boss; winning has a 3% chance to drop that boss’s color (2.7% normal / 0.3% shiny when missing both). Duplicate colors are discarded.') }}
             </li>
             <li>
               <strong>{{ t('精确分色（剧情、可尔妮、R5 升阶、对战塔、培育屋）：', 'Exact Color Split (Story, Korrina, Rank 5, Tower, Day Care): ') }}</strong>
@@ -825,6 +842,113 @@ function fmtDiff(v: number): string {
             </li>
           </ul>
         </details>
+      </section>
+
+      <!-- 多石同图连刷速查（全 102 章自动核算可同时刷取 2–3 种超级石的最优章节） -->
+      <section id="sec-multi-farm" class="pc-panel mega-sec">
+        <div class="pc-section-title">
+          <span>{{ t('多石同图连刷推荐（一章同时刷 2–3 种超级石）', 'Multi-Stone Farming Routes (2–3 Stones per Chapter)') }}</span>
+          <span class="pc-meta">{{ t('最高单轮同刷 3 石 · 均需通关卡洛斯联盟', 'Up to 3 stones/loop · Post-Kalos League') }}</span>
+        </div>
+
+        <div class="pc-table-wrap">
+          <table class="pc-table mega-multi-table">
+            <thead>
+              <tr>
+                <th>{{ t('章节', 'Chapter') }}</th>
+                <th>{{ t('同刷上限', 'Max') }}</th>
+                <th>{{ t('生效条件与同步产出', 'Active Window & Stones') }}</th>
+                <th>{{ t('推荐树果', 'Berry') }}</th>
+                <th>{{ t('实战要点 / 同章团体战', 'Notes & Chapter Raid') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in megaGuide.multiStoneRoutes" :key="r.chapter">
+                <td class="mega-nowrap">
+                  <div><strong>Ch.{{ r.chapter }} {{ isEn ? r.regionEn : r.regionZh }}</strong></div>
+                  <div class="pc-meta">{{ isEn ? r.chapterNameEn : r.chapterNameZh }} · {{ tf('{n} 战/轮', '{n} fights/loop', { n: r.totalBattles }) }}</div>
+                </td>
+                <td class="mega-nowrap">
+                  <span class="pc-badge" :class="r.maxStones >= 3 ? 'pc-badge-ok' : 'pc-badge-purple'">
+                    {{ tf('{n} 石同刷', '{n} Stones', { n: r.maxStones }) }}
+                  </span>
+                </td>
+                <td>
+                  <div v-for="(w, wi) in r.windows" :key="wi" class="mega-multi-win">
+                    <span class="pc-tag mega-multi-cond">{{ isEn ? w.condEn : w.condZh }}</span>
+                    <div class="mega-multi-stones">
+                      <span v-for="st in w.stones" :key="st.key" class="mega-multi-item">
+                        <PokemonSlot
+                          :id="st.megaId"
+                          :name="isEn ? st.stoneEn : st.stoneZh"
+                          variant="mini"
+                        />
+                        <span class="pc-meta">
+                          {{ isEn ? st.nodeEn : st.nodeZh }} ·
+                          <template v-if="st.kind === 'wild'">
+                            <template v-if="st.berryExpDropPct != null && st.berryExpDropPct !== st.expDropPct">
+                              {{ st.expDropPct ?? 0 }}% → <strong :class="st.berryExpDropPct > (st.expDropPct ?? 0) ? 'mega-berry-lift' : ''">{{ st.berryExpDropPct }}%</strong>{{ t('/轮', '/loop') }}
+                            </template>
+                            <template v-else>
+                              {{ tf('{p}%/轮', '{p}%/loop', { p: st.expDropPct ?? 0 }) }}
+                            </template><template v-if="st.shared">{{ t('（X/Y 共享）', ' (X/Y shared)') }}</template>
+                          </template>
+                          <template v-else>
+                            {{ tf('带 {team} 拾取 1%', 'Bring {team} (1% spot)', { team: (isEn ? st.teamEn : st.teamZh)?.join('+') || '' }) }}
+                          </template>
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                </td>
+                <td class="mega-multi-berry">
+                  <div class="mega-berry-head">
+                    <span class="pc-rarity-pill" :class="`is-${r.recommendedBerry.rarity}`">
+                      <span class="pc-rarity-dot" aria-hidden="true"></span>
+                      {{ isEn ? r.recommendedBerry.en : r.recommendedBerry.zh }} · {{ isEn ? r.recommendedBerry.effectEn : r.recommendedBerry.effectZh }}
+                    </span>
+                    <span v-if="r.recommendedBerry.liftPct > 0" class="pc-badge pc-badge-ok">
+                      +{{ r.recommendedBerry.liftPct }}%
+                    </span>
+                  </div>
+                  <div v-if="r.recommendedBerry.conditionalZh" class="pc-meta" style="margin-top: 4px;">
+                    {{ isEn ? r.recommendedBerry.conditionalEn : r.recommendedBerry.conditionalZh }}
+                  </div>
+                  <div v-if="r.recommendedBerry.alt" class="pc-meta" style="margin-top: 4px;">
+                    {{ tf('{cond}可换：{berry}', '{cond}: switch to {berry}', {
+                      cond: isEn ? r.recommendedBerry.alt.condEn : r.recommendedBerry.alt.condZh,
+                      berry: isEn ? r.recommendedBerry.alt.en : r.recommendedBerry.alt.zh
+                    }) }}
+                  </div>
+                  <div class="mega-berry-note">{{ isEn ? r.recommendedBerry.noteEn : r.recommendedBerry.noteZh }}</div>
+                </td>
+                <td class="mega-multi-note">
+                  <div>{{ isEn ? r.noteEn : r.noteZh }}</div>
+                  <div v-if="r.chapterRaids.length" class="mega-multi-raids">
+                    <span v-for="cr in r.chapterRaids" :key="cr.key" class="pc-badge pc-badge-warn">
+                      {{ tf('同章团体战：{stone}（{w}）', 'Raid: {stone} ({w})', { stone: isEn ? cr.stoneEn : cr.stoneZh, w: isEn ? cr.weatherEn : cr.weatherZh }) }}
+                    </span>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <ul class="mega-list" style="margin-top: 10px;">
+          <li>
+            <strong>{{ t('树果生效边界：', 'Berry scope: ') }}</strong>
+            {{ t('树果不直接提高掉石率或 10% 异色石概率，仅通过改变野生遇敌权重提速；星桃果（异色 ×2）对异色超级石无效，榴石果（群战 ×2）为负收益（群战仅最后 1 只判 1 次掉石，拉长单轮耗时）。', 'Berries never raise drop rates or the 10% shiny stone roll—they only shift wild encounter weights. Starf Berry (Shiny ×2) does not affect shiny Mega Stones, and Pomeg Berry (Horde ×2) slows farming because a horde rolls Mega.drop only once on the final KO.') }}
+          </li>
+          <li>
+            <strong>{{ t('注意（Ch.102 朋友狩猎不能多石同刷）：', 'Caution (Ch.102 Friend Safari cannot multi-farm): ') }}</strong>
+            {{ t('朋友狩猎场按每日单属性轮换，幼基拉斯／沙基拉斯（岩／地）与大嘴娃（钢／妖精）不会同日刷新；戴鲁比在此仅白天出现，无法满足黑鲁加进化石的夜晚条件。', 'Friend Safari rotates one type per day, so Larvitar/Pupitar (Rock/Ground) and Mawile (Steel/Fairy) never spawn on the same day; Houndour only spawns during daytime there, so Houndoominite (Night) cannot drop.') }}
+          </li>
+          <li>
+            <strong>{{ t('说明（Ch.39 送神山山顶双拾取顺序）：', 'Note (Ch.39 Mt. Pyre dual-spot priority): ') }}</strong>
+            {{ t('夜雾同时携带恰雷姆与诅咒娃娃时，系统先判恰雷姆进化石；待其出点等待拾取或双色集齐后，才会轮到诅咒娃娃进化石。', 'On Foggy Nights with Medicham and Banette, Medichamite rolls first; Banettite rolls once Medichamite is waiting on the ground or both colors are owned.') }}
+          </li>
+        </ul>
       </section>
 
       <section id="sec-stone-list" class="mega-sec">
@@ -837,6 +961,9 @@ function fmtDiff(v: number): string {
           <div class="mega-group-head">
             <h2 class="mega-group-title">{{ t(group.zh, group.en) }}</h2>
             <span class="pc-badge pc-badge-neutral">{{ group.items.length }}</span>
+            <span v-if="group.key === 'story'" class="pc-meta">
+              {{ t('单档必得 4 颗（Ch.86 关都御三家四选一，其余 3 颗须野生 1% 刷取）', '4 guaranteed per save (pick 1 of 4 Kanto starters in Ch.86; other 3 are 1% wild drops)') }}
+            </span>
           </div>
 
           <div class="mega-stone-grid">
@@ -934,9 +1061,9 @@ function fmtDiff(v: number): string {
                 <th>{{ t('首领', 'Boss') }}</th>
                 <th>{{ t('场地与天气', 'Zone & Weather') }}</th>
                 <th>{{ t('满怒招式', 'Rage Move') }}</th>
-                <th>{{ t('蛋白石 (II·IV→V)', 'Opals (II·IV→V)') }}</th>
+                <th>{{ t('至尊宝石 (II·IV→V)', 'Supreme Gems (II·IV→V)') }}</th>
                 <th>{{ t('I / V / ✦ 阶 HP', 'I / V / ✦ HP') }}</th>
-                <th>{{ t('预览排期*', 'Preview*') }}</th>
+                <th>{{ t('本地兜底排期*', 'Fallback Date*') }}</th>
                 <th>{{ t('配队', 'Teams') }}</th>
               </tr>
             </thead>
@@ -957,9 +1084,9 @@ function fmtDiff(v: number): string {
                 </td>
                 <td class="mega-nowrap">{{ isEn ? b.burstEn : b.burstZh }}</td>
                 <td class="mega-nowrap">
-                  <span class="pc-type-pill" :data-type="b.opalMain" :style="typeStyle(b.opalMain)">{{ typeName(b.opalMain) }}</span>
+                  <span class="pc-type-pill" :data-type="b.gemMain" :style="typeStyle(b.gemMain)">{{ typeName(b.gemMain) }}</span>
                   <span class="mega-arrow">→</span>
-                  <span class="pc-type-pill" :data-type="b.opalSub" :style="typeStyle(b.opalSub)">{{ typeName(b.opalSub) }}</span>
+                  <span class="pc-type-pill" :data-type="b.gemSub" :style="typeStyle(b.gemSub)">{{ typeName(b.gemSub) }}</span>
                 </td>
                 <td class="pc-num">
                   {{ fmtNum(b.hps[1]) }} / {{ fmtNum(b.hps[5]) }} / <strong>{{ fmtNum(b.hps.chroma) }}</strong>
@@ -978,15 +1105,19 @@ function fmtDiff(v: number): string {
           </table>
         </div>
 
+        <p class="pc-meta" style="margin: 8px 0 0;">
+          {{ t('*正式服每周首领由服务器 RPC（mega_week）决定，表中日期仅按本地 2026-12-01 锚点公式推算兜底，实际轮换以游戏内为准。', '*Live weekly bosses are determined by the server mega_week RPC; dates above are local 2026-12-01 anchor fallback estimates only.') }}
+        </p>
+
         <details class="pc-details">
-          <summary>{{ t('排期口径说明与 v0.6.1 ✦ 阶已知问题', 'Rotation Source & Known v0.6.1 ✦ Bug') }}</summary>
+          <summary>{{ t('排期口径说明与 ✦ 阶已知问题', 'Rotation Source & Known ✦ Bug') }}</summary>
           <ul class="mega-list" style="margin-top: 6px;">
             <li>
               <strong>{{ t('说明：', 'Note: ') }}</strong>
               {{ t('官方公告首场为 2026-12-15。正式服每周首领由服务器 RPC（mega_week）决定。表中“预览排期*”按本地 2026-12-01 锚点推算，实际轮换以游戏内为准。', 'Official launch date is 2026-12-15. Live weekly bosses are determined by the server mega_week RPC; preview dates follow the local 2026-12-01 anchor rotation formula.') }}
             </li>
             <li>
-              <strong>{{ t('注意（v0.6.1 客户端已知缺陷）：', 'Caution (Known v0.6.1 Client Bug): ') }}</strong>
+              <strong>{{ t('注意（v0.6.1–0.6.21 客户端已知缺陷）：', 'Caution (Known v0.6.1–0.6.21 Client Bug): ') }}</strong>
               {{ t('新存档击败 V 阶后直接进入 ✦ 捕获战，此时未初始化 S.elite[id].cx。捕获成功会入仓，但不记录次数，也不关闭 ✦ 入口。', 'On fresh saves after Elite V, chromaStage jumps to 2 without initializing S.elite[id].cx; catching the shiny adds it to storage but does not record tries/caught or close the ✦ entry.') }}
             </li>
           </ul>
@@ -997,13 +1128,13 @@ function fmtDiff(v: number): string {
       <section id="sec-chapter-raids" class="pc-panel mega-sec">
         <div class="pc-section-title">
           <span>{{ t('2. 章节天气超级团体战（9 场）与可尔妮异色战（1 场）', '2. Chapter Weather Mega Raids (9) & Korrina Shiny Battle (1)') }}</span>
-          <span class="pc-meta">{{ t('通关卡洛斯联盟后开启 · Lv.100 六槽不可捕捉', 'Post-Kalos League · Lv.100 6-slot uncatchable') }}</span>
+          <span class="pc-meta">{{ t('通关卡洛斯联盟后开启 · Lv.100 六槽不可捕捉 · 支持离线推进', 'Post-Kalos League · Lv.100 6-slot uncatchable · Offline progress supported') }}</span>
         </div>
 
         <div class="mega-dual-alerts">
           <div class="mega-alert warn">
-            <strong>{{ t('注意（小时窗口机制）：', 'Caution (Hourly Window): ') }}</strong>
-            <span>{{ t('7.5% 是逐小时哈希阈值，并非每场战斗概率。当前小时向前连续命中为奇数次才开窗，实际开窗率约 6.98%；窗口结束会终止进行中的战斗。', '7.5% is an hourly hash threshold (not per-battle); the raid opens only when consecutive hits are odd (~6.98% uptime). Closing the window ends active battles.') }}</span>
+            <strong>{{ t('注意（小时窗口与离线推进）：', 'Caution (Hourly Window & Offline Progress): ') }}</strong>
+            <span>{{ t('7.5% 是逐小时哈希阈值，并非每场战斗概率；当前小时向前连续命中为奇数次才开窗（实际开窗率约 6.98%）。v0.6.21 起支持离线推进；窗口或天气结束后团体战停止，剩余离线时间自动回到原章节继续。', '7.5% is an hourly hash threshold (not per-battle); the raid opens only when consecutive hits are odd (~6.98% uptime). Since v0.6.21, chapter Mega Raids progress while offline; when the window/weather ends, the raid stops and any remaining away time resumes on your origin chapter.') }}</span>
           </div>
           <div class="mega-alert ok">
             <strong>{{ t('注意（带异色压低 Boss 数值）：', 'Tip (Bring Shinies to Lower Boss Scaling): ') }}</strong>
@@ -1072,7 +1203,7 @@ function fmtDiff(v: number): string {
                     <span class="pc-meta" style="margin-left: 6px;">{{ t('固定异色首领，领后关闭', 'Guaranteed shiny; closes after drop') }}</span>
                   </template>
                   <template v-else>
-                    <span>{{ t('胜 5% 掉同色石（双缺时普通 4.5% / 异色 0.5%，重色作废）', '5% boss-color drop on win (4.5% normal / 0.5% shiny when missing both; dupes discarded)') }}</span>
+                    <span>{{ t('胜 3% 掉同色石（双缺时普通 2.7% / 异色 0.3%，重色作废）', '3% boss-color drop on win (2.7% normal / 0.3% shiny when missing both; dupes discarded)') }}</span>
                     <span v-if="r.hasIntroCutscene" class="pc-badge pc-badge-purple" style="margin-left: 6px;">{{ t('含首演过场', 'Intro Cutscene') }}</span>
                   </template>
                 </td>
@@ -1082,11 +1213,11 @@ function fmtDiff(v: number): string {
         </div>
       </section>
 
-      <!-- 3.3 地下超级晶洞与柜台 + 3.4 密阿雷游戏城推币机 -->
+      <!-- 3.3 地下至尊晶洞 + 3.4 密阿雷游戏城推币机 -->
       <div class="mega-dual-grid">
         <section id="sec-geode-shop" class="pc-panel mega-sec">
           <div class="pc-section-title">
-            <span>{{ t('3. 地下通道超级晶洞与蛋白石柜台', '3. Underground Mega Geode & Opal Counter') }}</span>
+            <span>{{ t('3. 地下通道至尊晶洞', '3. Underground Supreme Geode') }}</span>
           </div>
           <div class="pc-table-wrap" style="margin-bottom: 12px;">
             <table class="pc-table">
@@ -1099,31 +1230,19 @@ function fmtDiff(v: number): string {
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td>1–149F</td>
-                  <td class="pc-num">0</td>
-                  <td class="pc-num">0%</td>
-                  <td class="pc-num">0%</td>
-                </tr>
-                <tr>
-                  <td>150–199F</td>
-                  <td class="pc-num">0.4</td>
-                  <td class="pc-num">0.055%</td>
-                  <td class="pc-num">0.450%</td>
-                </tr>
-                <tr>
-                  <td><strong>200–1000F</strong></td>
-                  <td class="pc-num"><strong>1.2</strong></td>
-                  <td class="pc-num"><strong>0.165%</strong></td>
-                  <td class="pc-num"><strong>1.338%</strong></td>
+                <tr v-for="(gb, idx) in megaGuide.mechanics.geode4Bands" :key="gb.band">
+                  <td><strong v-if="idx === megaGuide.mechanics.geode4Bands.length - 1">{{ gb.band }}</strong><template v-else>{{ gb.band }}</template></td>
+                  <td class="pc-num"><strong v-if="idx === megaGuide.mechanics.geode4Bands.length - 1">{{ gb.weight }}</strong><template v-else>{{ gb.weight }}</template></td>
+                  <td class="pc-num"><strong v-if="idx === megaGuide.mechanics.geode4Bands.length - 1">{{ gb.wallPct ? `${gb.wallPct.toFixed(3)}%` : '0%' }}</strong><template v-else>{{ gb.wallPct ? `${gb.wallPct.toFixed(3)}%` : '0%' }}</template></td>
+                  <td class="pc-num"><strong v-if="idx === megaGuide.mechanics.geode4Bands.length - 1">{{ gb.guardPct ? `${gb.guardPct.toFixed(3)}%` : '0%' }}</strong><template v-else>{{ gb.guardPct ? `${gb.guardPct.toFixed(3)}%` : '0%' }}</template></td>
                 </tr>
               </tbody>
             </table>
           </div>
           <ul class="mega-list">
-            <li>{{ t('开启超级晶洞 100% 必得 1 枚随机 18 属性蛋白石（卡洛斯开放即掉晶洞）。', 'Opening a Mega Geode always awards 1 random 18-type Opal (geodes drop once Kalos is open).') }}</li>
-            <li>{{ t('通关卡洛斯联盟后，开洞追加独立 5% 概率。命中时从未齐的化石翼龙／大钢蛇／勾魂眼 3 石中均分抽 1 颗（90/10 缺色补齐）。', 'Post-Kalos League: adds an independent 5% roll shared evenly across incomplete Aerodactylite / Steelixite / Sablenite (90/10 color fill).') }}</li>
-            <li>{{ t('地下柜台（v0.6.1）：每枚 5,000 碎片，每 3 小时巴黎整点刷新。每轮 8 槽至多 1 枚，属性来自仓库已持有 Mega；重抽花 5,000×2^次 ₽。', 'Underground Counter (v0.6.1): 5,000 Shards each, refreshes every 3h Paris time, max 1 Opal per 8-slot shop from owned Mega types; reroll costs 5,000×2^n ₽.') }}</li>
+            <li>{{ t('开启至尊晶洞 100% 必得 1 枚随机 9 属性至尊宝石（卡洛斯开放即掉晶洞；v0.6.2 权重下调至原 1/4）。', 'Opening a Supreme Geode always awards 1 random Supreme Gem from the 9-type pool (geodes drop once Kalos is open; drop weight cut to 1/4 in v0.6.2).') }}</li>
+            <li>{{ t('通关卡洛斯联盟后，开洞追加独立 10% 概率（v0.6.2 由 5% 上调）。命中时从未齐的化石翼龙／大钢蛇／勾魂眼 3 石中均分抽 1 颗（90/10 缺色补齐）。', 'Post-Kalos League: adds an independent 10% roll (raised from 5% in v0.6.2) shared evenly across incomplete Aerodactylite / Steelixite / Sablenite (90/10 color fill).') }}</li>
+            <li>{{ t('地下柜台（v0.6.21 暂撤）：地下柜台已临时过滤 tier 4，不再刷新 5,000 碎片至尊宝石（仅售常规与传说宝石）。', 'Underground Counter (removed in v0.6.21): Tier 4 gems are temporarily filtered out of counter offers; 5,000-Shard Supreme Gems are no longer sold there.') }}</li>
           </ul>
         </section>
 
@@ -1148,14 +1267,15 @@ function fmtDiff(v: number): string {
     </template>
 
     <!-- ================================================================
-         Tab 4：蛋白石与形态变化
+         Tab 4：至尊宝石与形态变化
          ================================================================ -->
-    <template v-else-if="activeTab === 'opals'">
+    <template v-else-if="activeTab === 'gems'">
       <div class="mega-dual-grid">
-        <!-- 4.1 蛋白石 4 大来源 -->
-        <section id="sec-opal-sources" class="pc-panel mega-sec">
+        <!-- 4.1 至尊宝石 2 大来源 -->
+        <section id="sec-gem-sources" class="pc-panel mega-sec">
           <div class="pc-section-title">
-            <span>{{ t('1. 蛋白石（Opals）4 大获取渠道', '1. Four Sources of Opals') }}</span>
+            <span>{{ t('1. 至尊宝石（Supreme Gems）2 大获取渠道', '1. Two Sources of Supreme Gems') }}</span>
+            <span class="pc-meta">{{ t('仅限 9 种属性 · 专供 8 只至尊 Mega', '9 types only · 8 Supreme Megas') }}</span>
           </div>
           <div class="pc-table-wrap">
             <table class="pc-table">
@@ -1168,19 +1288,9 @@ function fmtDiff(v: number): string {
               </thead>
               <tbody>
                 <tr>
-                  <td><strong>{{ t('地下合成 (v0.6.01)', 'Gem Fusion (v0.6.01)') }}</strong></td>
-                  <td>{{ t('3 枚同属性传说宝石 → 1 枚蛋白石', '3 matching Legendary Gems → 1 Opal') }}</td>
-                  <td>{{ t('定向全 18 属性', 'Targeted (all 18)') }}</td>
-                </tr>
-                <tr>
-                  <td><strong>{{ t('地下柜台 (v0.6.1)', 'Counter Shop (v0.6.1)') }}</strong></td>
-                  <td>{{ t('5,000 碎片／枚；每 3 小时刷新，每轮至多 1 槽', '5,000 Shards; 3h refresh, max 1/offer') }}</td>
-                  <td>{{ t('当前仓库已持有 Mega 的属性', 'Owned Mega types only') }}</td>
-                </tr>
-                <tr>
-                  <td><strong>{{ t('地下超级晶洞', 'Mega Geode') }}</strong></td>
-                  <td>{{ t('150F+ 掉落，开洞必得 1 枚', 'Drops 150F+; 1 guaranteed per geode') }}</td>
-                  <td>{{ t('全 18 属性均匀随机', 'Uniform random (18)') }}</td>
+                  <td><strong>{{ t('地下至尊晶洞', 'Supreme Geode') }}</strong></td>
+                  <td>{{ t('150F+ 掉落（权重 0.1 / 0.3），开洞必得 1 枚', 'Drops 150F+ (weight 0.1 / 0.3); 1 guaranteed') }}</td>
+                  <td>{{ t('9 种至尊属性均匀随机', 'Uniform random (9 types)') }}</td>
                 </tr>
                 <tr>
                   <td><strong>{{ t('周二传说超级团体战', 'Tuesday Legend Raid') }}</strong></td>
@@ -1190,8 +1300,20 @@ function fmtDiff(v: number): string {
               </tbody>
             </table>
           </div>
+          <div class="mega-supreme-types">
+            <span class="pc-meta">{{ t('9 种至尊属性：', '9 Supreme Types: ') }}</span>
+            <span
+              v-for="tp in megaGuide.mechanics.supremeGemTypes"
+              :key="tp"
+              class="pc-type-pill"
+              :data-type="tp"
+              :style="typeStyle(tp)"
+            >
+              {{ typeName(tp) }}
+            </span>
+          </div>
           <p class="pc-meta" style="margin: 8px 0 0;">
-            {{ t('说明：稀有宝石不能向上合成传说宝石；柜台购买不移除槽位，碎片足够可一次买多枚。', 'Note: Rare Gems cannot fuse into Legendary Gems. Buying an Opal from the counter keeps its slot available for bulk purchase.') }}
+            {{ t('说明：v0.6.2 已移除“3 枚传说宝石合成 1 枚至尊宝石”（普通／罕见宝石仍可 3 合 1 升至稀有宝石）；v0.6.21 亦暂撤地下柜台 5,000 碎片至尊宝石。当前仅可经 150F+ 至尊晶洞与周二传说超级团体战获取至尊宝石；42 只非传说 Mega 均使用常规罕见／稀有宝石升阶。', 'Note: v0.6.2 removed 3-Legendary-Gem fusion into Supreme Gems (Common/Uncommon Gems still fuse 3→1 up to Rare), and v0.6.21 temporarily removed 5,000-Shard Supreme Gems from the Underground Counter. Supreme Gems currently come only from 150F+ Supreme Geodes and Tuesday Legendary Mega Raids; all 42 non-legendary Megas rank up with regular Uncommon/Rare Gems.') }}
           </p>
         </section>
 
@@ -1199,15 +1321,15 @@ function fmtDiff(v: number): string {
         <section id="sec-rank-table" class="pc-panel mega-sec">
           <div class="pc-section-title">
             <span>{{ t('2. Mega 升阶消耗与倍率（R1–R5）', '2. Mega Rank Costs & Multipliers (R1–R5)') }}</span>
-            <span class="pc-meta">{{ t('需 Lv.100，满阶共 15 枚', 'Lv.100 required · 15 Opals total') }}</span>
+            <span class="pc-meta">{{ t('需 Lv.100，满阶共 15 枚对应宝石', 'Lv.100 required · 15 tier-matching Gems total') }}</span>
           </div>
           <div class="pc-table-wrap">
             <table class="pc-table">
               <thead>
                 <tr>
                   <th>{{ t('阶位', 'Rank') }}</th>
-                  <th>{{ t('单阶蛋白石', 'Opals') }}</th>
-                  <th>{{ t('累计蛋白石', 'Total') }}</th>
+                  <th>{{ t('单阶宝石', 'Gems') }}</th>
+                  <th>{{ t('累计宝石', 'Total') }}</th>
                   <th>{{ t('全属性倍率', 'Stat Mult') }}</th>
                   <th>{{ t('升级经验倍率', 'XP Mult') }}</th>
                 </tr>
@@ -1224,7 +1346,8 @@ function fmtDiff(v: number): string {
             </table>
           </div>
           <ul class="mega-list" style="margin-top: 8px;">
-            <li>{{ t('属性按 Mega 变化后的当前属性计算，双属性可任意混付（默认优先消耗库存较多的一种）。', 'Material type uses the Mega form’s current type(s); dual-type Megas accept any mix (spends higher stock first).') }}</li>
+            <li>{{ t('稀有度分轨（v0.6.2–0.6.21）：8 只传说／原始 Mega 为“至尊”，消耗至尊宝石；42 只非传说 Mega 与各自基础种同稀有度（16 只罕见、26 只稀有；v0.6.21 已将胡地、耿鬼、暴鲤龙、电龙、大钢蛇、黑鲁加、波士可多拉升至稀有，勾魂眼、大嘴娃升至罕见），消耗对应常规宝石。', 'Rarity split (v0.6.2–0.6.21): The 8 Legendary/Primal Megas belong to Supreme rarity and use Supreme Gems; all 42 non-legendary Megas share their base species’ rarity (16 Uncommon, 26 Rare—v0.6.21 aligned Alakazam, Gengar, Gyarados, Ampharos, Steelix, Houndoom, and Aggron to Rare, and Sableye and Mawile to Uncommon) and rank up with regular gems.') }}</li>
+            <li>{{ t('属性按 Mega 变化后的当前属性计算，双属性可任意混付（默认优先消耗库存较多的一种）；带阶超级进化或取回超级石均保留当前等阶。', 'Material type uses the Mega form’s current type(s); dual-type Megas accept any mix (spends higher stock first). Both Mega Evolving a ranked base and taking back a Mega Stone keep the current Rank.') }}</li>
             <li>{{ t('每次升阶重置至 Lv.5；精英神兽、精英联盟与周二传说团体战中，超过当前阶位的 Rank 按 1/10 折算。', 'Each rank-up resets level to Lv.5; ranks above the current Elite tier count at 1/10 in Elite modes.') }}</li>
           </ul>
         </section>
@@ -1234,7 +1357,7 @@ function fmtDiff(v: number): string {
       <section id="sec-form-diffs" class="pc-panel mega-sec">
         <div class="pc-section-title">
           <span>{{ t('3. 全 50 只 Mega／原始形态变化速查', '3. All 50 Mega & Primal Form Changes') }}</span>
-          <span class="pc-meta">{{ t('全员种族值总和 +100、HP +0', 'All 50 gain +100 BST and +0 HP') }}</span>
+          <span class="pc-meta">{{ t('全员种族值总和 +100、HP +0 · 含 v0.6.21 实际稀有度与升阶宝石', 'All 50 gain +100 BST and +0 HP · with v0.6.21 rarity & rank gem tier') }}</span>
         </div>
 
         <div class="pc-controls" style="margin-bottom: 12px;">
@@ -1242,7 +1365,7 @@ function fmtDiff(v: number): string {
             v-model="formQuery"
             type="search"
             class="pc-input mega-search"
-            :placeholder="t('搜形态名、属性或招式名…', 'Search form, type, or move…')"
+            :placeholder="t('搜形态名、稀有度、属性或招式名…', 'Search form, rarity, type, or move…')"
             :aria-label="t('搜索 Mega 形态', 'Search Mega Forms')"
           />
           <div class="mega-chip-row">
@@ -1265,6 +1388,7 @@ function fmtDiff(v: number): string {
             <thead>
               <tr>
                 <th>{{ t('形态', 'Form') }}</th>
+                <th>{{ t('稀有度 / 升阶宝石', 'Rarity / Rank Gem') }}</th>
                 <th>{{ t('属性（变化标明）', 'Type (Changes Marked)') }}</th>
                 <th>{{ t('种族总和', 'BST') }}</th>
                 <th v-for="sh in STAT_HEADERS" :key="sh.en" class="pc-num">{{ t(sh.zh, sh.en) }}</th>
@@ -1277,10 +1401,14 @@ function fmtDiff(v: number): string {
                   <PokemonSlot
                     :id="f.id"
                     :name="isEn ? f.nameEn : f.nameZh"
-                    :badge-text="f.kind === 'legend' ? t('传说', 'Legend') : undefined"
-                    badge-tone="purple"
                     variant="inline"
                   />
+                </td>
+                <td class="mega-rarity-cell">
+                  <span class="pc-rarity-pill" :class="`is-${f.rarity}`">
+                    {{ isEn ? f.rarityEn : f.rarityZh }}
+                  </span>
+                  <div class="pc-meta">{{ isEn ? f.rankGemEn : f.rankGemZh }}</div>
                 </td>
                 <td>
                   <div class="mega-type-flow">
@@ -1688,6 +1816,79 @@ function fmtDiff(v: number): string {
   gap: 6px;
 }
 
+/* 多石同图连刷表 */
+.mega-multi-win {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--pc-border);
+}
+
+.mega-multi-win:first-child {
+  padding-top: 0;
+}
+
+.mega-multi-win:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.mega-multi-cond {
+  align-self: flex-start;
+}
+
+.mega-multi-stones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+}
+
+.mega-multi-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mega-multi-note {
+  min-width: 200px;
+  font-size: var(--pc-fs-xs);
+  line-height: 1.5;
+  color: var(--vp-c-text-2);
+}
+
+.mega-multi-berry {
+  min-width: 195px;
+  font-size: var(--pc-fs-xs);
+  line-height: 1.5;
+  color: var(--vp-c-text-2);
+}
+
+.mega-berry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.mega-berry-note {
+  margin-top: 5px;
+}
+
+.mega-berry-lift {
+  color: var(--pc-ok);
+  font-weight: 700;
+}
+
+.mega-multi-raids {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
 .mega-stone-group {
   display: flex;
   flex-direction: column;
@@ -1893,6 +2094,22 @@ function fmtDiff(v: number): string {
 }
 
 /* 形态变化表 */
+.mega-supreme-types {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+}
+
+.mega-rarity-cell {
+  white-space: nowrap;
+}
+
+.mega-rarity-cell .pc-meta {
+  margin-top: 2px;
+}
+
 .mega-type-flow {
   display: flex;
   flex-wrap: wrap;

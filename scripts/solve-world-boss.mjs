@@ -21,9 +21,10 @@ const SEED = 20260493;
 const SCREEN_RUNS = 15;
 const MAX_FINAL_CHECKS = 14;
 const TEAM_SIZE = 6;
-const GEM_COST_BY_TIER = [100, 170, 340, 1000, 1000];
+const CAPTURE_SHINY_DEX_STEP = 10;
+const GEM_COST_BY_TIER = [100, 170, 340, 1000, 1000, 5000];
 const BARE = { s: false, t: 0, r: 0 };
-const FIGHTERS = [68, 214, 286, 448, 257, 392, 475, 237, 534, 620, 560, 538, 539, 639, 638, 640, 647, 64801];
+const FIGHTERS = [68, 214, 286, 297, 448, 257, 392, 475, 237, 534, 620, 560, 538, 539, 639, 638, 640, 647, 64801];
 const COUNTERS = [94, 302, 442, 426, 477, 248, 376, 227, 445, 149, 242, 143, 487, 48701, 150, 249,
   609, 563, 623, 593, 635, 621, 612, 545, 571, 630, 64601, 64602];
 const KEY_MOVES = {
@@ -57,7 +58,7 @@ const apart = new Set(g.CONFIG.TEAM_APART.flatMap(([id, others]) => others.flatM
 const conflicts = (id, other) => single(id) === single(other) || apart.has(`${id}:${other}`);
 const valid = Object.values(g.Game.DEX).filter(({ id, isUnown }) =>
   id !== BOSS_ID && baseOf(id) !== BOSS_ID && id < 90000 && !g.SPECIALS.has(id)
-  && !isUnown && Math.floor(id / 100) !== 201 && baseOf(id) <= 649
+  && !g.FORMS?.isMega?.(id) && !isUnown && Math.floor(id / 100) !== 201 && baseOf(id) <= 649
   && (!g.EVOLUTIONS[id]?.length || legend(id))
 ).map(({ id }) => id);
 const inPool = (id, pool) => pool === 'legend' || (!legend(id) && (pool !== 'sinnohNonLegend' || sinnoh(id)));
@@ -253,7 +254,7 @@ function tierBuilds(ids, tier) {
 }
 
 function monCost(id, build) {
-  const gem = legend(id) ? 1000 : GEM_COST_BY_TIER[g.Game.tierIndex(family(id))];
+  const gem = legend(id) ? 1000 : GEM_COST_BY_TIER[g.Game.tierIndex(id)];
   return build.r * gem * 10 + (build.s ? 1200 : 0) + (build.t ? 20 + (build.t - 1) * 6 : 0);
 }
 
@@ -277,7 +278,7 @@ function costSummary(ids, builds) {
   return [gem, `${shinies} 闪`, flavor, bare && `${bare} 裸R0`].filter(Boolean).join(' · ');
 }
 
-const request = (team) => ({ mode: 'zone', target: BOSS_ID, elite: 0, team });
+const request = (team) => ({ mode: 'zone', target: BOSS_ID, elite: 0, team, env: { shinyDex: CAPTURE_SHINY_DEX_STEP } });
 const expected100 = (winRate, avgTurns) => ({
   expectedBattles100: winRate ? Math.round(100 / (winRate / 100)) : null,
   expectedTurns100: winRate ? Math.round(100 * avgTurns / (winRate / 100)) : null
@@ -479,7 +480,9 @@ async function solveSpeed(rows, pool, screen) {
   const cap = pool === 'legend' ? TEAM_SIZE : 0;
   const teams = searchTeams(rows, cap, (ids) => tierBuilds(ids, 'r2'), screen);
   const sinnohSpeed = [475, 214, 448, 68, 257, 237];
-  const speedCandidates = [...new Map([...teams.slice(0, 3).map(({ ids }) => ids), sinnohSpeed].map((ids) => [ids.join(','), ids])).values()];
+  const unovaSpeed = [534, 620, 475, 214, 448, 68];
+  const presetSeeds = pool === 'sinnohNonLegend' ? [sinnohSpeed] : [unovaSpeed, sinnohSpeed];
+  const speedCandidates = [...new Map([...teams.slice(0, 3).map(({ ids }) => ids), ...presetSeeds].map((ids) => [ids.join(','), ids])).values()];
   const best = speedCandidates.map((ids) => ({
     ids,
     r2: screen(ids, tierBuilds(ids, 'r2')),
@@ -497,12 +500,12 @@ async function solveSpeed(rows, pool, screen) {
 
 async function solveFrontier(rows, pool, screen) {
   const cap = pool === 'legend' ? 1 : 0;
-  const bulkyNonLegend = [475, 477, 563, 593, 143, 609];
-  const bulkySinnoh = [477, 143, 475, 214, 448, 376];
+  const bulkyNonLegend = [534, 560, 143, 214, 475, 448];
+  const bulkySinnoh = [297, 143, 475, 214, 448, 68];
   const seeds = {
-    legend: [[475, 477, 563, 593, 442, 609], [560, 609, 214, 487, 475, 448]],
-    nonLegend: [[475, 477, 563, 593, 442, 609], bulkyNonLegend],
-    sinnohNonLegend: [[477, 143, 475, 214, 448, 68], bulkySinnoh]
+    legend: [[639, 534, 560, 475, 214, 448], [647, 534, 560, 475, 214, 448], bulkyNonLegend],
+    nonLegend: [bulkyNonLegend, [534, 620, 475, 214, 448, 68]],
+    sinnohNonLegend: [bulkySinnoh, [477, 143, 475, 214, 448, 376], [475, 214, 448, 68, 257, 237]]
   };
   const bare = searchTeams(rows, cap, (ids) => tierBuilds(ids, 'r0'), screen);
   const teams = [...new Map([...seeds[pool], bare[0].ids].map((ids) => [ids.join(','), ids])).values()];
@@ -522,7 +525,7 @@ async function solveFrontier(rows, pool, screen) {
     }
     const slotOrder = [...ids.keys()].sort((left, right) =>
       rows.findIndex(({ id }) => id === ids[left]) - rows.findIndex(({ id }) => id === ids[right]));
-    for (const count of [1, 2, 3, 4, 6]) {
+    for (const count of [1, 2, 3, 4, 5, 6]) {
       const boosted = new Set(slotOrder.slice(0, count));
       test(ids, ids.map((_, slot) => ({ ...BARE, t: boosted.has(slot) ? 1 : 0 })));
       if (count === 2 || count === 4) test(ids, ids.map((_, slot) => ({ ...BARE, t: boosted.has(slot) ? maxTaste : 0 })));
@@ -535,10 +538,10 @@ async function solveFrontier(rows, pool, screen) {
     }
     test(ids, tierBuilds(ids, 'r2'));
   }
-  const buckets = [0, 120, 456, 1896, 4296, 7896, Infinity];
+  const buckets = [0, 120, 456, 1896, 4296, 5496, 6696, 7896, Infinity];
   const candidates = [...byCost.values()].map((trials) => trials.sort((left, right) => compareScreen(left, right, quickRuns))[0]);
   const lowRankIds = pool === 'sinnohNonLegend' ? bulkySinnoh : bulkyNonLegend;
-  const lowRankBuilds = lowRankIds.map((_, slot) => ({ ...BARE, t: maxTaste, s: pool === 'sinnohNonLegend' || slot < 4 }));
+  const lowRankBuilds = lowRankIds.map((id, slot) => ({ ...BARE, t: maxTaste, s: !legend(id) && (pool === 'sinnohNonLegend' || slot < 5) }));
   const lowRankCost = sum(lowRankIds.map((id, slot) => monCost(id, lowRankBuilds[slot])));
   const lowRankTrial = { ids: lowRankIds, builds: lowRankBuilds, costScore: lowRankCost, ...screen(lowRankIds, lowRankBuilds) };
   const shortlist = buckets.map((ceiling, index) => {

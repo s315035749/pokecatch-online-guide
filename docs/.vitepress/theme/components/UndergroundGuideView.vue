@@ -177,6 +177,8 @@ const data = ugData as unknown as {
     baseUniqueMons: number;
     maxUniqueMons: number;
     maxFloors: number;
+    supremeGemShardEq?: number;
+    supremeGemInCounter?: boolean;
     startFloors: number[];
   };
   pushSchedules?: {
@@ -277,6 +279,8 @@ const slotTripLabel = computed(() => {
   });
   return steps.join(' · ');
 });
+
+const supremeGemEqText = computed(() => (data.stamina.supremeGemShardEq ?? 5000).toLocaleString('en-US'));
 
 const activeSchedule = computed<PushScheduleSummary | null>(() => {
   const ps = data.pushSchedules;
@@ -414,10 +418,16 @@ function onSpriteError(id: number) {
               {{ tf('各槽位日上限：{steps} 趟（满 {s} 槽 {u} 只 · 买槽 {c} 碎片）', 'Trips by slots: {steps}/day ({s} slots {u} unique · unlock {c} shards)', { steps: slotTripLabel, s: data.stamina.maxSlots, u: data.stamina.maxUniqueMons, c: data.stamina.slotCosts.join(' / ') }) }}
             </span>
             <span class="ug-rule-pill">
-              {{ t('单队至多 1 只 Mega · 跨队按 UID 每日限 1 次 · 生效地区异色图鉴加成（最高 +20%）', 'Max 1 Mega/team · 1 trip/UID/day · Regional Shiny Dex bonus active (up to +20%)') }}
+              {{ t('单队至多 1 只 Mega · 跨队按 UID 每日限 1 次 · 生效地区异色图鉴（最高 +20%，Mega 按原地区）', 'Max 1 Mega/team · 1 trip/UID/day · Regional Shiny Dex bonus active (up to +20%; Shiny Megas use base species\' region)') }}
             </span>
             <span class="ug-rule-pill">
-              {{ t('解锁超级进化后，柜台每轮至多刷出 1 颗蛋白石（5000 碎片）。也可用 3 颗同属性传说宝石合成，本页按 3000 碎片估值。', 'After unlocking Mega Evolution, counter refreshes up to 1 Opal (5,000 shards). Opals also fuse from 3 Legend Gems (valued at 3,000 shards).') }}
+              {{
+                tf(
+                  '至尊宝石仅 9 属性，供 8 只传说 Mega 升阶；柜台已暂撤至尊宝石，当前仅由 150F+ 至尊晶洞与周二传说超级团体战产出。传说 3 合 1 已暂停，至尊晶洞按配置参考价 {eq} 碎片估值（通关卡洛斯联盟后超级石掉率 10%）。',
+                  'Supreme Gems come in 9 types for the 8 Legendary Megas. Temporarily removed from the counter; obtained only from 150F+ Supreme Geodes and Tuesday Legendary Mega Raids. Legend fusion is paused; Supreme Geodes use the {eq}-shard config reference value (10% Mega Stone rate after Kalos League).',
+                  { eq: supremeGemEqText }
+                )
+              }}
             </span>
             <span class="ug-rule-pill">
               {{ t('超级沙奈朵、超级暴飞龙与超级烈咬陆鲨的超级石需先将本体升至 R5 解锁。', 'Gardevoirite, Salamencite, and Garchompite unlock after raising their base form to R5.') }}
@@ -461,7 +471,7 @@ function onSpriteError(id: number) {
           @click="viewMode = 'pool'"
         >
           <strong>{{ t('懒人有啥上啥', 'Flexible Pool Picks') }}</strong>
-          <span>{{ tf('共 {n} 只 · 按满配 R5 排序 · 任选 3 只出战', '{n} candidates · ranked at Maxed R5 · pick any 3', { n: activePool.length }) }}</span>
+          <span>{{ tf('共 {n} 只 · 按满配 R5 排序 · 按单队规则选 3 只出战', '{n} candidates · ranked at Maxed R5 · pick 3 within team rules', { n: activePool.length }) }}</span>
         </button>
       </div>
     </div>
@@ -517,8 +527,8 @@ function onSpriteError(id: number) {
               :class="{ active: includeFarmRegMega }"
               :title="
                 t(
-                  '关闭后排除 29 只概率刷取的非传说 Mega。主线赠送与里程碑必给的 13 只仍保留（关都御三家至多上 1 只）。',
-                  'When off, excludes 29 RNG-farmed regular Megas. Keeps 13 story-gift & milestone Megas (max 1 Kanto starter).'
+                  '关闭后排除 29 只概率刷取的非传说 Mega。保留主线赠送池 7 形态（单档必得 4 只：Ch.86 关都御三家四选一 + 大嘴娃/路卡利欧/班基拉斯，其余 3 只御三家需野生刷取；每队关都御三家至多上 1 只）与 6 只里程碑必给 Mega。',
+                  'When off, excludes 29 RNG-farmed regular Megas. Keeps the 7-form story pool (4 guaranteed per save: 1 of 4 Kanto starters in Ch.86 plus Mawile/Lucario/Tyranitar; other 3 starters require wild drops; max 1 Kanto starter per team) and 6 milestone Megas.'
                 )
               "
               @click="includeFarmRegMega = !includeFarmRegMega"
@@ -542,7 +552,7 @@ function onSpriteError(id: number) {
                   c: activeSchedule.tripCount || data.stamina.maxDailyTrips,
                   n: activeSchedule.totalShardEq,
                   d: formatDuration(activeSchedule.maxSlotMin),
-                  status: activeSchedule.feasible === false ? t('超出 24h 上限', 'exceeds 24h') : t('24h 内打完', 'within 24h')
+                  status: activeSchedule.feasible === false ? t('超出 24h 上限', 'exceeds 24h') : t('按均值在 24h 内', 'est. within 24h')
                 }
               )
             }}
@@ -561,7 +571,7 @@ function onSpriteError(id: number) {
                   tf('{s} 槽均摊 {d} · {status}', 'Avg {d} across {s} slots · {status}', {
                     s: data.stamina.maxSlots,
                     d: formatDuration(Math.round(activeSchedule.totalDurationMin / Math.max(1, data.stamina.maxSlots))),
-                    status: activeSchedule.feasible === false ? t('超出 24 小时上限', 'exceeds 24h limit') : t('巴黎日切前可打完', 'finishes within Paris day')
+                    status: activeSchedule.feasible === false ? t('超出 24 小时上限', 'exceeds 24h limit') : t('按均值估算在 24 小时内', 'est. within 24h')
                   })
                 }}
               </div>
@@ -586,9 +596,9 @@ function onSpriteError(id: number) {
         <div class="ug-push-note pc-meta">
           {{
             tf(
-              '满 4 槽每日 {n} 趟，6 副本共 {u} 只互不重复。按“碎片 + 晶洞（含蛋白石 3000）”总期望搭配，替补见“单副本极限冲层”。',
-              '4 slots allow {n} daily trips ({u} unique Pokémon), ranked by shard + geode value (Opal = 3,000). See Max Push for backups.',
-              { n: data.stamina.maxDailyTrips, u: data.stamina.maxUniqueMons }
+              '满 4 槽每日 {n} 趟，6 副本共 {u} 只形态 ID 互不重复。按“碎片 + 晶洞（至尊晶洞按配置参考价 {eq}）”总期望搭配，替补见“单副本极限冲层”。',
+              '4 slots allow {n} daily trips ({u} unique form IDs), ranked by shard + geode value (Supreme Geode = {eq} config ref.). See Max Push for backups.',
+              { n: data.stamina.maxDailyTrips, u: data.stamina.maxUniqueMons, eq: supremeGemEqText }
             )
           }}
         </div>
@@ -619,7 +629,7 @@ function onSpriteError(id: number) {
             <div class="ug-push-compare">
               <div class="ug-tier-box">
                 <div class="ug-tier-head">
-                  <span class="pc-tag">{{ t('裸 R0 无味', 'Bare R0 Neutral') }}</span>
+                  <span class="pc-tag">{{ t('裸 R0 无味无异色', 'Bare R0 Neutral, Non-Shiny') }}</span>
                   <span class="pc-meta">{{ tf('收益最大：第 {f} 层起', 'Best Start: {f}F', { f: tm.r0.bestFromFloor }) }}</span>
                 </div>
                 <div class="ug-tier-nums">
@@ -702,7 +712,7 @@ function onSpriteError(id: number) {
                       <th>{{ t('均/最高', 'Avg/Max') }}</th>
                       <th>{{ t('碎片', 'Shards') }}</th>
                       <th>{{ t('传洞', 'Leg.G') }}</th>
-                      <th>{{ t('蛋白石', 'Opal') }}</th>
+                      <th>{{ t('至尊宝石', 'Supreme') }}</th>
                       <th>{{ t('等值', 'Eq.') }}</th>
                       <th>{{ t('耗时', 'Time') }}</th>
                       <th>{{ t('时效', 'Eq/h') }}</th>
@@ -861,7 +871,7 @@ function onSpriteError(id: number) {
                       <th>{{ t('均/最高', 'Avg/Max') }}</th>
                       <th>{{ t('碎片', 'Shards') }}</th>
                       <th>{{ t('传洞', 'Leg.G') }}</th>
-                      <th>{{ t('蛋白石', 'Opal') }}</th>
+                      <th>{{ t('至尊宝石', 'Supreme') }}</th>
                       <th>{{ t('等值', 'Eq.') }}</th>
                       <th>{{ t('耗时', 'Time') }}</th>
                       <th>{{ t('时效', 'Eq/h') }}</th>

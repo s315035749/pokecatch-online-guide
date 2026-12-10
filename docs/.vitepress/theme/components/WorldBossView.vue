@@ -7,6 +7,7 @@ import { openQuickDex } from '../utils/quickDex';
 import { useLocale } from '../utils/i18n';
 import { useDomainI18n } from '../utils/domainI18n';
 import { getTypeTextColor } from '../utils/typeColor';
+import { pokemonSpriteUrl } from '../utils/sprite';
 import metaData from '../../data/meta.json';
 
 const { isEn, t, tf, pokeName, typeName, regionName } = useLocale();
@@ -202,27 +203,14 @@ const data = worldBossData as unknown as {
 
 const typeMeta = (metaData.types || {}) as Record<string, { zh: string; en?: string; color: string }>;
 
-const FORM_SPRITE_ID: Record<number, number> = {
-  38601: 10001,
-  38602: 10002,
-  38603: 10003,
-  49201: 10006,
-  48701: 10007,
-  64801: 10018,
-  64101: 10019,
-  64201: 10020,
-  64501: 10021,
-  64601: 10022,
-  64602: 10023
-};
-
 function spriteUrl(id: number) {
-  const sid = FORM_SPRITE_ID[id] ?? (id > 1000 ? Math.floor(id / 100) : id);
-  return `${import.meta.env.BASE_URL}sprites/pokemon/${sid}.png`;
+  return pokemonSpriteUrl(id);
 }
 
 function shortName(name: string) {
-  return name.replace(/^酋雷姆[（(](焰白酋雷姆|暗黑酋雷姆)[）)]$/, '$1');
+  return name
+    .replace(/^酋雷姆[（(](焰白酋雷姆|暗黑酋雷姆)[）)]$/, '$1')
+    .replace(/^达摩狒狒[（(]达摩模式[）)]$/, '达摩模式狒狒');
 }
 
 function typeColor(key: string) {
@@ -309,8 +297,8 @@ const customOpen = ref(false);
 const customPicks = reactive<CustomPick[]>([]);
 
 const TEAM_APART_PAIRS: [number, number[]][] = [
-  [643, [646, 64602]],
-  [644, [646, 64601]]
+  [643, [64602]],
+  [644, [64601]]
 ];
 
 function isTeamApartConflict(a: number, b: number): boolean {
@@ -670,8 +658,8 @@ function copyCustomSplit() {
           <strong>{{ t('伤害公式铁律', 'Damage Formula') }}</strong>{{ t('：', ': ') }}
           {{
             t(
-              '护盾战按“Lv.100 × 物攻/特攻较高项种族值 × 异色(+10%) × 宝石阶(1.15^R)”计算。宝可方块口味、招式威力、属性克制、速度与双防均不生效。异色战槌龙与异色请假王战力高于大多数传说。单队总战力超过 2,311 后时长锁死 80 秒，其余轮次未封顶时匀出溢出战力可提高日总伤害。',
-              'Shield damage depends only on Lv.100 × max(Atk, SpA) × Shiny(+10%) × 1.15^Rank. Pokéblock Taste, moves, types, Speed, and defenses are ignored, so Shiny Rampardos and Slaking outrank most Legendaries. Duration caps at 80s once team power reaches 2,311; shifting excess power to uncapped rounds increases daily total damage.'
+              '护盾战按“Lv.100 × 物攻/特攻较高项 × 异色固定 +10% × 宝石阶 1.15^R”计算。异色加成不受地区异色图鉴影响，口味、招式、属性克制、速度与双防也不生效。异色战槌龙与异色请假王战力高于多数传说。单队总战力超过 2,311 后时长锁死 80 秒，其余轮次未封顶时匀出溢出战力可提高日总伤害。',
+              'Shield damage depends only on Lv.100 × max(Atk, SpA) × fixed Shiny (+10%) × 1.15^Rank. Region Shiny Dex, Pokéblock Taste, moves, types, Speed, and defenses are ignored, so Shiny Rampardos and Slaking outrank most Legendaries. Duration caps at 80s once team power reaches 2,311; shifting excess power to uncapped rounds increases daily total damage.'
             )
           }}
         </div>
@@ -1089,8 +1077,8 @@ function copyCustomSplit() {
           <strong>{{ t('对策要点', 'Tactical Note') }}</strong>{{ t('：', ': ') }}
           {{
             t(
-              '阿尔宙斯掌握预知未来（超能力）、大地之力（地面）与制裁光砾（一般全体狂暴）。反击会自动挑选克制招式，钢、毒、岩易吃大地之力。裸 R0 纯格斗队极易团灭，低练度开荒需混编抗性或免疫位稳过。R2 以上再换高爆发速刷队压缩百胜耗时。',
-              'Arceus pairs Psychic (Future Sight), Ground (Earth Power), and Normal AOE Burst (Judgment), while its counter dynamically picks super-effective hits (Steel/Poison/Rock eat Earth Power). Glass-cannon Fighting teams wipe at Bare R0; low-cost clears rely on resistances/immunities, while R2+ teams prioritize minimum turns per 100 wins.'
+              '阿尔宙斯掌握预知未来（超能力）、大地之力（地面）与制裁光砾（一般全体狂暴）。面对幽灵免疫时，狂暴会自动改用预知未来或大地之力；反击也会优先挑选克制招式。开荒建议用耐久格斗与肉盾位搭配单味和满地区异色图鉴（+20%）稳过。R2 以上再换高爆发格斗队压缩百胜回合。',
+              'Arceus uses Future Sight (Psychic), Earth Power (Ground), and Judgment (Normal AOE Burst). Against Ghost immunities, Burst switches to Future Sight or Earth Power, and counters dynamically pick super-effective moves. Low-cost clears pair bulky Fighting/tank picks with single-flavor Taste and maxed Region Shiny Dex (+20%), while R2+ Fighting teams minimize turns per 100 wins.'
             )
           }}
         </div>

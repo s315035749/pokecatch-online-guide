@@ -42,7 +42,7 @@ interface SecretItem {
 const CATEGORIES: CategoryMeta[] = [
   { key: 'riddles', title: '石碑门扉谜题（6 处）', titleEn: 'Tablet Door Riddles (6)' },
   { key: 'mechanics', title: '隐藏机关与遮蔽剧情（5 项）', titleEn: 'Hidden Mechanisms & Veiled Events (5)' },
-  { key: 'collection', title: '特殊条件收集与形态（14 项）', titleEn: 'Special Collections & Forms (14)' },
+  { key: 'collection', title: '特殊条件收集与形态（15 项）', titleEn: 'Special Collections & Forms (15)' },
   { key: 'easter', title: '隐藏成就、机制与彩蛋（5 项）', titleEn: 'Hidden Achievements & Easter Eggs (5)' }
 ];
 
@@ -443,6 +443,30 @@ const SECRETS: SecretItem[] = [
     pokemonIds: [201]
   },
   {
+    id: 'col-spiky-pichu',
+    category: 'collection',
+    title: '刺刺耳皮丘（#17201）培育屋 1% 隐藏形态',
+    titleEn: 'Spiky-eared Pichu (#17201) — 1% Day Care Form',
+    region: '城都 / 培育屋',
+    regionEn: 'Johto / Day Care',
+    location: '培育屋孵蛋（皮卡丘 / 雷丘亲代）',
+    locationEn: 'Day Care Hatching (Pikachu / Raichu Parent)',
+    prereq: '在培育屋放入皮卡丘（#025）或雷丘（#026）',
+    prereqEn: 'Place Pikachu (#025) or Raichu (#026) in Day Care',
+    statusTag: { label: '单存档限 1 只 · 不可交易', labelEn: '1 Per Save · Untradeable', tone: 'warn' },
+    method: [
+      '皮卡丘（#025）或雷丘（#026）在培育屋产下的皮丘蛋，每次有 1% 概率孵出刺刺耳皮丘（#17201）。',
+      '刺刺耳皮丘不可进化，也不能在培育屋产蛋。',
+      'v0.6.21 规则：单存档限持有 1 只（CONFIG.PENSION.ONE_ONLY），不可在线交易（已加入 CONFIG.ONLINE_TRADE.QUEST）；已持有后再孵出的重复刺刺耳皮丘蛋会直接转为家族经验。'
+    ],
+    methodEn: [
+      'Pichu eggs laid by Pikachu (#025) or Raichu (#026) at Day Care have a 1% chance to hatch Spiky-eared Pichu (#17201).',
+      'Spiky-eared Pichu cannot evolve and cannot lay eggs at Day Care.',
+      'v0.6.21 rules: limited to 1 per save (CONFIG.PENSION.ONE_ONLY) and untradeable online (in CONFIG.ONLINE_TRADE.QUEST); any duplicate Spiky-eared Pichu egg hatched while already owned converts directly into family XP.'
+    ],
+    pokemonIds: [17201, 25, 26]
+  },
+  {
     id: 'col-manaphy',
     category: 'collection',
     title: '玛纳霏（#490）与霏欧纳（#489）',
@@ -561,6 +585,8 @@ const SECRETS: SecretItem[] = [
       '• Rippling Water (Lake/Beach): Alomomola (#594).',
       '• Illusion: Wild Zorua (#570) & Zoroark (#571) disguise themselves as another local non-Legendary until hit.'
     ],
+    note: '差不多娃娃（#531）通关卡洛斯联盟后留在培育屋累计孵任意 25 颗蛋可得差不多娃娃进化石；v0.6.21 起单独与百变怪配对恢复产自己蛋，仅同屋有其他亲代且未获石时照看孵蛋（n / 25）。',
+    noteEn: 'After the Kalos League, keeping Audino (#531) at Day Care while hatching 25 eggs awards Audinite; since v0.6.21, Audino lays its own eggs again when alone with Ditto and only watches over births (n / 25) when another parent is present until earned.',
     pokemonIds: [531, 587, 529, 530, 580, 581, 594, 570, 571]
   },
   {
@@ -689,19 +715,19 @@ const SECRETS: SecretItem[] = [
     prereqEn: 'Progress Kalos story and clear the Kalos League',
     method: [
       '剧情必得超级石：Ch.86 获关都御三家对应超级石；Ch.87 串连地洞击败不可捕获的定点超级大嘴娃（#73031）获大嘴娃进化石；Ch.90 获路卡利欧进化石；Ch.96 冠军之路击败不可捕获的定点超级班基拉斯（#72481）获班基拉斯进化石。超级大嘴娃与超级班基拉斯均为必胜首领战，战败会团灭并阻塞章节推进。',
-      '取回超级石：在超级进化宝可梦的资料卡可点击「取回超级石」，退回基础形态并返还超级石以便再次使用；仅限 0 阶（Rank 0）且不在培育屋、地下通道或交易中的超级进化，升阶后锁定不可取回。',
-      '通关卡洛斯联盟后，旧地区 9 处章节天气超级团体战按 7.5% 逐小时哈希阈值开启（奇数连中窗口约 6.98%），胜 5% 掉落对应首领颜色的超级石（10% 异色首领，重复色作废）；Ch.90 精练之塔可尔妮战固定异色，胜 100% 必掉异色路卡利欧进化石。',
+      '带阶双向切换与取回超级石：非传说超级进化支持保留等阶双向切换——已升阶宝可梦可直接超级进化并保留等阶；在超级进化宝可梦资料卡点击「取回超级石」退回基础形态并返还超级石时，同样保留当前等阶（仅需不在培育屋、地下通道或交易中即可操作；8 只周二传说直获形态无超级石可取回）。',
+      '通关卡洛斯联盟后，旧地区 9 处章节天气超级团体战按 7.5% 逐小时哈希阈值开启（奇数连中窗口约 6.98%），胜 3% 掉落对应首领颜色的超级石（10% 异色首领，双缺时每胜普通 2.7% / 异色 0.3%，重复色作废）；v0.6.21 起支持离线推进，天气结束后剩余离线时间自动回到原章节继续。Ch.90 精练之塔可尔妮战固定异色，胜 100% 必掉异色路卡利欧进化石。',
       '通关卡洛斯联盟并拥有对应基础传说后，每周二（巴黎时间）可参加传说超级团体战，击败 I 阶直接获得普通超级形态，击败 V 阶解锁 ✦ 异色捕获战。'
     ],
     methodEn: [
       'Story Mega Stones: Kanto starter Mega Stone in Ch.86; Mawilite by defeating the uncatchable Mega Mawile (#73031) in Ch.87 Connecting Cave; Lucarionite in Ch.90; and Tyranitarite by defeating the uncatchable Mega Tyranitar (#72481) on Ch.96 Victory Road. Both Mega Mawile and Mega Tyranitar are mandatory chapter bosses — losing causes a defeat and blocks chapter progression.',
-      'Take back the Mega Stone: on a Mega Pokémon’s card, use "Take back the Mega Stone" to revert to the base form and return the stone to your bag. Available only at Rank 0 and when not in Day Care, the Underground, or a trade; once ranked up, the Mega Stone is locked.',
-      'After clearing the Kalos League, 9 chapter weather Mega Raids open via a 7.5% hourly hash threshold (~6.98% odd-streak uptime) with a 5% boss-color stone drop (10% shiny boss; duplicate color discarded). Korrina’s post-League Ch.90 raid is guaranteed shiny and drops Shiny Lucarionite at 100%.',
+      'Rank-preserving switching & Take back the Mega Stone: non-legendary Megas support two-way switching with rank preserved—ranked base Pokémon can Mega Evolve directly and keep their rank, and using "Take back the Mega Stone" on a Mega Pokémon’s card reverts it to base form while returning the stone and keeping its rank (available whenever not in Day Care, the Underground, or a trade; the 8 Tuesday Legendary raid forms have no stone to take back).',
+      'After clearing the Kalos League, 9 chapter weather Mega Raids open via a 7.5% hourly hash threshold (~6.98% odd-streak uptime) with a 3% boss-color stone drop (10% shiny boss; 2.7% normal / 0.3% shiny when missing both; duplicate color discarded). Since v0.6.21, they progress offline and resume your origin chapter with any remaining time once the weather ends. Korrina’s post-League Ch.90 raid is guaranteed shiny and drops Shiny Lucarionite at 100%.',
       'After clearing the Kalos League and owning the base Legendary, join Tuesday (Paris time) Legendary Mega Raids: clear Elite I for the normal form and Elite V to unlock the ✦ shiny capture battle.'
     ],
     link: '/reference/mega',
-    linkLabel: '查看完整超级进化资料（84 槽超级石 / 团体战 / 蛋白石） →',
-    linkLabelEn: 'View full Mega Evolution Reference (84 stones / Raids / Opals) →',
+    linkLabel: '查看完整超级进化资料（84 槽超级石 / 团体战 / 至尊宝石） →',
+    linkLabelEn: 'View full Mega Evolution Reference (84 stones / Raids / Supreme Gems) →',
     pokemonIds: [73031, 72481, 74481]
   },
 
@@ -803,6 +829,8 @@ const SECRETS: SecretItem[] = [
       'Features a unique pink "Unique" rarity tag and custom regular + shiny artwork.',
       'Unique Pokémon never spawn in the wild and cannot be bred, sold on the Black Market, or traded.'
     ],
+    note: '另：刺刺耳皮丘（#17201）虽属普通稀有度，v0.6.21 起同样为单存档限持 1 只且不可在线交易，重复孵出的蛋转为家族经验。',
+    noteEn: 'Note: Although Spiky-eared Pichu (#17201) has Common rarity, since v0.6.21 it is also limited to 1 per save and untradeable online, with duplicate hatched eggs converting into family XP.',
     pokemonIds: [90025]
   },
   {

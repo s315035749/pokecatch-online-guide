@@ -925,14 +925,14 @@ function buildMegaInfo() {
   }
   const geodes = underground.MEGA_STONES;
   for (const key of geodes.KEYS) {
-    addStone(key, ...postLeague(`在地下通道开启最高级晶洞，${percent(geodes.RATE)} 概率从可掉落的三种进化石中获得一种`,
-      `open a top-tier Underground Geode for a shared ${percent(geodes.RATE)} chance at one eligible Mega Stone from the three-stone pool`));
+    addStone(key, ...postLeague(`在地下通道开启至尊晶洞，${percent(geodes.RATE)} 概率从可掉落的三种进化石中获得一种`,
+      `open a Supreme Geode in the Underground for a shared ${percent(geodes.RATE)} chance at one eligible Mega Stone from the three-stone pool`));
   }
   const tower = g.Mega.TOWER_GEM;
   addStone(tower.key, ...postLeague(`对战塔达到第 ${tower.floor} 层获得普通进化石，第 ${tower.shiny} 层获得闪光进化石`,
     `reach Battle Tower floor ${tower.floor} for the normal stone or floor ${tower.shiny} for the shiny stone`));
-  addStone('audinite', ...postLeague(`将${pokeNameById(g.Mega.NURSE)}留在培育屋，累计孵化 ${g.Mega.NURSE_EGGS} 颗蛋。普通与闪光差不多娃娃分别计数，领取对应版本的进化石`,
-    `keep ${pokeNameEnById(g.Mega.NURSE)} at Day Care while hatching ${g.Mega.NURSE_EGGS} eggs. Normal and shiny Audino count separately and award matching stones`));
+  addStone('audinite', ...postLeague(`将${pokeNameById(g.Mega.NURSE)}留在培育屋（单独配百变怪正常产自己蛋；同屋有其他亲代且未获石时照看新生命），累计孵化 ${g.Mega.NURSE_EGGS} 颗蛋。普通与闪光差不多娃娃分别计数，领取对应版本的进化石`,
+    `keep ${pokeNameEnById(g.Mega.NURSE)} at Day Care (lays its own eggs when alone with Ditto; watches over births only when another parent is present until earned) while hatching ${g.Mega.NURSE_EGGS} eggs. Normal and shiny Audino count separately and award matching stones`));
   addStone('kangaskhanite', ...postLeague('在培育屋孵化袋兽，或已拥有从蛋中孵化的袋兽，领取对应普通或闪光进化石',
     'hatch a Kangaskhan at Day Care or own a previously hatched Kangaskhan to receive the matching normal or shiny stone'));
   addStone('alakazite', ...postLeague('在游戏城推币机赢取进化石', 'win the stone from the Game Corner Coin Pusher'));
@@ -965,7 +965,10 @@ function buildMegaInfo() {
 const megaInfoById = buildMegaInfo();
 
 const formNotes = new Map([
-  [17201, ['皮卡丘或雷丘在培育屋产下的皮丘蛋有 1% 概率孵出刺刺耳皮丘，不可再孵蛋。', 'Pichu eggs laid by Pikachu or Raichu at Day Care have a 1% chance to hatch Spiky-eared Pichu, which cannot breed.']],
+  [17201, [
+    '皮卡丘或雷丘在培育屋产下的皮丘蛋有 1% 概率孵出刺刺耳皮丘，不可再孵蛋。单存档限持有 1 只且不可在线交易；重复孵出的刺刺耳皮丘蛋会转为家族经验。',
+    'Pichu eggs laid by Pikachu or Raichu at Day Care have a 1% chance to hatch Spiky-eared Pichu, which cannot breed. Limited to 1 per save and untradeable online; duplicate Spiky-eared Pichu eggs convert into family XP.'
+  ]],
   [42101, ['Ch.84 12号道路大晴天野生出现。樱花儿蛋在培育屋大晴天孵化时也会获得此形态。', 'Wild at Ch.84 Route 12 in sunny weather. Cherrim eggs also hatch in this form in sunny weather at Day Care.']],
   [52101, ['高傲雉鸡的雌性形态：野生遭遇、培育屋孵蛋与咕咕鸽 Lv.32 进化时均有 50% 概率获得。', 'Female form of Unfezant: 50% chance in wild encounters, hatching at Day Care, and evolving Tranquill at Lv.32.']],
   [55001, ['合众及卡洛斯水域白天出现的蓝条纹形态。', 'Blue-Striped form found in Unova and Kalos waters during daytime.']],
@@ -2154,6 +2157,15 @@ for (const [srcRel, dstName, transform] of refTransforms) {
   const ROAM_CATCH = cfgRaw.ROAMING?.CATCH ?? 0.04;
   const BLACKLIST_MOVES = new Set(g.CONFIG?.MOVE_BLACKLIST || cfgRaw.MOVE_BLACKLIST || []);
 
+  const TIER_KEY_MAP = {
+    common: 'common',
+    uncommon: 'uncommon',
+    rare: 'rare',
+    legendary: 'legendary',
+    unique: 'unique',
+    mega: 'supreme'
+  };
+
   const fullList = pokedexRaw.map((p) => {
     let formZh = p.formZh || null;
     if (p.id === 49307 && formZh === '中毒') formZh = '毒';
@@ -2184,6 +2196,11 @@ for (const [srcRel, dstName, transform] of refTransforms) {
           : p.legendary
             ? 'legendary'
             : 'regular';
+
+    const rawTier = g.Game?.DEX?.[p.id] ? g.Game.tierOf(p.id) : null;
+    const rarity = rawTier
+      ? (TIER_KEY_MAP[rawTier.key] || rawTier.key)
+      : (p.unique ? 'unique' : isLegOrMyth ? 'legendary' : 'common');
 
     const rawRate = p.captureRate ?? 45;
     let catchPct = Math.round(Math.min(CAP_MAX, (rawRate * CAP_BONUS) / 255) * 10000) / 100;
@@ -2257,14 +2274,19 @@ for (const [srcRel, dstName, transform] of refTransforms) {
       });
     }
 
+    const pTypes = p.types || [];
     const topMoves = [...learnedMoves]
-      .sort((a, b) => b.power - a.power || a.lv - b.lv)
+      .sort(
+        (a, b) =>
+          b.power - a.power ||
+          (pTypes.includes(b.type) ? 1 : 0) - (pTypes.includes(a.type) ? 1 : 0) ||
+          a.lv - b.lv
+      )
       .filter((m, i, arr) => arr.findIndex((x) => x.nameZh === m.nameZh) === i)
       .slice(0, 4);
 
     // 按实际最高本系期望威力招式（威力×本系×原版命中曲线）与面板计算合法口味推荐（原版单只总上限 +20%，最多双味分摊；辣=物攻 酸=物防 涩=特攻 苦=特防 甜=速度）
     const st = p.stats || { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
-    const pTypes = p.types || [];
     let bestPhys = 0;
     let bestSpec = 0;
     for (const m of learnedMoves) {
@@ -2354,6 +2376,8 @@ for (const [srcRel, dstName, transform] of refTransforms) {
       nameEn,
       region: getRegionByNum(p.num),
       cat,
+      rarity,
+      ...(g.FORMS.isMega(p.id) ? { megaTag: g.FORMS.tagOf(p.id) } : {}),
       types: p.types || [],
       typesZh: p.typesZh || [],
       typesEn: (p.types || []).map((t) => typeMap[t]?.en || t),

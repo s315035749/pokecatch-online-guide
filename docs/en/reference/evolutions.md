@@ -491,7 +491,7 @@ aside: false
 | 67607 | Furfrou (#676) | La Reine Trim | normal | Catch Furfrou on Ch.87 Route 5 and feed it Pokéblocks until its dominant liked / disliked flavor pair is bitter / sour or bitter / dry to change to this trim. |
 | 67608 | Furfrou (#676) | Kabuki Trim | normal | Catch Furfrou on Ch.87 Route 5 and feed it Pokéblocks until its dominant liked / disliked flavor pair is spicy / sweet or spicy / bitter to change to this trim. |
 | 67609 | Furfrou (#676) | Pharaoh Trim | normal | Catch Furfrou on Ch.87 Route 5 and feed it Pokéblocks until its dominant liked / disliked flavor pair is dry / sweet or dry / sour to change to this trim. |
-| 17201 | Pichu (#172) | Spiky-eared | electric | Pichu eggs laid by Pikachu or Raichu at Day Care have a 1% chance to hatch Spiky-eared Pichu, which cannot breed. |
+| 17201 | Pichu (#172) | Spiky-eared | electric | Pichu eggs laid by Pikachu or Raichu at Day Care have a 1% chance to hatch Spiky-eared Pichu, which cannot breed. Limited to 1 per save and untradeable online; duplicate Spiky-eared Pichu eggs convert into family XP. |
 | 42101 | Cherrim (#421) | Sunshine Form | grass | Wild at Ch.84 Route 12 in sunny weather. Cherrim eggs also hatch in this form in sunny weather at Day Care. |
 | 55001 | Basculin (#550) | Blue-Striped Form | water | Blue-Striped form found in Unova and Kalos waters during daytime. |
 | 55501 | Darmanitan (#555) | Zen Mode | fire / psychic | Wild at Ch.70 Desert Resort during sandstorms. |
@@ -501,37 +501,37 @@ aside: false
 | 70062 | Charizard (#6) | Mega Y | fire / flying | Ch.86 Professor Sycamore's Lab: choose Charmander as your Kanto starter to receive the stone (choose X or Y); After clearing the Kalos League, defeat wild Charmander / Charmeleon / Charizard at Kanto · Route 3 or Kanto · Route 9 (Nighttime) for a 1% drop (one shared roll for X and Y, then one eligible stone is selected) |
 | 70091 | Blastoise (#9) | Mega | water | Ch.86 Professor Sycamore's Lab: choose Squirtle as your Kanto starter to receive the stone; After clearing the Kalos League, defeat wild Squirtle / Wartortle / Blastoise at Kanto · Route 1 or Kanto · Nugget Bridge (Rain) for a 1% drop |
 | 70151 | Beedrill (#15) | Mega | bug / poison | After clearing the Kalos League, defeat wild Weedle / Kakuna / Beedrill at Kanto · Viridian Forest (Daytime) for a 1% drop |
-| 70181 | Pidgeot (#18) | Mega | normal / flying | After clearing the Kalos League, win the Mega Raid against Mega Pidgeot at Ch.1 Route 1 (Gale) for a 5% drop matching the boss color (10% shiny boss; duplicate color discarded) (Route 2 syncs weather only) |
+| 70181 | Pidgeot (#18) | Mega | normal / flying | After clearing the Kalos League, win the Mega Raid against Mega Pidgeot at Ch.1 Route 1 (Gale) for a 3% drop matching the boss color (10% shiny boss; duplicate color discarded) (Route 2 syncs weather only) |
 | 70651 | Alakazam (#65) | Mega | psychic | After clearing the Kalos League, win the stone from the Game Corner Coin Pusher |
-| 70801 | Slowbro (#80) | Mega | water / psychic | After clearing the Kalos League, win the Mega Raid against Mega Slowbro at Ch.5 Route 12-13 (Rain) for a 5% drop matching the boss color (10% shiny boss; duplicate color discarded) |
+| 70801 | Slowbro (#80) | Mega | water / psychic | After clearing the Kalos League, win the Mega Raid against Mega Slowbro at Ch.5 Route 12-13 (Rain) for a 3% drop matching the boss color (10% shiny boss; duplicate color discarded) |
 | 70941 | Gengar (#94) | Mega | Ghost / poison | After clearing the Kalos League, bring Gengar to Kanto · Pokémon Tower. The 1% discovery rolls are at least 15 battles apart. Pick up the stone at the site |
 | 71151 | Kangaskhan (#115) | Mega | normal | After clearing the Kalos League, hatch a Kangaskhan at Day Care or own a previously hatched Kangaskhan to receive the matching normal or shiny stone |
-| 71271 | Pinsir (#127) | Mega | bug / flying | After clearing the Kalos League, defeat wild Pinsir at Johto · National Park or Safari Zone (Daytime) for a 5% drop |
-| 71301 | Gyarados (#130) | Mega | water / dark | After clearing the Kalos League, win the Mega Raid against Mega Gyarados at Ch.21 Lake of Rage (Storm) for a 5% drop matching the boss color (10% shiny boss; duplicate color discarded) |
-| 71421 | Aerodactyl (#142) | Mega | rock / flying | After clearing the Kalos League, open a top-tier Underground Geode for a shared 5% chance at one eligible Mega Stone from the three-stone pool |
+| 71271 | Pinsir (#127) | Mega | bug / flying | After clearing the Kalos League, defeat wild Pinsir at Johto · National Park or Safari Zone (Daytime) for a 3% drop |
+| 71301 | Gyarados (#130) | Mega | water / dark | After clearing the Kalos League, win the Mega Raid against Mega Gyarados at Ch.21 Lake of Rage (Storm) for a 3% drop matching the boss color (10% shiny boss; duplicate color discarded) |
+| 71421 | Aerodactyl (#142) | Mega | rock / flying | After clearing the Kalos League, open a Supreme Geode in the Underground for a shared 10% chance at one eligible Mega Stone from the three-stone pool |
 | 71501 | Mewtwo (#150) | Mega X | psychic / fighting | Clear the Kalos League and own Mewtwo. Join the Legendary Mega Raid at Cerulean Cave on Tuesday (Paris time) when this boss is in rotation. Defeat Elite I to receive the normal form and Elite V to unlock the shiny capture battle |
 | 71502 | Mewtwo (#150) | Mega Y | psychic | Clear the Kalos League and own Mewtwo. Join the Legendary Mega Raid at Cerulean Cave on Tuesday (Paris time) when this boss is in rotation. Defeat Elite I to receive the normal form and Elite V to unlock the shiny capture battle |
 | 71811 | Ampharos (#181) | Mega | electric / dragon | After clearing the Kalos League, bring Ampharos to Johto · Glitter Lighthouse. The 1% discovery rolls are at least 15 battles apart. Pick up the stone at the site |
-| 72081 | Steelix (#208) | Mega | steel / ground | After clearing the Kalos League, open a top-tier Underground Geode for a shared 5% chance at one eligible Mega Stone from the three-stone pool |
-| 72121 | Scizor (#212) | Mega | bug / steel | After clearing the Kalos League, defeat wild Scyther / Scizor at Johto · National Park (Daytime) for a 5% drop |
-| 72141 | Heracross (#214) | Mega | bug / fighting | After clearing the Kalos League, defeat wild Heracross at Johto · Route 33 or Johto · Route 42 (Daytime) for a 5% drop |
-| 72291 | Houndoom (#229) | Mega | dark / fire | After clearing the Kalos League, defeat wild Houndour / Houndoom (Nighttime) for a 2.5% drop |
-| 72481 | Tyranitar (#248) | Mega | rock / dark | Ch.96 Victory Road: defeat the story boss Mega Tyranitar; After clearing the Kalos League, defeat wild Larvitar / Pupitar / Tyranitar for a 5% drop |
+| 72081 | Steelix (#208) | Mega | steel / ground | After clearing the Kalos League, open a Supreme Geode in the Underground for a shared 10% chance at one eligible Mega Stone from the three-stone pool |
+| 72121 | Scizor (#212) | Mega | bug / steel | After clearing the Kalos League, defeat wild Scyther / Scizor at Johto · National Park (Daytime) for a 3% drop |
+| 72141 | Heracross (#214) | Mega | bug / fighting | After clearing the Kalos League, defeat wild Heracross at Johto · Route 33 or Johto · Route 42 (Daytime) for a 3% drop |
+| 72291 | Houndoom (#229) | Mega | dark / fire | After clearing the Kalos League, defeat wild Houndour / Houndoom (Nighttime) for a 1.5% drop |
+| 72481 | Tyranitar (#248) | Mega | rock / dark | Ch.96 Victory Road: defeat the story boss Mega Tyranitar; After clearing the Kalos League, defeat wild Larvitar / Pupitar / Tyranitar for a 3% drop |
 | 72541 | Sceptile (#254) | Mega | grass / dragon | After clearing the Kalos League, defeat wild Treecko / Grovyle / Sceptile at Hoenn · Route 101 or Hoenn · Route 119 for a 1% drop |
 | 72571 | Blaziken (#257) | Mega | fire / fighting | After clearing the Kalos League, defeat wild Torchic / Combusken / Blaziken at Hoenn · Routes 102-103 (Nighttime) for a 1% drop |
 | 72601 | Swampert (#260) | Mega | water / ground | After clearing the Kalos League, defeat wild Mudkip / Marshtomp / Swampert at Hoenn · Route 104 (Rain) for a 1% drop |
 | 72821 | Gardevoir (#282) | Mega | psychic / Fairy | After clearing the Kalos League, raise Gardevoir to rank 5 in the Underground |
-| 73021 | Sableye (#302) | Mega | dark / Ghost | After clearing the Kalos League, open a top-tier Underground Geode for a shared 5% chance at one eligible Mega Stone from the three-stone pool |
-| 73031 | Mawile (#303) | Mega | steel / Fairy | Ch.87 Connecting Cave: defeat the story boss Mega Mawile; After clearing the Kalos League, defeat wild Mawile for a 5% drop |
+| 73021 | Sableye (#302) | Mega | dark / Ghost | After clearing the Kalos League, open a Supreme Geode in the Underground for a shared 10% chance at one eligible Mega Stone from the three-stone pool |
+| 73031 | Mawile (#303) | Mega | steel / Fairy | Ch.87 Connecting Cave: defeat the story boss Mega Mawile; After clearing the Kalos League, defeat wild Mawile for a 3% drop |
 | 73061 | Aggron (#306) | Mega | steel | After clearing the Kalos League, defeat wild Aron / Lairon / Aggron at Hoenn · Granite Cave for a 1% drop |
 | 73081 | Medicham (#308) | Mega | fighting / psychic | After clearing the Kalos League, bring Medicham to Hoenn · Mt. Pyre Summit (Fog). The 1% discovery rolls are at least 15 battles apart. Pick up the stone at the site |
-| 73101 | Manectric (#310) | Mega | electric | After clearing the Kalos League, win the Mega Raid against Mega Manectric at Ch.34 Route 110 (Storm) for a 5% drop matching the boss color (10% shiny boss; duplicate color discarded) |
-| 73191 | Sharpedo (#319) | Mega | water / dark | After clearing the Kalos League, win the Mega Raid against Mega Sharpedo at Ch.40 Route 124 (Rain) for a 5% drop matching the boss color (10% shiny boss; duplicate color discarded) |
+| 73101 | Manectric (#310) | Mega | electric | After clearing the Kalos League, win the Mega Raid against Mega Manectric at Ch.34 Route 110 (Storm) for a 3% drop matching the boss color (10% shiny boss; duplicate color discarded) |
+| 73191 | Sharpedo (#319) | Mega | water / dark | After clearing the Kalos League, win the Mega Raid against Mega Sharpedo at Ch.40 Route 124 (Rain) for a 3% drop matching the boss color (10% shiny boss; duplicate color discarded) |
 | 73231 | Camerupt (#323) | Mega | fire / ground | After clearing the Kalos League, bring Camerupt to Hoenn · Route 112 (Sunny). The 1% discovery rolls are at least 15 battles apart. Pick up the stone at the site |
-| 73341 | Altaria (#334) | Mega | dragon / Fairy | After clearing the Kalos League, win the Mega Raid against Mega Altaria at Ch.36 Route 114 (Gale) for a 5% drop matching the boss color (10% shiny boss; duplicate color discarded) |
+| 73341 | Altaria (#334) | Mega | dragon / Fairy | After clearing the Kalos League, win the Mega Raid against Mega Altaria at Ch.36 Route 114 (Gale) for a 3% drop matching the boss color (10% shiny boss; duplicate color discarded) |
 | 73541 | Banette (#354) | Mega | Ghost | After clearing the Kalos League, bring Banette to Hoenn · Mt. Pyre Summit (Nighttime). The 1% discovery rolls are at least 15 battles apart. Pick up the stone at the site |
-| 73591 | Absol (#359) | Mega | dark | After clearing the Kalos League, win the Mega Raid against Mega Absol at Ch.38 Route 120 (Storm) for a 5% drop matching the boss color (10% shiny boss; duplicate color discarded) |
-| 73621 | Glalie (#362) | Mega | ice | After clearing the Kalos League, win the Mega Raid against Mega Glalie at Ch.39 Mt. Pyre Summit (Snow) for a 5% drop matching the boss color (10% shiny boss; duplicate color discarded) |
+| 73591 | Absol (#359) | Mega | dark | After clearing the Kalos League, win the Mega Raid against Mega Absol at Ch.38 Route 120 (Storm) for a 3% drop matching the boss color (10% shiny boss; duplicate color discarded) |
+| 73621 | Glalie (#362) | Mega | ice | After clearing the Kalos League, win the Mega Raid against Mega Glalie at Ch.39 Mt. Pyre Summit (Snow) for a 3% drop matching the boss color (10% shiny boss; duplicate color discarded) |
 | 73731 | Salamence (#373) | Mega | dragon / flying | After clearing the Kalos League, raise Salamence to rank 5 in the Underground |
 | 73761 | Metagross (#376) | Mega | steel / psychic | After clearing the Kalos League, reach Battle Tower floor 165 for the normal stone or floor 200 for the shiny stone |
 | 73801 | Latias (#380) | Mega | dragon / psychic | Clear the Kalos League and own Latias. Join the Legendary Mega Raid at Southern Island on Tuesday (Paris time) when this boss is in rotation. Defeat Elite I to receive the normal form and Elite V to unlock the shiny capture battle |
@@ -542,9 +542,9 @@ aside: false
 | 74281 | Lopunny (#428) | Mega | normal / fighting | After clearing the Kalos League, defeat wild Buneary / Lopunny at Sinnoh · Amity Square or Sinnoh · Floaroma Meadow for a 1% drop |
 | 74451 | Garchomp (#445) | Mega | dragon / ground | After clearing the Kalos League, raise Garchomp to rank 5 in the Underground |
 | 74481 | Lucario (#448) | Mega | fighting / steel | Ch.90 Tower of Mastery: defeat Korrina to receive a normal Lucarionite; After clearing the Kalos League, win the Mega Raid against Korrina at Ch.90 Tower of Mastery for a 100% drop of the shiny stone if you do not have it yet |
-| 74601 | Abomasnow (#460) | Mega | grass / ice | After clearing the Kalos League, win the Mega Raid against Mega Abomasnow at Ch.56 Route 216 (Blizzard) for a 5% drop matching the boss color (10% shiny boss; duplicate color discarded) (Route 217 syncs weather only) |
+| 74601 | Abomasnow (#460) | Mega | grass / ice | After clearing the Kalos League, win the Mega Raid against Mega Abomasnow at Ch.56 Route 216 (Blizzard) for a 3% drop matching the boss color (10% shiny boss; duplicate color discarded) (Route 217 syncs weather only) |
 | 74751 | Gallade (#475) | Mega | psychic / fighting | After clearing the Kalos League, bring Gallade and Gardevoir to Sinnoh · Route 209. The 1% discovery rolls are at least 15 battles apart. Pick up the stone at the site |
-| 75311 | Audino (#531) | Mega | normal / Fairy | After clearing the Kalos League, keep Audino at Day Care while hatching 100 eggs. Normal and shiny Audino count separately and award matching stones |
+| 75311 | Audino (#531) | Mega | normal / Fairy | After clearing the Kalos League, keep Audino at Day Care (lays its own eggs when alone with Ditto; watches over births only when another parent is present until earned) while hatching 25 eggs. Normal and shiny Audino count separately and award matching stones |
 | 77191 | Diancie (#719) | Mega | rock / Fairy | Clear the Kalos League and own Diancie. Join the Legendary Mega Raid at Reflection Cave on Tuesday (Paris time) when this boss is in rotation. Defeat Elite I to receive the normal form and Elite V to unlock the shiny capture battle |
 
 ## 3. Unown & Special Forms

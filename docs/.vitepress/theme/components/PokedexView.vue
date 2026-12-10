@@ -7,6 +7,7 @@ import { pokedexRegion } from '../utils/pageContext';
 import { openQuickDex } from '../utils/quickDex';
 import { useLocale } from '../utils/i18n';
 import { pokemonSpriteUrl } from '../utils/sprite';
+import { RARITY_ORDER, rarityLabel, type RarityKey } from '../utils/rarity';
 
 const { t, tf, isEn, pokeName, typeName, regionName } = useLocale();
 
@@ -32,6 +33,8 @@ type DexEntry = {
   nameEn: string;
   region: string;
   cat: 'regular' | 'legendary' | 'mythical' | 'form' | 'unown' | 'special' | 'mega';
+  rarity?: RarityKey;
+  megaTag?: string;
   types: string[];
   typesZh: string[];
   typesEn?: string[];
@@ -96,6 +99,7 @@ const typeList = Object.values(typeMap);
 
 const regionFilter = pokedexRegion;
 const catFilter = ref<'all' | 'regular' | 'legendary' | 'mythical' | 'form' | 'unown' | 'mega'>('all');
+const rarityFilter = ref<'all' | RarityKey>('all');
 const typeFilter = ref('all');
 const sortBy = ref<'num' | 'catch-asc' | 'catch-desc' | 'bst-desc'>('num');
 const query = ref('');
@@ -114,6 +118,17 @@ function catDisplayLabel(p: DexEntry): string {
     if (bc === 'mythical') return t('幻兽·形态', 'Mythical Form');
   }
   return isEn.value ? CAT_LABEL_EN[p.cat] || p.cat : CAT_LABEL_ZH[p.cat] || p.cat;
+}
+
+function formatDexNum(p: DexEntry): string {
+  const base = String(p.num).padStart(3, '0');
+  return p.megaTag ? `${base}-${p.megaTag}` : base;
+}
+
+function showCatTag(p: DexEntry): boolean {
+  if (p.cat === 'regular') return false;
+  if (p.rarity && catDisplayLabel(p) === rarityLabel(p.rarity, isEn.value)) return false;
+  return true;
 }
 
 function matchesCat(p: DexEntry, cat: typeof catFilter.value): boolean {
@@ -147,7 +162,7 @@ onUnmounted(() => {
   }
 });
 
-watch([regionFilter, catFilter, typeFilter, sortBy, query], () => {
+watch([regionFilter, catFilter, rarityFilter, typeFilter, sortBy, query], () => {
   visibleLimit.value = pageSize;
 });
 
@@ -170,18 +185,33 @@ const catCounts = computed(() => {
   return counts;
 });
 
+const rarityCounts = computed(() => {
+  const counts: Record<string, number> = { all: regionScoped.value.length };
+  for (const p of regionScoped.value) {
+    if (p.rarity) counts[p.rarity] = (counts[p.rarity] || 0) + 1;
+  }
+  return counts;
+});
+
 const filteredList = computed(() => {
   const q = query.value.trim().toLowerCase();
   const list = regionScoped.value.filter((p) => {
     if (!matchesCat(p, catFilter.value)) return false;
+    if (rarityFilter.value !== 'all' && p.rarity !== rarityFilter.value) return false;
     if (typeFilter.value !== 'all' && !p.types.includes(typeFilter.value)) return false;
     if (!q) return true;
     const numTag = `#${p.num}`;
+    const fullNumTag = `#${formatDexNum(p).toLowerCase()}`;
+    const rZh = p.rarity ? rarityLabel(p.rarity, false).toLowerCase() : '';
+    const rEn = p.rarity ? rarityLabel(p.rarity, true).toLowerCase() : '';
     return (
       p.nameZh.toLowerCase().includes(q) ||
       p.nameEn.toLowerCase().includes(q) ||
       numTag.includes(q) ||
+      fullNumTag.includes(q) ||
       String(p.num) === q ||
+      (rZh && rZh.includes(q)) ||
+      (rEn && rEn.includes(q)) ||
       Boolean(
         p.legendInfo &&
           (p.legendInfo.place.toLowerCase().includes(q) ||
@@ -276,6 +306,7 @@ function briefSummary(p: DexEntry) {
 
 function clearFilters() {
   catFilter.value = 'all';
+  rarityFilter.value = 'all';
   typeFilter.value = 'all';
   query.value = '';
 }
@@ -298,6 +329,13 @@ function clearFilters() {
             {{ c.label }} {{ catCounts[c.key] || 0 }}
           </button>
         </div>
+
+        <select v-model="rarityFilter" class="pc-select" :aria-label="t('按稀有度筛选', 'Filter by rarity')">
+          <option value="all">{{ t('全部稀有度', 'All Rarities') }}</option>
+          <option v-for="rk in RARITY_ORDER" :key="rk" :value="rk">
+            {{ rarityLabel(rk, isEn) }} ({{ rarityCounts[rk] || 0 }})
+          </option>
+        </select>
 
         <select v-model="typeFilter" class="pc-select" :aria-label="t('按属性筛选', 'Filter by type')">
           <option value="all">{{ t('全部属性', 'All Types') }}</option>
@@ -322,7 +360,7 @@ function clearFilters() {
         />
 
         <button
-          v-if="catFilter !== 'all' || typeFilter !== 'all' || query"
+          v-if="catFilter !== 'all' || rarityFilter !== 'all' || typeFilter !== 'all' || query"
           type="button"
           class="pc-btn pc-btn-sm"
           @click="clearFilters"
@@ -340,6 +378,24 @@ function clearFilters() {
             <strong>{{ filteredList.length }}</strong> matches
           </template>
         </span>
+        <div v-if="catFilter === 'mega' || regionFilter === 'kalos'" class="dex-region-hint">
+          <span class="pc-meta">
+            <template v-if="catFilter === 'mega'">
+              {{ t('v0.6.21 起各 Mega 归入基础种所属地区并排在基础种之后，不计入地区图鉴分母。', 'Since v0.6.21, each Mega sits right after its base species in that species’ regional Pokédex (excluded from denominators).') }}
+            </template>
+            <template v-else>
+              {{ t('卡洛斯地区仅含卡洛斯原种与超级蒂安希，其余 49 只 Mega 归入基础种所属地区。', 'Kalos lists Kalos natives and Mega Diancie; the other 49 Megas appear in their base species’ regional Pokédex.') }}
+            </template>
+          </span>
+          <button
+            v-if="catFilter === 'mega' && regionFilter !== 'all'"
+            type="button"
+            class="pc-btn pc-btn-sm"
+            @click="regionFilter = 'all'"
+          >
+            {{ t('查看全地区 50 只 Mega', 'Show all 50 Megas') }}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -354,7 +410,10 @@ function clearFilters() {
         :key="p.id"
         type="button"
         class="dex-card"
-        :class="{ 'is-rare': p.cat === 'legendary' || p.cat === 'mythical' }"
+        :class="{
+          'is-rare': p.cat === 'legendary' || p.cat === 'mythical',
+          'is-supreme': p.rarity === 'supreme'
+        }"
         :style="{ '--dex-accent': getTypeColor(p.types[0] || '') }"
         @click="openQuickDex(p.id)"
       >
@@ -370,9 +429,10 @@ function clearFilters() {
           />
           <div class="dc-info">
             <div class="dc-head">
-              <span class="dc-num">#{{ String(p.num).padStart(3, '0') }}</span>
+              <span class="dc-num">#{{ formatDexNum(p) }}</span>
               <span class="dc-name">{{ displayMonName(p) }}</span>
-              <span v-if="p.cat !== 'regular'" class="pc-tag dc-cat">{{ catDisplayLabel(p) }}</span>
+              <span v-if="p.rarity" class="pc-rarity-pill dc-rarity" :class="`is-${p.rarity}`">{{ rarityLabel(p.rarity, isEn) }}</span>
+              <span v-if="showCatTag(p)" class="pc-tag dc-cat">{{ catDisplayLabel(p) }}</span>
             </div>
             <div class="dc-types">
               <span
@@ -428,6 +488,13 @@ function clearFilters() {
   border-top: 1px solid var(--pc-border);
 }
 
+.dex-region-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .dex-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
@@ -469,6 +536,15 @@ function clearFilters() {
     135deg,
     color-mix(in srgb, var(--dex-accent, var(--pc-purple)) 7%, var(--pc-surface)) 0%,
     var(--pc-surface) 60%
+  );
+}
+
+.dex-card.is-supreme {
+  border-color: color-mix(in srgb, #f5b84a 52%, var(--pc-border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, #f5b84a 12%, var(--pc-surface)) 0%,
+    var(--pc-surface) 64%
   );
 }
 
@@ -545,6 +621,11 @@ function clearFilters() {
 .dc-cat {
   font-size: 12px;
   padding: 0 6px;
+}
+
+.dc-rarity {
+  font-size: 11px;
+  padding: 0 7px;
 }
 
 .dc-types {

@@ -21,7 +21,8 @@ const captureLabels = ['裸 R0', '单味+20% R0', '闪·单味 R2', '闪·单味
 const shieldMetrics = {
   expectedDmg: [1, 0.5], minDmg: [1, 0], maxDmg: [1, 1], boost15Dmg: [1.5, 0.5], boost20Dmg: [2, 0.5]
 };
-const gemCosts = [100, 170, 340, 1000, 1000];
+const gemCosts = [100, 170, 340, 1000, 1000, 5000];
+const captureShinyDexStep = 10;
 const steps = tasteSteps(g.TASTES);
 const zone = g.LegendZones.get(493);
 const cfg = g.CONFIG.WORLDBOSS;
@@ -48,7 +49,7 @@ function shape(row, keys, label) {
 function validId(id) {
   const entry = dex(id);
   return Number.isInteger(id) && entry && id !== 493 && baseOf(id) !== 493 && id < 90000
-    && !g.SPECIALS.has(id) && !entry.isUnown && Math.floor(id / 100) !== 201 && baseOf(id) <= 649
+    && !g.SPECIALS.has(id) && !g.FORMS?.isMega?.(id) && !entry.isUnown && Math.floor(id / 100) !== 201 && baseOf(id) <= 649
     && (!g.EVOLUTIONS[id]?.length || isLegend(id));
 }
 
@@ -222,7 +223,7 @@ function checkBuild(build, id, label) {
   assert.equal(build.k, steps[build.t].k, label);
   assert.equal(build.pct, steps[build.t].pct, label);
   assert.equal(build.flavorZh, captureProfile(id).flavorZh, label);
-  const gem = isLegend(id) ? 1000 : gemCosts[g.Game.tierIndex(g.Game.candyFamily(id))];
+  const gem = isLegend(id) ? 1000 : gemCosts[g.Game.tierIndex(id)];
   return build.s * 1200 + (build.t > 0 ? 20 + (build.t - 1) * 6 : 0) + build.r * gem * 10;
 }
 
@@ -234,7 +235,7 @@ async function replay(ids, builds, expected, label) {
     return { id, level: 100, shiny: Boolean(s), rank: r,
       taste: t > 0 ? { h: penalty, up: { [boost]: step.n }, sw: {}, n: step.k } : undefined };
   });
-  const result = await eng.simulate({ mode: 'zone', target: 493, elite: 0, runs: 100, seed: 20260493, team });
+  const result = await eng.simulate({ mode: 'zone', target: 493, elite: 0, runs: 100, seed: 20260493, team, env: { shinyDex: captureShinyDexStep } });
   assert.equal(result.winRate, expected.winRate, `${label} winRate`);
   assert.equal(result.avgTurns, expected.avgTurns, `${label} avgTurns`);
   assert.equal(result.sampleMeter.bossHp, output.capture.boss.hp, `${label} boss HP`);

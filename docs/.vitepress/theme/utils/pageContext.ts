@@ -23,7 +23,7 @@ export type TypeBuildKey = 'r0' | 'max';
 export type TypeDimKey = 'combo' | 'dpr' | 'surv';
 export type UndergroundThemeKey = 'flooded' | 'volcanic' | 'crystal' | 'dark' | 'ancient' | 'galleries';
 export type SecretCategoryKey = 'all' | 'riddles' | 'mechanics' | 'collection' | 'easter';
-export type MegaTabKey = 'rules' | 'stones' | 'raids' | 'opals' | 'collection';
+export type MegaTabKey = 'rules' | 'stones' | 'raids' | 'gems' | 'collection';
 export type TeamIconSizeKey = 'sm' | 'md' | 'lg';
 
 export const progressionRegion = ref<RegionKey>('kanto');
@@ -50,7 +50,7 @@ export const secretCategory = ref<SecretCategoryKey>('all');
 export const megaTab = ref<MegaTabKey>('rules');
 
 const FARMING_TABS: readonly FarmingTabKey[] = ['exp', 'gold', 'belue', 'soul'];
-const MEGA_TABS: readonly MegaTabKey[] = ['rules', 'stones', 'raids', 'opals', 'collection'];
+const MEGA_TABS: readonly MegaTabKey[] = ['rules', 'stones', 'raids', 'gems', 'collection'];
 
 export function syncFarmingTabFromUrl() {
   if (typeof window === 'undefined') return;
@@ -64,7 +64,8 @@ export function syncFarmingTabFromUrl() {
 export function syncMegaTabFromUrl() {
   if (typeof window === 'undefined') return;
   const params = new URLSearchParams(window.location.search);
-  const tab = params.get('tab');
+  const raw = params.get('tab');
+  const tab = raw === 'opals' ? 'gems' : raw;
   if (tab && (MEGA_TABS as readonly string[]).includes(tab)) {
     megaTab.value = tab as MegaTabKey;
   }

@@ -9,6 +9,7 @@ import { getTypeTextColor } from '../utils/typeColor';
 import { backQuickDex, closeQuickDex, openQuickDex, quickDexHistory, quickDexId } from '../utils/quickDex';
 import { useLocale } from '../utils/i18n';
 import { pokemonSpriteUrl } from '../utils/sprite';
+import { rarityGemLabel, rarityLabel, type RarityKey } from '../utils/rarity';
 
 type EvoLink = { id: number; nameZh: string; nameEn?: string; cond: string; condEn?: string };
 type MoveBrief = { lv: number; nameZh: string; nameEn?: string; type: string; typeZh: string; typeEn?: string; power: number };
@@ -33,6 +34,8 @@ type DexEntry = {
   nameEn: string;
   region: string;
   cat: 'regular' | 'legendary' | 'mythical' | 'form' | 'unown' | 'special' | 'mega';
+  rarity?: RarityKey;
+  megaTag?: string;
   types: string[];
   typesZh: string[];
   typesEn?: string[];
@@ -212,6 +215,17 @@ function catDisplayLabel(p: DexEntry): string {
   return c ? (isEn.value ? c.en : c.zh) : p.cat;
 }
 
+function formatDexNum(p: DexEntry): string {
+  const base = String(p.num).padStart(3, '0');
+  return p.megaTag ? `${base}-${p.megaTag}` : base;
+}
+
+function showCatTag(p: DexEntry): boolean {
+  if (p.cat === 'regular') return false;
+  if (p.rarity && catDisplayLabel(p) === rarityLabel(p.rarity, isEn.value)) return false;
+  return true;
+}
+
 function spriteUrl(p: DexEntry) {
   return pokemonSpriteUrl(p.id, p.num);
 }
@@ -295,7 +309,7 @@ onUnmounted(() => {
               </div>
               <div class="qd-title-meta">
                 <div class="pc-meta qd-dex-line">
-                  <span class="qd-dex-no">#{{ String(selectedMon.num).padStart(3, '0') }}</span>
+                  <span class="qd-dex-no">#{{ formatDexNum(selectedMon) }}</span>
                   <span v-if="!isEn">· {{ selectedMon.nameEn }}</span>
                   <span>· {{ regionName(selectedMon.region) }}</span>
                 </div>
@@ -310,7 +324,9 @@ onUnmounted(() => {
                   >
                     {{ typeName(tp, selectedMon.typesZh[i]) }}
                   </span>
-                  <span v-if="selectedMon.cat !== 'regular'" class="pc-tag">{{ catDisplayLabel(selectedMon) }}</span>
+                  <span v-if="selectedMon.rarity" class="pc-rarity-pill" :class="`is-${selectedMon.rarity}`">{{ rarityLabel(selectedMon.rarity, isEn) }}</span>
+                  <span v-if="showCatTag(selectedMon)" class="pc-tag">{{ catDisplayLabel(selectedMon) }}</span>
+                  <span v-if="selectedMon.id === 17201" class="pc-badge pc-badge-warn">{{ t('单存档限 1 只 · 不可交易', '1 Per Save · Untradeable') }}</span>
                   <span v-if="monGenus(selectedMon)" class="pc-meta">{{ monGenus(selectedMon) }}</span>
                 </div>
               </div>
@@ -487,7 +503,12 @@ onUnmounted(() => {
             </div>
 
             <div v-if="selectedMon.megaInfo" class="qd-section">
-              <div class="qd-sec-title">{{ selectedMon.megaInfo.raid ? t('传说超级团体战', 'Legendary Mega Raid') : t('超级进化石获取', 'Mega Stone Acquisition') }}</div>
+              <div class="qd-sec-title">
+                <span>{{ selectedMon.megaInfo.raid ? t('传说超级团体战', 'Legendary Mega Raid') : t('超级进化石获取', 'Mega Stone Acquisition') }}</span>
+                <span v-if="selectedMon.rarity" class="pc-meta" style="margin-left: 8px; font-weight: 500;">
+                  {{ tf('升阶宝石：{gem}', 'Rank Gem: {gem}', { gem: rarityGemLabel(selectedMon.rarity, isEn) }) }}
+                </span>
+              </div>
               <div v-if="!selectedMon.megaInfo.raid" class="qd-text"><strong>{{ isEn ? selectedMon.megaInfo.stoneEn : selectedMon.megaInfo.stoneZh }}</strong></div>
               <ul>
                 <li v-for="source in (isEn ? selectedMon.megaInfo.sourcesEn : selectedMon.megaInfo.sourcesZh)" :key="source">{{ source }}</li>

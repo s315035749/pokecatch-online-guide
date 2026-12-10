@@ -405,7 +405,7 @@ onBeforeUnmount(() => {
             { key: 'rules', zh: '规则总览', en: 'Rules' },
             { key: 'stones', zh: '超级石速查', en: 'Mega Stones', cnt: 42 },
             { key: 'raids', zh: '团体战与晶洞', en: 'Raids & Geodes' },
-            { key: 'opals', zh: '蛋白石与形态', en: 'Opals & Forms', cnt: 50 },
+            { key: 'gems', zh: '至尊宝石与形态', en: 'Supreme Gems & Forms', cnt: 50 },
             { key: 'collection', zh: '收藏奖励', en: 'Collection' }
           ] as { key: MegaTabKey; zh: string; en: string; cnt?: number }[])"
           :key="tab.key"
