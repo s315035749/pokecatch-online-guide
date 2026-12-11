@@ -134,6 +134,7 @@ function cleanFormNameEn(name) {
 
 const pokedexRaw = readJson('raw/pokedex.json');
 const basePokemon = new Map(pokedexRaw.filter((p) => p.id === p.num).map((p) => [p.id, p]));
+const unownLabels = new Map(g.UNOWN.ids.map((id) => [id, g.UI.dexNo(id).slice(4)]));
 const itemsRaw = readJson('raw/items.json');
 const itemEnMap = {};
 for (const it of itemsRaw) {
@@ -189,6 +190,11 @@ for (const p of pokedexRaw) {
     formEn = tag === 'P' ? 'Primal' : `Mega${suffix}`;
     fullName = `${tag === 'P' ? '原始' : '超级'}${baseNameZh}${suffix}`;
     fullNameEn = `${tag === 'P' ? 'Primal' : 'Mega'} ${enBase}${suffix}`;
+  }
+  if (unownLabels.has(p.id)) {
+    formZh = formEn = unownLabels.get(p.id);
+    fullName = `${baseNameZh.replace(/（A）$/, '')}（${formZh}）`;
+    fullNameEn = `Unown (${formEn})`;
   }
   fullNameEn = cleanFormNameEn(fullNameEn).replace(/^Kyurem \((Black Kyurem|White Kyurem)\)$/, '$1');
   if (p.nameZh && fullNameEn) zhToEnDict[cleanFormName(fullName)] = fullNameEn;
@@ -999,8 +1005,8 @@ for (const id of g.FORMS.formsOf(666)) {
   const count = g.FORMS.vivillonPool(tz).filter((other) => g.FORMS.vivillonTier(other, tz) === tier).length;
   const rate = percent([0.6, 0.3, 0.1][tier] / count);
   formNotes.set(id, [
-    `设备时区属于${zh}时，Ch.102 朋友狩猎场（每日单属性轮换，野生仅虫/飞行系当日出现）的野生彩粉蝶或粉蝶蛹 Lv.12 进化（不受轮换限制）有 ${rate} 概率获得此花纹。其他时区可通过交换获得。`,
-    `For the ${en} time-zone group, wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a ${rate} chance of this pattern. Obtain other regions' patterns by trading.`
+    `所属世界分区为${zh}时（首次触发彩粉蝶按设备时区绑定，每 30 天最多随设备时区变更 1 次），Ch.102 朋友狩猎场（每日单属性轮换，野生仅虫/飞行系当日出现）的野生彩粉蝶或粉蝶蛹 Lv.12 进化（不受轮换限制）有 ${rate} 概率获得此花纹。其他分区可通过交换获得。`,
+    `For the ${en} world-region group (locked to your device time zone on your first Vivillon; can change at most once every 30 days), wild Vivillon at Ch.102 Friend Safari (Daily single-type rotation: Bug or Flying days only) or Spewpa evolving at Lv.12 (unaffected by rotation) has a ${rate} chance of this pattern. Obtain other regions' patterns by trading.`
   ]);
 }
 const flavorZh = { atk: '辣', def: '酸', spa: '涩', spd: '苦', spe: '甜' };
@@ -2180,7 +2186,7 @@ for (const [srcRel, dstName, transform] of refTransforms) {
       .replace(/^酋雷姆[（(](暗黑酋雷姆|焰白酋雷姆)[）)]$/, '$1');
 
     const nameEn = pokemonIndex[p.id]?.nameEn || p.nameEn || nameZh;
-    if (g.FORMS.isMega(p.id) || p.id === 17201) nameZh = pokeNameById(p.id);
+    if (g.FORMS.isMega(p.id) || p.id === 17201 || unownLabels.has(p.id)) nameZh = pokeNameById(p.id);
     const megaInfo = megaInfoById.get(p.id);
     const formSources = formNotes.get(p.id);
     const enMonEntry = i18nEnData.pokemon?.[p.num];
@@ -2437,6 +2443,59 @@ for (const [srcRel, dstName, transform] of refTransforms) {
     total: fullList.length,
     list: fullList
   });
+
+  // The client Pokédex's ee() groups forms by base, then appends regional forms.
+  // Its Ve() predicate is true while the region is locked.
+  const forms = g.FORMS.LIST;
+  function gridIds(region, baseIds, kalosLocked) {
+    const alongsideBase = (form) => !form.region || (form.mega && g.Mega.open() && !kalosLocked);
+    return [
+      ...baseIds.flatMap((id) => [
+        id,
+        ...(id === 201 ? g.UNOWN.ids.slice(1) : []),
+        ...forms.filter((form) => form.base === id && alongsideBase(form)).map((form) => form.id)
+      ]),
+      ...forms.filter((form) => form.region === region.key && !alongsideBase(form)).map((form) => form.id)
+    ];
+  }
+
+  const gridRegions = Object.keys(REGION_EN_MAP).map((key) => {
+    const region = ST.REGIONS.find((entry) => entry.key === key);
+    const baseIds = g.Game.regionDexIds(region);
+    return {
+      key,
+      nameZh: tZh(region.name),
+      nameEn: REGION_EN_MAP[key],
+      color: region.color,
+      dexRange: region.dex,
+      normalCount: baseIds.length,
+      baseIds,
+      shinyCount: g.Game.shinyDexIds(region).length,
+      lockedIds: gridIds(region, baseIds, true),
+      unlockedIds: gridIds(region, baseIds, false)
+    };
+  });
+  const dexNoById = {};
+  const formIds = [];
+  const baseById = {};
+  const guideIds = new Set(fullList.map((p) => p.id));
+  for (const key of ['lockedIds', 'unlockedIds']) {
+    const ids = gridRegions.flatMap((region) => region[key]);
+    if (ids.length !== 906 || new Set(ids).size !== 906 ||
+        ids.some((id) => g.SPECIALS.has(id) || !guideIds.has(id))) {
+      throw new Error(`Unexpected Pokédex grid for ${key}`);
+    }
+  }
+  for (const p of g.POKEDEX) {
+    if (g.SPECIALS.has(p.id)) continue;
+    dexNoById[p.id] = g.UI.dexNo(p.id);
+    const isUnownForm = p.id !== 201 && unownLabels.has(p.id);
+    if (isUnownForm || g.FORMS.isForm(p.id)) {
+      formIds.push(p.id);
+      baseById[p.id] = isUnownForm ? 201 : g.FORMS.baseOf(p.id);
+    }
+  }
+  writeJson('pokedex-grid.json', { regions: gridRegions, dexNoById, formIds, baseById });
 
   // 游戏城攻略精确数据（全 8,000 组合老虎机数学期望 + 5 区奖品避坑表 + 弹珠机保底与掉落）
   const SLOT_REELS = [

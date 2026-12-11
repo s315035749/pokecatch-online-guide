@@ -420,6 +420,12 @@ const data = growthRouteData as any;
 const isV5 = data.schemaVersion >= 5;
 const isV6 = data.schemaVersion >= 6;
 const isV7 = data.schemaVersion >= 7;
+const normalizeVer = (ver?: string | null) => (ver ? (String(ver).startsWith('v') ? String(ver) : `v${ver}`) : '');
+const routeVersionLabel = data.schemaVersion != null ? `v${data.schemaVersion}` : 'v1';
+const routeGameVersion = normalizeVer(data.gameVersion);
+const siteGameVersion = normalizeVer((metaData as any).gameVersion);
+const routeGeneratedDate = typeof data.generatedAt === 'string' ? data.generatedAt.slice(0, 10) : '';
+const routeVersionMismatch = Boolean(routeGameVersion && siteGameVersion && routeGameVersion !== siteGameVersion);
 const opening = data.opening as OpeningProvenance | undefined;
 const ugSlotMilestone = (data.ugSlotMilestone ?? null) as UgSlotMilestone | null;
 const ugBreakthroughs = (data.ugBreakthroughs ?? []) as UgBreakthrough[];
@@ -2270,6 +2276,35 @@ onUnmounted(() => {
 
 <template>
   <div class="gr-wrap">
+    <section
+      class="gr-version-banner"
+      :class="{ 'is-mismatch': routeVersionMismatch }"
+      :aria-label="isEn ? 'Route Version and Game Compatibility' : '养成路线版本与适用游戏版本'"
+    >
+      <div class="gr-version-badges">
+        <span class="pc-badge pc-badge-neutral">
+          {{ isEn ? `Route Version ${routeVersionLabel}` : `路线版本 ${routeVersionLabel}` }}
+        </span>
+        <span
+          v-if="routeGameVersion"
+          class="pc-badge"
+          :class="routeVersionMismatch ? 'pc-badge-warn' : 'pc-badge-ok'"
+        >
+          {{ isEn ? `For Game ${routeGameVersion}` : `适用游戏版本 ${routeGameVersion}` }}
+        </span>
+        <span v-if="routeGeneratedDate" class="pc-meta">
+          {{ isEn ? `Data generated ${routeGeneratedDate}` : `路线生成于 ${routeGeneratedDate}` }}
+        </span>
+      </div>
+      <p v-if="routeVersionMismatch" class="gr-version-warn">
+        {{
+          isEn
+            ? `Notice: Route ${routeVersionLabel} on this page applies only to game ${routeGameVersion} (earlier than the current site version ${siteGameVersion}) and is not yet updated for v0.6.0+ changes (including Mega Evolution). Reference only.`
+            : `版本提示：当前页面展示的养成路线 ${routeVersionLabel} 仅适用于游戏 ${routeGameVersion}（早于当前全站版本 ${siteGameVersion}），尚未适配 v0.6.0+ 更新（含超级进化与新版机制），仅供参考。`
+        }}
+      </p>
+    </section>
+
     <aside class="gr-eligibility">
       <div v-if="isV7 && opening">
         <strong>{{ isEn ? 'Requirements' : '适用条件' }}</strong> ·
@@ -3940,6 +3975,35 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.gr-version-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--pc-r-md);
+  border: 1px solid var(--pc-border);
+  background: var(--pc-card-bg);
+}
+
+.gr-version-banner.is-mismatch {
+  border-color: color-mix(in srgb, var(--pc-warn) 42%, var(--pc-border));
+  background: var(--pc-warn-bg);
+}
+
+.gr-version-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.gr-version-warn {
+  margin: 0;
+  font-size: var(--pc-fs-sm);
+  line-height: 1.5;
+  color: var(--vp-c-text-1);
+}
+
 .gr-eligibility {
   display: flex;
   flex-wrap: wrap;

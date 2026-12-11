@@ -5,9 +5,11 @@ import metaData from '../../data/meta.json';
 import { getTypeTextColor } from '../utils/typeColor';
 import { pokedexRegion } from '../utils/pageContext';
 import { openQuickDex } from '../utils/quickDex';
+import { formatDexNum, readDexStorage, writeDexStorage } from '../utils/dexProgress';
 import { useLocale } from '../utils/i18n';
 import { pokemonSpriteUrl } from '../utils/sprite';
 import { RARITY_ORDER, rarityLabel, type RarityKey } from '../utils/rarity';
+import PokedexGameGrid from './PokedexGameGrid.vue';
 
 const { t, tf, isEn, pokeName, typeName, regionName } = useLocale();
 
@@ -98,6 +100,8 @@ const typeMap = metaData.types as Record<string, { key: string; zh: string; en?:
 const typeList = Object.values(typeMap);
 
 const regionFilter = pokedexRegion;
+const view = ref<'grid' | 'cards'>('grid');
+const VIEW_KEY = 'pc-dex-view';
 const catFilter = ref<'all' | 'regular' | 'legendary' | 'mythical' | 'form' | 'unown' | 'mega'>('all');
 const rarityFilter = ref<'all' | RarityKey>('all');
 const typeFilter = ref('all');
@@ -120,9 +124,9 @@ function catDisplayLabel(p: DexEntry): string {
   return isEn.value ? CAT_LABEL_EN[p.cat] || p.cat : CAT_LABEL_ZH[p.cat] || p.cat;
 }
 
-function formatDexNum(p: DexEntry): string {
-  const base = String(p.num).padStart(3, '0');
-  return p.megaTag ? `${base}-${p.megaTag}` : base;
+function setView(next: typeof view.value) {
+  view.value = next;
+  writeDexStorage(VIEW_KEY, next);
 }
 
 function showCatTag(p: DexEntry): boolean {
@@ -150,6 +154,7 @@ function openMonFromUrl() {
 }
 
 onMounted(() => {
+  if (readDexStorage(VIEW_KEY) === 'cards') view.value = 'cards';
   openMonFromUrl();
   if (typeof window !== 'undefined') {
     window.addEventListener('popstate', openMonFromUrl);
@@ -193,22 +198,22 @@ const rarityCounts = computed(() => {
   return counts;
 });
 
-const filteredList = computed(() => {
-  const q = query.value.trim().toLowerCase();
-  const list = regionScoped.value.filter((p) => {
-    if (!matchesCat(p, catFilter.value)) return false;
-    if (rarityFilter.value !== 'all' && p.rarity !== rarityFilter.value) return false;
+const searchTerm = computed(() => query.value.trim().toLowerCase());
+
+function matchesSearchAndType(p: DexEntry) {
     if (typeFilter.value !== 'all' && !p.types.includes(typeFilter.value)) return false;
+    const q = searchTerm.value;
     if (!q) return true;
     const numTag = `#${p.num}`;
-    const fullNumTag = `#${formatDexNum(p).toLowerCase()}`;
+    const dexNo = formatDexNum(p).toLowerCase();
     const rZh = p.rarity ? rarityLabel(p.rarity, false).toLowerCase() : '';
     const rEn = p.rarity ? rarityLabel(p.rarity, true).toLowerCase() : '';
     return (
       p.nameZh.toLowerCase().includes(q) ||
       p.nameEn.toLowerCase().includes(q) ||
       numTag.includes(q) ||
-      fullNumTag.includes(q) ||
+      `#${dexNo}`.includes(q) ||
+      `no.${dexNo}`.includes(q) ||
       String(p.num) === q ||
       (rZh && rZh.includes(q)) ||
       (rEn && rEn.includes(q)) ||
@@ -220,16 +225,23 @@ const filteredList = computed(() => {
             (p.legendInfo.condEn || '').toLowerCase().includes(q))
       ) ||
       Boolean(p.formNote && (p.formNote.toLowerCase().includes(q) || (p.formNoteEn || '').toLowerCase().includes(q))) ||
-      Boolean(p.megaInfo && [p.megaInfo.stoneZh, p.megaInfo.stoneEn].some((s) => s.toLowerCase().includes(q))) ||
+      Boolean(p.megaInfo &&
+        [p.megaInfo.stoneZh, p.megaInfo.stoneEn, ...p.megaInfo.sourcesZh, ...p.megaInfo.sourcesEn]
+          .some((s) => s.toLowerCase().includes(q))) ||
       p.habitats.some((h) => h.toLowerCase().includes(q)) ||
       (p.habitatsEn || []).some((h) => h.toLowerCase().includes(q)) ||
       p.topMoves.some((m) => m.nameZh.toLowerCase().includes(q) || (m.nameEn || '').toLowerCase().includes(q)) ||
       Boolean(p.evoFrom && (p.evoFrom.cond.toLowerCase().includes(q) || (p.evoFrom.condEn || '').toLowerCase().includes(q))) ||
       p.evoTo.some((e) => e.cond.toLowerCase().includes(q) || (e.condEn || '').toLowerCase().includes(q))
     );
-  });
+}
 
-  const sorted = [...list];
+const filteredList = computed(() => {
+  const sorted = regionScoped.value.filter((p) =>
+    matchesCat(p, catFilter.value) &&
+    (rarityFilter.value === 'all' || p.rarity === rarityFilter.value) &&
+    matchesSearchAndType(p)
+  );
   if (sortBy.value === 'catch-asc') {
     sorted.sort((a, b) => a.catchPct - b.catchPct || a.num - b.num);
   } else if (sortBy.value === 'catch-desc') {
@@ -314,6 +326,22 @@ function clearFilters() {
 
 <template>
   <div class="dex-wrap">
+    <div class="dex-view-switch pc-seg" role="group" :aria-label="t('图鉴视图', 'Pokédex view')">
+      <button type="button" class="pc-seg-btn" :class="{ active: view === 'grid' }" :aria-pressed="view === 'grid'" @click="setView('grid')">
+        {{ t('游戏格子', 'Game Grid') }}
+      </button>
+      <button type="button" class="pc-seg-btn" :class="{ active: view === 'cards' }" :aria-pressed="view === 'cards'" @click="setView('cards')">
+        {{ t('攻略卡片', 'Guide Cards') }}
+      </button>
+    </div>
+    <PokedexGameGrid
+      v-if="view === 'grid'"
+      v-model:query="query"
+      v-model:type-filter="typeFilter"
+      :has-search="Boolean(searchTerm)"
+      :matches="(id) => matchesSearchAndType(byIdMap.get(id)!)"
+    />
+    <template v-else>
     <!-- 分类、属性、排序与搜索控制面板 -->
     <div class="pc-panel">
       <div class="dex-controls">
@@ -429,7 +457,7 @@ function clearFilters() {
           />
           <div class="dc-info">
             <div class="dc-head">
-              <span class="dc-num">#{{ formatDexNum(p) }}</span>
+              <span class="dc-num">No.{{ formatDexNum(p) }}</span>
               <span class="dc-name">{{ displayMonName(p) }}</span>
               <span v-if="p.rarity" class="pc-rarity-pill dc-rarity" :class="`is-${p.rarity}`">{{ rarityLabel(p.rarity, isEn) }}</span>
               <span v-if="showCatTag(p)" class="pc-tag dc-cat">{{ catDisplayLabel(p) }}</span>
@@ -466,10 +494,15 @@ function clearFilters() {
         {{ tf('加载更多（已显示 {shown} / {total}）', 'Load more (showing {shown} / {total})', { shown: visibleList.length, total: filteredList.length }) }}
       </button>
     </div>
+    </template>
   </div>
 </template>
 
 <style scoped>
+.dex-view-switch {
+  margin-bottom: 12px;
+}
+
 .dex-controls {
   display: flex;
   flex-wrap: wrap;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, withBase } from 'vitepress';
 import pokedexFull from '../../data/pokedex-full.json';
 import growth from '../../data/growth-route.json';
@@ -10,6 +10,10 @@ import { backQuickDex, closeQuickDex, openQuickDex, quickDexHistory, quickDexId 
 import { useLocale } from '../utils/i18n';
 import { pokemonSpriteUrl } from '../utils/sprite';
 import { rarityGemLabel, rarityLabel, type RarityKey } from '../utils/rarity';
+import { formatDexNum, toggleDexCaught, useDexProgress } from '../utils/dexProgress';
+
+const caught = useDexProgress();
+const closeButton = ref<HTMLButtonElement | null>(null);
 
 type EvoLink = { id: number; nameZh: string; nameEn?: string; cond: string; condEn?: string };
 type MoveBrief = { lv: number; nameZh: string; nameEn?: string; type: string; typeZh: string; typeEn?: string; power: number };
@@ -215,11 +219,6 @@ function catDisplayLabel(p: DexEntry): string {
   return c ? (isEn.value ? c.en : c.zh) : p.cat;
 }
 
-function formatDexNum(p: DexEntry): string {
-  const base = String(p.num).padStart(3, '0');
-  return p.megaTag ? `${base}-${p.megaTag}` : base;
-}
-
 function showCatTag(p: DexEntry): boolean {
   if (p.cat === 'regular') return false;
   if (p.rarity && catDisplayLabel(p) === rarityLabel(p.rarity, isEn.value)) return false;
@@ -276,6 +275,13 @@ watch(
   }
 );
 
+watch(quickDexId, async (id, previous) => {
+  if (id !== null && previous === null) {
+    await nextTick();
+    closeButton.value?.focus({ preventScroll: true });
+  }
+});
+
 onMounted(() => {
   isMounted.value = true;
   if (typeof window !== 'undefined') {
@@ -309,7 +315,7 @@ onUnmounted(() => {
               </div>
               <div class="qd-title-meta">
                 <div class="pc-meta qd-dex-line">
-                  <span class="qd-dex-no">#{{ formatDexNum(selectedMon) }}</span>
+                  <span class="qd-dex-no">No.{{ formatDexNum(selectedMon) }}</span>
                   <span v-if="!isEn">· {{ selectedMon.nameEn }}</span>
                   <span>· {{ regionName(selectedMon.region) }}</span>
                 </div>
@@ -333,6 +339,16 @@ onUnmounted(() => {
             </div>
 
             <div class="qd-head-actions">
+              <button
+                type="button"
+                class="pc-btn pc-btn-sm"
+                :class="{ 'qd-caught': caught.has(selectedMon.id) }"
+                :aria-label="t('标记已抓', 'Mark caught')"
+                :aria-pressed="caught.has(selectedMon.id)"
+                @click="toggleDexCaught(selectedMon.id)"
+              >
+                {{ caught.has(selectedMon.id) ? t('✓ 已抓', '✓ Caught') : t('未抓', 'Uncaught') }}
+              </button>
               <button
                 v-if="quickDexHistory.length"
                 type="button"
@@ -358,7 +374,7 @@ onUnmounted(() => {
               >
                 {{ t('完整图鉴 ↗', 'Full Pokédex ↗') }}
               </a>
-              <button type="button" class="pc-btn pc-btn-sm" @click="closeQuickDex">{{ t('关闭', 'Close') }}</button>
+              <button ref="closeButton" type="button" class="pc-btn pc-btn-sm" @click="closeQuickDex">{{ t('关闭', 'Close') }}</button>
             </div>
           </div>
 
@@ -636,6 +652,12 @@ onUnmounted(() => {
   border: 1px solid var(--pc-border);
   background: var(--pc-surface);
   box-shadow: var(--pc-shadow-modal);
+}
+
+.qd-caught {
+  color: var(--pc-ok);
+  border-color: var(--pc-ok);
+  background: var(--pc-ok-bg);
 }
 
 .qd-header {
