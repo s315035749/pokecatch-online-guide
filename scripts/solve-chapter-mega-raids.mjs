@@ -186,15 +186,17 @@ async function main() {
     encounters: solvedMap.get(m.key)
   }));
 
+  const engineVersion = String(g.CHANGELOG?.[0]?.v || '').replace(/^v/i, '') || siteMeta.gameVersion || '0.6.21';
+  const engineBuild = eng.manifest?.build || siteMeta.build || 'unknown';
   const out = {
     generatedAt: new Date().toISOString(),
-    gameVersion: siteMeta.gameVersion || '0.6.1',
-    build: siteMeta.build || '677608f987',
+    gameVersion: engineVersion,
+    build: engineBuild,
     totalBosses: bosses.length,
     totalBuckets,
     rules: {
-      normal: `章节超级团体战（通关卡洛斯联盟后按 7.5% 天气时段轮换开放，共 10 只）：不限传说数量、每队最多 1 只 Mega，全 6 区通池（#1–#721 含 Mega，排除阿尔宙斯与未知图腾/特别形态）。注意原版阶级光环惩罚（AURA = 1）：非闪光 R1–R5 会按队均 1.15^阶 反向放大 Boss 血量与攻击平方，推荐直接用 R0 刷取；闪光宠免疫光环惩罚且享地区异色图鉴 +2%–+20% 加成。9 只天气团体战 90% 为普通首领（5% 掉普通进化石），每套配置均用固定种子终验 ${FINAL_EVAL_RUNS} 局。`,
-      shiny: `闪光遇敌（9 只天气团体战 10% 概率出现，5% 掉闪光进化石；Ch.90 精练之塔可尔妮的超级路卡利欧为 100% 闪光遇敌，首次击败 100% 必掉闪光进化石）：闪光首领全属性比普通高 10%。同样遵守光环惩罚规则（推荐 R0 或闪光免疫光环），每套配置均用固定种子终验 ${FINAL_EVAL_RUNS} 局。`
+      normal: `章节超级团体战（通关卡洛斯联盟后按 7.5% 天气时段轮换开放，共 10 只）：不限传说数量、每队最多 1 只 Mega，全 6 区通池（#1–#721 含 Mega，排除阿尔宙斯与未知图腾/特别形态）。注意原版阶级光环惩罚（AURA = 1）：非闪光 R1–R5 会按队均 1.15^阶 反向放大 Boss 血量与攻击平方，推荐直接用 R0 刷取；闪光宠免疫光环惩罚且享地区异色图鉴 +2%–+20% 加成。9 只天气团体战 90% 为普通首领（${Math.round(g.CONFIG.MEGA_CHAPTER.GEM * 100)}% 掉普通进化石），每套配置均用固定种子终验 ${FINAL_EVAL_RUNS} 局。`,
+      shiny: `闪光遇敌（9 只天气团体战 10% 概率出现，${Math.round(g.CONFIG.MEGA_CHAPTER.GEM * 100)}% 掉闪光进化石；Ch.90 精练之塔可尔妮的超级路卡利欧为 100% 闪光遇敌，首次击败 100% 必掉闪光进化石）：闪光首领全属性比普通高 10%。同样遵守光环惩罚规则（推荐 R0 或闪光免疫光环），每套配置均用固定种子终验 ${FINAL_EVAL_RUNS} 局。`
     },
     bosses
   };

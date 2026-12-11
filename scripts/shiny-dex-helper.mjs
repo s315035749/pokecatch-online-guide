@@ -1,6 +1,6 @@
 /**
- * v0.6.01 地区异色图鉴（SHINY_DEX: 10 档 +2%~+20%）共享工具模块
- * - 按所属地区（Game.regionOfDex，注意所有 Mega 归属卡洛斯）同步 S.dex[id].shiny 并安全刷新 Game.shinyDex 缓存；
+ * v0.6.21 地区异色图鉴共享工具（10 档，+2% 至 +20%）
+ * - Mega 按基础种（FORMS.baseOf(id)）所属地区计算异色图鉴加成。按地区同步 S.dex[id].shiny 并刷新 Game.shinyDex 缓存。
  * - 统一单槽标签（闪+4%·...）、队伍成本计算（同地区多闪共享一次图鉴成本）与成本摘要（1 闪(丰缘闪图20%)）。
  */
 
@@ -17,6 +17,11 @@ export const REGION_ZH = {
 export const MAX_SHINY_DEX_STEP = 10;
 export const SHINY_SLOT_COST = 800;
 export const SHINY_DEX_STEP_COST = 350;
+
+export function shinyDexRegionOf(g, id) {
+  const targetId = g.FORMS?.isMega?.(id) ? (g.FORMS.baseOf?.(id) ?? id) : id;
+  return g.Game.regionOfDex?.(targetId) || 'kanto';
+}
 
 export function buildRegionShinyIdMap(g) {
   const map = new Map();

@@ -129,6 +129,15 @@ async function main() {
   const onlyArg = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
   const benchFilter = onlyArg ? new Set(onlyArg.split(',').map((s) => Number(s.trim())).filter(Boolean)) : null;
   const activeBossList = benchFilter ? mergedBossList.filter((b) => benchFilter.has(b.foeId)) : mergedBossList;
+  const ckptPath = process.argv.find((a) => a.startsWith('--checkpoint='))?.slice(13) || null;
+  const ckpt = ckptPath && fs.existsSync(ckptPath) ? JSON.parse(fs.readFileSync(ckptPath, 'utf8')) : { normal: {}, elite: {} };
+  const saveCkpt = () => {
+    if (!ckptPath) return;
+    fs.mkdirSync(path.dirname(ckptPath), { recursive: true });
+    const tmp = `${ckptPath}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(ckpt), 'utf8');
+    fs.renameSync(tmp, ckptPath);
+  };
 
   const pool = new WorkerPool(NUM_WORKERS);
 
@@ -143,14 +152,19 @@ async function main() {
       activeBossList.map(async (b) => {
         const spec = specByFoe.get(b.foeId);
         if (!spec) return;
+        const cached = ckpt.normal?.[b.foeId];
         const hasExistingNormal = Array.isArray(b.top10) && b.top10.length > 0;
-        const res = await pool.run({
+        const res = cached || await pool.run({
           kind: hasExistingNormal ? 'verify-normal' : 'solve-normal',
           spec,
           existingTop10: b.top10 || [],
           runs: 40
         });
         normalResults.set(b.foeId, res);
+        if (!cached) {
+          ckpt.normal[b.foeId] = res;
+          saveCkpt();
+        }
         if (hasExistingNormal && res.maxDrift >= 12) {
           driftedBosses.push(`${b.nameZh}(最大偏差 ${res.maxDrift}%)`);
         }
@@ -174,25 +188,33 @@ async function main() {
 
     await Promise.all(
       eliteTargets.map(async (b) => {
-        const baseSpec = specByFoe.get(b.foeId);
-        const rz = roamZoneById.get(b.foeId);
-        const eliteSpec = rz
-          ? {
-              foeId: b.foeId,
-              zoneId: rz.id,
-              kind: 'zone',
-              region: rz.region,
-              weather: rz.weather || null,
-              when: null,
-              moon: null
-            }
-          : baseSpec;
-        const prior = previous.find(boss => boss.foeId === b.foeId);
-        const buckets = await Promise.all([1, 2, 3, 4, 5].map(elite => pool.run({
-          spec: eliteSpec, elite, existingTop10: prior?.elites?.[elite]?.top10,
-          fcBuilds: firstClears[`${b.foeId}/${elite}`]?.builds
-        })));
-        const tiers = Object.fromEntries(buckets.map(result => [result.elite, result.bucket]));
+        const cachedTiers = ckpt.elite?.[b.foeId];
+        let tiers;
+        if (cachedTiers) {
+          tiers = cachedTiers;
+        } else {
+          const baseSpec = specByFoe.get(b.foeId);
+          const rz = roamZoneById.get(b.foeId);
+          const eliteSpec = rz
+            ? {
+                foeId: b.foeId,
+                zoneId: rz.id,
+                kind: 'zone',
+                region: rz.region,
+                weather: rz.weather || null,
+                when: null,
+                moon: null
+              }
+            : baseSpec;
+          const prior = previous.find(boss => boss.foeId === b.foeId);
+          const buckets = await Promise.all([1, 2, 3, 4, 5].map(elite => pool.run({
+            spec: eliteSpec, elite, existingTop10: prior?.elites?.[elite]?.top10,
+            fcBuilds: firstClears[`${b.foeId}/${elite}`]?.builds
+          })));
+          tiers = Object.fromEntries(buckets.map(result => [result.elite, result.bucket]));
+          ckpt.elite[b.foeId] = tiers;
+          saveCkpt();
+        }
         eliteResults.set(b.foeId, tiers);
         eliteDone++;
         if (eliteDone % 2 === 0 || eliteDone === eliteTargets.length) {
@@ -221,10 +243,12 @@ async function main() {
         top10: nRes?.top10 || b.top10 || []
       };
     });
+    const engineVersion = String(g.CHANGELOG?.[0]?.v || '').replace(/^v/i, '') || siteMeta.gameVersion || lookupRaw.gameVersion;
+    const engineBuild = eng.manifest?.build || siteMeta.build || lookupRaw.build;
     const updatedLookup = {
       ...lookupRaw,
-      gameVersion: siteMeta.gameVersion || lookupRaw.gameVersion,
-      build: siteMeta.build || lookupRaw.build,
+      gameVersion: engineVersion,
+      build: engineBuild,
       globalBosses: updatedGlobalBosses
     };
     fs.writeFileSync(LOOKUP_PATH, JSON.stringify(updatedLookup), 'utf8');
@@ -261,8 +285,8 @@ async function main() {
 
     const out = {
       generatedAt: new Date().toISOString(),
-      gameVersion: siteMeta.gameVersion || lookupRaw.gameVersion,
-      build: siteMeta.build || lookupRaw.build,
+      gameVersion: engineVersion,
+      build: engineBuild,
       totalBosses: bosses.length,
       eliteBossCount: bosses.filter((b) => b.hasElite).length,
       normalAudit: {
@@ -277,10 +301,16 @@ async function main() {
       bosses
     };
 
-    validateElites(out, g);
     fs.writeFileSync(OUT_PATH, JSON.stringify(out), 'utf8');
     const kb = (fs.statSync(OUT_PATH).size / 1024).toFixed(1);
     console.log(`\n✓ 已生成 ${OUT_PATH} (${kb} KB，共 ${bosses.length} 只普通 + ${out.eliteBossCount} 只×5阶精英，总耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s)`);
+    try {
+      validateElites(out, g);
+      console.log('✓ validateElites 校验通过（0 倒挂）');
+    } catch (valErr) {
+      if (!String(valErr?.message || '').includes('Elite cost monotonicity failed')) throw valErr;
+      console.warn(`⚠ validateElites 提示（可由 propagate-elite-tiers.mjs --only=legend 消除）：${valErr.message}`);
+    }
   } finally {
     await pool.close();
   }

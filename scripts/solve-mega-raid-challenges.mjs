@@ -178,14 +178,16 @@ async function main() {
     elites: eliteResults.get(meta.foeId)
   }));
 
+  const engineVersion = String(g.CHANGELOG?.[0]?.v || '').replace(/^v/i, '') || siteMeta.gameVersion || '0.6.21';
+  const engineBuild = eng.manifest?.build || siteMeta.build || 'unknown';
   const out = {
     generatedAt: new Date().toISOString(),
-    gameVersion: siteMeta.gameVersion || '0.6.01',
-    build: siteMeta.build || 'unknown',
+    gameVersion: engineVersion,
+    build: engineBuild,
     totalBosses: bosses.length,
     totalBuckets: totalTasks,
     rules: {
-      elite: `传说超级团体战（每周二巴黎时间轮换，共 8 只）：需通关卡洛斯联盟并持有对应基础传说/幻兽。直入精英 I–V 阶，全 6 区通池（#1–#721 含 Mega，排除目标同基础物种与世界 Boss 阿尔宙斯），每队限 1 只传说或幻兽、最多 1 只 Mega（推荐配队中传说与幻兽锁非闪）。I 阶首通直接获得普通 Mega/原始形态，II/IV/V 阶获对应属性蛋白石，III 阶解锁边框，V 阶后解锁闪光捕获战。每套配置均用固定种子终验 ${FINAL_EVAL_RUNS} 局，至少 2 胜入围。`
+      elite: `传说超级团体战（每周二巴黎时间轮换，共 8 只）：需通关卡洛斯联盟并持有对应基础传说/幻兽。直入精英 I–V 阶，全 6 区通池（#1–#721 含 Mega，排除目标同基础物种与世界 Boss 阿尔宙斯），每队限 1 只传说或幻兽、最多 1 只 Mega（推荐配队中传说与幻兽锁非闪）。I 阶首通直接获得普通 Mega/原始形态，II/IV/V 阶获对应属性至尊宝石，III 阶解锁边框，V 阶后解锁闪光捕获战。每套配置均用固定种子终验 ${FINAL_EVAL_RUNS} 局，至少 2 胜入围。`
     },
     bosses
   };

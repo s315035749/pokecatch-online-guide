@@ -125,7 +125,7 @@ async function optimizeLeague(pool) {
   );
   data.generatedAt = new Date().toISOString();
   if (data.rules?.elite) {
-    data.rules.elite = `联盟精英 I–V 阶：全 6 区通池（#1–#721 含 Mega），每队最多 1 只传说或幻兽、最多 1 只 Mega，传说与幻兽仅限非闪光形态。非传说异色按所属地区异色图鉴完成度提供 10%–100% 共 10 档 +2%–+20% 全属性加成（Mega 归属卡洛斯），配置按最低所需图鉴档位精确标注。口味按图鉴推荐方向分 17 档，另有无口味档。每套配置均用固定种子终验 ${FINAL_EVAL_RUNS} 局，至少 2 胜入围。`;
+    data.rules.elite = `联盟精英 I–V 阶：全 6 区通池（#1–#721 含 Mega），每队最多 1 只传说或幻兽、最多 1 只 Mega，传说与幻兽仅限非闪光形态。非传说异色按所属地区异色图鉴完成度提供 10%–100% 共 10 档 +2%–+20% 全属性加成（Mega 按基础种所属地区计算），配置按最低所需图鉴档位精确标注。口味按图鉴推荐方向分 17 档，另有无口味档。每套配置均用固定种子终验 ${FINAL_EVAL_RUNS} 局，至少 2 胜入围。`;
   }
   fs.writeFileSync(filePath, JSON.stringify(data), 'utf8');
   const st = summarizeShiny(comparisons);
@@ -184,7 +184,7 @@ async function optimizeMegaRaid(pool, g) {
   );
   data.generatedAt = new Date().toISOString();
   if (data.rules?.elite) {
-    data.rules.elite = `传说超级团体战（每周二巴黎时间轮换，共 8 只）：需通关卡洛斯联盟并持有对应基础传说/幻兽。直入精英 I–V 阶，全 6 区通池（#1–#721 含 Mega，排除目标同基础物种与世界 Boss 阿尔宙斯），每队限 1 只传说或幻兽、最多 1 只 Mega（传说与幻兽仅限非闪光形态）。非传说异色按所属地区异色图鉴完成度提供 10%–100% 共 10 档 +2%–+20% 全属性加成（Mega 归属卡洛斯），配置按最低所需图鉴档位精确标注。I 阶首通直接获得普通 Mega/原始形态，II/IV/V 阶获对应属性蛋白石，III 阶解锁边框，V 阶后解锁闪光捕获战。每套配置均用固定种子终验 ${FINAL_EVAL_RUNS} 局，至少 2 胜入围。`;
+    data.rules.elite = `传说超级团体战（每周二巴黎时间轮换，共 8 只）：需通关卡洛斯联盟并持有对应基础传说/幻兽。直入精英 I–V 阶，全 6 区通池（#1–#721 含 Mega，排除目标同基础物种与世界 Boss 阿尔宙斯），每队限 1 只传说或幻兽、最多 1 只 Mega（传说与幻兽仅限非闪光形态）。非传说异色按所属地区异色图鉴完成度提供 10%–100% 共 10 档 +2%–+20% 全属性加成（Mega 按基础种所属地区计算），配置按最低所需图鉴档位精确标注。I 阶首通直接获得普通 Mega/原始形态，II/IV/V 阶获对应属性至尊宝石，III 阶解锁边框，V 阶后解锁闪光捕获战。每套配置均用固定种子终验 ${FINAL_EVAL_RUNS} 局，至少 2 胜入围。`;
   }
   fs.writeFileSync(filePath, JSON.stringify(data), 'utf8');
   const st = summarizeShiny(comparisons);

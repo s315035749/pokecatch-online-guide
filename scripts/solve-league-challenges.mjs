@@ -159,10 +159,12 @@ async function main() {
   }
 
   const siteMeta = fs.existsSync(META_PATH) ? JSON.parse(fs.readFileSync(META_PATH, 'utf8')) : {};
+  const engineVersion = String(g.CHANGELOG?.[0]?.v || '').replace(/^v/i, '') || siteMeta.gameVersion || '0.6.21';
+  const engineBuild = eng.manifest?.build || siteMeta.build || 'unknown';
   const out = {
     generatedAt: new Date().toISOString(),
-    gameVersion: siteMeta.gameVersion || '0.5.191',
-    build: siteMeta.build || 'unknown',
+    gameVersion: engineVersion,
+    build: engineBuild,
     totalRegions: leagueEntries.length,
     totalBuckets: tasks.length,
     rules: {

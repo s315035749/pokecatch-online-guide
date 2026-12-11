@@ -19,6 +19,7 @@ import {
   createShinyDexApplier,
   formatTeamCostSummaryWithShinyDex,
   normalizeBuildsShiny,
+  shinyDexRegionOf,
   teamTotalCostWithShinyDex,
   toMonBuildRecords
 } from './shiny-dex-helper.mjs';
@@ -105,7 +106,7 @@ function getMonMeta(id, foeTypes = null) {
   const flavorZh = mainOff === 'atk' ? '辣' : '涩';
   const tierIdx = g.Game.tierIndex?.(g.Game.candyFamily?.(id) ?? id) ?? (isMega ? 5 : isLegend ? 3 : 2);
   const gemCost = isMega ? 3000 : isLegend ? 1000 : GEM_COST_BY_TIER[Math.min(5, Math.max(0, tierIdx))] || 340;
-  const sreg = g.Game.regionOfDex?.(id) || 'kanto';
+  const sreg = shinyDexRegionOf(g, id);
   return { id, isLegend, isMega, mainOff, dump, flavorZh, gemCost, sreg };
 }
 

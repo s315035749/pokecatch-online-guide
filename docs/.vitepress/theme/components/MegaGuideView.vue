@@ -392,9 +392,21 @@ const stoneCatCounts = computed<Record<StoneCategoryFilter, number>>(() => {
 
 const filteredStones = computed(() => {
   const q = normalizeQuery(stoneQuery.value);
+  const chapterQuery = q.match(/^(?:ch\.?([0-9]+)|第([0-9]+)章)$/);
   return megaGuide.stones.filter((s) => {
     if (stoneCategory.value !== 'all' && !s.categories.includes(stoneCategory.value)) return false;
     if (!q) return true;
+    const sources = [
+      ...s.normalSourcesZh,
+      ...s.normalSourcesEn,
+      ...s.shinySourcesZh,
+      ...s.shinySourcesEn
+    ];
+    if (chapterQuery) {
+      const chapter = Number(chapterQuery[1] ?? chapterQuery[2]);
+      return s.wildLocations.some((location) => location.chapter === chapter) ||
+        sources.some((source) => [...source.matchAll(/\bCh\.\s*([0-9]+)\b/gi)].some((match) => Number(match[1]) === chapter));
+    }
     const hay = normalizeQuery(
       [
         s.nameZh,
@@ -407,10 +419,8 @@ const filteredStones = computed(() => {
         s.hintZh,
         s.hintEn,
         s.hintFr,
-        ...s.normalSourcesZh,
-        ...s.normalSourcesEn,
-        ...s.shinySourcesZh,
-        ...s.shinySourcesEn
+        ...sources,
+        ...s.wildLocations.flatMap(({ zh, en }) => [zh, en])
       ].join(' ')
     );
     return hay.includes(q);
@@ -794,7 +804,7 @@ function fmtDiff(v: number): string {
             v-model="stoneQuery"
             type="search"
             class="pc-input mega-search"
-            :placeholder="t('搜宝可梦名、中/英/法石名、地点或游戏内谜面…', 'Search Pokémon, stone name, place, or stone hint…')"
+            :placeholder="t('搜章节号、地点、宝可梦、石名或谜面…', 'Search by chapter (Ch.53), location, Pokémon, stone, or hint…')"
             :aria-label="t('搜索超级石', 'Search Mega Stones')"
           />
           <button type="button" class="pc-btn" @click="showHints = !showHints">
@@ -1014,6 +1024,13 @@ function fmtDiff(v: number): string {
                     </template>
                   </div>
                 </div>
+              </div>
+
+              <div v-if="s.wildLocations.length" class="msc-hint">
+                <span class="msc-hint-label">{{ t('野生掉落路线', 'Wild Drop Locations') }}</span>
+                <ul class="msc-location-list">
+                  <li v-for="location in s.wildLocations" :key="location.en">{{ isEn ? location.en : location.zh }}</li>
+                </ul>
               </div>
 
               <div v-if="showHints" class="msc-hint">
@@ -2010,6 +2027,11 @@ function fmtDiff(v: number): string {
   font-size: var(--pc-fs-xs);
   line-height: 1.5;
   color: var(--pc-muted);
+}
+
+.msc-location-list {
+  margin: 0 !important;
+  padding-inline-start: 1.25em !important;
 }
 
 .msc-hint-label {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { isTeamLegal } from '../../sim/core/pools.mjs';
+import { shinyDexRegionOf } from './shiny-dex-helper.mjs';
 import { MAX_SQUADS_PER_BUCKET, MAX_VARIANTS_PER_SQUAD, tasteSteps } from './elite-frontier.mjs';
 
 const ELITE_TIERS = ['1', '2', '3', '4', '5'];
@@ -80,7 +81,7 @@ function assertMonBuilds(ids, { monBuilds, shinyDexReqs }, key, game, dex, steps
     if (build.s === 1) {
       assert.ok(Number.isInteger(sd) && sd >= 1 && sd <= 10, `${name} shiny dex step`);
       assert.equal(spct, sd * 2, `${name} shiny bonus percent`);
-      assert.equal(sreg, game.Game.regionOfDex(id), `${name} shiny dex region`);
+      assert.equal(sreg, shinyDexRegionOf(game, id), `${name} shiny dex region`);
       const requirement = sd * 10;
       assert.equal(expectedReqs[sreg] ?? requirement, requirement, `${name} inconsistent shiny dex step for ${sreg}`);
       expectedReqs[sreg] = requirement;

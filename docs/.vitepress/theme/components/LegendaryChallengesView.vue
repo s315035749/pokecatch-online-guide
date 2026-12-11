@@ -980,6 +980,65 @@ const UNIVERSAL_GROUPS = computed(() => [
         {{ tf('章节超级团体战（{n}）', 'Chapter Mega Raids ({n})', { n: chapterMegaRaids.length }) }}
       </button>
     </div>
+    <div
+      class="lc-freeze-alert"
+      :class="{ 'is-offline-ok': isChapterMegaRaid }"
+      role="note"
+      :aria-label="isChapterMegaRaid ? t('离线挂机支持说明', 'Offline Catch-Up Note') : t('切后台冻结与踢出提醒', 'Background Freeze & Kick Warning')"
+    >
+      <template v-if="isChapterMegaRaid">
+        <p class="lc-freeze-title">
+          <span class="lc-freeze-tag is-offline-ok">{{ t('支持离线挂机', 'Offline AFK OK') }}</span>
+          <strong>{{ t(
+            'v0.6.21 起已取消章节超级团体战的 15 分钟冻结 / 踢出限制，手动进入后切后台、锁屏或关闭页面均可正常离线补算。',
+            'Since v0.6.21, Chapter Mega Raids are no longer subject to the 15-min freeze/kick rule—once entered, combat and stone drops continue via offline catch-up.'
+          ) }}</strong>
+        </p>
+        <p class="lc-freeze-detail">
+          <strong>{{ t('章节超级团体战：', 'Chapter Mega Raids: ') }}</strong>
+          {{ t(
+            '每轮约 1 小时天气窗口；若离线期间天气时段结束，系统会自动退出团体战，并将剩余离线时长顺延补算到你进入前的普通章节。',
+            'Each spawn lasts ~1 weather hour. If the weather window ends while you are offline, you exit automatically and remaining offline time plays out on your previous chapter.'
+          ) }}
+        </p>
+      </template>
+      <template v-else>
+        <p class="lc-freeze-title">
+          <span class="lc-freeze-tag">{{ t('禁止离线挂机', 'No Offline AFK') }}</span>
+          <strong>{{ t(
+            '15 分钟冻结 / 踢出机制（ELITE.FREEZE_MS）：切后台、锁屏或关闭页面后，≤ 15 分钟直接冻结不推进任何战斗，> 15 分钟切回直接强制踢出退回普通章节。',
+            '15-Min Freeze & Kick (ELITE.FREEZE_MS): Backgrounding, locking the screen, or closing the tab for ≤ 15 min freezes combat with zero progress; > 15 min kicks you back to normal chapters on return.'
+          ) }}</strong>
+        </p>
+        <p class="lc-freeze-detail">
+          <template v-if="isBoss">
+            <strong>{{ t('神兽挑战：', 'Legendary Bosses: ') }}</strong>
+            {{ t(
+              '精英 I–V 阶及异色一阶段试炼均不可离线挂机（打通精英 V、进入二阶段抓闪光循环后才恢复离线补算）。',
+              'Elite Tiers I–V and Shiny Phase 1 cannot run offline (offline catch-up resumes only after clearing Elite V and entering the Phase 2 Shiny capture loop).'
+            ) }}
+          </template>
+          <template v-else-if="isLeague">
+            <strong>{{ t('联盟挑战：', 'League Elites: ') }}</strong>
+            {{ t(
+              '6 大地区联盟精英 I–V 阶连战全程受 15 分钟冻结/踢出限制，不可切后台或离线挂机。',
+              'All 6 regional League Elite I–V gauntlets are subject to the 15-min freeze/kick rule and cannot run in the background or offline.'
+            ) }}
+          </template>
+          <template v-else>
+            <strong>{{ t('传说超级团体战：', 'Legendary Mega Raids: ') }}</strong>
+            {{ t(
+              '周二首领的精英 I–V 阶阶段均不可离线挂机（仅通关精英 V 进入抓闪光阶段后恢复离线补算）。',
+              'Tuesday Mega Raid Elite Tiers I–V cannot run offline (offline catch-up resumes only after clearing Elite V for the Shiny capture phase).'
+            ) }}
+          </template>
+          {{ t(
+            ' 桌面端建议用独立窗口挂在前台不最小化，手机端可开启游戏内“省电待机模式”保持前台黑屏不断线。',
+            ' Keep a non-minimized standalone window visible on desktop, or enable the in-game Power-Saving Standby Mode on mobile.'
+          ) }}
+        </p>
+      </template>
+    </div>
     <div class="lc-layout" :class="{ 'lc-layout-league': isLeague }">
       <!-- 左栏：神兽列表（移动端为横向滑动条） -->
       <aside v-if="isBoss" class="pc-panel lc-side" :aria-label="t('神兽列表', 'Boss List')">
@@ -1097,8 +1156,8 @@ const UNIVERSAL_GROUPS = computed(() => [
               </ul>
               <p class="league-rules">
                 {{ t(
-                  '每队限 1 只传说或幻兽，最多 1 只 Mega · 推荐配队的传说与幻兽仅用非闪形态 · 跨区通池 #1–#721（含 Mega） · 每战前自动复活、回满生命值并清除异常 · I–IV 阶首通可自选传说宝石，V 阶解锁边框',
-                  'Up to 1 Legendary or Mythical Pokémon and 1 Mega per team · Recommended builds use non-Shiny Legendary and Mythical Pokémon · Cross-region pool #1–#721 (including Mega forms) · The team revives, heals to full, and clears status before each battle · First clears of Tiers I–IV grant a Legendary Gem of your choice. Tier V unlocks a border.'
+                  '每队限 1 只传说或幻兽，最多 1 只 Mega · 推荐配队的传说与幻兽仅用非闪形态 · 跨区通池 #1–#721（含 Mega） · 每战前自动复活、回满生命值并清除异常 · I–IV 阶首通可自选传说宝石，V 阶解锁边框 · 超过当前精英阶的星级仅按 10% 折算 · 不可切后台/离线（≤15 分钟冻结，>15 分钟踢出）',
+                  'Up to 1 Legendary or Mythical Pokémon and 1 Mega per team · Recommended builds use non-Shiny Legendary and Mythical Pokémon · Cross-region pool #1–#721 (including Mega forms) · The team revives, heals to full, and clears status before each battle · First clears of Tiers I–IV grant a Legendary Gem of your choice. Tier V unlocks a border · Ranks above the current Elite tier count at 10% · No background/offline AFK (≤15 min freezes, >15 min kicks out).'
                 ) }}
               </p>
             </div>
@@ -1172,8 +1231,8 @@ const UNIVERSAL_GROUPS = computed(() => [
               'Opens on Tuesdays (Paris time) after clearing the Kalos League · Up to 1 Legendary or Mythical Pokémon and 1 Mega per team · Recommended teams use non-Shiny Legendary and Mythical Pokémon · Cross-region pool #1–#721 (including Mega forms)'
             ) }}</p>
             <p>{{ t(
-              'I 阶首通直接获得普通 Mega 或原始形态 · II、IV、V 阶获对应属性蛋白石 · III 阶解锁边框 · 通关 V 阶后解锁闪光捕获战',
-              'The first Tier I clear grants the regular Mega or Primal form · Tiers II, IV, and V award type-specific Opals · Tier III unlocks a border · Clearing Tier V unlocks the Shiny capture battle'
+              'I 阶首通直接获得普通 Mega 或原始形态 · II、IV、V 阶获对应属性至尊宝石 · III 阶解锁边框 · 通关 V 阶后解锁闪光捕获战 · 超过当前精英阶的星级仅按 10% 折算 · 精英 I–V 阶不可切后台/离线（仅通关 V 阶后抓闪光阶段恢复离线补算）',
+              'The first Tier I clear grants the regular Mega or Primal form · Tiers II, IV, and V award type-specific Supreme Gems · Tier III unlocks a border · Clearing Tier V unlocks the Shiny capture battle · Ranks above the current Elite tier count at 10% · Elite Tiers I–V cannot run offline (offline catch-up resumes only in the post-V Shiny capture phase)'
             ) }}</p>
           </div>
           <div v-else-if="isChapterMegaRaid" class="mega-raid-rules">
@@ -1187,8 +1246,8 @@ const UNIVERSAL_GROUPS = computed(() => [
               <strong>{{ t('阶级光环（AURA = 1）', 'Rank Aura (AURA = 1)') }}</strong>
               {{ t('下，非闪光 R1–R5 会放大首领生命值（×Xt）与攻击（×Xt²）。', ' makes non-Shiny R1–R5 amplify boss HP (×Xt) and Attack (×Xt²).') }}
               <strong>{{ t('推荐使用 R0 配队。', 'Use R0 builds for best results.') }}</strong>
-              {{ t('闪光宝可梦免受光环惩罚，享地区异色图鉴 +2%–+20% 加成。9 场天气团体战有 90% 普通、10% 闪光（属性 +10%）。Ch.90 超级路卡利欧 100% 闪光，首胜必掉闪光进化石。',
-                'Shiny Pokémon ignore the aura penalty and gain +2%–+20% from the regional Shiny Dex. The nine weather raids are 90% Normal and 10% Shiny (+10% stats). Ch.90 Mega Lucario is always Shiny and guarantees a Shiny Stone on the first win.') }}
+              {{ t('闪光宝可梦免受光环惩罚，享地区异色图鉴 +2%–+20% 加成。9 场天气团体战有 90% 普通、10% 闪光（属性 +10%）。Ch.90 超级路卡利欧 100% 闪光，首胜必掉闪光进化石。v0.6.21 起已支持离线挂机补算，天气窗口结束后自动退回进入前的普通章节继续补算。',
+                'Shiny Pokémon ignore the aura penalty and gain +2%–+20% from the regional Shiny Dex. The nine weather raids are 90% Normal and 10% Shiny (+10% stats). Ch.90 Mega Lucario is always Shiny and guarantees a Shiny Stone on the first win. Since v0.6.21, offline catch-up is supported; once the weather window ends, remaining offline time continues on your previous chapter.') }}
             </p>
           </div>
 
@@ -1223,6 +1282,12 @@ const UNIVERSAL_GROUPS = computed(() => [
             {{ t(
               '普通难度推荐使用 Lv.100 裸面板（无闪、无口味、R0） · 全 6 区通池 #1–#721（含 Mega）',
               'Normal builds use Lv.100 Pokémon with no Shinies, no taste boosts, and Rank 0 · All 6 regions, #1–#721 (including Mega forms)'
+            ) }}
+          </p>
+          <p v-else-if="isBoss && currentBoss && selectedDiff !== '0'" class="normal-rules">
+            {{ t(
+              '精英 I–V 阶：超过当前精英阶的星级仅按 10% 折算（ELITE.OVER = 0.1） · 精英 I–V 阶及异色一阶段试炼不可切后台/离线（≤15 分钟冻结，>15 分钟踢出；仅通关精英 V 进入二阶段抓闪光循环后恢复离线补算）',
+              'Elite Tiers I–V: Ranks above the current Elite tier count at 10% (ELITE.OVER = 0.1) · Elite I–V and Shiny Phase 1 cannot run offline (≤15 min freezes, >15 min kicks out; offline catch-up resumes only in Phase 2 Shiny capture after clearing Elite V)'
             ) }}
           </p>
 
@@ -1277,8 +1342,8 @@ const UNIVERSAL_GROUPS = computed(() => [
             <div v-show="filtersOpen" id="lc-more-filters" class="more-filters">
               <p class="shiny-dex-note">
                 {{ t(
-                  '所属地区的异色图鉴完成度每提高 10%，异色加成提高 2%（+2% 至 +20%）。Mega 归属卡洛斯，配置所列图鉴百分比为最低门槛。',
-                  'Each 10% of regional Shiny Dex completion adds 2% to the Shiny bonus (+2% to +20%). Mega forms use Kalos. Builds show the minimum required Dex completion.'
+                  '所属地区的异色图鉴完成度每提高 10%，异色加成提高 2%（+2% 至 +20%）。Mega 按基础种所属地区计算异色图鉴加成。配置所列图鉴百分比为最低门槛。',
+                  'Each 10% of regional Shiny Dex completion adds 2% to the Shiny bonus (+2% to +20%). Mega forms use their base species\' region. Builds show the minimum required Dex completion.'
                 ) }}
               </p>
               <div class="mfp-row">
@@ -1312,7 +1377,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                   v-if="quickChipVisible.noRegularMega"
                   class="filter-chip"
                   :class="{ active: onlyNoRegularMega }"
-                  :title="t('排除 29 只看概率刷取的非传说 Mega（保留主线赠送的关都御三家/大嘴娃/路卡利欧/班基拉斯，以及 R5 沙奈朵/暴飞龙/烈咬陆鲨、战斗塔 165F 巨金怪、饲育屋孵蛋袋兽/差不多娃娃）', 'Exclude the 29 RNG-farmed non-legendary Megas (keeps story gifts plus R5 Gardevoir/Salamence/Garchomp, Tower 165F Metagross, and Day Care Kangaskhan/Audino)')"
+                  :title="t('排除 29 只看概率刷取的非传说 Mega（保留主线赠送池：Ch.86 关都御三家四选一 + 大嘴娃/路卡利欧/班基拉斯，单档必得 4 只、其余 3 只御三家需野生刷取；以及 6 只里程碑必给：R5 沙奈朵/暴飞龙/烈咬陆鲨、对战塔 165F 巨金怪、培育屋孵蛋袋兽/差不多娃娃）', 'Exclude the 29 RNG-farmed non-legendary Megas (keeps the 7-form story pool—4 guaranteed per save: 1 of 4 Kanto starters in Ch.86 plus Mawile/Lucario/Tyranitar, while the other 3 starters require wild drops—plus 6 milestone Megas: R5 Gardevoir/Salamence/Garchomp, Tower 165F Metagross, and Day Care Kangaskhan/Audino)')"
                 >
                   <input v-model="onlyNoRegularMega" type="checkbox" :disabled="!onlyNoRegularMega && filterStats.noRegularMega === 0" />
                   <span>{{ tf('不含刷取 Mega ({n})', 'No RNG Mega ({n})', { n: filterStats.noRegularMega }) }}</span>
@@ -1582,7 +1647,54 @@ const UNIVERSAL_GROUPS = computed(() => [
 .lc-mode {
   display: inline-flex;
   flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.lc-freeze-alert {
   margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--vp-c-warning-1, #d97706) 45%, var(--pc-border));
+  border-left: 4px solid var(--vp-c-warning-1, #d97706);
+  border-radius: var(--pc-r-md);
+  background: color-mix(in srgb, var(--vp-c-warning-1, #d97706) 10%, var(--pc-surface));
+  font-size: var(--pc-fs-sm);
+  line-height: 1.55;
+}
+
+.lc-freeze-alert.is-offline-ok {
+  border-color: color-mix(in srgb, #16a34a 45%, var(--pc-border));
+  border-left-color: #16a34a;
+  background: color-mix(in srgb, #16a34a 10%, var(--pc-surface));
+}
+
+.lc-freeze-title {
+  margin: 0 0 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--pc-ink);
+}
+
+.lc-freeze-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--vp-c-warning-1, #d97706);
+  color: #fff;
+  font-size: var(--pc-fs-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lc-freeze-tag.is-offline-ok {
+  background: #16a34a;
+}
+
+.lc-freeze-detail {
+  margin: 0;
+  color: var(--pc-muted);
 }
 
 /* 布局：移动端上下堆叠，桌面端左右分栏 */

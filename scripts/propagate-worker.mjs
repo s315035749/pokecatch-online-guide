@@ -1,5 +1,5 @@
 /**
- * v0.6.01 跨精英阶（E5 -> E4 -> E3 -> E2 -> E1）自顶向下单调性传播 Worker
+ * v0.6.2 跨精英阶（E5 -> E4 -> E3 -> E2 -> E1）自顶向下单调性传播 Worker
  * - 统一支持 league（6 地区）、mega-raid（8 只团体战 Boss）、boss（60 只全局神兽）
  * - 对同一目标按 E4 -> E3 -> E2 -> E1 依次检测 8 项筛选口径：
  *   all / zeroShiny / zeroLegend / steady80 / zeroTaste / zeroRank / noLegendMega / noRngMega
@@ -15,14 +15,24 @@ import { parentPort } from 'node:worker_threads';
 import { createEngine } from '../../sim/core/engine.mjs';
 import { FINAL_EVAL_RUNS, MAX_SQUADS_PER_BUCKET, MAX_VARIANTS_PER_SQUAD, tasteSteps } from './elite-frontier.mjs';
 import {
-  MAX_SHINY_DEX_STEP,
   buildShinyDexReqs,
   createShinyDexApplier,
-  formatTeamCostSummaryWithShinyDex,
   normalizeBuildsShiny,
-  teamTotalCostWithShinyDex,
+  shinyDexRegionOf,
   toMonBuildRecords
 } from './shiny-dex-helper.mjs';
+import {
+  AXIS_LABEL_BY_CODE,
+  GUARANTEED_MEGA_IDS,
+  LEGEND_MEGA_IDS,
+  actualGemUnitOf,
+  axisCodeOf,
+  baseRarityTierOf,
+  evalTeamCostV2,
+  formatTeamCostSummaryV2,
+  marginalRankSave,
+  select8AxisVariants
+} from './elite-cost-model.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const POKEDEX_PATH = path.resolve(__dirname, '../docs/.vitepress/data/pokedex-full.json');
@@ -51,19 +61,9 @@ for (const rz of [...(g.LegendZones.ROAM_ZONES || []), ...(g.LegendZones.MEGA_ZO
 const applyShinyDex = createShinyDexApplier(g);
 const TASTE_STEPS = tasteSteps(g.TASTES);
 const MAX_TASTE_IDX = TASTE_STEPS.length - 1;
-const GEM_COST_BY_TIER = [100, 170, 340, 1000, 1000, 3000];
 const REGION_INDEX = { kanto: 1, johto: 2, hoenn: 3, sinnoh: 4, unova: 5, kalos: 6 };
 
-const LEG_MEGA_SET = new Set(g.MegaRaid?.BOSSES || []);
-const GUARANTEED_MEGA_SET = new Set([
-  70031, 70061, 70062, 70091, 72481, 73031, 74481,
-  71151, 72821, 73731, 73761, 74451, 75311
-]);
-const RNG_MEGA_SET = new Set(
-  (pokedexRaw.list || [])
-    .filter((p) => p.cat === 'mega' && !LEG_MEGA_SET.has(p.id) && !GUARANTEED_MEGA_SET.has(p.id))
-    .map((p) => p.id)
-);
+const isRngMega = (id) => g.FORMS.isMega(id) && !LEGEND_MEGA_IDS.has(id) && !GUARANTEED_MEGA_IDS.has(id);
 
 const LEGEND_SET = new Set();
 for (const d of Object.values(g.Game.DEX || {})) {
@@ -103,8 +103,8 @@ const CATEGORIES = [
   { key: 'steady80', match: (e) => e.winRate >= 80 },
   { key: 'zeroTaste', match: (e) => e.monBuilds.every((b) => b.t === 0) },
   { key: 'zeroRank', match: (e) => e.monBuilds.every((b) => b.r === 0) },
-  { key: 'noLegendMega', match: (e) => e.ids.every((id) => !LEG_MEGA_SET.has(id)) },
-  { key: 'noRngMega', match: (e) => e.ids.every((id) => !RNG_MEGA_SET.has(id)) }
+  { key: 'noLegendMega', match: (e) => e.ids.every((id) => !LEGEND_MEGA_IDS.has(id)) },
+  { key: 'noRngMega', match: (e) => e.ids.every((id) => !isRngMega(id)) }
 ];
 
 function getMonMeta(id, foeTypes = null) {
@@ -124,10 +124,10 @@ function getMonMeta(id, foeTypes = null) {
   }
   const dump = mainOff === 'atk' ? 'spa' : 'atk';
   const flavorZh = mainOff === 'atk' ? '辣' : '涩';
-  const tierIdx = g.Game.tierIndex?.(g.Game.candyFamily?.(id) ?? id) ?? (isMega ? 5 : isLegend ? 3 : 2);
-  const gemCost = isMega ? 3000 : isLegend ? 1000 : GEM_COST_BY_TIER[Math.min(5, Math.max(0, tierIdx))] || 340;
-  const sreg = g.Game.regionOfDex?.(id) || 'kanto';
-  return { id, isLegend, isMega, mainOff, dump, flavorZh, gemCost, sreg };
+  const actualGemCost = actualGemUnitOf(g, id);
+  const baseRarityTier = baseRarityTierOf(g, id);
+  const sreg = shinyDexRegionOf(g, id);
+  return { id, isLegend, isMega, actualGemCost, gemCost: actualGemCost, baseRarityTier, mainOff, dump, flavorZh, sreg };
 }
 
 function makeTasteObj(meta, tIdx) {
@@ -313,9 +313,10 @@ function deriveTierMeta(builds) {
 
 function finalizeEntry(mode, ids, metas, rawBuilds, vr) {
   const builds = normalizeBuildsShiny(metas, rawBuilds);
-  const costScore = teamTotalCostWithShinyDex(metas, builds);
-  const costSummary = formatTeamCostSummaryWithShinyDex(metas, builds);
+  const costScore = evalTeamCostV2(metas, builds);
+  const costSummary = formatTeamCostSummaryV2(metas, builds);
   const tierMeta = deriveTierMeta(builds);
+  const axisCode = axisCodeOf(builds);
   const monBuilds = toMonBuildRecords(metas, builds, TASTE_STEPS);
   const shinyDexReqs = buildShinyDexReqs(metas, builds);
   const legendCount = ids.filter((id) => LEGEND_SET.has(id)).length;
@@ -332,6 +333,8 @@ function finalizeEntry(mode, ids, metas, rawBuilds, vr) {
     isZeroLegend: legendCount === 0,
     costScore,
     costSummary,
+    axisCode,
+    axisLabel: AXIS_LABEL_BY_CODE[axisCode],
     ...(shinyDexReqs ? { shinyDexReqs } : {}),
     monBuilds,
     _wins: vr.wins
@@ -341,9 +344,9 @@ function finalizeEntry(mode, ids, metas, rawBuilds, vr) {
   return entry;
 }
 
-function buildParetoFrontier(mode, entries, minWins = 2) {
+function buildParetoFrontier(mode, entries) {
   const sorted = entries
-    .filter((e) => e._wins >= minWins)
+    .filter((e) => e._wins >= 2)
     .sort((a, b) =>
       a.costScore - b.costScore ||
       b.winRate - a.winRate ||
@@ -353,7 +356,8 @@ function buildParetoFrontier(mode, entries, minWins = 2) {
     );
   const frontier = [];
   for (const item of sorted) {
-    if (item.winRate > (frontier.at(-1)?.winRate ?? 0)) frontier.push(item);
+    const previous = frontier.at(-1);
+    if (!previous || (item.costScore > previous.costScore && item.winRate > previous.winRate)) frontier.push(item);
   }
   return frontier;
 }
@@ -371,8 +375,7 @@ function sampleFrontier(frontier, maxCount) {
 }
 
 function buildParetoTop10(mode, entries) {
-  const hasTwo = entries.some((e) => e._wins >= 2);
-  const frontier = buildParetoFrontier(mode, entries, hasTwo ? 2 : 1);
+  const frontier = buildParetoFrontier(mode, entries);
   const picked = sampleFrontier(frontier, 10);
   return picked.map(({ _wins, ...entry }, idx) => ({ ...entry, rank: idx + 1 }));
 }
@@ -391,6 +394,8 @@ function toSquadVariant(mode, entry, variantIdx) {
     avgTurns: entry.avgTurns,
     costScore: entry.costScore,
     costSummary: entry.costSummary,
+    axisCode: entry.axisCode,
+    axisLabel: entry.axisLabel,
     ...(entry.shinyDexReqs ? { shinyDexReqs: entry.shinyDexReqs } : {}),
     isZeroShiny,
     isZeroTaste,
@@ -401,60 +406,32 @@ function toSquadVariant(mode, entry, variantIdx) {
   return v;
 }
 
-function buildSquadFromEntries(mode, compKey, entries, minWins = 2) {
-  const valid = entries.filter((e) => e._wins >= minWins);
-  if (!valid.length) return null;
+const compareCost = (a, b) => a.costScore - b.costScore || b.winRate - a.winRate || a.avgKo - b.avgKo;
 
+function buildSquadFromEntries(mode, compKey, entries) {
   const byOrder = new Map();
-  for (const e of valid) {
+  for (const e of entries) {
     const ok = e.ids.join(',');
     if (!byOrder.has(ok)) byOrder.set(ok, []);
     byOrder.get(ok).push(e);
   }
-  let chosenOrderEntries = null;
-  let bestOrderScore = Infinity;
-  for (const list of byOrder.values()) {
-    const hasNS = list.some((e) => e.monBuilds.every((b) => !b.s));
-    const minCost = Math.min(...list.map((e) => e.costScore));
-    const maxWr = Math.max(...list.map((e) => e.winRate));
-    const score = minCost - (hasNS ? 500 : 0) - (maxWr >= 80 ? 300 : 0);
-    if (score < bestOrderScore) {
-      bestOrderScore = score;
-      chosenOrderEntries = list;
-    }
+  let chosen = entries;
+  if (byOrder.size > 1) {
+    chosen = [...byOrder.values()].sort(
+      (a, b) =>
+        Math.min(...a.map((x) => x.costScore)) - Math.min(...b.map((x) => x.costScore)) ||
+        b.length - a.length ||
+        Math.max(...b.map((x) => x.winRate)) - Math.max(...a.map((x) => x.winRate))
+    )[0];
   }
-
-  const allFrontier = buildParetoFrontier(mode, chosenOrderEntries, minWins);
-  const noShinyFrontier = buildParetoFrontier(mode, chosenOrderEntries.filter((e) => e.monBuilds.every((b) => !b.s)), minWins);
-  const noTasteFrontier = buildParetoFrontier(mode, chosenOrderEntries.filter((e) => e.monBuilds.every((b) => b.t === 0)), minWins);
-  const noRankFrontier = buildParetoFrontier(mode, chosenOrderEntries.filter((e) => e.monBuilds.every((b) => b.r === 0)), minWins);
-  const steadyFirst = allFrontier.find((e) => e.winRate >= 80);
-  const steadyNoShiny = noShinyFrontier.find((e) => e.winRate >= 80);
-
-  const mergedMap = new Map();
-  const pushE = (e) => {
-    if (!e || mergedMap.size >= MAX_VARIANTS_PER_SQUAD) return;
-    const k = signature(e.ids, e.monBuilds);
-    if (!mergedMap.has(k)) mergedMap.set(k, e);
-  };
-  // 严格优先保留全部单队内口径最省解（防止截断导致某口径丢失）
-  pushE(allFrontier[0]);
-  pushE(noShinyFrontier[0]);
-  pushE(steadyFirst);
-  pushE(noTasteFrontier[0]);
-  pushE(noRankFrontier[0]);
-  pushE(steadyNoShiny);
-  pushE(allFrontier.at(-1));
-  for (const e of [...sampleFrontier(noShinyFrontier, 3), ...sampleFrontier(allFrontier, 3), ...sampleFrontier(noTasteFrontier, 2)]) {
-    if (mergedMap.size >= MAX_VARIANTS_PER_SQUAD) break;
-    pushE(e);
-  }
-  const merged = [...mergedMap.values()]
-    .sort((a, b) => a.costScore - b.costScore || b.winRate - a.winRate || a.avgKo - b.avgKo)
-    .slice(0, MAX_VARIANTS_PER_SQUAD);
-
-  const variants = merged.map((e, idx) => toSquadVariant(mode, e, idx + 1));
-  const sample = chosenOrderEntries[0];
+  const sorted = chosen.slice().sort(compareCost);
+  const protectedEntries = new Set(CATEGORIES.map(({ match }) => sorted.find(match)));
+  protectedEntries.delete(undefined);
+  // Reserve each category minimum before the axis selector fills the remaining slots.
+  const selected = new Set([...protectedEntries, ...select8AxisVariants(chosen, MAX_VARIANTS_PER_SQUAD)]);
+  const variants = [...selected].slice(0, MAX_VARIANTS_PER_SQUAD).sort(compareCost)
+    .map((e, idx) => toSquadVariant(mode, e, idx + 1));
+  const sample = sorted[0];
   const noShinyVariants = variants.filter((v) => v.isZeroShiny);
   const noTasteVariants = variants.filter((v) => v.isZeroTaste);
   const noRankVariants = variants.filter((v) => v.isZeroRank);
@@ -476,16 +453,6 @@ function buildSquadFromEntries(mode, compKey, entries, minWins = 2) {
   };
   if (mode === 'league') sq.legendCount = sample.legendCount;
   return sq;
-}
-
-function squadCatMin(sq, catKey) {
-  let best = Infinity;
-  for (const v of sq.variants) {
-    const e = { ...v, ids: sq.ids, isZeroLegend: sq.isZeroLegend };
-    const cat = CATEGORIES.find((c) => c.key === catKey);
-    if (cat.match(e) && v.costScore < best) best = v.costScore;
-  }
-  return best;
 }
 
 function selectDiverseSquads(mode, allSquads, bestCompKey, maxSquads = MAX_SQUADS_PER_BUCKET) {
@@ -516,7 +483,7 @@ function selectDiverseSquads(mode, allSquads, bestCompKey, maxSquads = MAX_SQUAD
   for (const cat of CATEGORIES) {
     if (cat.key === 'all') continue;
     const winner = allSquads
-      .map((s) => ({ s, c: squadCatMin(s, cat.key) }))
+      .map((s) => ({ s, c: s.variants.find((v) => cat.match({ ...v, ids: s.ids, isZeroLegend: s.isZeroLegend }))?.costScore ?? Infinity }))
       .filter((x) => Number.isFinite(x.c))
       .sort((a, b) => a.c - b.c || b.s.maxWinRate - a.s.maxWinRate)[0]?.s;
     addSquad(winner);
@@ -566,31 +533,43 @@ function selectDiverseSquads(mode, allSquads, bestCompKey, maxSquads = MAX_SQUAD
     .map((s, idx) => ({ ...s, rank: idx + 1 }));
 }
 
-function bucketEntriesFlat(bucket) {
-  const out = [];
-  for (const sq of bucket.squads || []) {
-    for (const v of sq.variants || []) {
-      out.push({ ...v, ids: sq.ids, isZeroLegend: sq.isZeroLegend });
-    }
-  }
-  return out;
-}
-
-function computeCatMins(bucket) {
-  const flat = bucketEntriesFlat(bucket);
+function categoryMins(entries) {
   const mins = {};
-  for (const cat of CATEGORIES) {
-    let best = Infinity;
-    if (cat.key === 'all') {
-      best = bucket.minCostScore ?? Infinity;
-    } else {
-      for (const e of flat) {
-        if (cat.match(e) && e.costScore < best) best = e.costScore;
-      }
-    }
-    mins[cat.key] = best;
+  for (const { key, match } of CATEGORIES) {
+    mins[key] = entries.reduce((min, entry) => match(entry) ? Math.min(min, entry.costScore) : min, Infinity);
   }
   return mins;
+}
+
+function bucketCategoryMins(bucket) {
+  const entries = bucket.squads.flatMap((s) => s.variants.map((v) => ({ ...v, ids: s.ids, isZeroLegend: s.isZeroLegend })));
+  return { ...categoryMins(entries), all: bucket.minCostScore };
+}
+
+function buildBucket(mode, elite, entries, bossHp, label) {
+  const top10 = buildParetoTop10(mode, entries);
+  const best = top10[0];
+  if (!best) throw new Error(`${label} E${elite}: no build verified with two wins`);
+
+  const byComp = new Map();
+  for (const entry of entries) {
+    if (entry._wins < 2) continue;
+    const ck = compKeyOf(entry.ids);
+    if (!byComp.has(ck)) byComp.set(ck, []);
+    byComp.get(ck).push(entry);
+  }
+  const allSquads = [...byComp].map(([ck, list]) => buildSquadFromEntries(mode, ck, list));
+  const squads = selectDiverseSquads(mode, allSquads, compKeyOf(best.ids));
+  return {
+    elite,
+    minTierKey: best.tierKey,
+    minTierLabel: best.tierLabel,
+    minCostSummary: best.costSummary,
+    minCostScore: best.costScore,
+    ...(mode === 'league' ? {} : { bossHp: best.bossHp || bossHp }),
+    top10,
+    squads
+  };
 }
 
 async function propagateEntity(task) {
@@ -603,98 +582,96 @@ async function propagateEntity(task) {
     : g.LegendZones.get?.(spec.zoneId) || g.LegendZones.ZONES.find((z) => z.id === spec.zoneId);
   if (!isLeague && !zone) throw new Error(`Missing zone ${spec.zoneId}`);
   const foeTypes = isLeague ? null : (g.Game.DEX[spec.foeId]?.types || []);
-  const metasFor = (ids) => ids.map((id) => getMonMeta(id, foeTypes));
+  const label = isLeague ? regKey : `#${spec.foeId}`;
+  const metaCache = new Map();
+  const metasFor = (ids) => ids.map((id) => {
+    if (!metaCache.has(id)) metaCache.set(id, getMonMeta(id, foeTypes));
+    return metaCache.get(id);
+  });
 
   const nextElites = { ...elites };
   let totalEvalCount = 0;
   let fixedTiers = 0;
 
-  // 自顶向下 E4 -> E3 -> E2 -> E1 传播
-  for (let elite = 4; elite >= 1; elite--) {
-    const ek = String(elite);
-    const upEk = String(elite + 1);
-    const curBucket = nextElites[ek];
-    const upBucket = nextElites[upEk];
-    if (!curBucket || !upBucket) continue;
-
-    const curMins = computeCatMins(curBucket);
-    const upMins = computeCatMins(upBucket);
-
-    // 找出存在跨阶倒挂的口径（高阶更便宜，或低阶缺失而高阶有解）
-    const invertedCats = CATEGORIES.filter((cat) => upMins[cat.key] < curMins[cat.key]);
-    if (invertedCats.length === 0) continue;
-
-    // 收集当前桶已有全部已验配置
+  // Reprice each tier before comparing it to the already rebuilt tier above it.
+  for (let elite = 5; elite >= 1; elite--) {
+    const curBucket = elites[elite];
+    if (!curBucket) continue;
+    const upBucket = nextElites[elite + 1];
     const verified = new Map();
+    const orders = new Map();
     const existingBossHp = curBucket.bossHp || 0;
     const ingest = (ids, item) => {
-      if (!ids || ids.length !== 6 || !item?.monBuilds?.length) return;
+      const ck = compKeyOf(ids);
+      if (!orders.has(ck)) orders.set(ck, ids.join(','));
+      const canonical = orders.get(ck);
+      if (canonical !== ids.join(',')) return; // 不同站位的 top10 留在下方按规范站位重验，避免 verifiedMins 与 squads 脱节
       const metas = metasFor(ids);
-      const builds = normalizeBuildsShiny(
-        metas,
-        item.monBuilds.map((b) => ({ s: Boolean(b.s), sd: b.sd || 0, t: b.t || 0, r: b.r || 0 }))
-      );
+      const builds = normalizeBuildsShiny(metas, item.monBuilds);
       const key = signature(ids, builds);
-      if (!verified.has(key)) {
-        const wins = Math.max(0, Math.round(((item.winRate || 0) * FINAL_EVAL_RUNS) / 100));
-        verified.set(
-          key,
-          finalizeEntry(mode, ids, metas, builds, {
-            wins,
-            runs: FINAL_EVAL_RUNS,
-            winRate: item.winRate,
-            avgKo: item.avgKo,
-            avgTurns: item.avgTurns,
-            bossHp: item.bossHp || existingBossHp
-          })
-        );
-      }
+      if (verified.has(key)) return;
+      verified.set(key, finalizeEntry(mode, ids, metas, builds, {
+        wins: Math.round(item.winRate * FINAL_EVAL_RUNS / 100),
+        winRate: item.winRate,
+        avgKo: item.avgKo,
+        avgTurns: item.avgTurns,
+        bossHp: item.bossHp || existingBossHp
+      }));
     };
-    for (const t of curBucket.top10 || []) ingest(t.ids, t);
-    for (const sq of curBucket.squads || []) {
-      for (const v of sq.variants || []) ingest(sq.ids, v);
+    const remappedTop10 = [];
+    for (const sq of curBucket.squads) {
+      for (const v of sq.variants) ingest(sq.ids, v);
+    }
+    for (const t of curBucket.top10) {
+      const ck = compKeyOf(t.ids);
+      if (orders.has(ck) && orders.get(ck) !== t.ids.join(',')) remappedTop10.push(t);
+      else ingest(t.ids, t);
     }
 
-    // 收集高阶桶中能消除任一倒挂口径的候选配置（按成本升序）
+    const verifiedMins = () => categoryMins([...verified.values()].filter((e) => e._wins >= 2));
+    const curMins = bucketCategoryMins(curBucket);
+    const upMins = upBucket && bucketCategoryMins(upBucket);
+    const invertedCats = upMins ? CATEGORIES.filter(({ key }) => upMins[key] < curMins[key]) : [];
+    if (invertedCats.length === 0) {
+      const rebuilt = buildBucket(mode, elite, [...verified.values()], existingBossHp, label);
+      const rebuiltMins = bucketCategoryMins(rebuilt);
+      if (!upMins || !CATEGORIES.some(({ key }) => upMins[key] < rebuiltMins[key])) {
+        nextElites[elite] = rebuilt;
+        continue;
+      }
+      for (const cat of CATEGORIES) {
+        if (upMins[cat.key] < rebuiltMins[cat.key]) invertedCats.push(cat);
+      }
+    }
+
     const upCandidates = new Map();
-    const collectUp = (ids, item) => {
-      if (!ids || ids.length !== 6 || !item?.monBuilds?.length) return;
+    const collectUp = (upperIds, item) => {
+      const ck = compKeyOf(upperIds);
+      // Variants share a squad's slot order. Retest an incoming build in that order
+      // if its composition is already present.
+      const ids = orders.has(ck) ? orders.get(ck).split(',').map(Number) : upperIds;
       const metas = metasFor(ids);
-      const builds = normalizeBuildsShiny(
-        metas,
-        item.monBuilds.map((b) => ({ s: Boolean(b.s), sd: b.sd || 0, t: b.t || 0, r: b.r || 0 }))
-      );
+      const builds = normalizeBuildsShiny(metas, ids.map((id) => item.monBuilds[upperIds.indexOf(id)]));
       const key = signature(ids, builds);
       if (verified.has(key) || upCandidates.has(key)) return;
       const entryLike = {
         ids,
-        isZeroLegend: ids.every((id) => !LEGEND_SET.has(id)),
+        isZeroLegend: metas.every((m) => !m.isLegend),
         winRate: item.winRate,
-        costScore: teamTotalCostWithShinyDex(metas, builds),
-        monBuilds: toMonBuildRecords(metas, builds, TASTE_STEPS)
+        costScore: evalTeamCostV2(metas, builds),
+        monBuilds: builds
       };
-      const helps = invertedCats.some((cat) => {
-        if (cat.key === 'steady80') {
-          return item.winRate >= 60 && entryLike.costScore < curMins.steady80;
-        }
-        return cat.match(entryLike) && entryLike.costScore < curMins[cat.key];
-      });
-      if (helps) {
-        upCandidates.set(key, { ids, metas, builds, costScore: entryLike.costScore, upWr: item.winRate });
-      }
+      const helps = invertedCats.some((cat) => entryLike.costScore <= upMins[cat.key] &&
+        (cat.key === 'steady80' || cat.match(entryLike)));
+      if (helps) upCandidates.set(key, { ...entryLike, metas, builds });
     };
-    for (const t of upBucket.top10 || []) collectUp(t.ids, t);
-    for (const sq of upBucket.squads || []) {
-      for (const v of sq.variants || []) collectUp(sq.ids, v);
+    for (const t of remappedTop10) collectUp(t.ids, t);
+    for (const t of upBucket.top10) collectUp(t.ids, t);
+    for (const sq of upBucket.squads) {
+      for (const v of sq.variants) collectUp(sq.ids, v);
     }
-
-    const candList = [...upCandidates.values()].sort((a, b) => a.costScore - b.costScore || b.upWr - a.upWr);
-    const needSteadyFallback = invertedCats.some((c) => c.key === 'steady80');
-    if (candList.length === 0 && !needSteadyFallback) continue;
-
-    // 初始化当前精英阶引擎
-    const initIds = candList[0]?.ids || curBucket.squads?.[0]?.ids || curBucket.top10?.[0]?.ids;
-    if (!initIds) continue;
+    const candList = [...upCandidates.values()].sort((a, b) => a.costScore - b.costScore || b.winRate - a.winRate);
+    const initIds = candList[0]?.ids ?? curBucket.top10[0].ids;
     const initTeam = initIds.map((id) => ({ id, level: 100, shiny: false, rank: 0, reg: regKey }));
     if (isLeague) {
       await eng.runOnce(
@@ -747,101 +724,121 @@ async function propagateEntity(task) {
     };
 
     const stillInverted = () => {
-      const valid = [...verified.values()].filter((e) => e._wins >= 2);
-      return invertedCats.filter((cat) => {
-        const best = valid.filter((e) => cat.match(e)).reduce((m, e) => Math.min(m, e.costScore), Infinity);
-        return best > upMins[cat.key];
-      });
+      const mins = verifiedMins();
+      return invertedCats.filter(({ key }) => mins[key] > upMins[key]);
     };
 
     for (const cand of candList) {
       const rem = stillInverted();
-      if (rem.length === 0) break;
-      const entryLike = {
-        ids: cand.ids,
-        isZeroLegend: cand.ids.every((id) => !LEGEND_SET.has(id)),
-        winRate: cand.upWr,
-        costScore: cand.costScore,
-        monBuilds: toMonBuildRecords(cand.metas, cand.builds, TASTE_STEPS)
-      };
-      const stillUseful = rem.some((cat) => {
-        if (cat.key === 'steady80') return cand.costScore <= upMins.steady80;
-        return cat.match(entryLike) && cand.costScore <= upMins[cat.key];
-      });
-      if (!stillUseful) continue;
+      if (!rem.some((cat) => cand.costScore <= upMins[cat.key] && (cat.key === 'steady80' || cat.match(cand)))) continue;
 
       const vr = eval100(cand.ids, cand.metas, cand.builds);
       const entry = finalizeEntry(mode, cand.ids, cand.metas, cand.builds, vr);
       verified.set(signature(cand.ids, cand.builds), entry);
     }
 
-    // 兜底：若因不同精英阶随机种子波动导致 steady80 仍差几个百分点（如 76% vs 80%），对已有高胜率低价队做定向小幅补阶/补闪至 ≥80% 且成本 ≤ upMins.steady80
+    // 兜底：若因不同精英阶随机种子波动或超阶折算（OVER=0.1）导致 steady80 仍差几个百分点，对低价种子优先补满便宜口味（+320/只）与精英阶内升阶（r < elite 享 100% 收益），直到 ≥80% 且成本 ≤ upMins.steady80
     if (stillInverted().some((c) => c.key === 'steady80')) {
       const budget = upMins.steady80;
-      const nearSteady = [...verified.values()]
-        .filter((e) => e.winRate >= 55 && e.winRate < 80 && e.costScore < budget)
-        .sort((a, b) => a.costScore - b.costScore || b.winRate - a.winRate)
-        .slice(0, 4);
-      for (const seed of nearSteady) {
+      const seedPool = [];
+      const seenSeed = new Set();
+      const pushSeed = (ids, builds, priorityWr = 0) => {
+        const metas = metasFor(ids);
+        const norm = normalizeBuildsShiny(metas, builds);
+        const cost = evalTeamCostV2(metas, norm);
+        if (cost >= budget) return;
+        const k = signature(ids, norm);
+        if (seenSeed.has(k)) return;
+        seenSeed.add(k);
+        seedPool.push({ ids, metas, builds: norm, cost, priorityWr });
+      };
+      // 1. 先把高阶 steady80 候选按当前阶 elite 截断超阶（释放大量预算），便于重分配到口味与未满阶槽位
+      for (const cand of candList) {
+        if (cand.winRate < 80) continue;
+        const clamped = cand.builds.map((b) => ({ ...b, r: Math.min(b.r || 0, elite) }));
+        pushSeed(cand.ids, clamped, 95);
+        const tasteFilled = clamped.map((b) => ({ ...b, t: MAX_TASTE_IDX }));
+        pushSeed(cand.ids, tasteFilled, 96);
+      }
+      // 2. 再收集当前桶已终验的低价种子
+      for (const e of verified.values()) {
+        if (e.winRate >= 25 && e.winRate < 80 && e.costScore < budget) {
+          pushSeed(
+            e.ids,
+            e.monBuilds.map((b) => ({ s: Boolean(b.s), sd: b.sd || 0, t: b.t || 0, r: b.r || 0 })),
+            e.winRate
+          );
+        }
+      }
+      // 3. 若为联盟模式且仍缺低于 budget 的稳过种子，补充“高阶低价强队 + 免费剧情超级班基拉斯(#72481) + 顶尖单传说”以绕开 OVER=0.1 跨阶折算
+      if (mode === 'league') {
+        const coreIds = [248, 445, 130, 149, 289, 373];
+        for (const legId of [64601, 64602, 382, 150]) {
+          const team = [legId, 72481, 445, 130, 149, 289];
+          const b1 = team.map((_, idx) => ({ s: false, sd: 0, t: MAX_TASTE_IDX, r: idx === 1 ? Math.min(5, elite + 1) : elite }));
+          pushSeed(team, b1, 98);
+          const b0 = team.map(() => ({ s: false, sd: 0, t: MAX_TASTE_IDX, r: elite }));
+          pushSeed(team, b0, 97);
+          const bFree = team.map((_, idx) => ({ s: false, sd: 0, t: MAX_TASTE_IDX, r: idx === 0 ? 0 : elite }));
+          pushSeed(team, bFree, 97);
+        }
+        const rawCore = coreIds.map(() => ({ s: false, sd: 0, t: MAX_TASTE_IDX, r: elite }));
+        pushSeed(coreIds, rawCore, 90);
+      }
+      seedPool.sort((a, b) => b.priorityWr - a.priorityWr || a.cost - b.cost);
+
+      for (const seed of seedPool.slice(0, 6)) {
         if (!stillInverted().some((c) => c.key === 'steady80')) break;
-        const metas = metasFor(seed.ids);
-        let cur = normalizeBuildsShiny(
-          metas,
-          seed.monBuilds.map((b) => ({ s: Boolean(b.s), sd: b.sd || 0, t: b.t || 0, r: b.r || 0 }))
-        );
-        // 按宝石单价从低到高逐阶补阶，直到 ≥80% 或逼近成本上限
-        const slots = metas.map((m, i) => ({ i, gemCost: m.gemCost })).sort((a, b) => a.gemCost - b.gemCost);
-        for (let round = 0; round < 6; round++) {
+        const { ids, metas } = seed;
+        let cur = seed.builds;
+        const evalCur = () => {
+          const key = signature(ids, cur);
+          if (!verified.has(key)) {
+            const vr = eval100(ids, metas, cur);
+            verified.set(key, finalizeEntry(mode, ids, metas, cur, vr));
+          }
+          return verified.get(key);
+        };
+        if (evalCur().winRate >= 80) break;
+
+        // 先尝试一次性补满全队口味（每只仅 320，性价比最高）
+        const fullTaste = cur.map((b) => ({ ...b, t: MAX_TASTE_IDX }));
+        if (evalTeamCostV2(metas, fullTaste) <= budget) {
+          cur = fullTaste;
+          if (evalCur().winRate >= 80) break;
+        }
+
+        // 再逐轮补阶：优先未达 elite 阶的槽位（享 100% 升阶收益），同档按边际宝石成本升序
+        for (let round = 0; round < 8; round++) {
           let bumped = false;
+          const slots = metas
+            .map((m, i) => ({
+              i,
+              underCap: cur[i].r < elite ? 0 : 1,
+              cost: marginalRankSave(m, cur[i].r + 1)
+            }))
+            .sort((a, b) => a.underCap - b.underCap || a.cost - b.cost);
           for (const { i } of slots) {
             if (cur[i].r >= 5) continue;
             const next = cur.map((b, idx) => (idx === i ? { ...b, r: b.r + 1 } : b));
-            if (teamTotalCostWithShinyDex(metas, next) > budget) continue;
+            if (evalTeamCostV2(metas, next) > budget) continue;
             cur = next;
             bumped = true;
-            const key = signature(seed.ids, cur);
-            if (!verified.has(key)) {
-              const vr = eval100(seed.ids, metas, cur);
-              const entry = finalizeEntry(mode, seed.ids, metas, cur, vr);
-              verified.set(key, entry);
-              if (entry.winRate >= 80) break;
-            }
+            if (evalCur().winRate >= 80) break;
           }
           if (!bumped || !stillInverted().some((c) => c.key === 'steady80')) break;
         }
       }
     }
 
-    // 重建 E(k) 桶并保留全部 8 口径最优解
-    const allEntries = [...verified.values()];
-    const paretoList = buildParetoTop10(mode, allEntries);
-    const best = paretoList[0];
-    const hasTwoWins = allEntries.some((e) => e._wins >= 2);
-    const minWins = hasTwoWins ? 2 : 1;
-    const byComp = new Map();
-    for (const e of allEntries) {
-      if (e._wins < minWins) continue;
-      const ck = compKeyOf(e.ids);
-      if (!byComp.has(ck)) byComp.set(ck, []);
-      byComp.get(ck).push(e);
+    const bucket = buildBucket(mode, elite, [...verified.values()], existingBossHp, label);
+    const mins = bucketCategoryMins(bucket);
+    const unresolved = invertedCats.filter(({ key }) => mins[key] > upMins[key]);
+    if (unresolved.length) {
+      const details = unresolved.map(({ key }) => `${key} (${mins[key]} > ${upMins[key]})`).join(', ');
+      throw new Error(`${label} E${elite}: lower-tier verification could not resolve ${details}`);
     }
-    const allSquads = [];
-    for (const [ck, list] of byComp.entries()) {
-      const sq = buildSquadFromEntries(mode, ck, list, minWins);
-      if (sq) allSquads.push(sq);
-    }
-    const squads = selectDiverseSquads(mode, allSquads, compKeyOf(best.ids), MAX_SQUADS_PER_BUCKET);
-
-    nextElites[ek] = {
-      elite,
-      minTierKey: best.tierKey,
-      minTierLabel: best.tierLabel,
-      minCostSummary: best.costSummary,
-      minCostScore: best.costScore,
-      ...(isLeague ? {} : { bossHp: best.bossHp || existingBossHp }),
-      top10: paretoList,
-      squads
-    };
+    nextElites[elite] = bucket;
     fixedTiers++;
   }
 

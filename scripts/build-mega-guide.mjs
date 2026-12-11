@@ -174,6 +174,7 @@ export async function buildMegaGuide() {
   const metaRaw = JSON.parse(fs.readFileSync(path.join(DATA_ROOT, 'meta.json'), 'utf8'));
   const movesRaw = JSON.parse(fs.readFileSync(path.join(DATA_ROOT, 'raw', 'moves.json'), 'utf8'));
   const pokedexFull = JSON.parse(fs.readFileSync(POKEDEX_PATH, 'utf8'));
+  const typeLabels = JSON.parse(fs.readFileSync(path.join(SITE_ROOT, 'docs', '.vitepress', 'data', 'meta.json'), 'utf8')).types;
   const pdMap = new Map((pokedexFull.list || []).map((p) => [p.id, p]));
   const moveMap = new Map(movesRaw.map((m) => [m.key, m]));
 
@@ -202,11 +203,88 @@ export async function buildMegaGuide() {
     }
     return base;
   };
-  const placeRegion = (raw) => {
-    const idx = String(raw).indexOf(':');
-    if (idx >= 0) return raw.slice(0, idx);
-    return PLACE_FALLBACK[raw]?.region || null;
+  const matchesAt = (atList, nodeName, reg) =>
+    !atList || atList.some((x) => x === nodeName || x === `${reg}:${nodeName}` || x === `${reg}:*`);
+
+  const chapterRoutes = g.STORY.CHAPTERS.flatMap((ch, ci) => {
+    const region = ch.reg || 'kanto';
+    const steps = ch.steps.filter((step) => step.kind === 'route');
+    return steps.flatMap((step, i) => {
+      if (!step.wild) return [];
+      const node = { ...step, ch: ci, lv: step.lv || g.STORY.routeBand(ci, i, steps.length) };
+      return [{
+        chapter: ci + 1,
+        region,
+        node,
+        indoor: g.DAYTIME.indoorNode(node),
+        friendSafari: Boolean(g.Adventure.isSafari?.(node)),
+        placeZh: tZh(node.name),
+        placeEn: tEn(node.name)
+      }];
+    });
+  });
+  const directoryPhases = ['morning', 'day', 'night'];
+  const routePools = new Map();
+  const scenariosFor = (route) => {
+    if (routePools.has(route)) return routePools.get(route);
+    const { chapter, node, indoor, friendSafari } = route;
+    const climate = indoor ? null : g.WEATHER.climateOf(node);
+    const weathers = [null, ...Object.keys(climate || {}).filter((key) => climate[key] > 0)];
+    const rotation = g.CONFIG.SAFARI_DAYS;
+    const rotations = friendSafari ? rotation.types : [null];
+    try {
+      const scenarios = rotations.flatMap((rotationType) => {
+        // Select one rotation in the local simulator without depending on today's date.
+        if (rotationType) g.CONFIG.SAFARI_DAYS = { ...rotation, types: [rotationType] };
+        return (indoor ? [null] : directoryPhases).flatMap((phase) => weathers.map((weather) => ({
+          phase,
+          weather,
+          rotationType,
+          ids: g.Adventure.zonePool(node, chapter - 1, false, { phase, weather }, true)
+            .filter((entry) => entry.pct > 0)
+            .map((entry) => entry.id)
+        })));
+      });
+      const result = { scenarios, weathers, rotations };
+      routePools.set(route, result);
+      return result;
+    } finally {
+      if (friendSafari) g.CONFIG.SAFARI_DAYS = rotation;
+    }
   };
+  const routeLabel = (route, isEn) => {
+    const reg = (isEn ? REGION_EN : REGION_ZH)[route.region] || route.region;
+    return `Ch.${route.chapter} ${reg} · ${isEn ? route.placeEn : route.placeZh}`;
+  };
+  const findWildLocations = (drop) => chapterRoutes.flatMap((route) => {
+    if (!matchesAt(drop.at, route.node.name, route.region) || (route.indoor && drop.when)) return [];
+    const { scenarios, weathers, rotations } = scenariosFor(route);
+    const valid = scenarios.filter(({ phase, weather, ids }) =>
+      (!drop.when || drop.when === (phase === 'morning' ? 'day' : phase) || drop.when === weather) &&
+      ids.some((id) => drop.fam.includes(id))
+    );
+    if (!valid.length) return [];
+    const phases = directoryPhases.filter((phase) => valid.some((s) => s.phase === phase));
+    const observedWeather = weathers.filter((weather) => valid.some((s) => s.weather === weather));
+    const types = rotations.filter((type) => type && valid.some((scenario) => scenario.rotationType === type));
+    const label = (isEn) => {
+      const conditions = [];
+      if (phases.length === 2 && phases.includes('morning') && phases.includes('day')) {
+        conditions.push(isEn ? 'daytime, including morning' : '白天（含早晨）');
+      } else if (phases.length && phases.length < directoryPhases.length) {
+        conditions.push(phases.map((phase) => phase === 'morning' ? (isEn ? 'Morning' : '早晨') : (isEn ? WEATHER_EN : WEATHER_ZH)[phase]).join(isEn ? ' or ' : '或'));
+      }
+      if (observedWeather.length < weathers.length && !observedWeather.includes(null)) {
+        conditions.push(observedWeather.map((weather) => (isEn ? WEATHER_EN : WEATHER_ZH)[weather] || weather).join(isEn ? ' or ' : '或'));
+      }
+      if (types.length) {
+        const names = types.map((type) => (isEn ? typeLabels[type]?.en : typeLabels[type]?.zh) || type);
+        conditions.push(isEn ? `${names.join(' or ')} rotation` : `${names.join('或')}属性轮换`);
+      }
+      return `${routeLabel(route, isEn)}${conditions.length ? (isEn ? ` (${conditions.join('; ')})` : `：${conditions.join('、')}`) : ''}`;
+    };
+    return [{ chapter: route.chapter, region: route.region, zh: label(false), en: label(true) }];
+  });
 
   // Extract French Mega Stone names before i18n overwrite
   const frStoneNames = {};
@@ -257,6 +335,7 @@ export async function buildMegaGuide() {
       normalSourcesEn: [],
       shinySourcesZh: [],
       shinySourcesEn: [],
+      wildLocations: [],
       hintZh: hint.zh,
       hintEn: hint.en,
       hintFr: hint.fr
@@ -315,23 +394,22 @@ export async function buildMegaGuide() {
     const shared = keys.length > 1;
     const famZh = drop.fam.map(monNameZh).join(' / ');
     const famEn = drop.fam.map(monNameEn).join(' / ');
-    const placesZh = drop.at?.length ? drop.at.map((a) => placeLabel(a, false)).join('、') : '任意地点';
-    const placesEn = drop.at?.length ? drop.at.map((a) => placeLabel(a, true)).join(' or ') : 'anywhere';
-    const wZh = drop.when ? `（${WEATHER_ZH[drop.when] || drop.when}）` : '';
-    const wEn = drop.when ? ` (${WEATHER_EN[drop.when] || drop.when})` : '';
+    const locations = findWildLocations(drop);
+    if (!locations.length) throw new Error(`No eligible chapter route for ${keys.join(', ')}`);
     const rateTxt = fmtPct(drop.rate);
     const sharedZh = shared ? '（X / Y 共享判定，命中后从未集齐候选中均分）' : '';
     const sharedEn = shared ? ' (shared roll for X & Y; picks evenly among incomplete stones)' : '';
 
-    const zhText = `联盟后在${placesZh}${wZh}击败野生${famZh}，${rateTxt} 掉落${sharedZh}`;
-    const enText = `Post-League: defeat wild ${famEn} at ${placesEn}${wEn} (${rateTxt} drop)${sharedEn}`;
+    const zhText = `联盟后在下列路线击败野生${famZh}，有 ${rateTxt} 概率掉落${sharedZh}。`;
+    const enText = `Post-League: defeat wild ${famEn} on the routes below for a ${rateTxt} drop chance${sharedEn}.`;
 
     for (const key of keys) {
       const row = stoneEntries.get(key);
       if (!row) continue;
       pushUnique(row.categories, 'wild');
       if (drop.when) row.weather = drop.when;
-      for (const a of drop.at || []) pushUnique(row.regions, placeRegion(a));
+      row.wildLocations = locations;
+      for (const { region } of locations) pushUnique(row.regions, region);
       row.normalSourcesZh.push(zhText);
       row.normalSourcesEn.push(enText);
       row.shinySourcesZh.push(zhText);
@@ -344,12 +422,14 @@ export async function buildMegaGuide() {
     const row = stoneEntries.get(spot.gem);
     if (!row) continue;
     pushUnique(row.categories, 'spot');
-    pushUnique(row.regions, placeRegion(spot.at));
+    const locations = chapterRoutes.filter(({ node, region }) => spot.at === `${region}:${node.name}`);
+    if (!locations.length) throw new Error(`No chapter pickup route for ${spot.gem}`);
+    for (const { region } of locations) pushUnique(row.regions, region);
     if (spot.when) row.weather = spot.when;
     const teamZh = spot.team.map(monNameZh).join(' + ');
     const teamEn = spot.team.map(monNameEn).join(' + ');
-    const pZh = placeLabel(spot.at, false);
-    const pEn = placeLabel(spot.at, true);
+    const pZh = locations.map((route) => routeLabel(route, false)).join('、');
+    const pEn = locations.map((route) => routeLabel(route, true)).join(' or ');
     const wZh = spot.when ? `（${WEATHER_ZH[spot.when] || spot.when}）` : '';
     const wEn = spot.when ? ` (${WEATHER_EN[spot.when] || spot.when})` : '';
     const zhText = `联盟后队伍携带${teamZh}前往${pZh}${wZh}战斗，每间隔 ≥${g.Mega.SPOT_GAP} 场有 ${fmtPct(g.Mega.SPOT_RATE)} 生成当地拾取点`;
@@ -504,8 +584,8 @@ export async function buildMegaGuide() {
     if (row) {
       pushUnique(row.categories, 'casino');
       pushUnique(row.regions, 'kalos');
-      const zhText = '联盟后密阿雷游戏城推币机（10 代币/枚）：第 2,000 次合资格投币必定排入中央展示位，推落有效奖槽后发放';
-      const enText = 'Post-League: Lumiose Game Corner Coin Pusher (10 Coins/drop): guaranteed spawn at center on the 2,000th eligible coin; awarded when pushed into a prize slot';
+      const zhText = '通关卡洛斯联盟后，前往密阿雷市游戏城的推币机（城市索引：Ch.91）。每枚 10 代币，第 2,000 次合资格投币时进化石必定进入中央展示位。推入有效奖槽后领取。';
+      const enText = 'After clearing the Kalos League, use the Coin Pusher at the Lumiose City Game Corner (city index: Ch.91). Each drop costs 10 Coins. The stone appears at center on the 2,000th eligible drop and is awarded when pushed into a prize slot.';
       row.normalSourcesZh.push(zhText);
       row.normalSourcesEn.push(enText);
       row.shinySourcesZh.push(zhText);
@@ -746,8 +826,6 @@ export async function buildMegaGuide() {
   // --- 5. Multi-Stone Farming Overlap Routes (computed from engine zone pools + DROPS + SPOTS + Chapter Raids) ---
   const MULTI_TIMES = ['day', 'night'];
   const MULTI_WEATHERS = ['clear', 'rain', 'sun', 'fog', 'storm', 'snow', 'gale', 'blizzard'];
-  const matchesAt = (atList, nodeName, reg) =>
-    !atList || atList.some((x) => x === nodeName || x === `${reg}:${nodeName}` || x === `${reg}:*`);
   const isRowActive = (whenArr, time, weather) => {
     if (!whenArr || !whenArr.length) return true;
     const times = whenArr.filter((x) => x === 'day' || x === 'night');
