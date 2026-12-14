@@ -1,0 +1,313 @@
+/* Rows in both image sheets follow the navigation order. Match the route suffix
+   so localized pages and sites mounted below a base path share the same art. */
+:where([data-atlas='guide/progression-teams'], #VPSidebarNav a[href$='/guide/progression-teams']) { --entry: 0; }
+:where([data-atlas='guide/legendary-route'], #VPSidebarNav a[href$='/guide/legendary-route']) { --entry: 1; }
+:where([data-atlas='guide/legendary-challenges'], #VPSidebarNav a[href$='/guide/legendary-challenges']) { --entry: 2; }
+:where([data-atlas='guide/bloc-boss'], #VPSidebarNav a[href$='/guide/bloc-boss']) { --entry: 3; }
+:where([data-atlas='guide/underground'], #VPSidebarNav a[href$='/guide/underground']) { --entry: 4; }
+:where([data-atlas='guide/candy-factory'], #VPSidebarNav a[href$='/guide/candy-factory']) { --entry: 5; }
+:where([data-atlas='guide/world-boss'], #VPSidebarNav a[href$='/guide/world-boss']) { --entry: 6; }
+:where([data-atlas='guide/growth-route'], #VPSidebarNav a[href$='/guide/growth-route']) { --entry: 7; }
+:where([data-atlas='reference/pokedex'], #VPSidebarNav a[href$='/reference/pokedex']) { --entry: 8; }
+:where([data-atlas='reference/honey-tree'], #VPSidebarNav a[href$='/reference/honey-tree']) { --entry: 9; }
+:where([data-atlas='reference/mega'], #VPSidebarNav a[href$='/reference/mega']) { --entry: 10; }
+:where([data-atlas='reference/casino'], #VPSidebarNav a[href$='/reference/casino']) { --entry: 11; }
+:where([data-atlas='reference/secrets'], #VPSidebarNav a[href$='/reference/secrets']) { --entry: 12; }
+
+/* The palette lives on each nav group independently of the current page. */
+[data-atlas] .VPDoc, #VPSidebarNav .level-0 {
+  --ink: #aa3140;
+  --trim: #ff916f;
+  --night-ink: #ffa183;
+}
+[data-atlas='guide/growth-route'] .VPDoc,
+#VPSidebarNav .level-0:has(a[href$='/guide/growth-route']) {
+  --ink: #086353;
+  --trim: #6cd99b;
+  --night-ink: #72dbb7;
+}
+[data-atlas^='reference/'] .VPDoc,
+#VPSidebarNav .level-0:has(a[href$='/reference/pokedex']) {
+  --ink: #494196;
+  --trim: #ad9cff;
+  --night-ink: #c4b8ff;
+}
+[data-atlas] .VPDoc, #VPSidebarNav .level-0 {
+  --accent: var(--ink);
+  --tint: color-mix(in srgb, var(--accent) 8%, var(--pc-surface));
+  --keyline: color-mix(in srgb, var(--accent) 23%, var(--pc-border));
+  --stamp: color-mix(in srgb, var(--ink) 56%, #13142a);
+}
+.dark [data-atlas] .VPDoc, .dark #VPSidebarNav .level-0 { --accent: var(--night-ink); }
+
+/* A compact field guide, using VitePress' native links and current-page state. */
+#VPSidebarNav .group + .group { margin-top: 4px !important; padding-top: 12px !important; }
+#VPSidebarNav .level-0 > .item { border: 0; padding: 0 !important; margin-bottom: 7px !important; }
+#VPSidebarNav .level-0 > .item > .text {
+  display: flex;
+  width: 100%;
+  padding: 5px 14px 5px 10px;
+  gap: 8px;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0;
+  color: white !important;
+  background: var(--ink);
+  border-top: 2px solid var(--trim);
+  box-shadow: inset 0 -2px var(--stamp);
+  clip-path: polygon(0 0,100% 0,100% 25%,calc(100% - 5px) 25%,calc(100% - 5px) 75%,100% 75%,100% 100%,0 100%);
+}
+#VPSidebarNav .level-0 > .item > .text::before {
+  width: 6px;
+  height: 6px;
+  background: var(--trim);
+  border-radius: 0;
+  box-shadow: 3px -3px white;
+}
+#VPSidebarNav .level-1 > .item > a.link {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 8px;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  margin: 1px 0;
+  padding: 5px 9px !important;
+  border-radius: 5px;
+  color: var(--vp-c-text-1);
+}
+#VPSidebarNav .level-1 a.link::before, [data-atlas] .vp-doc h1::before {
+  content: '';
+  display: block;
+  width: 24px;
+  height: 24px;
+  background-image: var(--atlas-marks);
+  background-size: 100% 1300%;
+  background-repeat: no-repeat;
+  background-position: 0 calc(var(--entry, 0) * 100% / 12);
+  image-rendering: pixelated;
+}
+#VPSidebarNav .level-1 > .item > a.link .text { font-weight: 600 !important; overflow-wrap: anywhere; }
+#VPSidebarNav .level-1 a.link:hover { background: var(--tint); }
+#VPSidebarNav .level-1.is-active > .item > a.link {
+  background: color-mix(in srgb, var(--accent) 13%, var(--pc-surface));
+  box-shadow: inset 3px 0 var(--accent);
+}
+#VPSidebarNav .level-1.is-active > .item > a.link .text { color: var(--accent) !important; font-weight: 800 !important; }
+#VPSidebarNav .level-1.is-active > .item > a.link::after {
+  content: '';
+  width: 8px;
+  height: 12px;
+  background: var(--accent);
+  clip-path: polygon(0 0,50% 0,50% 25%,100% 25%,100% 75%,50% 75%,50% 100%,0 100%);
+}
+#VPSidebarNav a.link:focus-visible, [data-atlas] .vp-doc :is(button, a, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* A single compact landscape title, keeping the real h1 and anchor intact. */
+[data-atlas] .VPDoc {
+  --pc-fs-xs: 13px;
+  --pc-r-lg: 10px;
+  --pc-r-md: 7px;
+  --pc-card-bg: var(--pc-surface);
+}
+[data-atlas] .vp-doc h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: relative;
+  isolation: isolate;
+  margin: 0 0 20px !important;
+  padding: 7px 46% 7px 12px !important;
+  min-height: 66px;
+  border: 0;
+  border-top: 3px solid var(--trim);
+  border-radius: 6px;
+  background: var(--ink);
+  box-shadow: 0 3px var(--stamp);
+  color: white;
+  font-size: 27px !important;
+  line-height: 1.25 !important;
+  font-weight: 850 !important;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+  text-shadow: 0 2px #1a172d60;
+}
+[data-atlas] .vp-doc h1::before { flex: 0 0 48px; height: 48px; filter: drop-shadow(0 2px 0 #0003); }
+[data-atlas] .vp-doc h1::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  height: 100%;
+  width: 45%;
+  max-width: 540px;
+  border-radius: 0 3px 5px 0;
+  background: var(--atlas-places) 0 calc(var(--entry, 0) * 100% / 12) / 100% 1300% no-repeat;
+  image-rendering: pixelated;
+  clip-path: polygon(0 100%,0 80%,7px 80%,7px 60%,14px 60%,14px 40%,21px 40%,21px 20%,28px 20%,28px 0,100% 0,100% 100%);
+}
+[data-atlas] .vp-doc h1 .header-anchor { color: inherit; text-shadow: none; }
+[data-atlas] .vp-doc h2 { border-left-color: var(--accent); letter-spacing: 0; }
+[data-atlas] .vp-doc :is(.pc-section-title,.ug-section-head,.gr-title,.schemes-title,.univ-title,.stage-title) {
+  position: relative;
+  padding-inline-start: 13px;
+  font-weight: 800;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+[data-atlas] .vp-doc :is(.pc-section-title,.ug-section-head,.gr-title,.schemes-title,.univ-title,.stage-title)::before {
+  content: '';
+  position: absolute;
+  width: 5px;
+  height: 14px;
+  left: 0;
+  top: 5px;
+  background: var(--accent);
+  box-shadow: 3px 3px var(--trim);
+}
+
+/* Secondary actions and filters stay quiet; selected modes read as solid keys. */
+[data-atlas] .vp-doc .top-ctx-bar { padding-block: 7px; box-shadow: 0 1px var(--pc-border); }
+[data-atlas] .vp-doc :is(.ctx-group,.pc-seg) {
+  background: var(--vp-c-bg-soft);
+  border-color: var(--pc-border);
+  box-shadow: none;
+  border-radius: 8px;
+  gap: 3px;
+}
+[data-atlas] .vp-doc :is(.pc-tab,.pc-seg-btn,.ctx-btn,.pc-chip) {
+  font-size: 13px;
+  font-weight: 650;
+  border-radius: 5px;
+  line-height: 1.4;
+  min-height: 32px;
+}
+[data-atlas] .vp-doc :is(.pc-tab,.pc-seg-btn,.ctx-btn,.pc-chip).active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: white;
+  box-shadow: inset 0 -2px var(--stamp);
+}
+[data-atlas] .vp-doc :is(.pc-tab,.pc-seg-btn,.ctx-btn,.pc-chip):not(.active):hover {
+  background: var(--pc-surface);
+  color: var(--accent);
+  border-color: var(--keyline);
+}
+[data-atlas] .vp-doc :is(.pc-select,.pc-input) { border-color: var(--pc-border-strong); box-shadow: none; }
+[data-atlas] .vp-doc .pc-input:focus, [data-atlas] .vp-doc .pc-select:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--tint);
+}
+[data-atlas] .vp-doc .pc-panel { box-shadow: none; border-color: var(--pc-border); }
+[data-atlas] .vp-doc .pc-panel .pc-panel { border: 0; padding-inline: 0; box-shadow: none; }
+[data-atlas] .vp-doc .pc-details { background: var(--vp-c-bg-soft); border: 0; box-shadow: none; }
+[data-atlas] .vp-doc .pc-details[open] { box-shadow: inset 3px 0 var(--keyline); }
+[data-atlas] .vp-doc .pc-details summary::marker { color: var(--accent); }
+[data-atlas] .vp-doc .pc-kpi { background: var(--tint); border-color: transparent; box-shadow: none; }
+[data-atlas] .vp-doc .pc-kpi-val { font-variant-numeric: tabular-nums; }
+[data-atlas] .vp-doc :is(.pc-table, .casino-table, .ug-overview-table, .mega-forms-table) th {
+  background: var(--tint);
+  color: var(--vp-c-text-1);
+  border-bottom-color: var(--keyline);
+  font-size: 13px;
+  letter-spacing: 0;
+}
+[data-atlas] .vp-doc table { font-variant-numeric: tabular-nums; }
+[data-atlas] .vp-doc tbody tr:hover > td:not([style]) { background-color: var(--tint); }
+
+/* Progression, routes and challenge screens: selected chapter and team first. */
+[data-atlas] .vp-doc :is(.pc-setup-bar,.member-filter-bar,.list-toolbar,.wave-detail-head) {
+  background: var(--tint);
+  border-color: var(--keyline);
+  box-shadow: none;
+}
+[data-atlas] .vp-doc :is(.pc-ch-group-head,.sn-group-title,.stage-head,.gr-stage-heading) {
+  color: var(--accent);
+  font-weight: 800;
+  letter-spacing: 0;
+}
+[data-atlas] .vp-doc :is(.pc-ch-row,.sn-nav-item,.diff-tab).active {
+  color: var(--accent);
+  background: var(--tint);
+  border-color: var(--keyline);
+  box-shadow: inset 3px 0 var(--accent);
+}
+[data-atlas] .vp-doc :is(.pc-chapter-head,.bb-hero,.boss-hero,.league-hero,.wb-boss-hero) {
+  border-color: var(--keyline);
+  background-color: var(--tint);
+  box-shadow: none;
+}
+[data-atlas] .vp-doc :is(.scheme-row,.team-row,.ug-team-card,.cf-card,.wb-round-card,.wb-frontier-card,.stage-block) {
+  border-radius: 8px;
+  box-shadow: 0 2px 0 var(--pc-border);
+}
+[data-atlas] .vp-doc :is(.cf-head,.wb-round-head,.ug-tc-head,.scheme-head,.tr-head) {
+  border-bottom-color: var(--keyline);
+  font-variant-numeric: tabular-nums;
+}
+[data-atlas] .vp-doc .bb-boss-grid button.active,
+[data-atlas] .vp-doc .ug-champ-card { outline: 2px solid var(--keyline); outline-offset: 1px; }
+
+/* Growth stages and checklist selection. Preserve the status and rarity colors. */
+[data-atlas] .vp-doc .gr-wrap :is(.gr-stage-trigger,.gr-stage-menu,.gr-resource-tabs) { border-color: var(--keyline); }
+[data-atlas] .vp-doc .gr-wrap .gr-stage-trigger { background: var(--tint); color: var(--accent); }
+[data-atlas] .vp-doc .gr-wrap :is(.gr-stage-option[aria-selected='true'],.gr-prereq-action.is-active) {
+  background-color: var(--tint);
+  color: var(--accent);
+  box-shadow: inset 3px 0 var(--accent);
+}
+[data-atlas] .vp-doc .gr-wrap .gr-resource-tabs button.active { border-color: var(--accent); color: var(--accent); background: var(--tint); }
+[data-atlas] .vp-doc .gr-wrap .gr-mon-card { border-radius: 7px; box-shadow: none; }
+
+/* Reference pages: results, encounters, recipes and puzzles. */
+[data-atlas] .vp-doc :is(.dex-controls,.secrets-toolbar,.prize-filter-bar,.mega-toc-bar) {
+  background-color: var(--tint);
+  border-color: var(--keyline);
+  box-shadow: none;
+}
+[data-atlas] .vp-doc .dex-card { border-radius: 8px; box-shadow: 0 2px var(--pc-border); }
+[data-atlas] .vp-doc .dex-card .dc-sprite { image-rendering: pixelated; }
+[data-atlas] .vp-doc .dex-card .dc-num { color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 750; }
+[data-atlas] .vp-doc .dex-card .dc-name { font-weight: 800; }
+[data-atlas] .vp-doc .honey-schedule .today {
+  border-color: color-mix(in srgb, #df9222 55%, var(--pc-border));
+  background: color-mix(in srgb, #efae28 12%, var(--pc-surface));
+  box-shadow: inset 4px 0 #e4a329;
+}
+[data-atlas] .vp-doc .honey-schedule .today .label { color: var(--pc-warn); font-weight: 750; }
+[data-atlas] .vp-doc .mega-step-card .mega-step-no { background: var(--ink); color: white; border-radius: 4px; }
+[data-atlas] .vp-doc .mega-group-title { color: var(--accent); }
+[data-atlas] .vp-doc .casino-wrap .calc-result-grid { font-variant-numeric: tabular-nums; }
+[data-atlas] .vp-doc .casino-wrap .calc-result-grid .pc-kpi { border-bottom: 3px solid var(--trim); }
+[data-atlas] .vp-doc .secrets-wrap .secret-card { border-radius: 8px; box-shadow: none; }
+[data-atlas] .vp-doc .secret-card .sc-title { font-weight: 800; }
+[data-atlas] .vp-doc .secret-card .sc-steps { border-color: var(--keyline); }
+@media (hover: hover) {
+  [data-atlas] .vp-doc :is(.dex-card,.mega-stone-card,.gr-mon-card,.ug-mon-card):hover {
+    border-color: var(--accent);
+    box-shadow: 0 2px 0 var(--keyline);
+  }
+}
+@media (max-width: 1160px) {
+  [data-atlas] .vp-doc h1 { padding-right: 36% !important; font-size: 24px !important; }
+  [data-atlas] .vp-doc h1::after { width: 35%; background-size: 148% 1300%; background-position-x: 80%; }
+}
+@media (max-width: 720px) {
+  [data-atlas] .vp-doc h1 { min-height: 52px; gap: 7px; font-size: 21px !important; padding: 6px 28% 6px 8px !important; }
+  [data-atlas] .vp-doc h1::before { flex-basis: 34px; height: 34px; }
+  [data-atlas] .vp-doc h1::after { width: 27%; background-size: 290% 1300%; background-position-x: 75%; }
+  [data-atlas] .vp-doc :is(.pc-tab,.pc-seg-btn,.ctx-btn,.pc-chip) { min-height: 36px; height: auto; padding-block: 5px; max-width: 100%; white-space: normal; }
+  [data-atlas] .vp-doc :is(.pc-tab,.pc-seg-btn) { overflow-wrap: anywhere; }
+  [data-atlas] .vp-doc .pc-seg { max-width: 100%; }
+  #VPSidebarNav .level-1 > .item > a.link { min-height: 41px; }
+}
+@media (max-width: 400px) {
+  [data-atlas] .vp-doc h1 { padding-right: 16px !important; }
+  [data-atlas] .vp-doc h1::after { width: 100%; opacity: .12; background-size: 100% 1300%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #VPSidebarNav .link, [data-atlas] .vp-doc :is(.dex-card,.pc-chip,.ctx-btn,.pc-tab,.pc-seg-btn) { transition: none; }
+}

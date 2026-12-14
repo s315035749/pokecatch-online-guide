@@ -302,7 +302,7 @@ const maxListSurv = computed(() => Math.max(0.1, ...activeList.value.map((i) => 
 <template>
   <div class="tt-wrap">
     <!-- 18 属性选择条 -->
-    <div class="pc-panel tt-type-panel">
+    <div class="tt-type-panel">
       <div class="tt-type-grid" role="tablist" :aria-label="t('切换宝可梦属性', 'Select Pokémon type')">
         <button
           v-for="tg in rawData.types"
@@ -327,19 +327,8 @@ const maxListSurv = computed(() => Math.max(0.1, ...activeList.value.map((i) => 
     </div>
 
     <!-- 控制条（坐标缩放与图例） -->
-    <div class="pc-panel tt-bar-panel">
+    <div class="tt-bar-panel">
       <div class="tt-toolbar">
-        <div v-if="dim === 'combo'" class="tt-ctrl-group">
-          <div class="pc-tabs" role="tablist" :aria-label="t('切换坐标范围', 'Switch plot range')">
-            <button type="button" class="pc-tab" :class="{ active: zoomMode === 'full' }" @click="zoomMode = 'full'">
-              {{ t('全图分布', 'Full Range') }}
-            </button>
-            <button type="button" class="pc-tab" :class="{ active: zoomMode === 'focus' }" @click="zoomMode = 'focus'">
-              {{ t('聚焦分布区', 'Zoom Cluster') }}
-            </button>
-          </div>
-        </div>
-
         <div class="tt-legend">
           <span class="tt-leg-item"><i class="tt-dot ring-leg" />{{ t('传说 / 幻兽', 'Legendary / Mythical') }}</span>
           <span class="tt-leg-item"><i class="tt-dot ring-nonleg" />{{ t('非传说', 'Non-Legendary') }}</span>
@@ -349,7 +338,18 @@ const maxListSurv = computed(() => Math.max(0.1, ...activeList.value.map((i) => 
     </div>
 
     <!-- 1. 二维纯图标散点图（X=输出 DPR, Y=生存回合，点击图标直接跳转图鉴） -->
-    <section v-if="dim === 'combo' && activeList.length" class="pc-panel tt-chart-panel" :aria-label="t('输出与生存二维分布图', 'DPR vs Survival 2D plot')">
+    <details v-if="dim === 'combo' && activeList.length" class="tt-chart-panel">
+      <summary>{{ t('输出与生存分布', 'Damage and survival distribution') }}</summary>
+        <div v-if="dim === 'combo'" class="tt-ctrl-group">
+          <div class="pc-tabs" role="tablist" :aria-label="t('切换坐标范围', 'Switch plot range')">
+            <button type="button" class="pc-tab" :class="{ active: zoomMode === 'full' }" role="tab" :aria-selected="zoomMode === 'full'" @click="zoomMode = 'full'">
+              {{ t('全图分布', 'Full Range') }}
+            </button>
+            <button type="button" class="pc-tab" :class="{ active: zoomMode === 'focus' }" role="tab" :aria-selected="zoomMode === 'focus'" @click="zoomMode = 'focus'">
+              {{ t('聚焦分布区', 'Zoom Cluster') }}
+            </button>
+          </div>
+        </div>
       <div class="tt-plot-shell">
         <div class="tt-plot-canvas" :style="{ aspectRatio: `${PLOT_W} / ${PLOT_H}` }">
           <svg
@@ -505,10 +505,14 @@ const maxListSurv = computed(() => Math.max(0.1, ...activeList.value.map((i) => 
           </div>
         </div>
       </div>
-    </section>
+    </details>
 
-    <!-- 2. 榜单列表 -->
-    <section class="pc-panel tt-list-panel" :aria-label="t('属性强度排行榜', 'Type Strength Leaderboard')">
+    <section class="tt-list-panel" :aria-label="t('属性强度排行榜', 'Type rankings')">
+      <div class="tt-heading" aria-live="polite">
+        <strong>{{ typeName(selectedType) }} · {{ activeList.length }} {{ t('只', 'Pokémon') }}</strong>
+        <span v-if="dim === 'combo'">{{ t('输出和生存分别按本组最高值折算，各占 50%。', 'Damage and survival each count for 50%, relative to the best value in this group.') }}</span>
+        <span v-else>{{ t('括号内为对应倍率的样本数。', 'Counts in parentheses show the sample size for each matchup.') }}</span>
+      </div>
       <div v-if="!activeList.length" class="tt-empty">{{ t('当前筛选暂无收录宝可梦', 'No Pokémon match current filter') }}</div>
       <div v-else class="tt-rows">
         <div
@@ -550,6 +554,7 @@ const maxListSurv = computed(() => Math.max(0.1, ...activeList.value.map((i) => 
 
           <div class="tt-row-scores">
             <template v-if="dim === 'combo'">
+              <strong class="tt-total">{{ t('综合', 'Score') }} {{ item.comboNorm.toFixed(1) }}</strong>
               <div class="tt-combo-pair">
                 <div class="tt-metric-box">
                   <div class="tt-metric-head">
@@ -617,58 +622,32 @@ const maxListSurv = computed(() => Math.max(0.1, ...activeList.value.map((i) => 
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.tt-type-panel {
-  padding: 10px 14px;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  --pc-fs-xs: 14px;
 }
 
 .tt-type-grid {
   display: grid;
   grid-template-columns: repeat(9, minmax(0, 1fr));
-  gap: 6px;
+  gap: 4px;
 }
-
-@media (max-width: 1120px) {
-  .tt-type-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 640px) {
-  .tt-type-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 .tt-type-btn {
-  display: inline-flex;
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 8px;
-  border-radius: var(--pc-r-md);
-  border: 1px solid var(--pc-border);
-  background: var(--pc-surface);
-  color: var(--vp-c-text-1);
-  font-size: var(--pc-fs-xs);
+  gap: 4px;
+  padding: 5px 7px;
+  min-height: 40px;
+  font-size: 14px;
   font-weight: 600;
+  border-bottom: 2px solid var(--keyline);
+  background: var(--tint);
+  border-radius: 4px;
   cursor: pointer;
-  white-space: nowrap;
-  box-shadow: var(--pc-shadow-xs);
-  transition: border-color 0.16s var(--pc-ease), transform 0.14s var(--pc-ease), background-color 0.16s var(--pc-ease);
 }
-
-.tt-type-btn:hover {
-  border-color: var(--type-color, var(--vp-c-brand-1));
-  transform: translateY(-1px);
-}
-
-.tt-type-btn.active {
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
-}
-
+.tt-type-btn:hover { border-color: var(--type-color); }
+.tt-type-btn.active { font-weight: 800; box-shadow: inset 0 -3px #0003; }
 .tt-type-dot {
   width: 7px;
   height: 7px;
@@ -947,204 +926,61 @@ const maxListSurv = computed(() => Math.max(0.1, ...activeList.value.map((i) => 
 }
 
 /* 榜单列表 */
-.tt-list-panel {
-  padding: 12px 14px;
-}
-
-.tt-empty {
-  padding: 24px;
-  text-align: center;
-  color: var(--pc-muted);
-  font-size: var(--pc-fs-sm);
-}
-
-.tt-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.tt-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 14px;
-  padding: 9px 12px;
-  border: 1px solid var(--pc-border);
-  border-radius: var(--pc-r-md);
-  background: var(--pc-surface);
-  cursor: pointer;
-  transition: border-color 0.16s var(--pc-ease), background-color 0.16s var(--pc-ease), box-shadow 0.16s var(--pc-ease);
-}
-
-.tt-row:hover,
-.tt-row.is-linked {
-  border-color: var(--vp-c-brand-1);
-  background: color-mix(in srgb, var(--vp-c-brand-soft) 50%, var(--pc-surface));
-  box-shadow: var(--pc-shadow-xs);
-}
-
-.tt-row-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 220px;
-}
-
-.tt-row-rank {
-  min-width: 34px;
-  font-size: var(--pc-fs-sm);
+.tt-chart-panel summary {
+  background: var(--tint);
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--accent);
   font-weight: 700;
-  color: var(--pc-muted);
-  text-align: center;
+  color: var(--accent);
+  cursor: pointer;
 }
-
-.tt-row-rank.top3 {
-  color: var(--vp-c-brand-1);
-  font-size: var(--pc-fs-md);
-}
-
-.tt-row-ident {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.tt-row-name-line {
+.tt-chart-panel .pc-tabs { margin-block: 10px; flex-wrap: wrap; }
+.tt-chart-panel .tt-plot-shell { overflow-x: auto; padding-block: 8px; }
+.tt-plot-canvas { min-width: 860px; }
+.tt-heading, .tt-row-left, .tt-row-name-line, .tt-metric-head, .tt-row-sub {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px 8px;
   flex-wrap: wrap;
 }
-
-.tt-name-txt {
-  font-size: var(--pc-fs-md);
-  color: var(--vp-c-text-1);
-}
-
-.tt-type-tag {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 0 6px;
-  border-radius: var(--pc-r-pill);
-  border: 1px solid;
-}
-
-.tt-row-sub {
-  font-size: var(--pc-fs-xs);
-  color: var(--pc-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.tt-row-scores {
-  display: flex;
+.tt-heading, .tt-metric-head { justify-content: space-between; }
+.tt-heading { padding-block: 8px; color: var(--pc-muted); font-size: 14px; }
+.tt-heading strong, .tt-total, .tt-score-num, .tt-row-rank.top3 { color: var(--accent); font-size: 16px; }
+.tt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px 18px;
   align-items: center;
-  gap: 16px;
-  flex: 1;
-  justify-content: flex-end;
-  flex-wrap: wrap;
+  padding: 12px 6px;
+  border-top: 1px solid var(--keyline);
+  cursor: pointer;
+  overflow-wrap: anywhere;
 }
-
-.tt-combo-pair {
-  display: flex;
-  gap: 18px;
-  flex-wrap: wrap;
-}
-
-.tt-metric-box {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 118px;
-}
-
-.tt-metric-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  font-size: var(--pc-fs-xs);
-  color: var(--pc-muted);
-}
-
-.tt-metric-head b {
-  font-size: var(--pc-fs-sm);
-  color: var(--vp-c-text-1);
-  font-variant-numeric: tabular-nums;
-}
-
-.tt-bar-track {
-  width: 118px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--pc-card-bg);
-  border: 1px solid var(--pc-border);
-  overflow: hidden;
-}
-
-.tt-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-}
-.tt-bar-fill.dpr { background: #2563eb; }
+.tt-row:is(:hover, :focus-within, .is-linked) { background: var(--tint); box-shadow: inset 3px 0 var(--accent); }
+.tt-row-left { flex-wrap: nowrap; }
+.tt-row-ident { min-width: 0; }
+.tt-row-rank { min-width: 3ch; font-weight: 750; }
+.tt-row-sub, .tt-row-rank, .tt-bd-chip i, .tt-empty { color: var(--pc-muted); font-size: 14px; font-style: normal; }
+.tt-row-sub { margin-top: 4px; gap: 2px 4px; }
+.tt-row-sub span { white-space: nowrap; }
+.tt-row-scores { display: grid; gap: 6px; font-size: 14px; }
+.tt-combo-pair, .tt-sub-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; }
+.tt-bar-track { margin-top: 4px; height: 6px; background: var(--keyline); }
+.tt-bar-fill { height: 100%; background: var(--accent); }
 .tt-bar-fill.surv { background: var(--pc-ok); }
-
-.tt-main-val {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 120px;
-  justify-content: flex-end;
+.tt-main-val { display: flex; align-items: baseline; gap: 8px; }
+@container (max-width: 990px) {
+  .tt-type-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
-
-.tt-score-lbl {
-  font-size: var(--pc-fs-xs);
-  color: var(--pc-muted);
+@container (max-width: 670px) {
+  .tt-type-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tt-row { grid-template-columns: minmax(0, 1fr); }
+  .tt-legend { margin: 0; gap: 4px 12px; }
+  .tt-bar-panel { padding: 0; }
 }
-
-.tt-score-num {
-  font-size: var(--pc-fs-lg);
-  color: var(--vp-c-text-1);
-  font-variant-numeric: tabular-nums;
+@container (max-width: 340px) {
+  .tt-type-btn { display: grid; grid-template-columns: auto 1fr; padding: 4px; gap: 2px; }
+  .tt-type-cnt { grid-column: 2; }
 }
-
-.tt-sub-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: flex-end;
-}
-
-.tt-bd-chip {
-  font-size: var(--pc-fs-xs);
-  padding: 2px 7px;
-  border-radius: var(--pc-r-sm);
-  background: var(--pc-card-bg);
-  border: 1px solid var(--pc-border);
-  font-variant-numeric: tabular-nums;
-}
-
-.tt-bd-chip i {
-  font-style: normal;
-  color: var(--pc-muted);
-}
-
-@media (max-width: 760px) {
-  .tt-legend {
-    margin-left: 0;
-  }
-  .tt-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .tt-row-scores {
-    justify-content: space-between;
-  }
-  .tt-main-val {
-    justify-content: flex-start;
-  }
-  .tt-sub-chips {
-    justify-content: flex-start;
-  }
-}
+@media (prefers-reduced-motion: reduce) { .tt-avatar-node { transition: none; } }
 </style>

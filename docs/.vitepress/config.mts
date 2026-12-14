@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitepress';
+import { resolveGameVersion } from '../../scripts/local-game-version.mjs';
 
 const base = process.env.SITE_BASE || '/';
 
@@ -7,6 +8,7 @@ export default defineConfig({
   lastUpdated: false,
   cleanUrls: true,
   vite: {
+    define: { __PC_LOCAL_GAME_VERSION__: JSON.stringify(resolveGameVersion()) },
     build: {
       rollupOptions: {
         output: {
@@ -93,6 +95,7 @@ export default defineConfig({
             text: '数据资料',
             items: [
               { text: '图鉴大全', link: '/reference/pokedex' },
+              { text: '甜甜蜜树', link: '/reference/honey-tree' },
               { text: '超级进化', link: '/reference/mega' },
               { text: '游戏城', link: '/reference/casino' },
               { text: '解密方法', link: '/reference/secrets' }
@@ -164,6 +167,7 @@ export default defineConfig({
             text: 'Reference',
             items: [
               { text: 'Pokédex', link: '/en/reference/pokedex' },
+              { text: 'Honey Tree', link: '/en/reference/honey-tree' },
               { text: 'Mega Evolution', link: '/en/reference/mega' },
               { text: 'Game Corner', link: '/en/reference/casino' },
               { text: 'Secrets & Puzzles', link: '/en/reference/secrets' }

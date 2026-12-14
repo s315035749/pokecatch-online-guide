@@ -56,6 +56,17 @@ const regionFilter = ref('all');
 const query = ref('');
 const selectedKey = ref('');
 const copiedKey = ref('');
+const copyError = ref('');
+const roamTeam = lookupData.universal.allRoamTop5[0];
+const poolTranslations: Record<string, string> = {
+  '全 5 个冒险通池（#1~#649，排除目标神兽自身及在线世界 Boss 阿尔宙斯）': 'Five-region pool (#1 to #649), excluding the target and World Boss Arceus.',
+  '全 5 个冒险通池（#1~#649，原生野外游走 Boss：Lv.100 / 6 槽 / ROAM_HP=4×4.5 / ROAM_POWER=0.6）': 'Five-region pool (#1 to #649). Wild roamer: Lv.100, 6 slots, HP ×4×4.5, power ×0.6.',
+};
+function timeLabel(when: string) {
+  if (when === 'day' || when === '白天') return t('白天', 'Day');
+  if (when === 'night' || when === '夜晚') return t('夜晚', 'Night');
+  return when === '全天' ? t('全天', 'All day') : when;
+}
 
 const currentList = computed(() => {
   return mode.value === 'progression'
@@ -120,20 +131,23 @@ function clearFilter() {
 }
 
 async function copyTeam(key: string, ids: number[], namesZh: string[]) {
+  const text = teamDisplayNames(ids, namesZh).join(' → ');
+  copyError.value = '';
+  copiedKey.value = '';
   try {
-    await navigator.clipboard.writeText(teamDisplayNames(ids, namesZh).join(' → '));
+    await navigator.clipboard.writeText(text);
     copiedKey.value = key;
     setTimeout(() => {
       if (copiedKey.value === key) copiedKey.value = '';
     }, 1800);
   } catch {
-    // 忽略无剪贴板权限的环境
+    copyError.value = key;
   }
 }
 </script>
 
 <template>
-  <div class="pc-panel">
+  <div class="boss-lookup">
     <div class="pc-tabs" role="tablist" :aria-label="t('选择神兽阵容模式', 'Select legendary team mode')">
       <button
         type="button"
@@ -143,7 +157,7 @@ async function copyTeam(key: string, ids: number[], namesZh: string[]) {
         :class="{ active: mode === 'progression' }"
         @click="mode = 'progression'"
       >
-        {{ tf('地区递进开荒版（{n}）', 'Regional Progression ({n})', { n: lookupData.progressionBosses.length }) }}
+        {{ tf('地区开荒（{n}）', 'Regional progression ({n})', { n: lookupData.progressionBosses.length }) }}
       </button>
       <button
         type="button"
@@ -153,7 +167,7 @@ async function copyTeam(key: string, ids: number[], namesZh: string[]) {
         :class="{ active: mode === 'global' }"
         @click="mode = 'global'"
       >
-        {{ tf('全六区通池终局版（{n}）', 'Six-Region Endgame Pool ({n})', { n: lookupData.globalBosses.length }) }}
+        {{ tf('六区终局（{n}）', 'Six-region endgame ({n})', { n: lookupData.globalBosses.length }) }}
       </button>
       <button
         type="button"
@@ -163,7 +177,7 @@ async function copyTeam(key: string, ids: number[], namesZh: string[]) {
         :class="{ active: mode === 'universal' }"
         @click="mode = 'universal'"
       >
-        {{ t('单队通刷参考', 'Universal Sweepers') }}
+        {{ t('单队通刷', 'One-team clears') }}
       </button>
     </div>
 
@@ -180,10 +194,14 @@ async function copyTeam(key: string, ids: number[], namesZh: string[]) {
           v-model="query"
           class="pc-input"
           type="search"
-          :placeholder="t('搜索单 Boss 名或队员名，例如：超梦', 'Search boss or teammate, e.g. Mewtwo')"
-          :aria-label="t('搜索单 Boss 名或队员名', 'Search boss or teammate name')"
+          :placeholder="t('搜索首领或队员', 'Boss or team member')"
+          :aria-label="t('搜索首领或队员', 'Search for a boss or team member')"
         />
 
+        <select v-if="filteredBosses.length" v-model="selectedKey" class="pc-select" :aria-label="t('选择首领', 'Select boss')">
+          <option v-for="b in filteredBosses" :key="b.key" :value="b.key">{{ bossLabel(b) }} · {{ bossRegionLabel(b) }}</option>
+        </select>
+        <span class="pc-meta" role="status">{{ tf('{n} 个首领', 'Bosses: {n}', { n: filteredBosses.length }) }}</span>
         <button
           v-if="regionFilter !== 'all' || query"
           type="button"
@@ -199,59 +217,37 @@ async function copyTeam(key: string, ids: number[], namesZh: string[]) {
       </div>
 
       <template v-else>
-        <div class="boss-pills">
-          <button
-            v-for="b in filteredBosses"
-            :key="b.key"
-            type="button"
-            class="pc-chip"
-            :class="{ active: b.key === selectedKey }"
-            @click="selectedKey = b.key"
-          >
-            {{ bossLabel(b) }}
-          </button>
-        </div>
-
-        <div v-if="activeBoss && bossTop1" class="boss-panel">
-          <!-- Boss 摘要条（内联去嵌套） -->
-          <div class="pc-hero-banner">
+        <div v-if="activeBoss && bossTop1" :key="`${mode}-${activeBoss.key}`" class="boss-panel">
+          <div class="encounter">
             <PokemonSlot
               :key="activeBoss.key"
               :id="activeBoss.foeId"
               :name="bossLabel(activeBoss)"
-              :sub-text="`${bossRegionLabel(activeBoss)} · ${activeBoss.kind === 'roam' ? t('游走神兽', 'Roaming') : t('传说区域', 'Legendary Zone')} · ${t('天气：', 'Weather: ')}${weatherLabel(activeBoss.weather)}`"
+              :sub-text="`${bossRegionLabel(activeBoss)} · ${activeBoss.kind === 'roam' ? t('游走神兽', 'Roaming') : t('传说区域', 'Legendary Zone')}`"
               variant="inline"
             />
-            <div class="pc-kpi-row">
-              <div class="pc-kpi">
-                <div class="pc-kpi-label">{{ t('Boss 血量', 'Boss HP') }}</div>
-                <div class="pc-kpi-val">{{ activeBoss.bossHp.toLocaleString() }}</div>
-              </div>
-              <div class="pc-kpi">
-                <div class="pc-kpi-label">{{ t('#1 实测胜率', '#1 Win Rate') }}</div>
-                <div class="pc-kpi-val ok">{{ bossTop1.winRate }}%</div>
-              </div>
-              <div class="pc-kpi">
-                <div class="pc-kpi-label">{{ t('平均回合', 'Avg Turns') }}</div>
-                <div class="pc-kpi-val">{{ bossTop1.avgTurns }}</div>
-              </div>
-            </div>
+            <span>{{ timeLabel(activeBoss.when) }} · {{ weatherLabel(activeBoss.weather) }} · HP {{ activeBoss.bossHp.toLocaleString(isEn ? 'en-US' : 'zh-CN') }}</span>
           </div>
 
           <!-- 主推 #1 阵容 6 槽大卡 -->
-          <div class="pc-section-box">
-            <div class="pc-section-title">
-              <div>
-                <span>{{ t('主推阵容 #1', 'Recommended Team #1') }}</span>
-                <span class="pc-meta" style="margin-left: 8px;">{{ tf('Lv.100 裸面板 · 合法候选池 {n} 只', 'Lv.100 Base Stats · Legal pool: {n}', { n: activeBoss.legalPoolSize }) }}</span>
-              </div>
+          <div class="recommendation">
+            <div class="team-heading">
+              <strong>{{ tf('首选胜率 {rate}%', 'Top team: {rate}% wins', { rate: bossTop1.winRate }) }}</strong>
+              <span>{{ tf('平均 {n} 回合', 'Avg. {n} turns', { n: bossTop1.avgTurns }) }}</span>
               <button
                 type="button"
                 class="pc-btn pc-btn-sm"
-                @click="copyTeam(activeBoss.key, bossTop1.ids, bossTop1.namesZh)"
+                @click="copyTeam(`${mode}-${activeBoss.key}`, bossTop1.ids, bossTop1.namesZh)"
               >
-                {{ copiedKey === activeBoss.key ? t('已复制', 'Copied') : t('复制阵容', 'Copy Team') }}
+                {{ copiedKey === `${mode}-${activeBoss.key}` ? t('已复制', 'Copied') : t('复制阵容', 'Copy team') }}
               </button>
+            </div>
+            <div v-if="copyError === `${mode}-${activeBoss.key}`" role="alert" class="manual-copy">
+              {{ t('未能复制，请手动复制：', 'Could not copy. Copy manually: ') }}{{ teamDisplayNames(bossTop1.ids, bossTop1.namesZh).join(' → ') }}
+            </div>
+            <div class="pool-note">
+              {{ tf('Lv.100 裸面板 · 候选 {n} 只', 'Lv.100 base stats · {n} candidates', { n: activeBoss.legalPoolSize }) }}
+              <div>{{ t(activeBoss.progressNote, poolTranslations[activeBoss.progressNote] || activeBoss.progressNoteEn || activeBoss.progressNote) }}</div>
             </div>
             <div class="pc-team-grid-6">
               <PokemonSlot
@@ -266,7 +262,7 @@ async function copyTeam(key: string, ids: number[], namesZh: string[]) {
 
             <!-- #2~#10 折叠展示（单行头像串） -->
             <details v-if="bossRest.length" class="pc-details">
-              <summary>{{ tf('查看其余 {n} 套替补阵容（#2~#10）', 'View {n} alternative teams (#2–#10)', { n: bossRest.length }) }}</summary>
+              <summary>{{ tf('替补阵容（{n} 套）', 'Alternative teams ({n})', { n: bossRest.length }) }}</summary>
               <div class="alt-list">
                 <div v-for="tRow in bossRest" :key="tRow.rank" class="alt-row">
                   <div class="alt-head">
@@ -291,17 +287,17 @@ async function copyTeam(key: string, ids: number[], namesZh: string[]) {
     <!-- 模式 C：单队通刷参考 -->
     <template v-else>
       <div class="universal-section">
-        <div class="pc-section-box" style="margin-top: 0;">
-          <div class="pc-section-title">
-            <span>{{ t('全 8 只游走神兽单队通刷', '1 Team Sweeps All 8 Roamers') }}</span>
-            <span class="pc-meta">{{ t('满级裸面板 · 最低胜率 100%', 'Lv.100 Base Stats · Min Win Rate 100%') }}</span>
+        <div v-if="roamTeam">
+          <div class="team-heading">
+            <strong>{{ tf('{n} 只游走神兽通用队', 'One team for {n} roamers', { n: roamTeam.bossCount }) }}</strong>
+            <span>{{ tf('Lv.100 裸面板 · 最低胜率 {rate}%', 'Lv.100 base stats · Lowest win rate: {rate}%', { rate: roamTeam.minWinRate }) }}</span>
           </div>
           <div class="pc-team-grid-6">
             <PokemonSlot
-              v-for="(id, idx) in lookupData.universal.allRoamTop5[0].ids"
+              v-for="(id, idx) in roamTeam.ids"
               :key="`roam-top1-${id}-${idx}`"
               :id="id"
-              :name="lookupData.universal.allRoamTop5[0].namesZh[idx]"
+              :name="roamTeam.namesZh[idx]"
               :slot-no="idx + 1"
               variant="card"
             />
@@ -322,14 +318,14 @@ async function copyTeam(key: string, ids: number[], namesZh: string[]) {
                   <tr v-for="row in lookupData.universal.allRoamTop5.slice(1)" :key="`r-${row.rank}`">
                     <td>{{ t('游走', 'Roam') }} #{{ row.rank }}</td>
                     <td>{{ teamDisplayNames(row.ids, row.namesZh).join(' → ') }}</td>
-                    <td class="pc-num"><span class="pc-badge pc-badge-ok">{{ row.minWinRate }}%</span></td>
-                    <td class="pc-num">{{ row.avgWinRate }}%</td>
+                    <td class="pc-num" :data-label="t('最低胜率', 'Lowest win rate')"><span class="pc-badge pc-badge-ok">{{ row.minWinRate }}%</span></td>
+                    <td class="pc-num" :data-label="t('平均胜率', 'Average win rate')">{{ row.avgWinRate }}%</td>
                   </tr>
                   <tr v-for="row in lookupData.universal.allRoamNonLegendTop3" :key="`nl-${row.rank}`">
                     <td>{{ t('0 传说', '0-Legend') }} #{{ row.rank }}</td>
                     <td>{{ teamDisplayNames(row.ids, row.namesZh).join(' → ') }}</td>
-                    <td class="pc-num"><span class="pc-badge pc-badge-warn">{{ row.minWinRate }}%</span></td>
-                    <td class="pc-num">{{ row.avgWinRate }}%</td>
+                    <td class="pc-num" :data-label="t('最低胜率', 'Lowest win rate')"><span class="pc-badge pc-badge-warn">{{ row.minWinRate }}%</span></td>
+                    <td class="pc-num" :data-label="t('平均胜率', 'Average win rate')">{{ row.avgWinRate }}%</td>
                   </tr>
                 </tbody>
               </table>
@@ -337,17 +333,15 @@ async function copyTeam(key: string, ids: number[], namesZh: string[]) {
           </details>
         </div>
 
-        <div class="pc-section-box">
-          <div class="pc-section-title">
-            <span>{{ t('旧版 60 只神兽单队通刷参考', 'Previous 60-Boss Single-Team Benchmark') }}</span>
-            <span class="pc-meta">{{ t('仅作对比，推荐按滚雪球路线分批替换', 'Reference only — Snowball Route upgrades are recommended') }}</span>
-          </div>
+        <details class="pc-details legacy">
+          <summary>{{ t('旧版 60 只神兽通刷对比', 'Previous 60-boss benchmark') }}</summary>
+          <p>{{ t('仅供对比，建议按滚雪球路线分批替换。', 'For comparison only. Upgrade in stages along the Snowball Route.') }}</p>
           <div class="pc-table-wrap">
             <table class="pc-table">
               <thead>
                 <tr>
                   <th>{{ t('排名', 'Rank') }}</th>
-                  <th>{{ t('阵容（悬停看全名）', 'Team (hover for names)') }}</th>
+                  <th>{{ t('阵容', 'Team') }}</th>
                   <th>{{ t('60 只平均胜率', '60-Boss Avg Win%') }}</th>
                   <th>{{ t('100% 稳过数', '100% Cleared') }}</th>
                 </tr>
@@ -358,32 +352,52 @@ async function copyTeam(key: string, ids: number[], namesZh: string[]) {
                   <td>
                     <TeamAvatarStrip :ids="row.ids" :names="row.namesZh" show-order />
                   </td>
-                  <td class="pc-num">{{ row.avgWinRate }}%</td>
-                  <td class="pc-num">{{ row.perfectCount }} / {{ row.bossCount }}</td>
+                  <td class="pc-num" :data-label="t('平均胜率', 'Average win rate')">{{ row.avgWinRate }}%</td>
+                  <td class="pc-num" :data-label="t('胜率 100%', '100% wins')">{{ row.perfectCount }} / {{ row.bossCount }}</td>
                 </tr>
               </tbody>
             </table>
           </div>
-        </div>
+        </details>
       </div>
     </template>
   </div>
 </template>
 
 <style scoped>
-.boss-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-height: 152px;
-  overflow-y: auto;
-  padding: 10px;
-  border: 1px solid var(--pc-border);
-  border-radius: var(--pc-r-md);
-  background: var(--vp-c-bg);
-  margin-bottom: 14px;
+.boss-lookup { container-type: inline-size; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; --pc-fs-xs: 14px; }
+.boss-lookup .pc-tabs, .alt-head { flex-wrap: wrap; }
+.boss-lookup .pc-tab { white-space: normal; min-height: 40px; }
+.boss-lookup .pc-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.boss-lookup .pc-controls :is(input,select) { flex: 1 1 138px; width: 100%; min-width: 0; max-width: 100%; min-height: 40px; }
+.boss-lookup .pc-controls input { flex-grow: 2; }
+.encounter, .team-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.encounter { background: var(--tint); border-inline-start: 3px solid var(--accent); justify-content: space-between; padding: 10px 12px; }
+.encounter > * { min-width: 0; max-width: 100%; }
+.team-heading { margin-block: 16px 6px; }
+.team-heading strong { font-size: 18px; color: var(--accent); }
+.team-heading button { margin-inline-start: auto; min-height: 38px; }
+.pool-note { color: var(--pc-muted); font-size: 14px; line-height: 1.6; }
+.manual-copy { user-select: text; color: var(--pc-warn); }
+.boss-lookup .pc-team-grid-6 { margin-block: 14px; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.boss-lookup .pc-details { margin-top: 12px; }
+.boss-lookup .pc-details summary { cursor: pointer; color: var(--accent); }
+.alt-row > * { max-width: 100%; }
+.alt-row { border-color: var(--keyline); }
+@container (max-width: 780px) {
+  .boss-lookup .pc-team-grid-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .boss-lookup .pc-table, .boss-lookup tbody { display: block; min-width: 0; width: 100%; }
+  .boss-lookup thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .boss-lookup tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--keyline); padding-block: 8px; }
+  .boss-lookup td { white-space: normal; padding: 4px; border: 0; text-align: left; }
+  .boss-lookup td:nth-child(-n+2) { grid-column: 1 / -1; overflow-x: auto; }
+  .boss-lookup td:first-child { color: var(--accent); font-weight: 700; }
+  .boss-lookup td[data-label]::before { content: attr(data-label); display: block; color: var(--pc-muted); font-size: 14px; }
 }
-
+@container (max-width: 400px) {
+  .boss-lookup .pc-team-grid-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .boss-lookup .pc-controls :is(input,select) { flex-basis: 100%; }
+}
 .alt-list {
   display: flex;
   flex-direction: column;

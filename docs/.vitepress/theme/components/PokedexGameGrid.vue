@@ -1,31 +1,32 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, toRef, watch } from 'vue';
 import layout from '../../data/pokedex-grid.json';
 import pokedex from '../../data/pokedex-full.json';
-import meta from '../../data/meta.json';
 import {
   clearDexProgress, exportDexProgress, formatDexNum, importDexProgress, readDexStorage,
-  setDexCaught, toggleDexCaught, useDexProgress, writeDexStorage
+  setDexCaught, toggleDexCaught, writeDexStorage
 } from '../utils/dexProgress';
 import { useLocale } from '../utils/i18n';
 import { pokedexRegion } from '../utils/pageContext';
 import { openQuickDex, quickDexId } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
 
-const props = defineProps<{ hasSearch: boolean; matches: (id: number) => boolean }>();
-const query = defineModel<string>('query', { required: true });
-const typeFilter = defineModel<string>('typeFilter', { required: true });
+const props = defineProps<{
+  filtersActive: boolean;
+  caughtFilter: 'all' | 'uncaught' | 'caught';
+  caught: ReadonlySet<number>;
+  matches: (id: number) => boolean;
+}>();
+const emit = defineEmits<{ clear: [] }>();
 const { t, tf, isEn } = useLocale();
-const caught = useDexProgress();
+const caught = toRef(props, 'caught');
 const byId = new Map(pokedex.list.map((entry) => [entry.id, entry]));
 const baseById: Partial<Record<number, number>> = layout.baseById;
 const unownForms = new Set(layout.regions.flatMap((region) => region.unlockedIds).filter((id) => baseById[id] === 201));
-const types = Object.values(meta.types);
 
 const COLUMNS = 11;
 const soften = ref(false);
 const fastMark = ref(false);
-const caughtFilter = ref<'all' | 'uncaught' | 'caught'>('all');
 const folded = ref(new Set(layout.regions.map(({ key }) => key)));
 const board = ref<HTMLElement | null>(null);
 const importInput = ref<HTMLInputElement | null>(null);
@@ -70,10 +71,19 @@ const progress = computed(() => Object.fromEntries(groups.value.map((group) => [
   exact: group.ids.filter((id) => caught.value.has(id)).length
 }])));
 
-const filtersActive = computed(() => props.hasSearch || typeFilter.value !== 'all' || caughtFilter.value !== 'all');
-const matchingIds = computed(() => new Set(groups.value.flatMap(({ ids }) => ids).filter((id) => (
-  (caughtFilter.value === 'all' || caught.value.has(id) === (caughtFilter.value === 'caught')) && props.matches(id)
-))));
+// Keep the original coordinates even when only a few slots match.
+const matchingSlots = computed(() => groups.value.flatMap(group => group.ids.flatMap((id, index) => {
+  if (props.caughtFilter !== 'all' && caught.value.has(id) !== (props.caughtFilter === 'caught')) return [];
+  return props.matches(id) ? [{ id, index, group }] : [];
+})));
+const matchingIds = computed(() => new Set(matchingSlots.value.map(({ id }) => id)));
+const matchCounts = computed(() => Object.fromEntries(groups.value.map(group => [
+  group.key, group.ids.filter(id => matchingIds.value.has(id)).length
+])));
+const matchOffset = ref(0);
+const batchSize = 4;
+const visibleMatches = computed(() => matchingSlots.value.slice(matchOffset.value, matchOffset.value + batchSize));
+watch(matchingSlots, () => { matchOffset.value = 0; });
 const activePosition = computed(() => {
   const id = hoveredId.value ?? focusedId.value;
   if (id === undefined) return null;
@@ -108,9 +118,7 @@ async function jumpToRegion(key: string) {
   header?.focus({ preventScroll: true });
 }
 
-async function jumpToMatch() {
-  const id = matchingIds.value.values().next().value;
-  if (id === undefined) return;
+async function jumpToMatch(id: number) {
   const group = groups.value.find(({ ids }) => ids.includes(id))!;
   folded.value.delete(group.key);
   hoveredId.value = undefined;
@@ -188,27 +196,41 @@ function dexNumber(id: number) {
 
 <template>
   <div ref="board" class="game-dex" :class="{ 'soften-caught': soften }">
-    <div class="pc-panel game-dex-toolbar">
-      <div class="game-dex-controls">
-        <input
-          v-model="query"
-          class="pc-input game-dex-search"
-          type="search"
-          :placeholder="t('搜索名称、编号或地点', 'Search name, number, or location')"
-          :aria-label="t('搜索名称、编号或地点', 'Search name, number, or location')"
-        />
-        <select v-model="typeFilter" class="pc-select" :aria-label="t('按属性筛选', 'Filter by type')">
-          <option value="all">{{ t('全部属性', 'All types') }}</option>
-          <option v-for="type in types" :key="type.key" :value="type.key">{{ isEn ? type.en : type.zh }}</option>
-        </select>
-        <select v-model="caughtFilter" class="pc-select" :aria-label="t('按已抓状态筛选', 'Filter by caught status')">
-          <option value="all">{{ t('全部状态', 'All statuses') }}</option>
-          <option value="uncaught">{{ t('未抓', 'Uncaught') }}</option>
-          <option value="caught">{{ t('已抓', 'Caught') }}</option>
-        </select>
-        <span class="pc-meta" aria-live="polite">{{ tf('{n} 格匹配', '{n} matching slots', { n: matchingIds.size }) }}</span>
-        <button class="pc-btn pc-btn-sm" type="button" :disabled="!matchingIds.size" @click="jumpToMatch">
-          {{ t('定位到首个匹配项', 'Go to first match') }}
+    <div class="game-dex-toolbar">
+      <div class="game-dex-controls game-dex-status">
+        <strong role="status">{{ filtersActive
+          ? tf('匹配 {n} 格', 'Matching slots: {n}', { n: matchingIds.size })
+          : tf('共 {n} 格', 'Total slots: {n}', { n: matchingIds.size }) }}</strong>
+        <template v-if="matchingIds.size">
+          <button class="game-dex-action" type="button" @click="jumpToMatch(matchingSlots[0].id)">
+            {{ filtersActive ? t('定位首个结果', 'Go to first match') : t('定位首格', 'Go to first slot') }}
+          </button>
+          <div v-if="filtersActive && matchingIds.size > batchSize" class="game-dex-controls game-dex-pages">
+            <button class="pc-btn pc-btn-sm" type="button" :disabled="!matchOffset" @click="matchOffset -= batchSize">{{ t('上一组', 'Previous') }}</button>
+            <span>{{ matchOffset + 1 }}–{{ matchOffset + visibleMatches.length }} / {{ matchingIds.size }}</span>
+            <button class="pc-btn pc-btn-sm" type="button" :disabled="matchOffset + batchSize >= matchingIds.size" @click="matchOffset += batchSize">{{ t('下一组', 'Next') }}</button>
+          </div>
+        </template>
+        <template v-else>
+          <span>{{ t('没有符合条件的宝可梦。', 'No Pokémon match these filters.') }}</span>
+          <button type="button" class="game-dex-action" @click="emit('clear')">{{ t('清空筛选', 'Clear filters') }}</button>
+          <button v-if="pokedexRegion !== 'all'" type="button" class="game-dex-action" @click="pokedexRegion = 'all'">{{ t('搜索全部地区', 'Search all regions') }}</button>
+        </template>
+      </div>
+      <div v-if="filtersActive && matchingIds.size" class="game-dex-results" role="group" :aria-label="t('定位匹配格子', 'Locate matching slots')">
+        <button
+          v-for="slot in visibleMatches"
+          :key="slot.id"
+          type="button"
+          :aria-label="tf('定位 {name}，{region}，{pos}', 'Locate {name}, {region}, {pos}', { name: monName(slot.id), region: slot.group.name, pos: coordinate(slot.index) })"
+          @click="jumpToMatch(slot.id)"
+        >
+          <img :src="sprite(slot.id)" width="42" height="42" alt="" />
+          <span>
+            <strong>{{ monName(slot.id) }}</strong>
+            <span>{{ slot.group.name }} · No.{{ dexNumber(slot.id) }}</span>
+            <span>{{ coordinate(slot.index) }}</span>
+          </span>
         </button>
       </div>
       <div class="game-dex-controls game-dex-progress-actions">
@@ -217,21 +239,25 @@ function dexNumber(id: number) {
           :title="t('开启后点击头像直接切换已抓状态，不会弹出详情卡片', 'When enabled, clicking a portrait directly toggles caught instead of opening the detail modal')"
         >
           <input v-model="fastMark" type="checkbox" />
-          {{ t('点格标抓（开启后点头像不弹图鉴）', 'Quick-mark (no card popup on portrait click)') }}
+          {{ t('点格标抓', 'Quick mark') }}
+          <strong v-if="fastMark">{{ t('不打开图鉴', 'No popup') }}</strong>
         </label>
         <label class="game-dex-check">
           <input v-model="soften" type="checkbox" />
           {{ t('柔化已抓', 'Soften caught') }}
         </label>
-        <div class="game-dex-controls game-dex-progress-btns">
-          <button class="pc-btn pc-btn-sm" type="button" @click="downloadProgress">{{ t('导出进度', 'Export progress') }}</button>
-          <button class="pc-btn pc-btn-sm" type="button" @click="importInput?.click()">{{ t('导入进度', 'Import progress') }}</button>
-          <input ref="importInput" type="file" accept=".json,application/json" hidden @change="uploadProgress" />
-          <button class="pc-btn pc-btn-sm" type="button" :disabled="!caught.size" @click="clearAll">{{ t('清空全部标记', 'Clear all marks') }}</button>
-          <span v-if="importStatus" class="pc-meta" role="status">
-            {{ importStatus === 'ok' ? t('进度已合并', 'Progress merged') : t('无法导入此图鉴进度文件', 'Unable to import this Pokédex progress file') }}
-          </span>
-        </div>
+        <details class="game-dex-progress-btns">
+          <summary>{{ t('管理进度', 'Manage progress') }}</summary>
+          <div class="game-dex-controls">
+            <button class="pc-btn pc-btn-sm" type="button" @click="downloadProgress">{{ t('导出进度', 'Export progress') }}</button>
+            <button class="pc-btn pc-btn-sm" type="button" @click="importInput?.click()">{{ t('导入进度', 'Import progress') }}</button>
+            <input ref="importInput" type="file" accept=".json,application/json" hidden @change="uploadProgress" />
+            <button class="pc-btn pc-btn-sm" type="button" :disabled="!caught.size" @click="clearAll">{{ t('清空全部标记', 'Clear all marks') }}</button>
+            <span v-if="importStatus" class="pc-meta" role="status">
+              {{ importStatus === 'ok' ? t('进度已合并', 'Progress merged') : t('导入失败，请选择从图鉴导出的 JSON 文件。', 'Import failed. Choose a JSON file exported from the Pokédex.') }}
+            </span>
+          </div>
+        </details>
       </div>
     </div>
 
@@ -250,7 +276,6 @@ function dexNumber(id: number) {
         <button class="pc-btn pc-btn-sm" type="button" @click="folded.clear()">{{ t('全部展开', 'Expand all') }}</button>
         <button class="pc-btn pc-btn-sm" type="button" @click="folded = new Set(layout.regions.map(({ key }) => key))">{{ t('全部折叠', 'Collapse all') }}</button>
       </template>
-      <button v-else class="pc-btn pc-btn-sm" type="button" @click="pokedexRegion = 'all'">{{ t('← 全部地区', '← All regions') }}</button>
       <span class="pc-meta game-dex-position">
         {{ activePosition ? `${activePosition.group.name} · ${coordinate(activePosition.index)}` : t('格子坐标', 'Slot coordinates') }}
       </span>
@@ -276,10 +301,11 @@ function dexNumber(id: number) {
           <span v-else :id="`dex-grid-heading-${group.key}`">{{ group.name }}</span>
         </div>
         <div class="game-dex-counts pc-meta">
+          <strong v-if="filtersActive" class="game-dex-hits">{{ tf('匹配 {n} 格', 'Matches: {n}', { n: matchCounts[group.key] }) }}</strong>
           <span>{{ tf('基础收集 {n} / {total}', 'Base collected {n} / {total}', { n: progress[group.key].base, total: group.normalCount }) }}</span>
           <span>{{ tf('已标格数 {n} / {total}', 'Marked slots {n} / {total}', { n: progress[group.key].exact, total: group.ids.length }) }}</span>
         </div>
-        <div class="game-dex-controls game-dex-region-actions">
+        <div v-if="!isFolded(group.key)" class="game-dex-controls game-dex-region-actions">
           <button class="pc-btn pc-btn-sm" type="button" :disabled="progress[group.key].exact === group.ids.length" @click="setDexCaught(group.ids, true)">
             {{ t('本区全标已抓', 'Mark region caught') }}
           </button>
@@ -295,7 +321,7 @@ function dexNumber(id: number) {
         />
       </div>
       <div v-show="!isFolded(group.key)" :id="`dex-grid-region-${group.key}`" class="game-dex-scroll">
-        <div class="game-dex-tiles" :style="{ '--dex-columns': COLUMNS }" @mouseleave="hoveredId = undefined">
+        <div v-if="!isFolded(group.key)" class="game-dex-tiles" :style="{ '--dex-columns': COLUMNS }" @mouseleave="hoveredId = undefined">
           <div
             v-for="(id, index) in group.ids"
             :key="id"
@@ -341,11 +367,56 @@ function dexNumber(id: number) {
 <style scoped>
 .game-dex {
   min-width: 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 
 .game-dex-toolbar {
   display: grid;
-  gap: 10px;
+  gap: 8px;
+  padding-top: 8px;
+}
+.game-dex-status strong, .game-dex-action, .game-dex-hits,
+.game-dex-progress-btns summary { color: var(--accent); font-weight: 700; }
+.game-dex-action, .game-dex-progress-btns summary { padding-block: 6px; cursor: pointer; }
+.game-dex-action:hover { text-decoration: underline; }
+.game-dex-pages { margin-inline-start: auto; font-size: 13px; }
+.game-dex-results {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.game-dex-results button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  text-align: start;
+  padding: 6px;
+  border-left: 3px solid var(--keyline);
+  background: var(--tint);
+  color: var(--vp-c-text-2);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.game-dex-results img { flex: none; image-rendering: pixelated; }
+.game-dex-results strong { color: var(--vp-c-text-1); font-size: 14px; }
+.game-dex-results span { display: block; }
+.game-dex-results button:hover { border-color: var(--accent); }
+.game-dex button:focus-visible, .game-dex summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.game-dex .pc-meta, .game-dex .pc-btn { font-size: 13px; }
+.game-dex .pc-btn { min-height: 34px; }
+@container (max-width: 800px) {
+  .game-dex-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 390px) {
+  .game-dex-results { grid-template-columns: minmax(0, 1fr); }
+  .game-dex-results span span { display: inline; margin-inline-start: 6px; }
+  .game-dex .game-dex-pages { margin-inline-start: 0; }
 }
 
 .game-dex-controls,
@@ -354,10 +425,6 @@ function dexNumber(id: number) {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-.game-dex-toolbar .pc-select {
-  max-width: 100%;
 }
 
 .game-dex-check {
@@ -369,12 +436,9 @@ function dexNumber(id: number) {
 
 .game-dex-check input {
   appearance: auto;
-  accent-color: var(--vp-c-brand-1);
-}
-
-.game-dex-search {
-  flex: 1 1 210px;
-  min-width: 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
 }
 
 .game-dex-progress-actions {
@@ -382,17 +446,15 @@ function dexNumber(id: number) {
   border-top: 1px solid var(--pc-border);
 }
 
-.game-dex-progress-btns {
-  margin-inline-start: auto;
-}
-
-.game-dex-navigation {
-  margin: 12px 0;
-}
+.game-dex-progress-btns { margin-inline-start: auto; }
+.game-dex-progress-btns[open] { flex: 1 0 100%; min-width: 0; }
+.game-dex-progress-btns .game-dex-controls { padding-bottom: 8px; }
+.game-dex-navigation { margin-block: 8px; }
 
 .game-dex-position {
   margin-inline-start: auto;
-  min-width: 15ch;
+  flex: 0 1 28ch;
+  min-width: min(28ch, 100%);
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
@@ -413,7 +475,7 @@ function dexNumber(id: number) {
   padding: 8px 10px 6px;
   border-inline-start: 4px solid var(--region-color);
   border-radius: 0 6px 6px 0;
-  background: var(--vp-c-bg-soft);
+  background: color-mix(in srgb, var(--region-color) 7%, var(--pc-surface));
 }
 
 .game-dex .game-dex-region-name {
@@ -432,7 +494,7 @@ function dexNumber(id: number) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 0;
+  padding: 6px 8px 6px 0;
   font: inherit;
   font-weight: 700;
   color: inherit;
@@ -476,6 +538,8 @@ function dexNumber(id: number) {
 
 .game-dex-scroll {
   overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-color: var(--keyline) var(--tint);
   margin-top: 6px;
 }
 
@@ -500,8 +564,9 @@ function dexNumber(id: number) {
 }
 
 .game-dex-tile.is-match {
-  border-color: var(--vp-c-brand-1);
-  background: var(--vp-c-brand-soft);
+  border-color: var(--accent);
+  background: var(--tint);
+  box-shadow: inset 0 -3px var(--accent);
 }
 
 .game-dex-tile.is-dim > button {
@@ -523,7 +588,7 @@ function dexNumber(id: number) {
 
 .game-dex-mon {
   display: grid;
-  grid-template-rows: 42px 12px 28px;
+  grid-template-rows: 42px minmax(16px, auto) minmax(32px, auto);
   justify-items: center;
   align-items: center;
   gap: 1px;
@@ -544,8 +609,8 @@ function dexNumber(id: number) {
   inset-inline-end: 2px;
   display: grid;
   place-items: center;
-  width: 23px;
-  height: 23px;
+  width: 28px;
+  height: 28px;
   border: 1px solid var(--pc-border);
   border-radius: 5px;
   background: var(--pc-surface);
@@ -562,15 +627,11 @@ function dexNumber(id: number) {
   font-weight: 700;
 }
 
-.game-dex-mon:focus-visible,
-.game-dex-mark:focus-visible {
-  outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: -2px;
-}
-
 .game-dex-no,
 .game-dex-name {
-  font-size: 11px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
   line-height: 1.2;
 }
 
@@ -580,13 +641,7 @@ function dexNumber(id: number) {
   font-variant-numeric: tabular-nums;
 }
 
-.game-dex-name {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
+.game-dex-name { font-weight: 600; }
 
 .game-dex button:disabled {
   opacity: 0.5;

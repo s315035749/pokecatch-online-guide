@@ -14,6 +14,8 @@ import { formatDexNum, toggleDexCaught, useDexProgress } from '../utils/dexProgr
 
 const caught = useDexProgress();
 const closeButton = ref<HTMLButtonElement | null>(null);
+const sheet = ref<HTMLElement | null>(null);
+let opener: HTMLElement | null = null;
 
 type EvoLink = { id: number; nameZh: string; nameEn?: string; cond: string; condEn?: string };
 type MoveBrief = { lv: number; nameZh: string; nameEn?: string; type: string; typeZh: string; typeEn?: string; power: number };
@@ -174,6 +176,11 @@ const habitatGroups = computed(() => {
   });
 });
 
+const showHoneyTreeGuide = computed(() =>
+  !route.path.includes('/reference/honey-tree') &&
+  habitatGroups.value.some(group => group.habitats.some(h => /甜甜蜜树|Honey Tree/.test(h)))
+);
+
 const dexTaste = computed(() => isEn.value ? selectedMon.value?.tasteRecEn : selectedMon.value?.tasteRec);
 const routeTaste = computed(() => {
   const mon = selectedMon.value;
@@ -237,6 +244,24 @@ const primaryTypeColor = computed(() =>
   selectedMon.value ? getTypeColor(selectedMon.value.types[0] || '') : '#d94834'
 );
 
+// Scenery follows the primary type, not the recorded encounter location.
+const typeScenes: Record<string, string> = {
+  normal: 'flower', grass: 'forest', bug: 'forest', fairy: 'flower', electric: 'flower',
+  fire: 'desert', ground: 'desert', rock: 'desert', fighting: 'desert',
+  water: 'sea', flying: 'sea', ice: 'snow', steel: 'snow',
+  poison: 'moon', psychic: 'moon', ghost: 'moon', dark: 'moon', dragon: 'moon'
+};
+const sceneUrl = computed(() => withBase(`/home/${typeScenes[selectedMon.value?.types[0] ?? ''] ?? 'forest'}.png`));
+
+const evolutions = computed(() => {
+  const mon = selectedMon.value;
+  if (!mon) return [];
+  return [
+    ...(mon.evoFrom ? [{ link: mon.evoFrom, previous: true }] : []),
+    ...mon.evoTo.map(link => ({ link, previous: false }))
+  ];
+});
+
 function statBarColor(val: number): string {
   if (val >= 120) return '#0284c7';
   if (val >= 90) return '#15803d';
@@ -276,8 +301,18 @@ watch(
 );
 
 watch(quickDexId, async (id, previous) => {
-  if (id !== null && previous === null) {
+  if (id === null) {
+    const target = opener;
+    opener = null;
     await nextTick();
+    if (target?.isConnected) target.focus({ preventScroll: true });
+    return;
+  }
+  if (previous === null && document.activeElement instanceof HTMLElement) opener = document.activeElement;
+  await nextTick();
+  if (!sheet.value) return;
+  sheet.value.scrollTop = 0;
+  if (previous === null || !sheet.value.contains(document.activeElement)) {
     closeButton.value?.focus({ preventScroll: true });
   }
 });
@@ -307,36 +342,12 @@ onUnmounted(() => {
         :aria-label="tf('{name} 临时图鉴', '{name} Quick Pokédex', { name: monName(selectedMon) })"
         @click.self="closeQuickDex"
       >
-        <div class="qd-modal" :style="{ '--qd-accent': primaryTypeColor }">
+        <div ref="sheet" class="qd-modal" :style="{ '--qd-accent': primaryTypeColor }">
           <div class="qd-header">
-            <div class="qd-title-row">
-              <div class="qd-sprite-pedestal">
-                <img :src="spriteUrl(selectedMon)" :alt="monName(selectedMon)" width="68" height="68" class="qd-sprite" />
-              </div>
-              <div class="qd-title-meta">
-                <div class="pc-meta qd-dex-line">
-                  <span class="qd-dex-no">No.{{ formatDexNum(selectedMon) }}</span>
-                  <span v-if="!isEn">· {{ selectedMon.nameEn }}</span>
-                  <span>· {{ regionName(selectedMon.region) }}</span>
-                </div>
-                <h3 class="qd-name">{{ monName(selectedMon) }}</h3>
-                <div class="qd-types">
-                  <span
-                    v-for="(tp, i) in selectedMon.types"
-                    :key="tp"
-                    class="pc-type-pill"
-                    :data-type="tp"
-                    :style="{ backgroundColor: getTypeColor(tp), color: getTypeTextColor(tp) }"
-                  >
-                    {{ typeName(tp, selectedMon.typesZh[i]) }}
-                  </span>
-                  <span v-if="selectedMon.rarity" class="pc-rarity-pill" :class="`is-${selectedMon.rarity}`">{{ rarityLabel(selectedMon.rarity, isEn) }}</span>
-                  <span v-if="showCatTag(selectedMon)" class="pc-tag">{{ catDisplayLabel(selectedMon) }}</span>
-                  <span v-if="selectedMon.id === 17201" class="pc-badge pc-badge-warn">{{ t('单存档限 1 只 · 不可交易', '1 Per Save · Untradeable') }}</span>
-                  <span v-if="monGenus(selectedMon)" class="pc-meta">{{ monGenus(selectedMon) }}</span>
-                </div>
-              </div>
-            </div>
+            <h3 class="qd-name" aria-live="polite">
+              {{ monName(selectedMon) }}
+              <span class="qd-dex-no">No.{{ formatDexNum(selectedMon) }}</span>
+            </h3>
 
             <div class="qd-head-actions">
               <button
@@ -358,7 +369,7 @@ onUnmounted(() => {
                 {{ t('← 返回', '← Back') }}
               </button>
               <a
-                v-if="hasChallengeGuide(selectedMon.id)"
+                v-if="hasChallengeGuide(selectedMon.id) && !selectedMon.legendInfo"
                 :href="challengeHref(selectedMon.id)"
                 class="pc-btn pc-btn-sm qd-challenge-btn"
                 @click="closeQuickDex"
@@ -379,7 +390,39 @@ onUnmounted(() => {
           </div>
 
           <div class="qd-body">
-            <!-- 关联形态切换 -->
+            <div class="qd-title-row">
+              <div class="qd-scene">
+                <img :src="sceneUrl" class="qd-landscape" alt="" width="96" height="38" />
+                <img :src="spriteUrl(selectedMon)" :alt="monName(selectedMon)" width="112" height="112" class="qd-sprite" />
+              </div>
+              <div class="qd-title-meta">
+                <div class="qd-types">
+                  <span
+                    v-for="(tp, i) in selectedMon.types"
+                    :key="tp"
+                    class="pc-type-pill"
+                    :data-type="tp"
+                    :style="{ backgroundColor: getTypeColor(tp), color: getTypeTextColor(tp) }"
+                  >{{ typeName(tp, selectedMon.typesZh[i]) }}</span>
+                  <strong v-if="selectedMon.rarity">{{ rarityLabel(selectedMon.rarity, isEn) }}</strong>
+                  <span v-if="showCatTag(selectedMon)">{{ catDisplayLabel(selectedMon) }}</span>
+                  <span>{{ regionName(selectedMon.region) }}</span>
+                </div>
+                <div class="qd-dex-line">
+                  <span v-if="!isEn">{{ selectedMon.nameEn }}</span>
+                  <span v-if="monGenus(selectedMon)">{{ monGenus(selectedMon) }}</span>
+                </div>
+                <strong v-if="selectedMon.id === 17201">{{ t('单存档限 1 只 · 不可交易', 'One per save · Untradeable') }}</strong>
+                <dl class="qd-figures">
+                  <div>
+                    <dt>{{ selectedMon.catchKind === 'mega' ? t('获取方式', 'Acquisition') : t('单球基础捕获率', 'Base catch rate') }}</dt>
+                    <dd>{{ selectedMon.catchKind === 'mega' ? t('超级进化', 'Mega evolution') : selectedMon.catchPct + '%' }}</dd>
+                  </div>
+                  <div><dt>{{ t('原版捕获度', 'Capture value') }}</dt><dd>{{ selectedMon.captureRate }}</dd></div>
+                  <div><dt>{{ t('基础经验', 'Base Exp') }}</dt><dd>{{ selectedMon.baseExp }}</dd></div>
+                </dl>
+              </div>
+            </div>
             <div v-if="relatedForms.length > 1" class="qd-section qd-forms-box">
               <div class="qd-sec-title">
                 {{ tf('关联形态（{n}）', 'Forms ({n})', { n: relatedForms.length }) }}
@@ -390,22 +433,26 @@ onUnmounted(() => {
                   :key="f.id"
                   type="button"
                   class="qd-form-chip"
+                  :aria-pressed="f.id === selectedMon.id"
                   :class="{ active: f.id === selectedMon.id }"
                   @click="switchInModal(f.id)"
                 >
-                  <img :src="spriteUrl(f)" :alt="monName(f)" width="26" height="26" class="qd-form-spr" loading="lazy" />
+                  <img :src="spriteUrl(f)" alt="" width="32" height="32" class="qd-form-spr" loading="lazy" />
                   <span>{{ monName(f) }}</span>
                 </button>
               </div>
             </div>
 
-            <!-- 桌面双栏总览：左六维分布，右核心 KPI + 口味推荐 -->
-            <div class="qd-overview-grid">
+            <div v-if="monFormNote(selectedMon) && !selectedMon.megaInfo?.raid" class="qd-form-note">
+              <strong>{{ t('特殊形态说明', 'Form notes') }}</strong> {{ monFormNote(selectedMon) }}
+            </div>
+
+            <div class="qd-overview-grid" :class="{ 'qd-stats-only': !evolutions.length }">
               <!-- 六维种族值 -->
               <div class="qd-card-block">
                 <div class="qd-sec-head">
                   <span class="qd-sec-title">{{ t('种族值分布', 'Base Stats') }}</span>
-                  <span class="qd-bst-chip">BST {{ selectedMon.bst }}</span>
+                  <strong class="qd-total">{{ tf('总和 {n}', 'BST {n}', { n: selectedMon.bst }) }}</strong>
                 </div>
                 <div class="qd-stat-bars">
                   <div v-for="st in STAT_META" :key="st.key" class="qd-stat-row">
@@ -424,28 +471,28 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <!-- 右栏：捕捉参数 + 口味推荐 -->
-              <div class="qd-right-col">
-                <div class="qd-kpis">
-                  <div class="qd-kpi">
-                    <div class="pc-kpi-label">{{ selectedMon.catchKind === 'mega' ? t('获取方式', 'Acquisition') : t('单球基础捕获率', 'Base Catch Rate') }}</div>
-                    <div class="qd-kpi-val">{{ selectedMon.catchKind === 'mega' ? t('超级进化', 'Mega Evo') : selectedMon.catchPct + '%' }}</div>
-                  </div>
-                  <div class="qd-kpi">
-                    <div class="pc-kpi-label">{{ t('原版捕获度', 'Capture Value') }}</div>
-                    <div class="qd-kpi-val">{{ selectedMon.captureRate }}</div>
-                  </div>
-                  <div class="qd-kpi">
-                    <div class="pc-kpi-label">{{ t('种族值总和', 'Base Stat Total') }}</div>
-                    <div class="qd-kpi-val">{{ selectedMon.bst }}</div>
-                  </div>
-                  <div class="qd-kpi">
-                    <div class="pc-kpi-label">{{ t('基础经验', 'Base Exp') }}</div>
-                    <div class="qd-kpi-val">{{ selectedMon.baseExp }}</div>
-                  </div>
-                </div>
+              <section v-if="evolutions.length" class="qd-section qd-evolution">
+                <h4 class="qd-sec-title">{{ t('进化链', 'Evolution') }}</h4>
+                <button
+                  v-for="{ link, previous } in evolutions"
+                  :key="link.id"
+                  type="button"
+                  class="qd-evo-link"
+                  @click="switchInModal(link.id)"
+                >
+                  <img v-if="byIdMap.has(link.id)" :src="spriteUrl(byIdMap.get(link.id)!)" alt="" width="44" height="44" loading="lazy" />
+                  <span>
+                    <span>{{ previous ? t('进化前', 'Evolves from') : t('进化后', 'Evolves into') }}</span>
+                    <strong>{{ monName(link) }}</strong>
+                    <span class="qd-condition">{{ isEn ? link.condEn || link.cond : link.cond }}</span>
+                  </span>
+                </button>
+              </section>
+            </div>
 
-                <!-- 口味推荐 -->
+            <details v-if="dexTaste || routeTaste" :key="selectedMon.id" class="qd-extra" open>
+              <summary>{{ routeTaste ? t('路线配方与口味推荐', 'Growth route and taste recommendations') : t('口味推荐', 'Taste recommendations') }}</summary>
+              <div class="qd-taste-grid">
                 <div v-if="dexTaste" class="qd-card-block qd-taste-card">
                   <div class="qd-sec-head">
                     <span class="qd-sec-title">{{ t('图鉴推荐', 'Pokédex Recommendation') }}</span>
@@ -493,7 +540,7 @@ onUnmounted(() => {
                   </div>
                 </div>
               </div>
-            </div>
+            </details>
 
             <!-- 神兽获取方式 -->
             <div v-if="selectedMon.legendInfo" class="qd-section qd-card-block">
@@ -531,17 +578,18 @@ onUnmounted(() => {
               </ul>
             </div>
 
-            <div v-if="monFormNote(selectedMon) && !selectedMon.megaInfo?.raid" class="qd-section">
-              <div class="qd-sec-title">{{ t('特殊形态说明', 'Form Notes') }}</div>
-              <div class="qd-text">{{ monFormNote(selectedMon) }}</div>
-            </div>
-
             <div v-if="habitatGroups.length" class="qd-section">
               <div class="qd-sec-title">
                 {{ preEvolutionSources.length
                   ? t('进化前出没地点（捕获后可进化）', 'Pre-Evolution Habitats')
                   : t('获取与出没地点', 'Habitats & Sources') }}
               </div>
+              <a
+                v-if="showHoneyTreeGuide"
+                :href="withBase(localePath('/reference/honey-tree'))"
+                class="pc-btn pc-btn-sm"
+                @click="closeQuickDex"
+              >{{ t('查看甜甜蜜树位置与轮换日期', 'View Honey Tree locations and dates') }}</a>
               <div v-if="preEvolutionSources.length" class="qd-chips">
                 <button
                   v-for="source in preEvolutionSources"
@@ -553,55 +601,35 @@ onUnmounted(() => {
               </div>
               <div v-for="{ region, habitats } in habitatGroups" :key="region" class="qd-hab-row">
                 <span class="qd-hab-reg">{{ region === 'other' ? t('其他 / 通用', 'Other / General') : regionName(region) }}</span>
-                <div class="qd-chips">
-                  <span v-for="h in habitats" :key="h" class="pc-tag">{{ h }}</span>
+                <div class="qd-sites">
+                  <span v-for="h in habitats.slice(0, 3)" :key="h">{{ h }}</span>
+                  <details v-if="habitats.length > 3" :key="selectedMon.id">
+                    <summary>{{ tf('另有 {n} 处', '{n} more locations', { n: habitats.length - 3 }) }}</summary>
+                    <span v-for="h in habitats.slice(3)" :key="h">{{ h }}</span>
+                  </details>
                 </div>
               </div>
             </div>
 
-            <!-- 进化链 -->
-            <div v-if="selectedMon.evoFrom || selectedMon.evoTo.length" class="qd-section">
-              <div class="qd-sec-title">{{ t('进化链', 'Evolution Chain') }}</div>
-              <div class="qd-evo-links">
-                <button
-                  v-if="selectedMon.evoFrom"
-                  type="button"
-                  class="pc-chip"
-                  @click="switchInModal(selectedMon.evoFrom.id)"
-                >
-                  ← {{ monName(selectedMon.evoFrom) }} ({{ isEn ? selectedMon.evoFrom.condEn || selectedMon.evoFrom.cond : selectedMon.evoFrom.cond }})
-                </button>
-                <button
-                  v-for="e in selectedMon.evoTo"
-                  :key="e.id"
-                  type="button"
-                  class="pc-chip"
-                  @click="switchInModal(e.id)"
-                >
-                  → {{ monName(e) }} ({{ isEn ? e.condEn || e.cond : e.cond }})
-                </button>
+            <details v-if="selectedMon.topMoves.length" class="qd-extra">
+              <summary>{{ t('代表高威力招式', 'High-power moves') }}</summary>
+              <div v-for="m in selectedMon.topMoves" :key="m.nameZh" class="qd-move">
+                <span>Lv.{{ m.lv }}</span>
+                <strong>{{ isEn ? m.nameEn || m.nameZh : m.nameZh }}</strong>
+                <span>{{ typeName(m.type, m.typeZh) }}</span>
+                <span>{{ tf('威力 {n}', 'Power {n}', { n: m.power }) }}</span>
               </div>
-            </div>
+            </details>
 
-            <!-- 代表高威力招式 -->
-            <div v-if="selectedMon.topMoves.length" class="qd-section">
-              <div class="qd-sec-title">{{ t('代表高威力招式', 'Top High-Power Moves') }}</div>
-              <div class="qd-chips">
-                <span v-for="m in selectedMon.topMoves" :key="m.nameZh" class="pc-tag">
-                  Lv.{{ m.lv }} {{ isEn ? m.nameEn || m.nameZh : m.nameZh }} · {{ typeName(m.type, m.typeZh) }} {{ m.power }}
-                </span>
-              </div>
-            </div>
-
-            <div v-if="monFlavor(selectedMon)" class="qd-section qd-flavor-sec">
-              <div class="qd-sec-title">{{ t('图鉴简介', 'Pokédex Entry') }}</div>
+            <details v-if="monFlavor(selectedMon)" class="qd-extra">
+              <summary>{{ t('图鉴简介', 'Pokédex entry') }}</summary>
               <p class="qd-flavor">
                 {{ monFlavor(selectedMon) }}
                 <span v-if="selectedMon.height" class="pc-meta">
                   {{ tf('（身高 {h}m · 体重 {w}kg）', ' (Height {h}m · Weight {w}kg)', { h: selectedMon.height, w: selectedMon.weight }) }}
                 </span>
               </p>
-            </div>
+            </details>
           </div>
         </div>
       </div>
@@ -645,11 +673,25 @@ onUnmounted(() => {
 }
 
 .qd-modal {
-  width: min(760px, 100%);
-  max-height: 88vh;
+  /* Teleport puts the sheet outside the atlas variables on .VPDoc. */
+  --accent: color-mix(in srgb, var(--qd-accent) 34%, var(--vp-c-text-1));
+  --keyline: color-mix(in srgb, var(--qd-accent) 35%, var(--pc-border));
+  --tint: color-mix(in srgb, var(--qd-accent) 10%, var(--pc-surface));
+  --pc-fs-xs: 13px;
+  --pc-fs-sm: 14px;
+  width: min(780px, 100%);
+  max-height: 90vh;
+  max-height: min(92dvh, 100%);
   overflow-y: auto;
-  border-radius: var(--pc-r-lg);
-  border: 1px solid var(--pc-border);
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  border: 1px solid var(--keyline);
+  border-top: 4px solid var(--qd-accent);
+  font-size: 14px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  color: var(--vp-c-text-1);
   background: var(--pc-surface);
   box-shadow: var(--pc-shadow-modal);
 }
@@ -667,47 +709,65 @@ onUnmounted(() => {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px 14px;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--pc-border);
-  background: linear-gradient(
-    130deg,
-    color-mix(in srgb, var(--qd-accent, #d94834) 13%, var(--pc-surface)) 0%,
-    var(--pc-surface) 62%
-  );
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--keyline);
+  background: var(--tint);
 }
 
 .qd-title-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 40% minmax(0, 1fr);
   align-items: center;
-  gap: 14px;
-  min-width: 0;
+  gap: 18px;
 }
 
-.qd-sprite-pedestal {
-  width: 72px;
-  height: 72px;
-  border-radius: 16px;
-  background: radial-gradient(
-    circle at 50% 54%,
-    color-mix(in srgb, var(--qd-accent, #d94834) 22%, var(--pc-surface)) 0%,
-    color-mix(in srgb, var(--qd-accent, #d94834) 6%, var(--vp-c-bg-soft)) 76%
-  );
-  border: 1px solid color-mix(in srgb, var(--qd-accent, #d94834) 26%, var(--pc-border));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-shadow: var(--pc-shadow-xs);
+.qd-scene {
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  background: var(--tint);
+  border-radius: 6px;
+  overflow: hidden;
+  aspect-ratio: 96 / 38;
+  min-height: 116px;
+  width: 100%;
+  box-shadow: 0 2px var(--keyline);
 }
-
-:global(.dark) .qd-sprite-pedestal {
-  background: radial-gradient(
-    circle at 50% 54%,
-    color-mix(in srgb, var(--qd-accent, #94a3b8) 32%, #243046) 0%,
-    #161d2a 78%
-  );
+.qd-landscape {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+.qd-figures {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 10px 0 0;
+  border-top: 1px dashed var(--keyline);
+  padding-top: 8px;
+}
+.qd-figures dt, .qd-dex-line { color: var(--vp-c-text-2); font-size: 13px; }
+.qd-figures dd { margin: 0; color: var(--accent); font-size: 16px; font-weight: 750; }
+.qd-modal .pc-btn, .qd-modal .pc-chip {
+  min-height: 36px;
+  max-width: 100%;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.4;
+  border-radius: 5px;
+  height: auto;
+}
+.qd-modal :is(button, summary, a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .qd-title-meta {
@@ -722,13 +782,16 @@ onUnmounted(() => {
 }
 
 .qd-dex-no {
+  display: inline-block;
+  color: var(--accent);
+  font-size: 14px;
   font-weight: 700;
-  color: var(--vp-c-text-1);
 }
 
 .qd-sprite {
-  width: 64px;
-  height: 64px;
+  width: 112px;
+  height: 112px;
+  filter: drop-shadow(0 2px 0 rgb(20 27 35 / 32%));
   object-fit: contain;
   image-rendering: pixelated;
   flex-shrink: 0;
@@ -738,7 +801,8 @@ onUnmounted(() => {
   margin: 2px 0 0 !important;
   font-size: 22px !important;
   font-weight: 800 !important;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
+  line-height: 1.25;
   border: none !important;
   padding: 0 !important;
   color: var(--vp-c-text-1);
@@ -748,9 +812,10 @@ onUnmounted(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
-  margin-top: 5px;
+  gap: 6px 10px;
+  margin-bottom: 4px;
 }
+.qd-types .pc-type-pill { font-size: 13px; }
 
 .qd-head-actions {
   display: flex;
@@ -758,7 +823,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
-  flex-shrink: 0;
+  max-width: 100%;
 }
 
 .qd-head-actions a {
@@ -792,22 +857,46 @@ onUnmounted(() => {
 .qd-overview-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-  gap: 12px;
-  align-items: stretch;
+  gap: 18px;
+  align-items: start;
+  border-block: 1px solid var(--keyline);
+  padding-block: 14px;
 }
-
-.qd-right-col {
+.qd-overview-grid.qd-stats-only { grid-template-columns: minmax(0, 1fr); }
+.qd-stats-only .qd-stat-bars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+.qd-total { color: var(--accent); font-size: 16px; }
+.qd-evo-link {
   display: flex;
-  flex-direction: column;
   gap: 10px;
-  min-width: 0;
+  align-items: center;
+  text-align: start;
+  padding: 6px 8px;
+  border-left: 3px solid var(--keyline);
+  background: var(--tint);
+  color: var(--vp-c-text-2);
+  font-size: 13px;
+  cursor: pointer;
 }
+.qd-evo-link:hover { border-color: var(--accent); }
+.qd-evo-link img { image-rendering: pixelated; flex: none; }
+.qd-evo-link strong { margin-left: 6px; color: var(--vp-c-text-1); font-size: 14px; }
+.qd-condition { display: block; color: var(--accent); font-weight: 650; }
+.qd-extra { border-bottom: 1px dashed var(--keyline); padding-bottom: 6px; }
+.qd-extra > summary, .qd-sites summary { cursor: pointer; color: var(--accent); font-weight: 650; padding-block: 6px; }
+.qd-extra[open] > summary { margin-bottom: 6px; }
+.qd-move {
+  display: grid;
+  grid-template-columns: 3.5em minmax(0, 1fr) minmax(3em, auto) auto;
+  align-items: baseline;
+  gap: 8px;
+  padding-block: 5px;
+  font-size: 13px;
+}
+.qd-move :last-child { text-align: end; }
+.qd-taste-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; }
 
 .qd-card-block {
-  padding: 12px 14px;
-  border-radius: var(--pc-r-md);
-  border: 1px solid var(--pc-border);
-  background: var(--vp-c-bg-soft);
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -820,46 +909,19 @@ onUnmounted(() => {
   gap: 8px;
 }
 
-.qd-bst-chip {
-  font-size: var(--pc-fs-xs);
-  font-weight: 700;
-  color: var(--vp-c-text-1);
-  background: var(--pc-surface);
-  border: 1px solid var(--pc-border);
-  border-radius: var(--pc-r-pill);
-  padding: 1px 8px;
-  font-variant-numeric: tabular-nums;
-}
-
-.qd-kpis {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.qd-kpi {
-  padding: 9px 12px;
-  border-radius: var(--pc-r-md);
-  border: 1px solid var(--pc-border);
-  background: var(--vp-c-bg-soft);
-}
-
-.qd-kpi-val {
-  font-size: 18px;
-  font-weight: 800;
-  color: var(--vp-c-text-1);
-  line-height: 1.25;
-  margin-top: 2px;
-  font-variant-numeric: tabular-nums;
-}
-
 @media (max-width: 680px) {
-  .qd-modal-mask {
-    padding: 10px;
-  }
-  .qd-overview-grid {
-    grid-template-columns: 1fr;
-  }
+  .qd-modal-mask { padding: 8px; }
+  .qd-header { padding: 10px 12px; }
+  .qd-body { padding: 12px; gap: 12px; }
+  .qd-title-row, .qd-overview-grid, .qd-stats-only .qd-stat-bars { grid-template-columns: minmax(0, 1fr); }
+  .qd-title-row { gap: 10px; }
+  .qd-scene { max-height: 136px; }
+  .qd-figures { gap: 6px 12px; justify-content: space-between; }
+  .qd-head-actions { justify-content: start; }
+  .qd-head-actions .pc-btn { padding-inline: 8px; }
+}
+@media (max-height: 520px) {
+  .qd-header { position: static; }
 }
 
 .qd-section {
@@ -869,17 +931,15 @@ onUnmounted(() => {
 }
 
 .qd-sec-title {
-  font-size: var(--pc-fs-xs);
-  font-weight: 700;
-  color: var(--vp-c-text-2);
+  font-size: 16px;
+  font-weight: 750;
+  color: var(--accent);
+  margin: 0;
 }
-
-.qd-forms-box {
-  padding: 10px 12px;
-  border-radius: var(--pc-r-md);
-  background: var(--vp-c-bg-soft);
-  border: 1px solid var(--pc-border);
-}
+.qd-form-note { color: var(--vp-c-text-2); }
+.qd-form-note strong { color: var(--vp-c-text-1); }
+.qd-section ul { margin: 0; padding-inline-start: 1.3em; list-style: square; }
+.qd-section li::marker { color: var(--accent); }
 
 .qd-forms-list {
   display: flex;
@@ -892,8 +952,12 @@ onUnmounted(() => {
   align-items: center;
   gap: 5px;
   padding: 3px 9px 3px 5px;
-  border-radius: var(--pc-r-pill);
-  border: 1px solid var(--pc-border);
+  min-height: 40px;
+  min-width: 0;
+  max-width: 100%;
+  text-align: start;
+  border-radius: 5px;
+  border: 1px solid var(--keyline);
   background: var(--pc-surface);
   color: var(--vp-c-text-1);
   font-size: var(--pc-fs-xs);
@@ -902,19 +966,16 @@ onUnmounted(() => {
   transition: border-color 0.16s var(--pc-ease), background-color 0.16s var(--pc-ease);
 }
 
-.qd-form-chip:hover {
-  border-color: var(--vp-c-brand-1);
-}
-
+.qd-form-chip:hover, .qd-form-chip.active { border-color: var(--accent); }
 .qd-form-chip.active {
-  border-color: var(--vp-c-brand-1);
-  background: var(--vp-c-brand-1);
-  color: #ffffff;
+  background: var(--tint);
+  box-shadow: inset 0 -3px var(--accent);
+  color: var(--accent);
 }
 
 .qd-form-spr {
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   object-fit: contain;
   image-rendering: pixelated;
   flex-shrink: 0;
@@ -1026,8 +1087,7 @@ onUnmounted(() => {
   color: var(--vp-c-text-1);
 }
 
-.qd-chips,
-.qd-evo-links {
+.qd-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -1041,15 +1101,23 @@ onUnmounted(() => {
   font-size: var(--pc-fs-xs);
 }
 
+.qd-sites span { display: block; padding-block: 2px; }
+.qd-hab-row + .qd-hab-row { padding-top: 6px; border-top: 1px dashed var(--keyline); }
+
+@media (max-width: 600px) {
+  .qd-hab-row { grid-template-columns: minmax(0, 1fr); }
+}
+
 .qd-hab-reg {
   padding: 2px 0;
   font-weight: 700;
   color: var(--vp-c-text-1);
 }
 
-.qd-flavor-sec {
-  padding-top: 10px;
-  border-top: 1px solid var(--pc-border);
+@media (prefers-reduced-motion: reduce) {
+  .qd-pop-enter-active, .qd-pop-leave-active,
+  .qd-pop-enter-active .qd-modal, .qd-pop-leave-active .qd-modal,
+  .qd-form-chip, .qd-sb-fill { transition: none; }
 }
 
 .qd-flavor {

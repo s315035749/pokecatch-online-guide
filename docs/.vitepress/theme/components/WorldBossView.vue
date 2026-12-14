@@ -201,6 +201,8 @@ const data = worldBossData as unknown as {
   };
 };
 
+const boss = data.capture.boss;
+const mechanics = data.mechanics;
 const typeMeta = (metaData.types || {}) as Record<string, { zh: string; en?: string; color: string }>;
 
 function spriteUrl(id: number) {
@@ -539,6 +541,9 @@ const activeFrontier = computed<FrontierEntry[]>(
   () => data.capture.costFrontier[frontierPool.value] || []
 );
 
+// Keep the data order, but expose the strongest measured tier on first view.
+const peakFrontierRate = computed(() => Math.max(...activeFrontier.value.map(entry => entry.winRate)));
+
 const activeSpeedGroup = computed<SpeedTeamGroup>(
   () => data.capture.speedTeams[speedPool.value]
 );
@@ -630,12 +635,29 @@ function copyCustomSplit() {
   <div class="wb-wrap">
     <!-- ==================== 阶段 1：护盾输出战 ==================== -->
     <template v-if="worldBossPhase === 'shield'">
-      <details class="pc-details wb-rules-fold">
-        <summary>{{ t('护盾机制与 80 秒封顶规律', 'Shield Rules & 80s-Cap Formula') }}</summary>
+      <div class="wb-boss-hero">
+        <button type="button" class="wb-boss-spr-btn" @click="openQuickDex(boss.id)"
+          :aria-label="tf('查看 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: pokeName(boss.id, boss.nameZh) })">
+          <img :src="spriteUrl(boss.id)" alt="" width="88" height="88" />
+          <span class="wb-dex-dot" aria-hidden="true">↗</span>
+        </button>
+        <div class="wb-boss-meta">
+          <strong class="wb-name">{{ tf('{name}护盾战', '{name} shield battle', { name: pokeName(boss.id, boss.nameZh) }) }}</strong>
+          <span>{{ tf('每天 {rounds} 轮，每轮 {size} 只，出战后休息到次日。', '{rounds} rounds per day, {size} Pokémon each. Used Pokémon rest until tomorrow.', { rounds: mechanics.perDay, size: mechanics.teamSize }) }}</span>
+          <span>{{ tf('单队战力约 {power} 时，时长达到上限 {s} 秒。', 'At about {power} team power, duration caps at {s}s.', { power: Math.round(mechanics.capPowerThreshold).toLocaleString(), s: mechanics.maxS }) }}</span>
+        </div>
+        <div class="wb-result" aria-live="polite">
+          <span>{{ t('每日预期伤害', 'Expected daily damage') }}</span>
+          <strong>{{ scaledTotalDmg(activeShieldLineup).toLocaleString() }}</strong>
+          <span>{{ scaledMinDmg(activeShieldLineup).toLocaleString() }} ~ {{ scaledMaxDmg(activeShieldLineup).toLocaleString() }} (±{{ mechanics.spread * 100 }}%)</span>
+        </div>
+      </div>
+      <details class="wb-fold">
+        <summary>{{ t('开放时间、追赶倍率与伤害计算', 'Schedule, catch-up boosts and damage formula') }}</summary>
         <div class="wb-mech-grid" style="margin-top: 12px;">
           <div class="pc-kpi">
             <div class="pc-kpi-label">{{ t('解锁与周期', 'Unlock & Schedule') }}</div>
-            <div class="pc-kpi-val">{{ t('每周五 18:00', 'Fridays 18:00 CET') }}</div>
+            <div class="pc-kpi-val">{{ t(mechanics.scheduleZh, 'Fridays at 18:00 Paris time') }}</div>
             <div class="pc-meta">{{ t('通关神奥联盟 · 护盾期 3 天', 'Sinnoh League · 3-Day Shield') }}</div>
           </div>
           <div class="pc-kpi">
@@ -655,20 +677,20 @@ function copyCustomSplit() {
           </div>
         </div>
         <div class="wb-formula-note">
-          <strong>{{ t('伤害公式铁律', 'Damage Formula') }}</strong>{{ t('：', ': ') }}
+          <strong>{{ t('伤害计算', 'Damage formula') }}</strong>{{ t('：', ': ') }}
           {{
             t(
-              '护盾战按“Lv.100 × 物攻/特攻较高项 × 异色固定 +10% × 宝石阶 1.15^R”计算。异色加成不受地区异色图鉴影响，口味、招式、属性克制、速度与双防也不生效。异色战槌龙与异色请假王战力高于多数传说。单队总战力超过 2,311 后时长锁死 80 秒，其余轮次未封顶时匀出溢出战力可提高日总伤害。',
-              'Shield damage depends only on Lv.100 × max(Atk, SpA) × fixed Shiny (+10%) × 1.15^Rank. Region Shiny Dex, Pokéblock Taste, moves, types, Speed, and defenses are ignored, so Shiny Rampardos and Slaking outrank most Legendaries. Duration caps at 80s once team power reaches 2,311; shifting excess power to uncapped rounds increases daily total damage.'
+              '按 Lv.100 计算，战力为 (2 × 物攻和特攻中的较高值 + 5) × 异色系数 × 1.15^宝石阶，结果向下取整。异色固定加 10%，不受地区异色图鉴影响。口味、招式、属性克制、速度和双防不生效。异色战槌龙和请假王的战力高于多数传说。把超过时长上限的战力分给未达上限的队伍，有机会提高每日总伤害。',
+              'At Lv. 100, power is (2 × max(Atk, SpA) + 5) × Shiny multiplier × 1.15^Rank, rounded down. Shinies get a fixed 10% bonus. Regional Shiny Dex, Taste, moves, type matchups, Speed and defenses do not count. Shiny Rampardos and Slaking outrank most Legendaries. Moving excess power to uncapped teams can raise daily damage.'
             )
           }}
         </div>
       </details>
 
       <!-- 每日 3 轮 18 人配队 -->
-      <div class="pc-panel">
+      <div class="wb-section">
         <div class="pc-section-title">
-          <span>{{ t('每日 3 轮 18 人护盾排班', 'Daily 3-Round (18-Mon) Shield Lineups') }}</span>
+          <span>{{ t('护盾配队', 'Shield teams') }}</span>
           <div class="wb-controls">
             <div class="pc-seg" role="group" :aria-label="t('切换选将池', 'Select Pool')">
               <button type="button" class="pc-seg-btn" :class="{ active: shieldPool === 'legend' }" @click="shieldPool = 'legend'">
@@ -683,7 +705,8 @@ function copyCustomSplit() {
             </div>
 
             <div class="pc-seg" role="group" :aria-label="t('切换追赶倍率', 'Boost Multiplier')">
-              <button type="button" class="pc-seg-btn" :class="{ active: shieldBoost === 1 }" @click="shieldBoost = 1">×1</button>
+              <span class="wb-boost-label">{{ t('追赶倍率', 'Catch-up') }}</span>
+              <button type="button" class="pc-seg-btn" :class="{ active: shieldBoost === 1 }" :aria-pressed="shieldBoost === 1" @click="shieldBoost = 1">×1</button>
               <button type="button" class="pc-seg-btn" :class="{ active: shieldBoost === 1.5 }" @click="shieldBoost = 1.5">×1.5</button>
               <button type="button" class="pc-seg-btn" :class="{ active: shieldBoost === 2 }" @click="shieldBoost = 2">×2</button>
             </div>
@@ -713,20 +736,13 @@ function copyCustomSplit() {
           </div>
         </div>
 
-        <!-- 汇总 KPI -->
-        <div class="wb-kpi-grid">
-          <div class="pc-kpi">
-            <div class="pc-kpi-label">{{ t('日总预期伤害', 'Daily Expected Damage') }}</div>
-            <div class="pc-kpi-val ok">{{ scaledTotalDmg(activeShieldLineup).toLocaleString() }}</div>
-            <div class="pc-meta">
-              {{
-                tf('±10% 区间：{min} ~ {max}', '±10% Range: {min} – {max}', {
-                  min: scaledMinDmg(activeShieldLineup).toLocaleString(),
-                  max: scaledMaxDmg(activeShieldLineup).toLocaleString()
-                })
-              }}
-            </div>
-          </div>
+        <details class="wb-fold wb-balance">
+          <summary>
+            {{ activeShieldLineup.rebalanceGain > 0
+              ? tf('均衡分队比按战力分队多 {gain} 伤害', 'Rebalancing adds {gain} damage over power order', { gain: scaledRebalanceGain(activeShieldLineup).toLocaleString() })
+              : t('按战力分队即可，均衡分队没有额外伤害', 'Rebalancing adds no damage over power order') }}
+          </summary>
+          <div class="wb-kpi-grid">
           <div class="pc-kpi">
             <div class="pc-kpi-label">{{ t('80 秒封顶均衡增益', '80s-Cap Rebalance Gain') }}</div>
             <div class="pc-kpi-val" :class="{ ok: activeShieldLineup.rebalanceGain > 0 }">
@@ -753,7 +769,8 @@ function copyCustomSplit() {
             </div>
             <div class="pc-meta">{{ t('双攻 120 · 首捕推荐未计入', '120 Atk/SpA · Excluded from pre-catch picks') }}</div>
           </div>
-        </div>
+          </div>
+        </details>
 
         <!-- 3 轮攻击卡片 -->
         <div class="wb-rounds-stack">
@@ -765,8 +782,8 @@ function copyCustomSplit() {
             <div class="wb-round-head">
               <div class="wb-round-title-group">
                 <strong>{{ tf('第 {n} 轮攻击', 'Round {n}', { n: team.teamNo }) }}</strong>
-                <span class="pc-badge" :class="team.durSec >= data.mechanics.maxS ? 'pc-badge-ok' : 'pc-badge-warn'">
-                  {{ team.durSec >= data.mechanics.maxS ? t('满 80s 封顶', '80s Cap') : tf('{s}s', '{s}s', { s: Number(team.durSec).toFixed(1) }) }}
+                <span class="wb-duration" :class="{ 'at-cap': team.durSec >= mechanics.maxS }">
+                  {{ team.durSec >= mechanics.maxS ? tf('{s} 秒封顶', '{s}s cap', { s: mechanics.maxS }) : tf('{s} 秒', '{s}s', { s: team.durSec.toFixed(1) }) }}
                 </span>
                 <span class="pc-meta">
                   {{ tf('总战力 {p}', 'Power {p}', { p: team.sumPower.toLocaleString() }) }}
@@ -810,14 +827,12 @@ function copyCustomSplit() {
       </div>
 
       <!-- 自选 18 人自动最优分 3 队试算器 -->
-      <div class="pc-panel">
-        <div class="pc-section-title">
-          <span>
-            {{ tf('自选 18 人自动分队试算（已选 {n}/18）', 'Custom 18-Mon Auto-Splitter ({n}/18)', { n: customPicks.length }) }}
-          </span>
+      <details class="wb-fold wb-custom" :open="customOpen" @toggle="customOpen = ($event.target as HTMLDetailsElement).open">
+        <summary>{{ tf('自选分队试算（已选 {n}/18）', 'Custom teams ({n}/18 selected)', { n: customPicks.length }) }}</summary>
+        <div class="wb-custom-actions">
           <div class="wb-controls">
             <button type="button" class="pc-btn pc-btn-sm" @click="loadCurrentIntoCustom">
-              {{ t('载入当前 18 人', 'Load Preset 18') }}
+              {{ t('载入推荐队伍', 'Load preset teams') }}
             </button>
             <button v-if="customPicks.length" type="button" class="pc-btn pc-btn-sm" @click="copyCustomSplit">
               {{ copiedKey === 'custom-split' ? t('已复制排班', 'Copied Split') : t('复制排班', 'Copy Split') }}
@@ -831,8 +846,8 @@ function copyCustomSplit() {
         <div v-if="!customPicks.length" class="wb-empty">
           {{
             t(
-              '还没有选择宝可梦。载入当前 18 人或从战力榜添加最多 18 只后，这里会显示最优 3 轮分队。',
-              'No Pokémon selected yet. Load the preset 18 or add up to 18 Pokémon from the power ranking to see the optimal 3-round split here.'
+              '载入推荐队伍，或从战力榜添加最多 18 只宝可梦，即可查看分队和预期伤害。',
+              'Load the preset or add up to 18 Pokémon from the power ranking to see teams and expected damage.'
             )
           }}
         </div>
@@ -848,6 +863,8 @@ function copyCustomSplit() {
                 type="button"
                 class="wb-mini-toggle"
                 :class="{ active: pick.shiny }"
+                :aria-pressed="pick.shiny"
+                :aria-label="tf('切换 {name} 的异色状态', 'Toggle Shiny for {name}', { name: pokeName(pick.id, pick.nameZh) })"
                 :title="t('切换异色 (+10%)', 'Toggle Shiny (+10%)')"
                 @click="pick.shiny = !pick.shiny"
               >
@@ -876,13 +893,13 @@ function copyCustomSplit() {
           <div v-if="customSplitResult" class="wb-custom-out">
             <div class="wb-custom-summary">
               <span class="pc-badge pc-badge-ok">
-                {{ tf('最优 3 轮总预期：{d}', 'Optimal 3-Round Est.: {d}', { d: customSplitResult.totalDmg.toLocaleString() }) }}
+                {{ tf('{n} 轮预期总伤害：{d}', 'Expected damage across {n} round(s): {d}', { n: customSplitResult.teams.length, d: customSplitResult.totalDmg.toLocaleString() }) }}
               </span>
               <span v-if="customSplitResult.gain > 0" class="pc-badge pc-badge-purple">
-                {{ tf('比纯贪心多赚 +{g}', '+{g} over naive greedy', { g: customSplitResult.gain.toLocaleString() }) }}
+                {{ tf('比按战力分队多 {g} 伤害', '{g} more damage than power order', { g: customSplitResult.gain.toLocaleString() }) }}
               </span>
               <span v-else class="pc-meta">
-                {{ t('当前练度下纯按战力降序分 3 队已达最优', 'Current roster is already optimal under greedy sorting') }}
+                {{ t('与按战力分队的伤害相同', 'Same damage as power order') }}
               </span>
             </div>
 
@@ -911,12 +928,12 @@ function copyCustomSplit() {
             </div>
           </div>
         </template>
-      </div>
+      </details>
 
-      <!-- Top 60 护盾战力总榜 -->
-      <div class="pc-panel">
-        <div class="pc-section-title">
-          <span>{{ tf('护盾战力 Top {n} 速查榜', 'Top {n} Shield Power Ranking', { n: data.shield.powerRanking.length }) }}</span>
+      <details class="wb-fold wb-ranking">
+        <summary>{{ tf('护盾战力榜（前 {n} 名）', 'Shield power ranking (top {n})', { n: data.shield.powerRanking.length }) }}</summary>
+        <div class="wb-custom-actions">
+          <span aria-live="polite">{{ tf('自选 {n}/18', 'Selected: {n}/18', { n: customPicks.length }) }}</span>
           <div class="wb-controls">
             <input
               v-model="rankSearch"
@@ -997,40 +1014,39 @@ function copyCustomSplit() {
             </tbody>
           </table>
         </div>
-      </div>
+      </details>
     </template>
 
     <!-- ==================== 阶段 2：阿尔宙斯捕获战 ==================== -->
     <template v-else>
-      <!-- 首领概览 + 捕获概率 KPI -->
-      <div class="pc-panel">
-        <div class="wb-boss-hero">
-          <div class="wb-boss-left">
-            <button
-              type="button"
-              class="wb-boss-spr-btn"
-              :title="tf('查看 {name} 临时图鉴', 'Open {name} Quick Pokédex', { name: pokeName(493, data.capture.boss.nameZh) })"
-              @click="openQuickDex(493)"
-            >
-              <img :src="spriteUrl(493)" :alt="pokeName(493, data.capture.boss.nameZh)" width="74" height="74" />
-              <span class="wb-dex-dot" aria-hidden="true">↗</span>
-            </button>
-            <div class="wb-boss-meta">
-              <div class="wb-boss-title-line">
-                <strong>{{ pokeName(493, data.capture.boss.nameZh) }}</strong>
-                <span
-                  v-for="(tp, ti) in data.capture.boss.types"
-                  :key="tp"
-                  class="wb-type-pill"
-                  :style="{ backgroundColor: typeColor(tp), color: getTypeTextColor(tp) }"
-                >
-                  {{ typeName(tp, data.capture.boss.typesZh[ti]) }}
-                </span>
-                <span class="pc-tag">Lv.{{ data.capture.boss.level }}</span>
-                <span class="pc-tag">HP {{ data.capture.boss.hp.toLocaleString() }}</span>
-                <span class="pc-badge pc-badge-warn">{{ t(data.capture.boss.zoneZh, data.capture.boss.zoneEn) }}</span>
-              </div>
-              <div class="wb-moves-row">
+      <div class="wb-boss-hero">
+        <button type="button" class="wb-boss-spr-btn" @click="openQuickDex(boss.id)"
+          :aria-label="tf('查看 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: pokeName(boss.id, boss.nameZh) })">
+          <img :src="spriteUrl(boss.id)" alt="" width="88" height="88" />
+          <span class="wb-dex-dot" aria-hidden="true">↗</span>
+        </button>
+        <div class="wb-boss-meta">
+          <div class="wb-boss-title-line">
+            <strong class="wb-name">{{ pokeName(boss.id, boss.nameZh) }}</strong>
+            <span v-for="(tp, ti) in boss.types" :key="tp">{{ typeName(tp, boss.typesZh[ti]) }}</span>
+            <span>Lv.{{ boss.level }}</span>
+            <span>HP {{ boss.hp.toLocaleString() }}</span>
+          </div>
+          <div class="wb-matchup">
+            <strong>{{ tf('2 倍弱点：{types}', '2× weakness: {types}', { types: boss.weak2x.map(x => trTerm(x)).join(isEn ? ', ' : '、') }) }}</strong>
+            <span>{{ tf('免疫：{types}', 'Immune to: {types}', { types: boss.immune.map(x => trTerm(x)).join(isEn ? ', ' : '、') }) }}</span>
+          </div>
+          <span>{{ t(boss.zoneZh, boss.zoneEn) }} · {{ tf('捕获期 {h} 小时，每期限 1 只', '{h} h to catch, one per event', { h: mechanics.captureHours }) }}</span>
+        </div>
+        <div class="wb-result">
+          <span>{{ t('单胜捕获率', 'Catch chance per win') }}</span>
+          <strong>{{ mechanics.catchRate * 100 }}%</strong>
+          <span>{{ tf('平均需 {n} 胜，无保底', '{n} wins on average, no guarantee', { n: mechanics.catchExpectedWins }) }}</span>
+        </div>
+      </div>
+      <details class="wb-fold">
+        <summary>{{ t('首领招式、对策与捕获概率', 'Moves, counters and catch odds') }}</summary>
+        <div class="wb-moves-row">
                 <span class="pc-meta">{{ t('狂暴：', 'Burst: ') }}</span>
                 <span class="wb-move-chip burst">
                   {{ trMove(data.capture.boss.burst.nameZh) }} ({{ typeName(data.capture.boss.burst.type, data.capture.boss.burst.typeZh) }} · {{ trCat(data.capture.boss.burst.cat) }} · AOE)
@@ -1038,42 +1054,11 @@ function copyCustomSplit() {
                 <span v-for="m in data.capture.boss.keyMoves" :key="m.key" class="wb-move-chip">
                   {{ trMove(m.nameZh) }} ({{ typeName(m.type, m.typeZh) }}{{ m.noteZh ? ` · ${trMoveNote(m.noteZh)}` : '' }})
                 </span>
-              </div>
-              <div class="pc-meta">
-                <strong>{{ t('2× 弱点', '2× Weak') }}</strong>{{ t('：', ': ') }}{{ data.capture.boss.weak2x.map((x) => { const s = trTerm(x); return isEn ? s.charAt(0).toUpperCase() + s.slice(1) : s; }).join(isEn ? ', ' : '、') }} ·
-                <strong>{{ t('一般免疫', 'Immune to Normal') }}</strong>{{ t('：', ': ') }}{{ data.capture.boss.immune.map((x) => { const s = trTerm(x); return isEn ? s.charAt(0).toUpperCase() + s.slice(1) : s; }).join(isEn ? ', ' : '、') }}
-              </div>
-            </div>
-          </div>
-
-          <div class="wb-cap-kpis">
-            <div class="pc-kpi">
-              <div class="pc-kpi-label">{{ t('单胜捕获率', 'Catch Rate / Win') }}</div>
-              <div class="pc-kpi-val warn">1%</div>
-              <div class="pc-meta">{{ t('无树果 · 无大师球保底', 'No berries · No pity') }}</div>
-            </div>
-            <div class="pc-kpi">
-              <div class="pc-kpi-label">{{ t('捕获窗口', 'Capture Window') }}</div>
-              <div class="pc-kpi-val">{{ tf('{h} 小时', '{h} Hours', { h: data.mechanics.captureHours }) }}</div>
-              <div class="pc-meta">{{ tf('每期 1 只 · 离线挂机 ≤{h}h', '1/edition · Offline ≤{h}h', { h: data.mechanics.offlineHours }) }}</div>
-            </div>
-            <div class="pc-kpi">
-              <div class="pc-kpi-label">{{ t('期望胜场', 'Expected Wins') }}</div>
-              <div class="pc-kpi-val ok">{{ data.mechanics.catchExpectedWins }}</div>
-              <div class="pc-meta">
-                {{
-                  tf('50%: {p50} · 90%: {p90} · 95%: {p95}', '50%: {p50} · 90%: {p90} · 95%: {p95}', {
-                    p50: data.mechanics.catchP50Wins,
-                    p90: data.mechanics.catchP90Wins,
-                    p95: data.mechanics.catchP95Wins
-                  })
-                }}
-              </div>
-            </div>
-          </div>
         </div>
-
-        <div class="wb-formula-note" style="margin-top: 12px;">
+        <p class="wb-formula-note">
+          {{ tf('离线补算最多 {h} 小时。不能用树果，也没有大师球保底。累计捕获概率达到 50%、90%、95% 分别需要 {a}、{b}、{c} 胜。', 'Offline progress is capped at {h} h. No berries or guaranteed Master Ball catch. Reaching a 50%, 90% or 95% cumulative catch chance takes {a}, {b} or {c} wins respectively.', { h: mechanics.offlineHours, a: mechanics.catchP50Wins, b: mechanics.catchP90Wins, c: mechanics.catchP95Wins }) }}
+        </p>
+        <div class="wb-formula-note">
           <strong>{{ t('对策要点', 'Tactical Note') }}</strong>{{ t('：', ': ') }}
           {{
             t(
@@ -1082,12 +1067,12 @@ function copyCustomSplit() {
             )
           }}
         </div>
-      </div>
+      </details>
 
-      <!-- 低成本帕累托稳过阶梯 -->
-      <div class="pc-panel">
+      <!-- 低成本配队 -->
+      <div class="wb-section">
         <div class="pc-section-title">
-          <span>{{ t('低成本稳过阶梯（100 局实测）', 'Low-Cost Clear Frontier (100-Run Verified)') }}</span>
+          <span>{{ t('低成本配队（每档 100 局）', 'Low-cost teams (100 battles per tier)') }}</span>
           <div class="pc-seg" role="group" :aria-label="t('切换低成本池', 'Select Frontier Pool')">
             <button type="button" class="pc-seg-btn" :class="{ active: frontierPool === 'legend' }" @click="frontierPool = 'legend'">
               {{ t('含传说（≤1）', '≤1 Legendary') }}
@@ -1102,22 +1087,24 @@ function copyCustomSplit() {
         </div>
 
         <div class="wb-frontier-list">
-          <div
+          <details
             v-for="entry in activeFrontier"
             :key="`fr-${frontierPool}-${entry.rank}`"
+            :open="entry.winRate === peakFrontierRate"
             class="wb-frontier-card"
           >
+            <summary>
+              <span class="wb-tier">{{ tf('第 {n} 档', 'Tier {n}', { n: entry.rank }) }}</span>
+              <strong class="wb-win" :class="winRateBadgeClass(entry.winRate)">{{ tf('胜率 {wr}%', '{wr}% win rate', { wr: entry.winRate }) }}</strong>
+              <span class="wb-cost">{{ trCostText(entry.costSummary) }}</span>
+            </summary>
             <div class="wb-round-head">
               <div class="wb-round-title-group">
-                <strong>{{ tf('第 {n} 档', 'Tier {n}', { n: entry.rank }) }}</strong>
-                <span class="pc-badge" :class="winRateBadgeClass(entry.winRate)">
-                  {{ tf('胜率 {wr}%', '{wr}% Win', { wr: entry.winRate }) }}
-                </span>
                 <span class="pc-meta">{{ tf('均 {t} 回合 · 倒下 {ko}', '{t} turns · {ko} KO', { t: entry.avgTurns, ko: entry.avgKo }) }}</span>
                 <span v-if="entry.expectedBattles100" class="pc-meta">
                   {{ tf('百胜约打 {b} 场', '~{b} battles / 100 wins', { b: entry.expectedBattles100 }) }}
                 </span>
-                <span class="pc-tag">{{ trCostText(entry.costSummary) }}</span>
+
               </div>
               <button
                 type="button"
@@ -1125,7 +1112,7 @@ function copyCustomSplit() {
                 @click="
                   copyTeamNames(
                     `fr-${frontierPool}-${entry.rank}`,
-                    tf('阿尔宙斯第{n}档稳过队', 'Arceus Frontier Tier {n}', { n: entry.rank }),
+                    tf('阿尔宙斯第 {n} 档配队', 'Arceus Frontier Tier {n}', { n: entry.rank }),
                     entry.ids,
                     entry.namesZh
                   )
@@ -1149,12 +1136,12 @@ function copyCustomSplit() {
                 size="md"
               />
             </div>
-          </div>
+          </details>
         </div>
       </div>
 
       <!-- 24 小时极速刷球队（4 档参考练度） -->
-      <div class="pc-panel">
+      <div class="wb-section">
         <div class="pc-section-title">
           <span>{{ t('24 小时极速刷球配队', '24h Speed-Farm Teams') }}</span>
           <div class="wb-controls">
@@ -1227,7 +1214,9 @@ function copyCustomSplit() {
           />
         </div>
 
-        <div class="pc-table-wrap" style="margin-top: 14px;">
+        <details class="wb-fold">
+          <summary>{{ t('对比各档回合数和百胜场次', 'Compare turns and battles per 100 wins') }}</summary>
+          <div class="pc-table-wrap">
           <table class="pc-table">
             <thead>
               <tr>
@@ -1252,13 +1241,13 @@ function copyCustomSplit() {
               </tr>
             </tbody>
           </table>
-        </div>
+          </div>
+        </details>
       </div>
 
-      <!-- 对策替补池 -->
-      <div class="pc-panel">
-        <div class="pc-section-title">
-          <span>{{ t('捕获战对策替补池', 'Capture Counter Substitutes') }}</span>
+      <details class="wb-fold wb-reserves">
+        <summary>{{ tf('捕获战替补（{n}）', 'Capture substitutes ({n})', { n: filteredCounters.length }) }}</summary>
+        <div class="wb-custom-actions">
           <div class="pc-seg" role="group" :aria-label="t('筛选替补池', 'Filter Substitutes')">
             <button type="button" class="pc-seg-btn" :class="{ active: counterFilter === 'all' }" @click="counterFilter = 'all'">
               {{ t('全部', 'All') }}
@@ -1284,12 +1273,12 @@ function copyCustomSplit() {
             variant="compact"
           />
         </div>
-      </div>
+      </details>
 
       <!-- 16 块石板与 17 形态速查 -->
-      <details class="pc-details">
+      <details class="wb-fold">
         <summary>
-          {{ tf('16 块石板与阿尔宙斯 17 种形态速查（地下大洞窟挖掘）', 'All 16 Plates & 17 Arceus Forms (Underground Excavation)') }}
+          {{ tf('石板与形态：地下大洞窟（{n} 块石板，{f} 种形态）', 'Underground: {n} plates and {f} Arceus forms', { n: mechanics.plateCount, f: mechanics.totalForms }) }}
         </summary>
         <p class="pc-meta" style="margin: 10px 0 12px;">
           {{
@@ -1320,22 +1309,63 @@ function copyCustomSplit() {
 .wb-wrap {
   min-width: 0;
   max-width: 100%;
+  --vp-c-brand-1: var(--accent);
+  --vp-c-brand-soft: var(--tint);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
 }
-
-.wb-rules-fold {
-  margin-bottom: 14px;
+.wb-section { padding-block: 14px 20px; }
+.wb-section + .wb-section { border-top: 2px solid var(--keyline); }
+.wb-fold {
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--keyline);
+  font-size: var(--pc-fs-sm);
+}
+.wb-fold > summary, .wb-frontier-card > summary {
+  cursor: pointer;
+  font-weight: 650;
+  line-height: 1.5;
+  padding: 9px 4px;
+}
+.wb-wrap summary::marker, .wb-wrap summary:hover { color: var(--accent); }
+.wb-fold[open] { padding-bottom: 12px; }
+.wb-balance { margin: -6px 0 10px; border-bottom: none; }
+.wb-balance > summary { color: var(--vp-c-text-2); }
+.wb-boost-label { align-self: center; padding-inline: 6px; font-weight: 600; font-size: var(--pc-fs-xs); }
+.wb-custom-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+.wb-wrap .pc-seg { flex-wrap: wrap; max-width: 100%; }
+.wb-wrap .pc-seg-btn { white-space: normal; min-width: 0; height: auto; }
+.wb-wrap .pc-btn { min-height: 34px; font-size: var(--pc-fs-xs); }
+.wb-wrap .pc-table-wrap { max-width: 100%; overflow-x: auto; }
+.wb-wrap .wb-ranking .pc-table-wrap { max-height: 62vh; overflow: auto; }
+.wb-ranking .pc-table th { position: sticky; top: 0; z-index: 1; }
+.wb-wrap :is(.wb-mini-select, .wb-mini-toggle, .wb-chip-rm) { min-height: 32px; min-width: 32px; font-size: var(--pc-fs-xs); }
+.wb-wrap :is(input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wb-wrap :is(.wb-speed-badges, .wb-custom-summary) .pc-badge {
+  color: var(--vp-c-text-1);
+  background: none;
+  border: 0;
+  padding: 0;
+  white-space: normal;
+  font-size: var(--pc-fs-sm);
+}
+.wb-wrap :is(.wb-speed-badges, .wb-custom-summary) .pc-badge:first-child {
+  font-weight: 800;
+  color: var(--accent);
+  font-size: var(--pc-fs-lg);
 }
 
 .wb-mech-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 216px), 1fr));
   gap: 10px;
   margin-bottom: 10px;
 }
 
 .wb-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 14px;
 }
@@ -1355,14 +1385,12 @@ function copyCustomSplit() {
   }
 }
 
-.wb-formula-note {
-  font-size: var(--pc-fs-xs);
-  color: var(--pc-muted);
+.wb-wrap .wb-formula-note {
+  font-size: var(--pc-fs-sm);
+  color: var(--vp-c-text-2);
   line-height: 1.6;
-  padding: 8px 11px;
-  border-radius: var(--pc-r-sm);
-  background: var(--vp-c-bg);
-  border: 1px dashed var(--pc-border);
+  margin: 8px 0;
+  max-width: 70ch;
 }
 
 .wb-formula-note strong {
@@ -1412,20 +1440,52 @@ function copyCustomSplit() {
   gap: 12px;
 }
 
-.wb-round-card,
-.wb-frontier-card {
-  padding: 12px 14px;
-  border-radius: var(--pc-r-md);
+.wb-round-card {
+  padding: 10px 14px;
   border: 1px solid var(--pc-border);
-  background: var(--vp-c-bg);
+  background: var(--pc-surface);
 }
-
-.wb-round-head {
-  display: flex;
-  flex-wrap: wrap;
+.wb-wrap .wb-frontier-list { gap: 0; }
+.wb-wrap .wb-frontier-list .wb-frontier-card {
+  border-radius: 0;
+  box-shadow: none;
+  border-bottom: 1px solid var(--pc-border);
+}
+.wb-frontier-card > summary {
+  padding: 0 12px;
+  display: grid;
+  grid-template-columns: 10px 68px 128px minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
+  gap: 5px 12px;
+  min-height: 46px;
+  list-style: none;
+}
+.wb-frontier-card > summary::-webkit-details-marker { display: none; }
+.wb-frontier-card > summary::before {
+  content: '';
+  width: 8px;
+  height: 12px;
+  background: var(--accent);
+  clip-path: polygon(0 0,50% 0,50% 25%,100% 25%,100% 75%,50% 75%,50% 100%,0 100%);
+}
+.wb-frontier-card[open] > summary::before { transform: rotate(90deg); }
+.wb-frontier-card[open] > summary, .wb-frontier-card > summary:hover { background: var(--tint); }
+.wb-tier { font-size: var(--pc-fs-sm); }
+.wb-cost { font-size: var(--pc-fs-xs); font-weight: 500; color: var(--vp-c-text-2); }
+.wb-frontier-card .wb-win { font-size: var(--pc-fs-sm); font-weight: 800; background: transparent; border: 0; padding: 0; }
+.wb-frontier-card .wb-win.pc-badge-ok { color: var(--pc-ok); }
+.wb-frontier-card .wb-win.pc-badge-warn { color: var(--pc-warn); }
+.wb-frontier-card .wb-round-head { padding-inline: 12px; padding-top: 6px; }
+.wb-frontier-card .wb-team-6 { padding: 0 10px 12px; }
+.wb-duration { color: var(--vp-c-text-2); font-size: var(--pc-fs-xs); }
+.wb-duration.at-cap { color: var(--pc-ok); font-weight: 700; }
+.wb-round-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: 8px;
+  border-bottom: 1px dashed var(--keyline);
+  padding-bottom: 7px;
   margin-bottom: 10px;
 }
 
@@ -1449,16 +1509,19 @@ function copyCustomSplit() {
   gap: 8px;
 }
 
-@media (max-width: 900px) {
-  .wb-team-6 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+@container (max-width: 680px) {
+  .wb-team-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .wb-round-card { padding: 8px; }
+  .wb-wrap .pc-seg-btn { flex: 1 1 auto; padding-inline: 6px; }
+  .wb-wrap .pc-section-title { align-items: flex-start; flex-direction: column; }
+  .wb-frontier-card > summary { grid-template-columns: 10px auto 1fr; padding: 7px; gap: 1px 10px; }
+  .wb-cost { grid-column: 2 / -1; }
+  .wb-frontier-card .wb-team-6, .wb-frontier-card .wb-round-head { padding-inline: 2px; }
+  .wb-wrap .wb-frontier-card .wb-win { text-align: end; }
 }
-
-@media (max-width: 480px) {
-  .wb-team-6 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+@container (max-width: 340px) {
+  .wb-team-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wb-round-head { grid-template-columns: 1fr; justify-items: start; }
 }
 
 .wb-empty {
@@ -1477,14 +1540,16 @@ function copyCustomSplit() {
 }
 
 .wb-custom-chips {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
   gap: 6px;
   margin-bottom: 12px;
 }
 
 .wb-custom-chip {
-  display: inline-flex;
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
   padding: 3px 7px 3px 5px;
@@ -1501,10 +1566,8 @@ function copyCustomSplit() {
 
 .wb-chip-name {
   font-weight: 600;
-  max-width: 84px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1 1 64px;
+  overflow-wrap: anywhere;
 }
 
 .wb-mini-toggle {
@@ -1654,48 +1717,59 @@ function copyCustomSplit() {
   color: var(--vp-c-brand-1);
 }
 
-/* 捕获战首领卡 */
+/* 两个阶段共用图鉴入口和首领场景 */
 .wb-boss-hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(165px, 28%);
+  align-items: center;
+  gap: 12px;
+  border-block: 1px solid var(--keyline);
+  border-radius: 6px;
+  padding: 8px 14px 8px 8px;
+  font-size: var(--pc-fs-sm);
+  line-height: 1.45;
 }
-
-.wb-boss-left {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  flex: 1 1 360px;
-  min-width: 0;
+.wb-name, .wb-result strong { font-size: var(--pc-fs-xl); line-height: 1.3; font-weight: 800; }
+.wb-result {
+  display: grid;
+  gap: 4px;
+  padding-inline-start: 10px;
+  border-inline-start: 1px dashed var(--keyline);
+  text-align: end;
+  font-size: var(--pc-fs-xs);
 }
+.wb-matchup { display: flex; gap: 2px 14px; flex-wrap: wrap; }
+.wb-result strong, .wb-matchup strong { color: var(--accent); }
 
 .wb-boss-spr-btn {
   position: relative;
   flex-shrink: 0;
-  width: 82px;
-  height: 82px;
+  width: 146px;
+  height: 104px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--pc-r-md);
-  border: 1px solid var(--pc-border);
-  background: var(--vp-c-bg);
+  border-radius: 4px;
+  background: var(--atlas-places) 60% calc(var(--entry) * 100% / 12) / auto 1300% no-repeat;
+  image-rendering: pixelated;
   cursor: pointer;
 }
-
+.wb-boss-spr-btn:hover { box-shadow: 0 0 0 2px var(--accent); }
 .wb-boss-spr-btn img {
+  filter: drop-shadow(0 2px 0 var(--stamp)) drop-shadow(0 -1px 0 white);
   image-rendering: pixelated;
   object-fit: contain;
 }
 
 .wb-dex-dot {
   position: absolute;
-  right: 4px;
-  top: 4px;
-  font-size: 11px;
-  color: var(--pc-muted);
+  bottom: 3px;
+  right: 3px;
+  padding: 0 4px;
+  background: var(--pc-surface);
+  color: var(--accent);
+  font-weight: 700;
+  border-radius: 3px;
 }
 
 .wb-boss-meta {
@@ -1710,7 +1784,7 @@ function copyCustomSplit() {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: var(--pc-fs-lg);
+  font-size: var(--pc-fs-sm);
 }
 
 .wb-type-pill {
@@ -1746,17 +1820,27 @@ function copyCustomSplit() {
   font-weight: 700;
 }
 
-.wb-cap-kpis {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(120px, 1fr));
-  gap: 8px;
-  flex: 1 1 360px;
-}
-
-@media (max-width: 640px) {
-  .wb-cap-kpis {
-    grid-template-columns: 1fr;
+@container (max-width: 680px) {
+  .wb-boss-hero { grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding: 8px; }
+  .wb-boss-spr-btn { width: 90px; height: 84px; }
+  .wb-boss-spr-btn img { width: 80px; height: 80px; }
+  .wb-result {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    border-inline-start: none;
+    border-top: 1px dashed var(--keyline);
+    padding: 6px 0 0;
+    text-align: start;
   }
+  .wb-result span:last-child { flex-basis: 100%; }
+  .wb-wrap .wb-plates-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 228px), 1fr)); }
+  .wb-plate-card { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wb-wrap :is(button, summary) { transition: none; }
 }
 
 .wb-row-active {
@@ -1765,7 +1849,7 @@ function copyCustomSplit() {
 
 .wb-counter-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 216px), 1fr));
   gap: 8px;
 }
 
@@ -1783,7 +1867,7 @@ function copyCustomSplit() {
 
 .wb-plates-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 216px), 1fr));
   gap: 8px;
 }
 

@@ -160,7 +160,7 @@ function solveBlocBossTop20(g, bbData, pokedexTasteMap) {
       teams.push(ids);
     };
 
-    const seed = boss.legendTeam?.ids;
+    const seed = boss.plans.r5.ids;
     if (seed?.length === 10) push(seed);
     const greedy = (skip = new Set()) => {
       const arr = [];

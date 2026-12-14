@@ -1,0 +1,306 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import rawData from '../../data/underground-daily-batches.json';
+import pokemonIndex from '../../data/pokemon-index.json';
+import loadouts from '../../data/underground-daily-loadouts.json';
+import { pokemonSpriteUrl } from '../utils/sprite';
+import { useLocale } from '../utils/i18n';
+import { useDomainI18n } from '../utils/domainI18n';
+
+type ProfileKey = 'fourWaves' | 'allRobust';
+type Team = { id: string; key: string; ids: number[]; bodyIds: number[]; names: string[]; namesEn?: string[]; fromFloor: number; holdout: { meanEq: number; meanMin: number; meanFloor: number; runs: number } };
+type Route = { missing: string[]; waves: string[][]; observedMaxWallMin?: number };
+type Profile = { q: number[]; teams: Team[]; routes: Route[]; holdout: { runs: number; meanEq: number; meanWallMin: number; maxWallMin: number; scenarioCount?: number; atOrOver24h?: number } };
+const data = rawData as unknown as { schema: number; gameVersion: string; build: string; themeKeys: string[]; defaultProfile: ProfileKey; profiles: Record<ProfileKey, Profile>; certificate?: { trainingHash?: string }; limits: { slots: number; maxTrips: number; fromFloor: number; endMarginMin: number; launchMin: number; claimMin: number }; comparison: { meanDelta: number; ci95: number[]; pairs: number } };
+const { t, tf, pokeName, isEn } = useLocale();
+const { trUgTheme, trFlavor } = useDomainI18n();
+const byTheme: Record<string, string> = { flooded: '淹没洞窟', volcanic: '熔岩洞窟', crystal: '结晶洞窟', dark: '幽暗洞窟', ancient: '远古洞窟', galleries: '普通坑道' };
+const themeName = (key: string) => trUgTheme(byTheme[key] || key);
+const num = (n: number) => Math.round(n).toLocaleString(isEn.value ? 'en-US' : 'zh-CN');
+const signed = (n: number) => n > 0 ? '+' + num(n) : num(n);
+const minutes = (n: number) => {
+  const m = Math.ceil(n);
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (!h) return tf('{m} 分钟', '{m} min', { m });
+  return tf('{h} 小时 {m} 分', '{h}h {m}m', { h, m: String(r).padStart(2, '0') });
+};
+const memberLoadouts = loadouts.members as Record<string, { shiny: boolean; flavor: string | null; hate: string | null }>;
+const absoluteFloor = (floor: number) => floor.toLocaleString(isEn.value ? 'en-US' : 'zh-CN', {maximumFractionDigits: 1});
+const dexById = pokemonIndex as Record<string, { num: number }>;
+const memberSprite = (id: number) => pokemonSpriteUrl(id, dexById[String(id)]?.num);
+const localizedName = (team: Team, i: number) => pokeName(team.ids[i], isEn.value && team.namesEn?.[i] ? team.namesEn[i] : team.names[i]?.replace(/（Primo）/g, '（原始回归）').replace(/Méga/g, '超级'));
+const picked = ref<string[]>([]);
+const confirmed = ref(false);
+const profileKey = ref<ProfileKey>(data.defaultProfile);
+const currentWave = ref(0);
+const waveHeading = ref<HTMLElement | null>(null);
+const editStart = ref(false);
+const profile = computed(() => data.profiles[profileKey.value]);
+const unionRoster = new Set(Object.values(data.profiles).flatMap(p => p.teams.flatMap(t => t.bodyIds))).size;
+function waveRange(key: ProfileKey) {
+  const counts = data.profiles[key].routes.map(r => r.waves.length);
+  const first = Math.min(...counts), last = Math.max(...counts);
+  return first === last ? String(first) : `${first}–${last}`;
+}
+const route = computed(() => {
+  if (!confirmed.value || picked.value.length !== data.limits.slots) return undefined;
+  const missing = data.themeKeys.filter(key => !picked.value.includes(key));
+  return profile.value.routes.find(r => r.missing.length === missing.length && missing.every(key => r.missing.includes(key)));
+});
+const waves = computed(() => route.value?.waves.map(w => w.map(id => profile.value.teams.find(team => team.id === id)).filter((team): team is Team => Boolean(team))) || []);
+const recorded = computed(() => waves.value.slice(0, currentWave.value).reduce((n, w) => n + w.length, 0));
+const ready = ref(false);
+const storageKey = 'pc-guide:underground-batches:' + data.schema + ':' + data.build + ':' + (data.certificate?.trainingHash || 'base');
+const dayOf = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const day = ref('');
+onMounted(() => {
+  day.value = dayOf();
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+    if (saved?.day === day.value) {
+      if (saved.profileKey === 'allRobust' || saved.profileKey === 'fourWaves') profileKey.value = saved.profileKey;
+      picked.value = [...new Set<string>((Array.isArray(saved.picked) ? saved.picked : []).filter((v: string) => data.themeKeys.includes(v)))].slice(0, data.limits.slots);
+      confirmed.value = Boolean(saved.confirmed) && picked.value.length === data.limits.slots;
+      currentWave.value = Math.min(waves.value.length, Math.max(0, Number.isInteger(saved.currentWave) ? saved.currentWave : 0));
+    }
+  } catch { /* storage unavailable */ }
+  ready.value = true;
+});
+watch([picked, confirmed, profileKey, currentWave], () => {
+  if (!ready.value) return;
+  try { localStorage.setItem(storageKey, JSON.stringify({ day: day.value, picked: picked.value, confirmed: confirmed.value, profileKey: profileKey.value, currentWave: currentWave.value })); } catch { /* optional history */ }
+}, { deep: true });
+function toggleTheme(key: string) {
+  if (confirmed.value || currentWave.value) return;
+  if (picked.value.includes(key)) picked.value = picked.value.filter(k => k !== key);
+  else if (picked.value.length < data.limits.slots) picked.value = [...picked.value, key];
+}
+function selectProfile(key: ProfileKey) {
+  if (!confirmed.value) profileKey.value = key;
+}
+function focusWave() {
+  nextTick(() => waveHeading.value?.focus());
+}
+function advance() {
+  finishWave(currentWave.value);
+  focusWave();
+}
+function undo() {
+  currentWave.value--;
+  focusWave();
+}
+function confirmStart() {
+  if (picked.value.length !== data.limits.slots) return;
+  if (day.value !== dayOf()) day.value = dayOf();
+  confirmed.value = true;
+  editStart.value = false;
+  focusWave();
+}
+function resetStart() {
+  confirmed.value = false;
+  picked.value = [];
+  currentWave.value = 0;
+  day.value = dayOf();
+  editStart.value = false;
+}
+function finishWave(index: number) {
+  if (index === currentWave.value && day.value === dayOf()) currentWave.value++;
+  else if (day.value !== dayOf()) editStart.value = true;
+}
+</script>
+
+<template>
+  <section class="ud-routing" :aria-label="t('地下通道日常派队', 'Underground daily dispatch')">
+    <div v-if="!confirmed" class="ud-selector">
+      <div class="ud-head">
+        <h3>{{ t('选出游戏首屏的 4 个洞', 'Select the four caves on your first screen') }}</h3>
+        <span class="ud-count" aria-live="polite">{{ picked.length }} / {{ data.limits.slots }}</span>
+      </div>
+      <p>{{ tf('仅适用于满配 Lv{level}、R{rank}，已解锁 {floor} 层起点。{slots} 个槽位须全空，今天还剩 {n} 趟。按洞名选，顺序不限。', 'Requires maxed Lv{level} R{rank} teams, a {floor}F start, {slots} idle slots and {n} trips left today. Pick caves in any order.', { level: loadouts.level, rank: loadouts.rank, floor: data.limits.fromFloor, slots: data.limits.slots, n: data.limits.maxTrips }) }}</p>
+      <div class="ud-caves" role="group" :aria-label="t('首屏洞窟', 'First-screen caves')">
+        <button v-for="key in data.themeKeys" :key="key" type="button" :aria-pressed="picked.includes(key)" :class="{ 'ud-selected': picked.includes(key) }" :disabled="!picked.includes(key) && picked.length === data.limits.slots" @click="toggleTheme(key)">
+          <span aria-hidden="true">{{ picked.includes(key) ? '✓' : '○' }}</span> {{ themeName(key) }}
+        </button>
+      </div>
+      <div class="ud-head">
+        <strong>{{ t('选择派队方案', 'Choose a dispatch plan') }}</strong>
+        <span>{{ tf('自然结束的平均耗时和碎片等值 · v{v}', 'Average time and shard value at natural finish · v{v}', { v: data.gameVersion }) }}</span>
+      </div>
+      <div class="ud-profiles" role="group" :aria-label="t('派队方案', 'Dispatch profile')">
+        <button v-for="key in (['allRobust', 'fourWaves'] as const)" :key="key" type="button" :aria-pressed="profileKey === key" :class="{ 'ud-selected': profileKey === key }" @click="selectProfile(key)">
+          <strong>{{ key === 'allRobust' ? tf('收益优先 · {w} 波', 'Higher yield · {w} waves', { w: waveRange(key) }) : tf('省时 · {w} 波', 'Faster · {w} waves', { w: waveRange(key) }) }}</strong>
+          <span>{{ minutes(data.profiles[key].holdout.meanWallMin) }}</span>
+          <span>{{ tf('{n} 碎片等值', '{n} shard equivalents', { n: num(data.profiles[key].holdout.meanEq) }) }}</span>
+        </button>
+      </div>
+      <div class="ud-actions">
+        <button class="ud-primary" type="button" :disabled="picked.length !== data.limits.slots" @click="confirmStart">{{ t('查看第 1 波怎么派', 'Show wave 1') }}</button>
+        <small v-if="picked.length < data.limits.slots">{{ tf('还需选 {n} 个洞', 'Select {n} more', { n: data.limits.slots - picked.length }) }}</small>
+      </div>
+    </div>
+
+    <div v-if="route && waves.length" class="ud-result">
+      <div class="ud-head ud-progress">
+        <strong>{{ profileKey === 'allRobust' ? t('收益优先', 'Higher yield') : t('省时方案', 'Faster plan') }}</strong>
+        <span aria-live="polite">{{ tf('已领 {r}/{n} 趟 · 共 {w} 波', '{r}/{n} trips collected · {w} waves', { r: recorded, n: data.limits.maxTrips, w: waves.length }) }}</span>
+      </div>
+      <div class="ud-track" aria-hidden="true">
+        <span v-for="(wave, i) in waves" :key="i" :style="{ flexGrow: wave.length }"
+          :class="{ recorded: i < currentWave, current: i === currentWave }" />
+      </div>
+      <div v-if="currentWave < waves.length" class="ud-wave" :key="currentWave">
+        <div class="ud-head">
+          <h3 ref="waveHeading" tabindex="-1">{{ tf('现在派 · 第 {n} 波', 'Dispatch now · wave {n}', { n: currentWave + 1 }) }}</h3>
+          <span class="ud-count">{{ tf('满配 Lv{level} · R{rank} · {n} 趟 · {f} 层起', 'Maxed Lv{level} · R{rank} · {n} trips from {f}F', { level: loadouts.level, rank: loadouts.rank, n: waves[currentWave].length, f: data.limits.fromFloor }) }}</span>
+        </div>
+        <p class="ud-rule">{{ t('找齐本波指定洞窟再派，等整波自然结束后一起领取。', 'Wait for all listed caves. Let the whole wave finish naturally, then collect together.') }}</p>
+        <div class="ud-team-grid">
+          <article v-for="team in waves[currentWave]" :key="team.id" class="ud-team">
+            <h4>{{ themeName(team.key) }} <small>{{ tf('{id} 队', 'Team {id}', { id: team.id }) }}</small></h4>
+            <p class="ud-team-floor">{{ tf('平均到达 {f} 层，用时 {time}', 'Average {f}F in {time}', { f: absoluteFloor(team.holdout.meanFloor), time: minutes(team.holdout.meanMin) }) }}</p>
+            <ol class="ud-members" :aria-label="t('按出场顺序', 'Send in this order')">
+              <li v-for="(id, i) in team.ids" :key="id"><span class="ud-order" aria-hidden="true">{{ i + 1 }}</span>
+                <img class="ud-member-sprite" :src="memberSprite(id)" alt="" width="46" height="46" decoding="async">
+                <div class="ud-member-info">
+                  <strong>{{ localizedName(team, i) }}</strong>
+                  <span v-if="memberLoadouts[id]" class="ud-build">
+                    <span :class="{ 'ud-shiny': memberLoadouts[id].shiny }">{{ memberLoadouts[id].shiny ? t('异色', 'Shiny') : t('普通色', 'Standard') }}</span>
+                    <span>{{ memberLoadouts[id].flavor ? tf('{flavor} +20%', '{flavor} +20%', { flavor: trFlavor(memberLoadouts[id].flavor ?? '') }) : t('无口味', 'No flavor') }}</span>
+                    <span v-if="memberLoadouts[id].hate">{{ tf('厌恶{flavor}', 'Dislikes {flavor}', { flavor: trFlavor(memberLoadouts[id].hate ?? '') }) }}</span>
+                    <span>{{ tf('进阶 R{rank}', 'Rank R{rank}', { rank: loadouts.rank }) }}</span>
+                  </span>
+                </div>
+              </li>
+            </ol>
+          </article>
+        </div>
+        <p class="ud-warning" role="note">{{ t('缺洞先别派。少派一队就结算，会改变下一波的洞窟，可能凑不满 10 趟。', 'Missing a cave? Wait. Collecting a partial wave can change the next caves and leave you short of ten trips.') }}</p>
+        <div class="ud-actions">
+          <button class="ud-primary" type="button" @click="advance">{{ currentWave + 1 === waves.length ? t('本波领完，完成今日 10 趟', 'Wave collected: finish all ten trips') : t('本波全部领完，查看下一波', 'Wave collected: show next wave') }}</button>
+        </div>
+      </div>
+      <div v-else class="ud-wave"><h3 ref="waveHeading" tabindex="-1">{{ t('今日 10 趟已全部记录', 'All ten trips recorded') }}</h3></div>
+      <div class="ud-actions ud-utilities">
+        <button v-if="currentWave" type="button" @click="undo">{{ t('撤销上一波记录', 'Undo last wave record') }}</button>
+        <button v-if="!editStart" type="button" @click="editStart = true">{{ t('清除本页记录', 'Clear this page’s record') }}</button>
+      </div>
+      <div v-if="editStart" class="ud-reset">
+        <p>{{ t('清除记录不会退回游戏次数。只有四槽全空且还剩 10 趟时才重开。', 'Clearing only affects this page. Restart only with four idle slots and ten trips left.') }}</p>
+        <div class="ud-actions"><button type="button" @click="resetStart">{{ t('确认清除', 'Clear record') }}</button><button type="button" @click="editStart = false">{{ t('取消', 'Cancel') }}</button></div>
+      </div>
+    </div>
+    <p v-else-if="confirmed" role="alert">{{ t('没有匹配的已验证方案，请检查首屏洞窟。', 'No verified plan matches this opening; check the cave themes.') }} <button type="button" @click="resetStart">{{ t('重新选择', 'Choose again') }}</button></p>
+
+    <div class="ud-supplement">
+      <details v-if="route && waves.length">
+        <summary>{{ t('查看今天的全部波次', 'See all waves for today') }}</summary>
+        <p>{{ tf('首屏洞窟：{names}', 'Opening caves: {names}', { names: picked.map(themeName).join(isEn ? ', ' : '、') }) }}</p>
+        <ol class="ud-overview">
+          <li v-for="(wave, i) in waves" :key="i" :aria-current="i === currentWave ? 'step' : undefined">
+            <strong>{{ tf('第 {n} 波', 'Wave {n}', { n: i + 1 }) }}</strong>
+            <span>{{ wave.map(team => `${team.id} · ${themeName(team.key)}`).join(isEn ? ', ' : '、') }}</span>
+            <span>{{ i < currentWave ? t('已记录', 'Recorded') : i === currentWave ? t('当前波次', 'Current wave') : t('待记录', 'Not recorded') }}</span>
+          </li>
+        </ol>
+      </details>
+      <details>
+        <summary>{{ t('提前备队：10 队、30 只', 'Prepare all ten teams: 30 Pokémon') }}</summary>
+        <ul><li v-for="team in profile.teams" :key="team.id"><strong>{{ team.id }} · {{ themeName(team.key) }}</strong>：{{ team.ids.map((_, i) => localizedName(team, i)).join(isEn ? ', ' : '、') }}</li></ul>
+        <p>{{ tf('每套只需 30 只，跨日两套换着用则共备 {n} 只。队号不能跨方案混用。', 'Either plan needs 30 Pokémon; prepare {n} to switch plans on different days. Team letters don’t carry over.', { n: unionRoster }) }}</p>
+      </details>
+      <details>
+        <summary>{{ t('收益、耗时与样本对比', 'Compare yield, time and samples') }}</summary>
+        <p>{{ tf('收益优先平均 {a}，省时平均 {b}（碎片等值）。{n} 对独立样本中平均差 {d}，95% 区间 {lo} 至 {hi}。', 'Higher yield averaged {a}; faster averaged {b} (shard equivalents). Across {n} independent pairs the average gap was {d} (95% interval: {lo} to {hi}).', { a: num(data.profiles.allRobust.holdout.meanEq), b: num(data.profiles.fourWaves.holdout.meanEq), n: data.comparison.pairs, d: signed(data.comparison.meanDelta), lo: signed(data.comparison.ci95[0]), hi: signed(data.comparison.ci95[1]) }) }}</p>
+        <p>{{ t('按波次计时：一波的耗时取这波最慢的一队，然后把各波耗时相加，不是把十队用时相加。', 'Elapsed run time is the sum of the longest trip in each wave, not the sum of all ten trips.') }}</p>
+        <p>{{ tf('自然结束样本：平均 {avg}，观测最长 {max}（非保证上限）。各首屏等权；不计人工操作、离线等待。', 'Natural-finish samples averaged {avg}; longest observed was {max} (not a guaranteed cap). Openings are weighted equally; manual delays and time away are excluded.', { avg: minutes(profile.holdout.meanWallMin), max: minutes(profile.holdout.maxWallMin) }) }}</p>
+        <p v-if="profile.holdout.scenarioCount != null && profile.holdout.atOrOver24h != null">{{ tf('自然结束模拟中，{n} 个首屏×样本组合有 {k} 个达到或超过 24 小时。实际能用多久，还取决于离巴黎重置有多久。', 'In {n} natural-finish opening and sample combinations, {k} reached or exceeded 24 hours. Actual time available also depends on how soon the Paris reset occurs.', { n: profile.holdout.scenarioCount, k: profile.holdout.atOrOver24h }) }}</p>
+        <p v-if="route?.observedMaxWallMin != null">{{ tf('当前首屏的自然结束样本，观测最长 {w}。', 'For your opening, the longest natural-finish sample was {w}.', { w: minutes(route.observedMaxWallMin) }) }}</p>
+      </details>
+      <details>
+        <summary>{{ t('临近巴黎午夜时，如何安排召回和领取', 'Recall and collection before the Paris reset') }}</summary>
+        <p>{{ tf('必须卡点时：取巴黎午夜和今日首发后 24 小时中较早的时刻，再提前 {reserve} 分钟作为完成线。每波从首发时重新计算：剩余分钟 ÷ 剩余波数（含当前波，向下取整），再减 {claim} 分钟，就是本波从首发起的应急等待时长。', 'For a strict deadline, use the earlier of Paris midnight and 24 hours after today’s first dispatch, then reserve {reserve} minutes. At the start of each wave, divide whole remaining minutes by the number of waves left, including this one. Round down and subtract {claim} minutes for collection to find this wave’s emergency wait time.', { reserve: data.limits.endMarginMin, claim: data.limits.claimMin }) }}</p>
+        <p>{{ tf('本波须在 {launch} 分钟内派齐；等到应急时刻仍未结束的队才召回，{claim} 分钟内领完。如果每波分不到至少 {min} 分钟，就不要指望打满十趟。', 'Dispatch the whole wave within {launch} minute. At the emergency cutoff, recall only unfinished trips and collect within {claim} minutes. If there are fewer than {min} minutes per remaining wave, don’t count on completing ten trips.', { launch: data.limits.launchMin, claim: data.limits.claimMin, min: data.limits.launchMin + data.limits.claimMin + 1 }) }}</p>
+      </details>
+      <details>
+        <summary>{{ t('满配条件、版本和估算方法', 'Build requirements, version and estimates') }}</summary>
+        <p>{{ tf('满配预计到达层数是从 {f} 层出发、自然结束时的绝对层数，为独立样本平均，不是最高纪录。模拟采用满区域异色图鉴加成，和单只异色状态是两回事。', 'Expected floor is the absolute floor reached naturally from {f}F, averaged over independent samples, not a record. The maxed regional shiny-dex bonus is separate from each Pokémon’s shiny status.', { f: data.limits.fromFloor }) }}</p>
+        <p>{{ tf('适用 v{v} · {b}：已解锁 150 层起点，满配 R5。24 小时从现在算，并不等于今天剩余时间；如果离巴黎午夜更近，按离重置剩余的时间留足余量。页面手动记进度，不读取存档。', 'Applies to v{v} · {b}, with 150F unlocked and maxed R5 teams. Twenty-four hours is not necessarily time left today; if Paris midnight comes sooner, use that earlier deadline and leave a buffer. This page tracks manually; it does not read your save.', { v: data.gameVersion, b: data.build }) }}</p>
+        <p>{{ t('按洞名找槽，不按槽号。没派的槽不影响本波。晶洞按参考价折算；石板集齐后仍占权重、可能空抽。收益不是实领碎片；最优仅限已测候选。', 'Match by cave, not slot number. Unused slots do not matter. Geodes use reference values; completed Plates retain draw weight and can yield nothing. Estimates are not actual shards. Optimality is limited to tested candidates.') }}</p>
+      </details>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.ud-routing {
+  container: dispatch / inline-size;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ud-routing h3, .ud-routing h4 { margin: 0 !important; color: var(--vp-c-text-1); font-size: 17px !important; line-height: 1.4; }
+.ud-routing h3 { scroll-margin-top: 128px; }
+.ud-routing p { margin: 8px 0; line-height: 1.6; }
+.ud-head, .ud-actions, .ud-team h4, .ud-build { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.ud-head, .ud-team h4 { justify-content: space-between; }
+.ud-head span, .ud-team h4 small, .ud-build, .ud-actions small, .ud-profiles span { font-size: 13px; color: var(--vp-c-text-2); }
+.ud-head .ud-count, .ud-build .ud-shiny, .ud-progress strong { color: var(--accent); font-weight: 700; }
+.ud-routing button {
+  padding: 8px 12px;
+  min-height: 42px;
+  border: 1px solid var(--keyline);
+  border-radius: 5px;
+  background: var(--pc-surface);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.ud-routing button:hover:not(:disabled) { border-color: var(--accent); }
+.ud-routing .ud-selected { background: var(--tint); border-color: var(--accent); color: var(--accent); font-weight: 700; box-shadow: inset 0 -3px var(--accent); }
+.ud-routing .ud-primary { background: var(--ink); color: white; box-shadow: inset 0 -3px var(--stamp); border-color: var(--ink); font-weight: 700; }
+.ud-routing button:disabled { opacity: .55; cursor: not-allowed; }
+.ud-caves, .ud-profiles, .ud-team-grid { display: grid; gap: 8px; margin: 12px 0 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ud-caves { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ud-profiles button { display: grid; align-content: start; gap: 2px; text-align: left; padding-block: 12px; }
+.ud-profiles span { font-weight: 500; }
+.ud-progress { border-bottom: 1px dashed var(--keyline); padding-bottom: 6px; }
+.ud-track { display: flex; gap: 4px; margin: 8px 0 16px; }
+.ud-track span { flex-basis: 0; height: 7px; background: var(--keyline); }
+.ud-track .recorded { background: var(--accent); }
+.ud-track .current { background: var(--tint); box-shadow: inset 0 0 0 2px var(--accent); }
+.ud-rule { color: var(--vp-c-text-2); }
+.ud-team-grid { gap: 14px 18px; }
+.ud-team:only-child { grid-column: 1 / -1; }
+.ud-team h4 { background: var(--tint); padding: 8px 10px; border-left: 4px solid var(--accent); color: var(--accent); }
+.ud-team-floor { padding-inline: 8px; }
+.ud-team .ud-members, .ud-overview { margin: 6px 0; padding: 0; list-style: none; }
+.ud-members li, .ud-overview li { display: grid; align-items: center; gap: 8px; margin: 0; line-height: 1.45; padding: 6px 4px; border-bottom: 1px dashed var(--keyline); }
+.ud-members li { grid-template-columns: 1.4rem 46px minmax(0, 1fr); }
+.ud-member-sprite { width: 46px; height: 46px; object-fit: contain; image-rendering: pixelated; }
+.ud-order { color: white; font-size: 13px; font-weight: 800; background: var(--ink); border-radius: 3px; text-align: center; }
+.ud-build { gap: 2px 8px; }
+.ud-warning { color: var(--pc-warn); font-weight: 650; }
+.ud-actions { margin: 12px 0; }
+.ud-utilities button { min-height: 38px; font-size: 13px; }
+.ud-reset { border-top: 1px solid var(--keyline); }
+.ud-supplement { margin-top: 18px; color: var(--vp-c-text-2); }
+.ud-supplement details { border-top: 1px solid var(--keyline); padding: 10px 4px; }
+.ud-supplement summary { color: var(--vp-c-text-1); cursor: pointer; font-weight: 650; }
+.ud-supplement summary::marker { color: var(--accent); }
+.ud-supplement ul { padding-inline-start: 18px; }
+.ud-overview li { grid-template-columns: auto minmax(0, 1fr) auto; }
+.ud-overview [aria-current] { background: var(--tint); color: var(--accent); }
+@container dispatch (max-width: 620px) {
+  .ud-caves { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ud-team-grid { grid-template-columns: 1fr; }
+  .ud-caves button { padding-inline: 5px; }
+  .ud-routing .ud-primary { width: 100%; }
+  .ud-overview li { grid-template-columns: minmax(0, 1fr) auto; }
+  .ud-overview li span:first-of-type { grid-area: 2 / 1 / 3 / -1; }
+}
+@container dispatch (max-width: 330px) {
+  .ud-profiles { grid-template-columns: 1fr; }
+}
+</style>

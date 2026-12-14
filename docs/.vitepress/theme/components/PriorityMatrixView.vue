@@ -23,7 +23,7 @@ import { useDomainI18n } from '../utils/domainI18n';
 import PokemonSlot from './PokemonSlot.vue';
 
 const { t, tf, isEn, pokeName, typeName } = useLocale();
-const { trTasteExpr, trGemTier } = useDomainI18n();
+const { trTasteExpr, trGemTier, trTerm } = useDomainI18n();
 
 export type PrioritySystemKey = 'shiny' | 'taste' | 'rank';
 
@@ -344,6 +344,13 @@ function primaryScoreText(item: PriorityItem): string {
   return String(Math.round(val));
 }
 
+function breedingSource(item: PriorityItem) {
+  if (item.breedKind === 'no-egg') return t('不可生蛋，野外刷异色', 'Wild shiny only, no eggs');
+  if (item.breedKind === 'fossil') return t('化石复活或孵蛋', 'Fossil revival or breeding');
+  if (!item.breedLabel) return '';
+  return t(item.breedLabel, `Hatch ${trTerm(item.breedLabel.replace(/孵蛋$/, ''))}`);
+}
+
 function scoreBarColor(score: number): string {
   if (score >= 85) return 'var(--pc-ok)';
   if (score >= 60) return '#2563eb';
@@ -355,7 +362,11 @@ function scoreBarColor(score: number): string {
 <template>
   <div class="pm-wrap">
     <!-- 进阶优先阶数切换（R0->R1 全图 / R1->R2..R4->R5 仅最优阵容登场宝可梦） -->
-    <div v-if="props.system === 'rank'" class="pc-panel pm-bar-panel">
+    <div v-if="props.system === 'rank'" class="pm-bar-panel">
+      <div class="pm-stage">
+        <strong>{{ activeRankStageMeta.step }} · {{ activeRankStageMeta.gems }} {{ t('颗宝石', activeRankStageMeta.gems === 1 ? 'gem' : 'gems') }}</strong>
+        <span>{{ rankStage === 'r0' ? t('全图候选', 'Full pool') : t('仅含最优阵容中出场的宝可梦', 'Only Pokémon used on optimal teams') }}</span>
+      </div>
       <div class="pm-toolbar">
         <div class="pm-ctrl-group">
           <div class="pc-tabs" role="tablist" :aria-label="t('切换升阶阶段', 'Select Rank Step')">
@@ -377,19 +388,8 @@ function scoreBarColor(score: number): string {
     </div>
 
     <!-- 二维图坐标范围与图例条 -->
-    <div v-if="dim === 'combo'" class="pc-panel pm-bar-panel">
+    <div v-if="dim === 'combo' && props.system === 'rank'" class="pm-bar-panel">
       <div class="pm-toolbar">
-        <div class="pm-ctrl-group">
-          <div class="pc-tabs" role="tablist" :aria-label="t('切换坐标范围', 'Switch plot range')">
-            <button type="button" class="pc-tab" :class="{ active: zoomMode === 'full' }" @click="zoomMode = 'full'">
-              {{ t('0~100 全图', '0–100 Full') }}
-            </button>
-            <button type="button" class="pc-tab" :class="{ active: zoomMode === 'focus' }" @click="zoomMode = 'focus'">
-              {{ t('聚焦分布区', 'Zoom Cluster') }}
-            </button>
-          </div>
-        </div>
-
         <div v-if="props.system === 'rank'" class="pm-ctrl-group">
           <div class="pc-tabs" role="tablist" :aria-label="t('是否计入宝石造价', 'Toggle Rank-Up cost factor')">
             <button
@@ -407,21 +407,11 @@ function scoreBarColor(score: number): string {
           </div>
         </div>
 
-        <div class="pm-legend">
-          <template v-if="props.system === 'shiny'">
-            <span class="pm-leg-item"><i class="pm-dot ring-nonleg" />{{ t('可孵蛋', 'Breedable') }}</span>
-            <span class="pm-leg-item"><i class="pm-dot ring-warn" />{{ t('不可生蛋', 'Unbreedable') }}</span>
-          </template>
-          <template v-else>
-            <span class="pm-leg-item"><i class="pm-dot ring-leg" />{{ t('传说 / 幻兽', 'Legendary / Mythical') }}</span>
-            <span class="pm-leg-item"><i class="pm-dot ring-nonleg" />{{ t('非传说', 'Non-Legendary') }}</span>
-          </template>
-        </div>
       </div>
     </div>
 
     <!-- 单维度细分切换 -->
-    <div v-else class="pc-panel pm-bar-panel">
+    <div v-else-if="dim !== 'combo'" class="pm-bar-panel">
       <div class="pm-toolbar">
         <div class="pm-ctrl-group">
           <div
@@ -483,7 +473,30 @@ function scoreBarColor(score: number): string {
     </div>
 
     <!-- 1. 二维象限纯图标散点图（点击图标直接跳转图鉴） -->
-    <section v-if="dim === 'combo'" class="pc-panel pm-chart-panel" :aria-label="t('终局与资源二维分布图', 'Endgame vs Resource 2D scatter plot')">
+    <details v-if="dim === 'combo' && topSlice.length" class="pm-chart-panel">
+      <summary>{{ t('终局与资源分布', 'Endgame vs. resources') }}</summary>
+      <div class="pm-toolbar">
+        <div class="pm-ctrl-group">
+          <div class="pc-tabs" role="tablist" :aria-label="t('切换坐标范围', 'Switch plot range')">
+            <button type="button" class="pc-tab" :class="{ active: zoomMode === 'full' }" role="tab" :aria-selected="zoomMode === 'full'" @click="zoomMode = 'full'">
+              {{ t('0~100 全图', '0–100 Full') }}
+            </button>
+            <button type="button" class="pc-tab" :class="{ active: zoomMode === 'focus' }" role="tab" :aria-selected="zoomMode === 'focus'" @click="zoomMode = 'focus'">
+              {{ t('聚焦分布区', 'Zoom Cluster') }}
+            </button>
+          </div>
+        </div>
+        <div class="pm-legend">
+          <template v-if="props.system === 'shiny'">
+            <span class="pm-leg-item"><i class="pm-dot ring-nonleg" />{{ t('可孵蛋', 'Breedable') }}</span>
+            <span class="pm-leg-item"><i class="pm-dot ring-warn" />{{ t('不可生蛋', 'Unbreedable') }}</span>
+          </template>
+          <template v-else>
+            <span class="pm-leg-item"><i class="pm-dot ring-leg" />{{ t('传说 / 幻兽', 'Legendary / Mythical') }}</span>
+            <span class="pm-leg-item"><i class="pm-dot ring-nonleg" />{{ t('非传说', 'Non-Legendary') }}</span>
+          </template>
+        </div>
+      </div>
       <div class="pm-plot-shell">
         <div class="pm-plot-canvas" :style="{ aspectRatio: `${PLOT_W} / ${PLOT_H}` }">
           <svg
@@ -645,10 +658,14 @@ function scoreBarColor(score: number): string {
           </div>
         </div>
       </div>
-    </section>
+    </details>
 
-    <!-- 2. 榜单列表（选什么维度就按什么维度排序并展示对应分数） -->
-    <section class="pc-panel pm-list-panel" :aria-label="t('优先养成排行榜', 'Priority Leaderboard')">
+    <section class="pm-list-panel" :aria-label="t('优先养成排行榜', 'Priority Leaderboard')">
+      <div class="pm-stage" aria-live="polite">
+        <strong>{{ primaryLabel() }} · {{ tf('显示 {n} / {total} 只', 'Showing {n} of {total}', { n: topSlice.length, total: sortedItems.length }) }}</strong>
+        <span v-if="useTieRanks">{{ t('分数保留一位小数，同分并列', 'Ties use scores rounded to one decimal place') }}</span>
+      </div>
+      <div v-if="!topSlice.length" class="pc-empty">{{ t('当前条件下没有排名数据。', 'No rankings for these settings.') }}</div>
       <div class="pm-rows">
         <div
           v-for="(item, idx) in topSlice"
@@ -680,19 +697,17 @@ function scoreBarColor(score: number): string {
                   {{ typeName(item.types[ti], tz) }}
                 </span>
               </div>
-              <div v-if="props.system !== 'shiny'" class="pm-row-sub">
-                <template v-if="props.system === 'taste'">
+              <div class="pm-row-sub">
+                <span v-if="props.system === 'shiny'">{{ breedingSource(item) }}</span>
+                <template v-else-if="props.system === 'taste'">
                   <span>{{ trTasteExpr(item.tasteMain) }}</span>
                 </template>
                 <template v-else>
-                  <span v-if="activeRankStageMeta.gems === 1">
-                    {{ tf('{tier}档({price}碎片)', 'Tier {tier} ({price} Shards)', { tier: trGemTier(item.gemTierZh || ''), price: item.shardPrice ?? 0 }) }}
+                  <span v-if="item.shardPrice != null">
+                    {{ trGemTier(item.gemTierZh || '') }} · {{ item.shardPrice }} × {{ activeRankStageMeta.gems }} {{ t('碎片', 'shards') }}
                   </span>
-                  <span v-else>
-                    {{ tf('{tier}档({price}碎片×{g})', 'Tier {tier} ({price}×{g} Shards)', { tier: trGemTier(item.gemTierZh || ''), price: item.shardPrice ?? 0, g: activeRankStageMeta.gems }) }}
-                  </span> ·
-                  <span v-if="dim !== 'end'">{{ tf('{step} 约 {d} 天', '{step} ~{d}d', { step: activeRankStageMeta.step, d: item.daysStep?.toFixed(1) ?? '0.0' }) }}</span>
-                  <span v-else>{{ tf('R5约{d}天', 'R5 ~{d}d', { d: item.days15 ?? 0 }) }}</span>
+                  <span v-if="dim !== 'end' && item.daysStep != null">{{ tf('{step} 约 {d} 天', '{step} ~{d} days', { step: activeRankStageMeta.step, d: item.daysStep.toFixed(1) }) }}</span>
+                  <span v-if="dim === 'end' && item.days15 != null">{{ tf('升至 R5 约 {d} 天', 'To R5: ~{d} days', { d: item.days15 }) }}</span>
                 </template>
               </div>
             </div>
@@ -764,11 +779,28 @@ function scoreBarColor(score: number): string {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  --pc-fs-xs: 14px;
 }
 
-.pm-bar-panel {
-  padding: 10px 14px;
+.pm-stage {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--pc-muted);
+  font-size: 14px;
+  padding-block: 6px;
 }
+.pm-stage strong, .pm-score-num { color: var(--accent); }
+.pm-bar-panel {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--keyline);
+}
+.pm-bar-panel .pc-tabs { flex-wrap: wrap; gap: 4px; }
+.pm-bar-panel .pc-tab { min-height: 36px; white-space: normal; font-size: 14px; }
 
 .pm-toolbar {
   display: flex;
@@ -793,6 +825,7 @@ function scoreBarColor(score: number): string {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
   margin-left: auto;
   font-size: var(--pc-fs-xs);
   color: var(--pc-muted);
@@ -816,20 +849,29 @@ function scoreBarColor(score: number): string {
 .pm-dot.ring-warn { border-color: #dc2626; background: rgba(220, 38, 38, 0.2); }
 
 /* 二维象限图 */
-.pm-chart-panel {
-  padding: 12px 14px;
+.pm-chart-panel summary {
+  cursor: pointer;
+  padding: 10px 12px;
+  color: var(--accent);
+  background: var(--tint);
+  font-weight: 700;
 }
+.pm-chart-panel .pm-toolbar { margin-block: 10px; }
+.pm-chart-panel .pm-ctrl-group { min-width: 0; }
+.pm-chart-panel .pc-tabs { flex-wrap: wrap; }
 
 .pm-plot-shell {
   width: 100%;
   max-width: 960px;
   margin: 0 auto;
-  overflow: visible;
+  overflow-x: auto;
+  padding: 8px 0;
 }
 
 .pm-plot-canvas {
   position: relative;
   width: 100%;
+  min-width: 860px;
   min-height: 340px;
   background: var(--pc-surface);
   border: 1px solid var(--pc-border);
@@ -1036,41 +1078,26 @@ function scoreBarColor(score: number): string {
 }
 
 /* 榜单 */
-.pm-list-panel {
-  padding: 12px 14px;
-}
-
-.pm-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .pm-row {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
   align-items: center;
-  gap: 14px;
-  padding: 9px 12px;
-  border: 1px solid var(--pc-border);
-  border-radius: var(--pc-r-md);
-  background: var(--pc-surface);
+  gap: 10px 16px;
+  padding: 12px 6px;
+  border-top: 1px solid var(--keyline);
   cursor: pointer;
-  transition: border-color 0.16s var(--pc-ease), background-color 0.16s var(--pc-ease), box-shadow 0.16s var(--pc-ease);
+  overflow-wrap: anywhere;
 }
-
-.pm-row:hover,
-.pm-row.is-linked {
-  border-color: var(--vp-c-brand-1);
-  background: color-mix(in srgb, var(--vp-c-brand-soft) 50%, var(--pc-surface));
-  box-shadow: var(--pc-shadow-xs);
+.pm-row:is(:hover, :focus-within, .is-linked) {
+  background: var(--tint);
+  box-shadow: inset 3px 0 var(--accent);
 }
 
 .pm-row-left {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 220px;
+  min-width: 0;
 }
 
 .pm-row-rank {
@@ -1087,6 +1114,7 @@ function scoreBarColor(score: number): string {
 }
 
 .pm-row-ident {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -1104,15 +1132,8 @@ function scoreBarColor(score: number): string {
   color: var(--vp-c-text-1);
 }
 
-.pm-type-tag {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 0 6px;
-  border-radius: var(--pc-r-pill);
-  border: 1px solid;
-}
-
 .pm-row-sub {
+  display: grid;
   font-size: var(--pc-fs-xs);
   color: var(--pc-muted);
 }
@@ -1189,43 +1210,27 @@ function scoreBarColor(score: number): string {
 }
 
 .pm-sub-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: flex-end;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr));
+  width: 100%;
+  gap: 4px 12px;
+  font-size: 14px;
 }
-
-.pm-bd-chip {
-  font-size: var(--pc-fs-xs);
-  padding: 2px 7px;
-  border-radius: var(--pc-r-sm);
-  background: var(--pc-card-bg);
-  border: 1px solid var(--pc-border);
-}
-
-.pm-bd-chip.highlight {
-  border-color: rgba(37, 99, 235, 0.35);
-  background: rgba(37, 99, 235, 0.08);
-}
+.pm-bd-chip.highlight { color: var(--accent); }
 
 .pm-bd-chip i {
   font-style: normal;
   color: var(--pc-muted);
 }
 
-@media (max-width: 760px) {
-  .pm-legend {
-    margin-left: 0;
-  }
-  .pm-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .pm-row-scores {
-    justify-content: space-between;
-  }
-  .pm-sub-chips {
-    justify-content: flex-start;
-  }
+@container (max-width: 710px) {
+  .pm-legend { margin-left: 0; }
+  .pm-row { grid-template-columns: minmax(0, 1fr); }
+  .pm-row-scores { justify-content: space-between; gap: 8px; }
+  .pm-main-score, .pm-bar-track { flex: 1; }
+  .pm-row-left { gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pm-avatar-node, .pm-avatar-node img { transition: none; }
 }
 </style>

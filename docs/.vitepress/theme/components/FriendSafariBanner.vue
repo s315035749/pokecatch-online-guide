@@ -14,10 +14,19 @@ const { t, tf, pokeName, typeName } = useLocale();
 const typeMeta = (meta.types || {}) as Record<string, { zh: string; en?: string; color: string }>;
 const cycle = friendSafari.cycle as string[];
 const pools = friendSafari.pools as Record<string, SafariEntry[]>;
+const habitats: Record<string, string> = {
+  grass: 'forest', bug: 'forest', fighting: 'forest',
+  water: 'sea', flying: 'sea', dragon: 'sea',
+  ice: 'snow', steel: 'snow',
+  fire: 'desert', rock: 'desert', ground: 'desert', electric: 'desert',
+  ghost: 'moon', dark: 'moon', poison: 'moon',
+  psychic: 'flower', normal: 'flower', fairy: 'flower'
+};
 
 const parisToday = ref('');
 const selectedOffset = ref(0);
 const calendarExpanded = ref(false);
+const poolExpanded = ref(false);
 const condFilter = ref<CondFilter>('all');
 const countdown = ref('');
 
@@ -72,14 +81,18 @@ const calendarDays = computed(() => {
     const idx = baseDayIndex.value! + offset;
     const date = dayIndexToDate(idx);
     const type = safariTypeForDayIndex(idx);
+    const entries = pools[type] || [];
+    const preview = entries.find(entry => !entry.conds?.length) ?? entries[0];
     return {
+      previewId: preview?.id,
+      scene: `url(${import.meta.env.BASE_URL}home/${habitats[type] || 'forest'}.png)`,
       offset,
       date,
       shortDate: date.slice(5),
       weekday: weekdayLabel(date),
       type,
       color: typeColor(type),
-      count: (pools[type] || []).length
+      count: entries.length
     };
   });
 });
@@ -171,29 +184,41 @@ onUnmounted(() => {
   >
     <div class="safari-header">
       <div class="safari-title-wrap">
-        <h2 id="friend-safari-title">{{ t('朋友狩猎属性日历', 'Friend Safari Type Calendar') }}</h2>
-        <span class="safari-badge-meta">{{ t('卡洛斯 · 18 天固定循环', 'Kalos · 18-day fixed cycle') }}</span>
+        <h2 id="friend-safari-title">{{ t('朋友狩猎', 'Friend Safari') }}</h2>
+        <span v-if="selectedDay" class="safari-count-meta">{{ t('卡洛斯', 'Kalos') }}</span>
       </div>
-      <div v-if="countdown" class="safari-reset" role="timer">
-        {{ t('距属性轮换', 'Next rotation in') }}
-        <strong>{{ countdown }}</strong>
+      <div v-if="countdown" class="safari-calendar-actions">
+        <div class="safari-reset" role="timer">
+          {{ t('距属性轮换', 'Next rotation in') }}
+          <strong>{{ countdown }}</strong>
+        </div>
+        <button
+          type="button"
+          class="safari-expand-btn"
+          aria-controls="safari-calendar"
+          :aria-expanded="calendarExpanded"
+          @click="calendarExpanded = !calendarExpanded"
+        >
+          {{ calendarExpanded ? t('收起 18 天日历', 'Collapse 18-day calendar') : t('展开完整 18 天日历', 'Show full 18-day calendar') }}
+          <span class="safari-chevron" aria-hidden="true" />
+        </button>
       </div>
     </div>
 
     <div v-if="selectedDay" class="safari-status">
       <span class="safari-date-label">
         <template v-if="selectedDay.offset === 0">
-          {{ tf('今日（{date} · {weekday}）', 'Today ({date} · {weekday})', { date: selectedDay.date, weekday: selectedDay.weekday }) }}
+          {{ t('今天', 'Today') }}
         </template>
         <template v-else>
-          {{ tf('{date} · {weekday}（{n} 天后）', '{date} · {weekday} (in {n}d)', { date: selectedDay.date, weekday: selectedDay.weekday, n: selectedDay.offset }) }}
+          {{ selectedDay.shortDate }} · {{ selectedDay.weekday }}
         </template>
       </span>
       <span class="safari-type-pill" :style="{ '--pill-color': selectedDay.color }">
         {{ tf('{type}属性', '{type} Type', { type: typeName(selectedDay.type) }) }}
       </span>
       <span class="safari-count-meta">
-        {{ tf('共 {n} 种出没', '{n} species', { n: selectedDay.count }) }}
+        {{ tf('{n} 种宝可梦', '{n} species', { n: selectedDay.count }) }}
       </span>
       <button
         v-if="selectedDay.offset !== 0"
@@ -206,7 +231,7 @@ onUnmounted(() => {
     </div>
 
     <div v-if="visibleDays.length" class="safari-calendar-wrap">
-      <div class="safari-calendar-grid" :class="{ 'is-expanded': calendarExpanded }">
+      <div id="safari-calendar" class="safari-calendar-grid" :class="{ 'is-expanded': calendarExpanded }">
         <button
           v-for="day in visibleDays"
           :key="day.date"
@@ -215,22 +240,27 @@ onUnmounted(() => {
           :class="{ 'is-active': day.offset === selectedOffset, 'is-today': day.offset === 0 }"
           :style="{ '--day-color': day.color }"
           :aria-pressed="day.offset === selectedOffset"
+          :title="tf('{n} 种宝可梦', '{n} species', { n: day.count })"
           @click="selectDay(day.offset)"
         >
           <span class="safari-day-top">
             <time :datetime="day.date">{{ day.offset === 0 ? t('今日', 'Today') : day.shortDate }}</time>
             <small>{{ day.weekday }}</small>
           </span>
+          <span class="safari-landscape" :style="{ backgroundImage: day.scene }">
+            <img v-if="day.previewId" :src="pokemonSpriteUrl(day.previewId)" :alt="pokeName(day.previewId)"
+              width="68" height="68" loading="lazy" decoding="async" />
+          </span>
           <span class="safari-day-type">
             <i class="safari-type-dot" aria-hidden="true" />
             {{ typeName(day.type) }}
+            <small>{{ tf('{n} 种', '{n}', { n: day.count }) }}</small>
           </span>
-          <span class="safari-day-count">{{ tf('{n} 种', '{n}', { n: day.count }) }}</span>
         </button>
       </div>
 
       <div class="safari-calendar-bar">
-        <div class="safari-filters" role="group" :aria-label="t('按出没条件筛选', 'Filter by spawn condition')">
+        <div v-if="poolExpanded" class="safari-filters" role="group" :aria-label="t('按出没条件筛选', 'Filter by spawn condition')">
           <button
             type="button"
             class="safari-filter-btn"
@@ -271,16 +301,17 @@ onUnmounted(() => {
         <button
           type="button"
           class="safari-expand-btn"
-          :aria-expanded="calendarExpanded"
-          @click="calendarExpanded = !calendarExpanded"
+          aria-controls="safari-pool"
+          :aria-expanded="poolExpanded"
+          @click="poolExpanded = !poolExpanded"
         >
-          {{ calendarExpanded ? t('收起 18 天日历', 'Collapse 18-day calendar') : t('展开完整 18 天日历', 'Show full 18-day calendar') }}
+          {{ poolExpanded ? t('收起宝可梦列表', 'Hide Pokémon list') : t('展开宝可梦列表', 'Show Pokémon list') }}
           <span class="safari-chevron" aria-hidden="true" />
         </button>
       </div>
     </div>
 
-    <div v-if="filteredEntries.length" class="safari-pool-grid">
+    <div id="safari-pool" v-show="poolExpanded" class="safari-pool-grid">
       <button
         v-for="entry in filteredEntries"
         :key="entry.id"
@@ -320,21 +351,19 @@ onUnmounted(() => {
 
 <style scoped>
 .safari-banner {
-  --safari-tint: 8%;
+  --safari-tint: 9%;
   --safari-accent: #7B8C9E;
-  margin: 0 0 26px;
-  padding: 20px 24px;
-  border: 1px solid var(--pc-border);
-  border-radius: var(--pc-r-lg);
-  background: var(--pc-surface);
-  box-shadow: var(--pc-shadow-sm);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 16px;
 }
+.safari-header { display: contents; }
+.safari-title-wrap { grid-area: 1 / 1; }
+.safari-calendar-actions { grid-area: 1 / 2 / 3; }
+.safari-status { grid-area: 2 / 1; }
+.safari-calendar-wrap, .safari-pool-grid { grid-column: 1 / -1; }
 
-:global(.dark) .safari-banner {
-  --safari-tint: 15%;
-}
-
-.safari-header,
 .safari-title-wrap,
 .safari-status,
 .safari-calendar-bar,
@@ -344,34 +373,12 @@ onUnmounted(() => {
   flex-wrap: wrap;
 }
 
-.safari-header {
-  justify-content: space-between;
-  gap: 8px 16px;
-}
+.safari-title-wrap { gap: 10px; }
 
-.safari-title-wrap {
-  gap: 6px 10px;
-}
-
-.safari-header h2 {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  font-size: 21px;
-  font-weight: 800;
-  line-height: 1.3;
-  color: var(--vp-c-text-1);
-}
-
-.safari-badge-meta {
-  border: 1px solid var(--pc-border);
-  border-radius: 999px;
-  padding: 1px 9px;
-  background: var(--vp-c-bg-soft);
-  color: var(--pc-muted);
-  font-size: var(--pc-fs-xs);
-  font-weight: 600;
-  line-height: 1.5;
+.safari-calendar-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
 }
 
 .safari-reset {
@@ -390,16 +397,14 @@ onUnmounted(() => {
 
 .safari-status {
   gap: 6px 10px;
-  margin: 10px 0 12px;
+  margin: 0;
   color: var(--pc-muted);
   font-size: var(--pc-fs-sm);
 }
 
 .safari-type-pill {
-  border: 1px solid color-mix(in srgb, var(--pill-color) 45%, var(--pc-border));
-  border-radius: 999px;
-  padding: 1px 10px;
-  background: color-mix(in srgb, var(--pill-color) calc(var(--safari-tint) + 6%), var(--pc-surface));
+  border-left: 4px solid var(--pill-color);
+  padding-left: 7px;
   color: var(--vp-c-text-1);
   font-size: var(--pc-fs-xs);
   font-weight: 800;
@@ -437,13 +442,14 @@ onUnmounted(() => {
 .safari-day-btn {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
+  align-items: stretch;
+  gap: 0;
   min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--day-color) 24%, var(--pc-border));
-  border-radius: var(--pc-r-md);
-  background: color-mix(in srgb, var(--day-color) var(--safari-tint), var(--pc-surface));
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--pc-border);
+  border-radius: 8px;
+  background: var(--pc-surface);
   text-align: left;
   cursor: pointer;
   transition: border-color 0.16s var(--pc-ease), box-shadow 0.16s var(--pc-ease), transform 0.16s var(--pc-ease);
@@ -455,9 +461,46 @@ onUnmounted(() => {
 }
 
 .safari-day-btn.is-active {
-  border-color: var(--day-color);
-  background: color-mix(in srgb, var(--day-color) calc(var(--safari-tint) + 10%), var(--pc-surface));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--day-color) 45%, transparent), var(--pc-shadow-xs);
+  --selected-ink: color-mix(in srgb, var(--day-color) 62%, var(--vp-c-text-1));
+  border-color: var(--selected-ink);
+  background: color-mix(in srgb, var(--day-color) 14%, var(--pc-surface));
+  box-shadow: 0 0 0 1px var(--selected-ink);
+}
+
+.safari-landscape {
+  width: 100%;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  background-size: 100% 100%;
+  image-rendering: pixelated;
+}
+.safari-landscape::before {
+  content: '';
+  position: absolute;
+  bottom: 5px;
+  width: 44px;
+  height: 6px;
+  background: #182b4140;
+  border-radius: 50%;
+}
+.safari-landscape img {
+  display: block;
+  position: absolute;
+  bottom: -2px;
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 1px 0 #ffffffa8);
+}
+.safari-day-top, .safari-day-type { padding: 7px 10px; }
+.safari-day-type small { margin-left: auto; font-weight: 500; color: var(--pc-muted); }
+.safari-day-btn small { font-size: 13px; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .safari-landscape img { transition: transform .18s var(--pc-ease); }
+  .safari-day-btn:hover img { transform: translateY(-3px); }
 }
 
 .safari-day-top {
@@ -498,18 +541,14 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-.safari-day-count {
-  font-size: var(--pc-fs-xs);
-  color: var(--pc-muted);
-}
-
 .safari-calendar-bar {
   justify-content: space-between;
   gap: 8px 14px;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--pc-border);
+  margin-top: 8px;
 }
+.safari-calendar-bar .safari-expand-btn { margin-left: auto; }
+.safari-calendar-actions .safari-expand-btn { color: var(--pc-muted); font-weight: 500; }
+.safari-expand-btn:hover { text-decoration: underline; }
 
 .safari-filters {
   gap: 6px;
@@ -567,7 +606,7 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 0;
 }
 
 .safari-mon {
@@ -636,7 +675,7 @@ onUnmounted(() => {
   border: 1px solid var(--pc-border);
   background: var(--pc-surface);
   color: var(--pc-muted);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.5;
 }
@@ -678,15 +717,28 @@ onUnmounted(() => {
   }
 }
 
-@media (max-width: 640px) {
-  .safari-banner {
-    padding: 14px 12px;
-  }
-  .safari-calendar-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+@media (max-width: 720px) {
+  .safari-banner { gap: 6px; }
+  .safari-calendar-grid { gap: 6px; }
+  .safari-landscape { height: 54px; }
+  .safari-landscape img { width: 58px; height: 58px; }
+  .safari-day-top, .safari-day-type { padding: 6px; }
+  .safari-day-type { gap: 3px; flex-wrap: wrap; font-size: 13px; }
+  .safari-day-top { flex-wrap: wrap; gap: 3px; }
+  .safari-day-top small { font-size: 13px; }
+  .safari-reset, .safari-expand-btn { font-size: 13px; }
+  .safari-reset { flex-wrap: wrap; justify-content: flex-end; gap: 2px 5px; }
+  .safari-calendar-actions { max-width: 164px; text-align: right; }
+  .safari-expand-btn { min-height: 36px; }
+  .safari-title-wrap .safari-count-meta { display: none; }
   .safari-pool-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+@media (max-width: 374px) {
+  .safari-calendar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .safari-banner { grid-template-columns: minmax(0, 1fr); }
+  .safari-calendar-actions { grid-area: auto; align-items: flex-start; }
+  .safari-status { grid-area: auto; }
 }
 </style>

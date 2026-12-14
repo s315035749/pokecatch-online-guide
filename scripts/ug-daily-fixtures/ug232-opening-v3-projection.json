@@ -1,0 +1,1896 @@
+{
+  "schema": 3,
+  "gameVersion": "0.6.232",
+  "build": "5c4243f096",
+  "columns": 278,
+  "bodies": 80,
+  "snapshotReplicates": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "start": 150,
+  "capSec": 8520,
+  "special": [
+    48701,
+    64501,
+    64601,
+    64602,
+    64903,
+    71501,
+    71502,
+    72001,
+    73801,
+    73811,
+    73821,
+    73831,
+    73841,
+    77191
+  ],
+  "themeKeys": [
+    "flooded",
+    "volcanic",
+    "crystal",
+    "dark",
+    "ancient",
+    "galleries"
+  ],
+  "limits": {
+    "slots": 4,
+    "maxTrips": 10,
+    "capMin": 142,
+    "budgetMin": 1420,
+    "timeZone": "Europe/Paris",
+    "allIdle": true,
+    "fromFloor": 150
+  },
+  "defaultProfile": "allRobust",
+  "comparison": {
+    "pairs": 32,
+    "meanDelta": 1143.07,
+    "ci95": [
+      509.73,
+      1776.41
+    ]
+  },
+  "certificate": {
+    "trainingHash": "3fa791fe09456723da0ca167d6febd6871071ab415f976b25204b0900e3c74f4",
+    "frozenManifestLF": "8bdbe611b588b5f9e267f8fab11824d5fe1a95de947935043b94678e58762aec",
+    "holdoutFileSha256": "c467d45542b7e8d8b20167a6bc0d9e392bef48c1ddb6a5ee491fd9c5528e5480",
+    "openingSets": 15,
+    "robustQuotas": 201,
+    "shortQuotas": 21,
+    "feasiblePerOpening": 363,
+    "uniqueQuotaCount": 696,
+    "scoutedOnly": 36,
+    "unrestrictedTrainingCeiling": 91889.54,
+    "possibleTrainingImprovementPct": 0.24496,
+    "unrestrictedGap": 0,
+    "preparationPerProfile": 30,
+    "preparationBothProfiles": 33,
+    "trainingRuns": 8,
+    "nonShinyExceptions": [
+      64903
+    ],
+    "repairedCells": 9,
+    "holdoutRuns": 32,
+    "holdoutReplicates": [
+      501,
+      502,
+      503,
+      504,
+      505,
+      506,
+      507,
+      508,
+      509,
+      510,
+      511,
+      512,
+      513,
+      514,
+      515,
+      516,
+      517,
+      518,
+      519,
+      520,
+      521,
+      522,
+      523,
+      524,
+      525,
+      526,
+      527,
+      528,
+      529,
+      530,
+      531,
+      532
+    ],
+    "pairedCI": "Student t / 31 df",
+    "oneTeamPerBody": true,
+    "shinyDex": 10,
+    "rank": 5,
+    "level": 100,
+    "shiny": true,
+    "allRegions": true,
+    "plateWeight": true,
+    "plateCredit": 0,
+    "tier4Reference": 5000,
+    "lootMult": 1.2,
+    "floorMult": 1.3,
+    "startsTested": [
+      150
+    ],
+    "offline": true,
+    "requiresManualRecall": true,
+    "interleavedRefill": false,
+    "carryOverAtReset": true,
+    "openingWeight": "equal single-day scenarios, not stationary frequency",
+    "optimality": "frozen 278-cell training matrix with a single universal fixed daily roster and quota per profile"
+  },
+  "profiles": {
+    "fourWaves": {
+      "q": [
+        2,
+        2,
+        2,
+        1,
+        1,
+        2
+      ],
+      "trainEq": 90927.21,
+      "meanTotalMin": 1256.138,
+      "meanRecalls": 3.625,
+      "dualBound": 90927.21,
+      "mipGap": 0,
+      "runnerUpDelta": 9.32,
+      "waveCounts": {
+        "3": 1,
+        "4": 14
+      },
+      "maxWallMin": 568,
+      "holdout": {
+        "runs": 32,
+        "meanEq": 88197.47,
+        "ci95": [
+          87331.03,
+          89063.92
+        ],
+        "meanTotalMin": 1197.68,
+        "maxTotalMin": 1287.84,
+        "meanWallMin": 511.08,
+        "minWallMin": 366,
+        "maxWallMin": 568,
+        "meanRecalls": 2.56
+      },
+      "teams": [
+        {
+          "id": "A",
+          "j": 0,
+          "key": "flooded",
+          "ids": [
+            643,
+            64601,
+            70031
+          ],
+          "bodyIds": [
+            643,
+            64601,
+            3
+          ],
+          "names": [
+            "莱希拉姆",
+            "暗黑酋雷姆",
+            "超级妙蛙花"
+          ],
+          "namesEn": [
+            "Reshiram",
+            "Black Kyurem",
+            "Mega Venusaur"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 9492.27,
+          "meanMin": 132.4,
+          "recalls": 6,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 9576.05,
+            "meanMin": 135.41,
+            "meanFloor": 366.6,
+            "recalls": 14
+          }
+        },
+        {
+          "id": "B",
+          "j": 0,
+          "key": "flooded",
+          "ids": [
+            74451,
+            717,
+            486
+          ],
+          "bodyIds": [
+            445,
+            717,
+            486
+          ],
+          "names": [
+            "超级烈咬陆鲨",
+            "伊裴尔塔尔",
+            "雷吉奇卡斯"
+          ],
+          "namesEn": [
+            "Mega Garchomp",
+            "Yveltal",
+            "Regigigas"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 8548.57,
+          "meanMin": 121.08,
+          "recalls": 3,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 8877.59,
+            "meanMin": 129.13,
+            "meanFloor": 350.9,
+            "recalls": 12
+          }
+        },
+        {
+          "id": "C",
+          "j": 1,
+          "key": "volcanic",
+          "ids": [
+            73821,
+            484,
+            647
+          ],
+          "bodyIds": [
+            73821,
+            484,
+            647
+          ],
+          "names": [
+            "原始盖欧卡",
+            "帕路奇亚",
+            "凯路迪欧"
+          ],
+          "namesEn": [
+            "Primal Kyogre",
+            "Palkia",
+            "Keldeo"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 9380.73,
+          "meanMin": 114.96,
+          "recalls": 0,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 9119.73,
+            "meanMin": 107.66,
+            "meanFloor": 356.5,
+            "recalls": 0
+          }
+        },
+        {
+          "id": "D",
+          "j": 1,
+          "key": "volcanic",
+          "ids": [
+            382,
+            245,
+            70091
+          ],
+          "bodyIds": [
+            382,
+            245,
+            9
+          ],
+          "names": [
+            "盖欧卡",
+            "水君",
+            "超级水箭龟"
+          ],
+          "namesEn": [
+            "Kyogre",
+            "Suicune",
+            "Mega Blastoise"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 9056.13,
+          "meanMin": 119.38,
+          "recalls": 1,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 8388.49,
+            "meanMin": 102.65,
+            "meanFloor": 340.6,
+            "recalls": 0
+          }
+        },
+        {
+          "id": "E",
+          "j": 2,
+          "key": "crystal",
+          "ids": [
+            250,
+            244,
+            73831
+          ],
+          "bodyIds": [
+            250,
+            244,
+            73831
+          ],
+          "names": [
+            "凤王",
+            "炎帝",
+            "原始固拉多"
+          ],
+          "namesEn": [
+            "Ho-Oh",
+            "Entei",
+            "Primal Groudon"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 9580.17,
+          "meanMin": 132.86,
+          "recalls": 4,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 9424.62,
+            "meanMin": 129.63,
+            "meanFloor": 363.1,
+            "recalls": 9
+          }
+        },
+        {
+          "id": "F",
+          "j": 2,
+          "key": "crystal",
+          "ids": [
+            589,
+            55501,
+            71501
+          ],
+          "bodyIds": [
+            589,
+            555,
+            71501
+          ],
+          "names": [
+            "骑士蜗牛",
+            "达摩狒狒（达摩模式）",
+            "超级超梦 X"
+          ],
+          "namesEn": [
+            "Escavalier",
+            "Darmanitan (Zen Mode)",
+            "Mega Mewtwo X"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 9249.35,
+          "meanMin": 135.89,
+          "recalls": 5,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 8788.44,
+            "meanMin": 126.28,
+            "meanFloor": 348.9,
+            "recalls": 12
+          }
+        },
+        {
+          "id": "G",
+          "j": 3,
+          "key": "dark",
+          "ids": [
+            72481,
+            485,
+            383
+          ],
+          "bodyIds": [
+            248,
+            485,
+            383
+          ],
+          "names": [
+            "超级班基拉斯",
+            "席多蓝恩",
+            "固拉多"
+          ],
+          "namesEn": [
+            "Mega Tyranitar",
+            "Heatran",
+            "Groudon"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 8740.84,
+          "meanMin": 122.38,
+          "recalls": 0,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 7714.03,
+            "meanMin": 100.12,
+            "meanFloor": 325.1,
+            "recalls": 2
+          }
+        },
+        {
+          "id": "H",
+          "j": 4,
+          "key": "ancient",
+          "ids": [
+            384,
+            64602,
+            74751
+          ],
+          "bodyIds": [
+            384,
+            64602,
+            475
+          ],
+          "names": [
+            "烈空坐",
+            "焰白酋雷姆",
+            "超级艾路雷朵"
+          ],
+          "namesEn": [
+            "Rayquaza",
+            "White Kyurem",
+            "Mega Gallade"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 8809.16,
+          "meanMin": 107.97,
+          "recalls": 0,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 8507.55,
+            "meanMin": 101.4,
+            "meanFloor": 342.5,
+            "recalls": 1
+          }
+        },
+        {
+          "id": "I",
+          "j": 5,
+          "key": "galleries",
+          "ids": [
+            644,
+            721,
+            73761
+          ],
+          "bodyIds": [
+            644,
+            721,
+            376
+          ],
+          "names": [
+            "捷克罗姆",
+            "波尔凯尼恩",
+            "超级巨金怪"
+          ],
+          "namesEn": [
+            "Zekrom",
+            "Volcanion",
+            "Mega Metagross"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 9122.29,
+          "meanMin": 131.89,
+          "recalls": 5,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 8956.95,
+            "meanMin": 129.87,
+            "meanFloor": 353.1,
+            "recalls": 13
+          }
+        },
+        {
+          "id": "J",
+          "j": 5,
+          "key": "galleries",
+          "ids": [
+            289,
+            483,
+            73841
+          ],
+          "bodyIds": [
+            289,
+            483,
+            73841
+          ],
+          "names": [
+            "请假王",
+            "帝牙卢卡",
+            "超级烈空坐"
+          ],
+          "namesEn": [
+            "Slaking",
+            "Dialga",
+            "Mega Rayquaza"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 8947.7,
+          "meanMin": 137.32,
+          "recalls": 5,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 8844.03,
+            "meanMin": 135.54,
+            "meanFloor": 350.6,
+            "recalls": 19
+          }
+        }
+      ],
+      "routes": [
+        {
+          "missing": [
+            "flooded",
+            "volcanic"
+          ],
+          "waves": [
+            [
+              "E",
+              "I"
+            ],
+            [
+              "B",
+              "C"
+            ],
+            [
+              "G",
+              "H"
+            ],
+            [
+              "A",
+              "D",
+              "F",
+              "J"
+            ]
+          ],
+          "maxWallMin": 568,
+          "trainWallMin": 544.625,
+          "verifiedBranches": 6,
+          "holdoutWallMin": 524.69
+        },
+        {
+          "missing": [
+            "flooded",
+            "crystal"
+          ],
+          "waves": [
+            [
+              "D",
+              "G"
+            ],
+            [
+              "A",
+              "E",
+              "I"
+            ],
+            [
+              "C",
+              "H"
+            ],
+            [
+              "B",
+              "F",
+              "J"
+            ]
+          ],
+          "maxWallMin": 568,
+          "trainWallMin": 538.25,
+          "verifiedBranches": 9,
+          "holdoutWallMin": 511.03
+        },
+        {
+          "missing": [
+            "flooded",
+            "dark"
+          ],
+          "waves": [
+            [
+              "C",
+              "E",
+              "I"
+            ],
+            [
+              "B"
+            ],
+            [
+              "G",
+              "H"
+            ],
+            [
+              "A",
+              "D",
+              "F",
+              "J"
+            ]
+          ],
+          "maxWallMin": 568,
+          "trainWallMin": 534,
+          "verifiedBranches": 36,
+          "holdoutWallMin": 523.13
+        },
+        {
+          "missing": [
+            "flooded",
+            "ancient"
+          ],
+          "waves": [
+            [
+              "C",
+              "E",
+              "I"
+            ],
+            [
+              "B"
+            ],
+            [
+              "G",
+              "H"
+            ],
+            [
+              "A",
+              "D",
+              "F",
+              "J"
+            ]
+          ],
+          "maxWallMin": 568,
+          "trainWallMin": 534,
+          "verifiedBranches": 36,
+          "holdoutWallMin": 523.13
+        },
+        {
+          "missing": [
+            "flooded",
+            "galleries"
+          ],
+          "waves": [
+            [
+              "D",
+              "E"
+            ],
+            [
+              "A",
+              "I"
+            ],
+            [
+              "C",
+              "H"
+            ],
+            [
+              "B",
+              "F",
+              "G",
+              "J"
+            ]
+          ],
+          "maxWallMin": 568,
+          "trainWallMin": 536.375,
+          "verifiedBranches": 6,
+          "holdoutWallMin": 526.44
+        },
+        {
+          "missing": [
+            "volcanic",
+            "crystal"
+          ],
+          "waves": [
+            [
+              "A",
+              "I"
+            ],
+            [
+              "D",
+              "E"
+            ],
+            [
+              "B",
+              "H"
+            ],
+            [
+              "C",
+              "F",
+              "G",
+              "J"
+            ]
+          ],
+          "maxWallMin": 568,
+          "trainWallMin": 539.375,
+          "verifiedBranches": 6,
+          "holdoutWallMin": 542.09
+        },
+        {
+          "missing": [
+            "volcanic",
+            "dark"
+          ],
+          "waves": [
+            [
+              "A",
+              "E",
+              "I"
+            ],
+            [
+              "D",
+              "H"
+            ],
+            [
+              "B",
+              "F",
+              "G",
+              "J"
+            ],
+            [
+              "C"
+            ]
+          ],
+          "maxWallMin": 568,
+          "trainWallMin": 527.25,
+          "verifiedBranches": 36,
+          "holdoutWallMin": 501.91
+        },
+        {
+          "missing": [
+            "volcanic",
+            "ancient"
+          ],
+          "waves": [
+            [
+              "A",
+              "E",
+              "I"
+            ],
+            [
+              "D",
+              "H"
+            ],
+            [
+              "B",
+              "F",
+              "G",
+              "J"
+            ],
+            [
+              "C"
+            ]
+          ],
+          "maxWallMin": 568,
+          "trainWallMin": 527.25,
+          "verifiedBranches": 36,
+          "holdoutWallMin": 501.91
+        },
+        {
+          "missing": [
+            "volcanic",
+            "galleries"
+          ],
+          "waves": [
+            [
+              "B",
+              "E"
+            ],
+            [
+              "C",
+              "I"
+            ],
+            [
+              "G",
+              "H"
+            ],
+            [
+              "A",
+              "D",
+              "F",
+              "J"
+            ]
+          ],
+          "maxWallMin": 568,
+          "trainWallMin": 542,
+          "verifiedBranches": 6,
+          "holdoutWallMin": 528.09
+        },
+        {
+          "missing": [
+            "crystal",
+            "dark"
+          ],
+          "waves": [
+            [
+              "C",
+              "H"
+            ],
+            [
+              "A",
+              "E",
+              "I"
+            ],
+            [
+              "D",
+              "G"
+            ],
+            [
+              "B",
+              "F",
+              "J"
+            ]
+          ],
+          "maxWallMin": 568,
+          "trainWallMin": 538.25,
+          "verifiedBranches": 9,
+          "holdoutWallMin": 511.03
+        },
+        {
+          "missing": [
+            "crystal",
+            "ancient"
+          ],
+          "waves": [
+            [
+              "D",
+              "G"
+            ],
+            [
+              "A",
+              "E",
+              "I"
+            ],
+            [
+              "C",
+              "H"
+            ],
+            [
+              "B",
+              "F",
+              "J"
+            ]
+          ],
+          "maxWallMin": 568,
+          "trainWallMin": 538.25,
+          "verifiedBranches": 9,
+          "holdoutWallMin": 511.03
+        },
+        {
+          "missing": [
+            "crystal",
+            "galleries"
+          ],
+          "waves": [
+            [
+              "D",
+              "G"
+            ],
+            [
+              "A",
+              "E",
+              "I"
+            ],
+            [
+              "C",
+              "H"
+            ],
+            [
+              "B",
+              "F",
+              "J"
+            ]
+          ],
+          "maxWallMin": 568,
+          "trainWallMin": 538.25,
+          "verifiedBranches": 9,
+          "holdoutWallMin": 511.03
+        },
+        {
+          "missing": [
+            "dark",
+            "ancient"
+          ],
+          "waves": [
+            [
+              "A",
+              "C",
+              "E",
+              "I"
+            ],
+            [
+              "G",
+              "H"
+            ],
+            [
+              "B",
+              "D",
+              "F",
+              "J"
+            ]
+          ],
+          "maxWallMin": 426,
+          "trainWallMin": 413.75,
+          "verifiedBranches": 36,
+          "holdoutWallMin": 397.75
+        },
+        {
+          "missing": [
+            "dark",
+            "galleries"
+          ],
+          "waves": [
+            [
+              "D",
+              "E"
+            ],
+            [
+              "A",
+              "I"
+            ],
+            [
+              "C",
+              "H"
+            ],
+            [
+              "B",
+              "F",
+              "G",
+              "J"
+            ]
+          ],
+          "maxWallMin": 568,
+          "trainWallMin": 536.375,
+          "verifiedBranches": 6,
+          "holdoutWallMin": 526.44
+        },
+        {
+          "missing": [
+            "ancient",
+            "galleries"
+          ],
+          "waves": [
+            [
+              "D",
+              "E"
+            ],
+            [
+              "A",
+              "I"
+            ],
+            [
+              "C",
+              "H"
+            ],
+            [
+              "B",
+              "F",
+              "G",
+              "J"
+            ]
+          ],
+          "maxWallMin": 568,
+          "trainWallMin": 536.375,
+          "verifiedBranches": 6,
+          "holdoutWallMin": 526.44
+        }
+      ]
+    },
+    "allRobust": {
+      "q": [
+        2,
+        2,
+        3,
+        1,
+        0,
+        2
+      ],
+      "trainEq": 91665,
+      "meanTotalMin": 1271.67,
+      "meanRecalls": 3.875,
+      "dualBound": 91665,
+      "mipGap": 0,
+      "runnerUpDelta": 127.06,
+      "waveCounts": {
+        "5": 10,
+        "6": 5
+      },
+      "maxWallMin": 852,
+      "holdout": {
+        "runs": 32,
+        "meanEq": 89340.54,
+        "ci95": [
+          88433.91,
+          90247.18
+        ],
+        "meanTotalMin": 1222.36,
+        "maxTotalMin": 1333.7,
+        "meanWallMin": 697.06,
+        "minWallMin": 607,
+        "maxWallMin": 838,
+        "meanRecalls": 2.88
+      },
+      "teams": [
+        {
+          "id": "A",
+          "j": 0,
+          "key": "flooded",
+          "ids": [
+            483,
+            64601,
+            70031
+          ],
+          "bodyIds": [
+            483,
+            64601,
+            3
+          ],
+          "names": [
+            "帝牙卢卡",
+            "暗黑酋雷姆",
+            "超级妙蛙花"
+          ],
+          "namesEn": [
+            "Dialga",
+            "Black Kyurem",
+            "Mega Venusaur"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 9109.87,
+          "meanMin": 133.73,
+          "recalls": 6,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 9358.69,
+            "meanMin": 140.78,
+            "meanFloor": 361.2,
+            "recalls": 27
+          }
+        },
+        {
+          "id": "B",
+          "j": 0,
+          "key": "flooded",
+          "ids": [
+            74451,
+            717,
+            486
+          ],
+          "bodyIds": [
+            445,
+            717,
+            486
+          ],
+          "names": [
+            "超级烈咬陆鲨",
+            "伊裴尔塔尔",
+            "雷吉奇卡斯"
+          ],
+          "namesEn": [
+            "Mega Garchomp",
+            "Yveltal",
+            "Regigigas"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 8548.57,
+          "meanMin": 121.08,
+          "recalls": 3,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 8877.59,
+            "meanMin": 129.13,
+            "meanFloor": 350.9,
+            "recalls": 12
+          }
+        },
+        {
+          "id": "C",
+          "j": 1,
+          "key": "volcanic",
+          "ids": [
+            73821,
+            484,
+            647
+          ],
+          "bodyIds": [
+            73821,
+            484,
+            647
+          ],
+          "names": [
+            "原始盖欧卡",
+            "帕路奇亚",
+            "凯路迪欧"
+          ],
+          "namesEn": [
+            "Primal Kyogre",
+            "Palkia",
+            "Keldeo"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 9380.73,
+          "meanMin": 114.96,
+          "recalls": 0,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 9119.73,
+            "meanMin": 107.66,
+            "meanFloor": 356.5,
+            "recalls": 0
+          }
+        },
+        {
+          "id": "D",
+          "j": 1,
+          "key": "volcanic",
+          "ids": [
+            382,
+            245,
+            70091
+          ],
+          "bodyIds": [
+            382,
+            245,
+            9
+          ],
+          "names": [
+            "盖欧卡",
+            "水君",
+            "超级水箭龟"
+          ],
+          "namesEn": [
+            "Kyogre",
+            "Suicune",
+            "Mega Blastoise"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 9056.13,
+          "meanMin": 119.38,
+          "recalls": 1,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 8388.49,
+            "meanMin": 102.65,
+            "meanFloor": 340.6,
+            "recalls": 0
+          }
+        },
+        {
+          "id": "E",
+          "j": 2,
+          "key": "crystal",
+          "ids": [
+            250,
+            244,
+            73831
+          ],
+          "bodyIds": [
+            250,
+            244,
+            73831
+          ],
+          "names": [
+            "凤王",
+            "炎帝",
+            "原始固拉多"
+          ],
+          "namesEn": [
+            "Ho-Oh",
+            "Entei",
+            "Primal Groudon"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 9580.17,
+          "meanMin": 132.86,
+          "recalls": 4,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 9424.62,
+            "meanMin": 129.63,
+            "meanFloor": 363.1,
+            "recalls": 9
+          }
+        },
+        {
+          "id": "F",
+          "j": 2,
+          "key": "crystal",
+          "ids": [
+            494,
+            72141,
+            643
+          ],
+          "bodyIds": [
+            494,
+            214,
+            643
+          ],
+          "names": [
+            "比克提尼",
+            "超级赫拉克罗斯",
+            "莱希拉姆"
+          ],
+          "namesEn": [
+            "Victini",
+            "Mega Heracross",
+            "Reshiram"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 9423,
+          "meanMin": 130.93,
+          "recalls": 4,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 9332.6,
+            "meanMin": 129.42,
+            "meanFloor": 360.7,
+            "recalls": 13
+          }
+        },
+        {
+          "id": "G",
+          "j": 2,
+          "key": "crystal",
+          "ids": [
+            589,
+            55501,
+            71501
+          ],
+          "bodyIds": [
+            589,
+            555,
+            71501
+          ],
+          "names": [
+            "骑士蜗牛",
+            "达摩狒狒（达摩模式）",
+            "超级超梦 X"
+          ],
+          "namesEn": [
+            "Escavalier",
+            "Darmanitan (Zen Mode)",
+            "Mega Mewtwo X"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 9249.35,
+          "meanMin": 135.89,
+          "recalls": 5,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 8788.44,
+            "meanMin": 126.28,
+            "meanFloor": 348.9,
+            "recalls": 12
+          }
+        },
+        {
+          "id": "H",
+          "j": 3,
+          "key": "dark",
+          "ids": [
+            72481,
+            485,
+            383
+          ],
+          "bodyIds": [
+            248,
+            485,
+            383
+          ],
+          "names": [
+            "超级班基拉斯",
+            "席多蓝恩",
+            "固拉多"
+          ],
+          "namesEn": [
+            "Mega Tyranitar",
+            "Heatran",
+            "Groudon"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 8740.84,
+          "meanMin": 122.38,
+          "recalls": 0,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 7714.03,
+            "meanMin": 100.12,
+            "meanFloor": 325.1,
+            "recalls": 2
+          }
+        },
+        {
+          "id": "I",
+          "j": 5,
+          "key": "galleries",
+          "ids": [
+            697,
+            64602,
+            73841
+          ],
+          "bodyIds": [
+            697,
+            64602,
+            73841
+          ],
+          "names": [
+            "怪颚龙",
+            "焰白酋雷姆",
+            "超级烈空坐"
+          ],
+          "namesEn": [
+            "Tyrantrum",
+            "White Kyurem",
+            "Mega Rayquaza"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 9454.05,
+          "meanMin": 128.56,
+          "recalls": 3,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 9379.42,
+            "meanMin": 126.83,
+            "meanFloor": 362.3,
+            "recalls": 4
+          }
+        },
+        {
+          "id": "J",
+          "j": 5,
+          "key": "galleries",
+          "ids": [
+            644,
+            721,
+            73761
+          ],
+          "bodyIds": [
+            644,
+            721,
+            376
+          ],
+          "names": [
+            "捷克罗姆",
+            "波尔凯尼恩",
+            "超级巨金怪"
+          ],
+          "namesEn": [
+            "Zekrom",
+            "Volcanion",
+            "Mega Metagross"
+          ],
+          "fromFloor": 150,
+          "capMin": 142,
+          "meanEq": 9122.29,
+          "meanMin": 131.89,
+          "recalls": 5,
+          "holdout": {
+            "runs": 32,
+            "meanEq": 8956.95,
+            "meanMin": 129.87,
+            "meanFloor": 353.1,
+            "recalls": 13
+          }
+        }
+      ],
+      "routes": [
+        {
+          "missing": [
+            "flooded",
+            "volcanic"
+          ],
+          "waves": [
+            [
+              "E",
+              "J"
+            ],
+            [
+              "D",
+              "H"
+            ],
+            [
+              "B",
+              "F"
+            ],
+            [
+              "C",
+              "I"
+            ],
+            [
+              "A",
+              "G"
+            ]
+          ],
+          "maxWallMin": 710,
+          "trainWallMin": 672.375,
+          "verifiedBranches": 1,
+          "holdoutWallMin": 657.28
+        },
+        {
+          "missing": [
+            "flooded",
+            "crystal"
+          ],
+          "waves": [
+            [
+              "C",
+              "I"
+            ],
+            [
+              "B",
+              "G"
+            ],
+            [
+              "D",
+              "H"
+            ],
+            [
+              "E"
+            ],
+            [
+              "A",
+              "J"
+            ],
+            [
+              "F"
+            ]
+          ],
+          "maxWallMin": 852,
+          "trainWallMin": 799.375,
+          "verifiedBranches": 4,
+          "holdoutWallMin": 780.19
+        },
+        {
+          "missing": [
+            "flooded",
+            "dark"
+          ],
+          "waves": [
+            [
+              "E"
+            ],
+            [
+              "C",
+              "I"
+            ],
+            [
+              "B",
+              "F"
+            ],
+            [
+              "D",
+              "H"
+            ],
+            [
+              "A",
+              "G",
+              "J"
+            ]
+          ],
+          "maxWallMin": 710,
+          "trainWallMin": 667.375,
+          "verifiedBranches": 6,
+          "holdoutWallMin": 652.41
+        },
+        {
+          "missing": [
+            "flooded",
+            "ancient"
+          ],
+          "waves": [
+            [
+              "E"
+            ],
+            [
+              "C",
+              "I"
+            ],
+            [
+              "B",
+              "F"
+            ],
+            [
+              "D",
+              "H"
+            ],
+            [
+              "A",
+              "G",
+              "J"
+            ]
+          ],
+          "maxWallMin": 710,
+          "trainWallMin": 667.375,
+          "verifiedBranches": 6,
+          "holdoutWallMin": 652.41
+        },
+        {
+          "missing": [
+            "flooded",
+            "galleries"
+          ],
+          "waves": [
+            [
+              "D",
+              "E"
+            ],
+            [
+              "B",
+              "J"
+            ],
+            [
+              "F"
+            ],
+            [
+              "C",
+              "H"
+            ],
+            [
+              "A",
+              "G",
+              "I"
+            ]
+          ],
+          "maxWallMin": 710,
+          "trainWallMin": 670.5,
+          "verifiedBranches": 6,
+          "holdoutWallMin": 657.53
+        },
+        {
+          "missing": [
+            "volcanic",
+            "crystal"
+          ],
+          "waves": [
+            [
+              "A",
+              "J"
+            ],
+            [
+              "E"
+            ],
+            [
+              "D",
+              "H"
+            ],
+            [
+              "B",
+              "G"
+            ],
+            [
+              "C",
+              "I"
+            ],
+            [
+              "F"
+            ]
+          ],
+          "maxWallMin": 852,
+          "trainWallMin": 799.375,
+          "verifiedBranches": 4,
+          "holdoutWallMin": 780.19
+        },
+        {
+          "missing": [
+            "volcanic",
+            "dark"
+          ],
+          "waves": [
+            [
+              "A",
+              "G",
+              "J"
+            ],
+            [
+              "D",
+              "H"
+            ],
+            [
+              "B",
+              "F"
+            ],
+            [
+              "C",
+              "I"
+            ],
+            [
+              "E"
+            ]
+          ],
+          "maxWallMin": 710,
+          "trainWallMin": 667.375,
+          "verifiedBranches": 6,
+          "holdoutWallMin": 652.41
+        },
+        {
+          "missing": [
+            "volcanic",
+            "ancient"
+          ],
+          "waves": [
+            [
+              "A",
+              "G",
+              "J"
+            ],
+            [
+              "D",
+              "H"
+            ],
+            [
+              "B",
+              "F"
+            ],
+            [
+              "C",
+              "I"
+            ],
+            [
+              "E"
+            ]
+          ],
+          "maxWallMin": 710,
+          "trainWallMin": 667.375,
+          "verifiedBranches": 6,
+          "holdoutWallMin": 652.41
+        },
+        {
+          "missing": [
+            "volcanic",
+            "galleries"
+          ],
+          "waves": [
+            [
+              "B",
+              "F"
+            ],
+            [
+              "C",
+              "I"
+            ],
+            [
+              "A",
+              "G"
+            ],
+            [
+              "D",
+              "H"
+            ],
+            [
+              "E",
+              "J"
+            ]
+          ],
+          "maxWallMin": 710,
+          "trainWallMin": 672.375,
+          "verifiedBranches": 1,
+          "holdoutWallMin": 657.28
+        },
+        {
+          "missing": [
+            "crystal",
+            "dark"
+          ],
+          "waves": [
+            [
+              "C",
+              "I"
+            ],
+            [
+              "B",
+              "G"
+            ],
+            [
+              "D",
+              "H"
+            ],
+            [
+              "E"
+            ],
+            [
+              "A",
+              "J"
+            ],
+            [
+              "F"
+            ]
+          ],
+          "maxWallMin": 852,
+          "trainWallMin": 799.375,
+          "verifiedBranches": 4,
+          "holdoutWallMin": 780.19
+        },
+        {
+          "missing": [
+            "crystal",
+            "ancient"
+          ],
+          "waves": [
+            [
+              "C",
+              "I"
+            ],
+            [
+              "B",
+              "G"
+            ],
+            [
+              "D",
+              "H"
+            ],
+            [
+              "E"
+            ],
+            [
+              "A",
+              "J"
+            ],
+            [
+              "F"
+            ]
+          ],
+          "maxWallMin": 852,
+          "trainWallMin": 799.375,
+          "verifiedBranches": 4,
+          "holdoutWallMin": 780.19
+        },
+        {
+          "missing": [
+            "crystal",
+            "galleries"
+          ],
+          "waves": [
+            [
+              "C",
+              "H"
+            ],
+            [
+              "E"
+            ],
+            [
+              "A",
+              "I"
+            ],
+            [
+              "D",
+              "G"
+            ],
+            [
+              "B",
+              "J"
+            ],
+            [
+              "F"
+            ]
+          ],
+          "maxWallMin": 852,
+          "trainWallMin": 803.5,
+          "verifiedBranches": 4,
+          "holdoutWallMin": 785.91
+        },
+        {
+          "missing": [
+            "dark",
+            "ancient"
+          ],
+          "waves": [
+            [
+              "E"
+            ],
+            [
+              "C",
+              "I"
+            ],
+            [
+              "B",
+              "F"
+            ],
+            [
+              "D",
+              "H"
+            ],
+            [
+              "A",
+              "G",
+              "J"
+            ]
+          ],
+          "maxWallMin": 710,
+          "trainWallMin": 667.375,
+          "verifiedBranches": 6,
+          "holdoutWallMin": 652.41
+        },
+        {
+          "missing": [
+            "dark",
+            "galleries"
+          ],
+          "waves": [
+            [
+              "D",
+              "E"
+            ],
+            [
+              "B",
+              "J"
+            ],
+            [
+              "F"
+            ],
+            [
+              "C",
+              "H"
+            ],
+            [
+              "A",
+              "G",
+              "I"
+            ]
+          ],
+          "maxWallMin": 710,
+          "trainWallMin": 670.5,
+          "verifiedBranches": 6,
+          "holdoutWallMin": 657.53
+        },
+        {
+          "missing": [
+            "ancient",
+            "galleries"
+          ],
+          "waves": [
+            [
+              "D",
+              "E"
+            ],
+            [
+              "B",
+              "J"
+            ],
+            [
+              "F"
+            ],
+            [
+              "C",
+              "H"
+            ],
+            [
+              "A",
+              "G",
+              "I"
+            ]
+          ],
+          "maxWallMin": 710,
+          "trainWallMin": 670.5,
+          "verifiedBranches": 6,
+          "holdoutWallMin": 657.53
+        }
+      ]
+    }
+  }
+}

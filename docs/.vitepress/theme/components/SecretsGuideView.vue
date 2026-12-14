@@ -40,10 +40,10 @@ interface SecretItem {
 }
 
 const CATEGORIES: CategoryMeta[] = [
-  { key: 'riddles', title: '石碑门扉谜题（6 处）', titleEn: 'Tablet Door Riddles (6)' },
-  { key: 'mechanics', title: '隐藏机关与遮蔽剧情（5 项）', titleEn: 'Hidden Mechanisms & Veiled Events (5)' },
-  { key: 'collection', title: '特殊条件收集与形态（15 项）', titleEn: 'Special Collections & Forms (15)' },
-  { key: 'easter', title: '隐藏成就、机制与彩蛋（5 项）', titleEn: 'Hidden Achievements & Easter Eggs (5)' }
+  { key: 'riddles', title: '石碑门扉谜题', titleEn: 'Tablet door riddles' },
+  { key: 'mechanics', title: '隐藏机关与遮蔽剧情', titleEn: 'Hidden mechanisms & veiled events' },
+  { key: 'collection', title: '特殊条件收集与形态', titleEn: 'Special collections & forms' },
+  { key: 'easter', title: '隐藏成就、机制与彩蛋', titleEn: 'Hidden achievements & Easter eggs' }
 ];
 
 const BRAILLE_MAP: { ch: string; br: string }[] = [
@@ -863,7 +863,7 @@ const SECRETS: SecretItem[] = [
 
 const query = ref('');
 const activeCategory = secretCategory;
-const showBrailleTable = ref(false);
+const revealed = ref<Record<string, number>>({});
 
 const normalizedQuery = computed(() => query.value.trim().toLowerCase());
 
@@ -881,6 +881,7 @@ const visibleGroups = computed(() => {
           item.regionEn,
           item.location,
           item.locationEn,
+          ...item.pokemonIds.map(id => `#${id}`),
           item.cipherType || '',
           item.cipherTypeEn || '',
           item.cipherText || '',
@@ -896,11 +897,17 @@ const visibleGroups = computed(() => {
           .join(' ')
           .toLowerCase();
         return haystack.includes(q);
-      });
+      }).map(item => ({
+        ...item,
+        steps: isEn.value ? item.methodEn : item.method,
+        shown: revealed.value[item.id] ?? 0
+      }));
       return { ...cat, items };
     })
     .filter((g) => g.items.length > 0);
 });
+
+const resultCount = computed(() => visibleGroups.value.reduce((sum, group) => sum + group.items.length, 0));
 
 function clearSearch() {
   query.value = '';
@@ -910,394 +917,238 @@ function clearSearch() {
 
 <template>
   <div class="secrets-wrap">
-    <!-- 搜索与汇总 -->
     <div class="pc-panel secrets-toolbar">
-      <div class="secrets-search-row">
+      <div class="search-row" role="search">
         <input
           v-model="query"
           type="search"
-          class="pc-input secrets-search"
-          :placeholder="t('搜索宝可梦、地区、石碑密文、道具或机关名称', 'Search Pokémon, region, cipher text, item, or mechanism')"
-          :aria-label="t('搜索解密方法', 'Search secrets & puzzles')"
+          class="pc-input"
+          :placeholder="t('搜索宝可梦、地区、密文、道具或机关', 'Search Pokémon, regions, ciphers, items or mechanisms')"
+          :aria-label="t('搜索解密方法', 'Search secrets and puzzles')"
         />
-        <button v-if="query || activeCategory !== 'all'" type="button" class="secrets-reset-btn" @click="clearSearch">
-          {{ t('清空', 'Clear') }}
+        <button v-if="query || activeCategory !== 'all'" type="button" @click="clearSearch">
+          {{ t('重置筛选', 'Reset filters') }}
         </button>
       </div>
-      <div class="secrets-stats">
-        <button type="button" class="braille-toggle-btn" @click="showBrailleTable = !showBrailleTable">
-          {{ showBrailleTable ? t('收起盲文对照表', 'Hide Braille Table') : t('查看盲文 A–Z 对照表', 'View Braille A–Z Table') }}
-        </button>
-      </div>
-
-      <!-- 盲文速查对照表 -->
-      <div v-if="showBrailleTable" class="braille-ref-box">
-        <div class="braille-ref-head">
-          <strong>{{ t('游戏石碑盲文对照表（A–Z）', 'In-Game Tablet Braille Reference (A–Z)') }}</strong>
-          <span class="pc-meta">{{ t('简体中文界面石碑默认按英文拼写转码', 'Stone tablets always encode English spelling') }}</span>
-        </div>
-        <div class="braille-grid">
-          <div v-for="b in BRAILLE_MAP" :key="b.ch" class="braille-cell">
-            <span class="braille-glyph">{{ b.br }}</span>
-            <span class="braille-letter">{{ b.ch }}</span>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 空状态 -->
-    <div v-if="visibleGroups.length === 0" class="pc-panel secrets-empty">
-      <p>{{ t('没有匹配的解密内容。清空搜索词或切换全部分类后重试。', 'No matching secrets found. Clear search or switch to All.') }}</p>
-      <button type="button" class="secrets-reset-btn" @click="clearSearch">{{ tf('查看全部 {n} 项', 'View all {n} entries', { n: SECRETS.length }) }}</button>
-    </div>
-
-    <!-- 分类内容区 -->
-    <section v-for="group in visibleGroups" :key="group.key" class="secrets-group">
-      <div class="pc-section-title">
-        <span>{{ isEn ? group.titleEn : group.title }}</span>
-      </div>
-
-      <div class="secrets-grid">
-        <article v-for="item in group.items" :key="item.id" class="pc-panel secret-card">
-          <header class="sc-head">
-            <div class="sc-title-col">
-              <div class="sc-badges">
-                <span class="sc-tag region">{{ isEn ? item.regionEn : item.region }}</span>
-                <span v-if="item.cipherType" class="sc-tag cipher">{{ isEn ? item.cipherTypeEn || item.cipherType : item.cipherType }}</span>
-                <span v-if="item.statusTag" class="sc-tag" :class="item.statusTag.tone">
-                  {{ isEn ? item.statusTag.labelEn : item.statusTag.label }}
-                </span>
+      <div class="search-tools">
+        <span role="status">{{ tf('找到 {n} 项', 'Results: {n}', { n: resultCount }) }}</span>
+        <details class="braille-ref">
+          <summary>{{ t('盲文对照表 A–Z', 'Braille A–Z') }}</summary>
+          <div class="braille-content">
+            {{ t('简体中文界面的石碑也按英文拼写转写盲文。', 'Tablets use English spelling even in Simplified Chinese.') }}
+            <div class="braille-grid">
+              <div v-for="b in BRAILLE_MAP" :key="b.ch">
+                <strong>{{ b.ch }}</strong><span>{{ b.br }}</span>
               </div>
-              <h2 class="sc-title">{{ isEn ? item.titleEn : item.title }}</h2>
-              <div class="sc-loc">{{ isEn ? item.locationEn : item.location }}</div>
             </div>
-            <div v-if="item.pokemonIds.length" class="sc-mons">
-              <PokemonSlot
-                v-for="pid in item.pokemonIds"
-                :key="pid"
-                :id="pid"
-                variant="avatar"
-                size="sm"
-              />
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div v-if="!resultCount" class="secrets-empty">
+      {{ t('没有匹配的目标。请换个关键词或重置筛选。', 'No matching goals. Try another keyword or reset the filters.') }}
+      <button type="button" @click="clearSearch">
+        {{ tf('查看全部 {n} 项', 'View all {n} entries', { n: SECRETS.length }) }}
+      </button>
+    </div>
+
+    <section v-for="group in visibleGroups" :key="group.key">
+      <h2 class="pc-section-title">
+        {{ isEn ? group.titleEn : group.title }}
+        <span>{{ tf('{n} 项', 'Entries: {n}', { n: group.items.length }) }}</span>
+      </h2>
+      <article v-for="item in group.items" :key="item.id" class="secret-card" :aria-labelledby="item.id">
+        <header>
+          <div>
+            <h3 :id="item.id" class="sc-title">{{ isEn ? item.titleEn : item.title }}</h3>
+            <div class="location">
+              {{ isEn ? item.regionEn : item.region }} · {{ isEn ? item.locationEn : item.location }}
             </div>
-          </header>
-
-          <!-- 密文区块（仅石碑谜题） -->
-          <div v-if="item.cipherText" class="sc-cipher-box">
-            <div class="sc-cipher-raw">{{ item.cipherText }}</div>
-            <div class="sc-cipher-meaning">{{ t('释义：', 'Decoded: ') }}{{ isEn ? item.cipherMeaningEn || item.cipherMeaning : item.cipherMeaning }}</div>
           </div>
-
-          <div class="sc-prereq">
-            <span class="sc-label">{{ t('前置条件', 'Prereq') }}</span>
-            <span>{{ isEn ? item.prereqEn : item.prereq }}</span>
+          <div v-if="item.pokemonIds.length" class="sc-mons">
+            <PokemonSlot v-for="pid in item.pokemonIds" :key="pid" :id="pid" variant="avatar" size="sm" />
           </div>
+        </header>
+        <div class="sc-prereq">
+          <strong>{{ t('前置条件', 'Requirements') }}</strong>
+          <div>{{ isEn ? item.prereqEn : item.prereq }}</div>
+          <strong v-if="item.statusTag" :class="item.statusTag.tone">
+            {{ isEn ? item.statusTag.labelEn : item.statusTag.label }}
+          </strong>
+        </div>
 
-          <ol class="sc-steps">
-            <li v-for="(step, idx) in (isEn ? item.methodEn : item.method)" :key="idx">{{ step }}</li>
+        <div v-if="item.cipherText" class="sc-cipher">
+          <span>{{ isEn ? item.cipherTypeEn || item.cipherType : item.cipherType }}</span>
+          <strong>{{ item.cipherText }}</strong>
+          <details>
+            <summary>{{ t('查看释义', 'Show meaning') }}</summary>
+            {{ isEn ? item.cipherMeaningEn || item.cipherMeaning : item.cipherMeaning }}
+          </details>
+        </div>
+
+        <div :id="`${item.id}-steps`" class="solution" aria-live="polite">
+          <ol v-if="item.shown" class="sc-steps">
+            <li v-for="(step, index) in item.steps.slice(0, item.shown)" :key="index">{{ step }}</li>
           </ol>
-
-          <div v-if="item.note" class="sc-note">
-            <strong>{{ t('说明：', 'Note: ') }}</strong>{{ isEn ? item.noteEn || item.note : item.note }}
+          <div v-if="item.note && item.shown === item.steps.length" class="note">
+            {{ isEn ? item.noteEn || item.note : item.note }}
           </div>
-          <a v-if="item.link" :href="localePath(item.link)" class="sc-link">
+        </div>
+        <div class="step-actions" role="group" :aria-labelledby="item.id">
+          <button
+            type="button"
+            class="reveal"
+            :aria-controls="`${item.id}-steps`"
+            :aria-expanded="item.shown > 0"
+            @click="revealed[item.id] = item.shown < item.steps.length ? item.shown + 1 : 0"
+          >
+            {{ item.shown < item.steps.length
+              ? tf('揭晓第 {n} 步', 'Reveal step {n}', { n: item.shown + 1 })
+              : t('收起步骤', 'Hide steps') }}
+          </button>
+          <button
+            v-if="item.shown < item.steps.length - 1"
+            type="button"
+            :aria-controls="`${item.id}-steps`"
+            @click="revealed[item.id] = item.steps.length"
+          >{{ tf('查看全部 {n} 步', 'Show all {n} steps', { n: item.steps.length }) }}</button>
+          <button v-if="item.shown && item.shown < item.steps.length" type="button" @click="revealed[item.id] = 0">
+            {{ t('收起步骤', 'Hide steps') }}
+          </button>
+          <a v-if="item.link" :href="localePath(item.link)">
             {{ isEn ? item.linkLabelEn || item.linkLabel : item.linkLabel }}
           </a>
-        </article>
-      </div>
+        </div>
+      </article>
     </section>
   </div>
 </template>
 
 <style scoped>
 .secrets-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+  container-type: inline-size;
+  font-size: var(--pc-fs-md);
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
-
 .secrets-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 16px;
+  padding: 10px 14px;
+}
+.search-row, .search-tools, .step-actions, .sc-mons, .secret-card header {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 10px;
 }
-
-.secrets-search-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.secrets-search {
-  flex: 1;
-}
-
-.secrets-reset-btn,
-.braille-toggle-btn {
-  height: 36px;
-  padding: 0 12px;
-  border-radius: var(--pc-r-sm);
-  border: 1px solid var(--pc-border);
-  background: var(--vp-c-bg);
-  color: var(--vp-c-text-1);
-  font-size: var(--pc-fs-sm);
-  font-weight: 600;
+.search-row .pc-input { min-width: 0; max-width: none; height: 42px; font-size: var(--pc-fs-lg); }
+.search-tools, .step-actions, .sc-mons, .secret-card header { flex-wrap: wrap; }
+.search-tools, .secret-card header { justify-content: space-between; }
+.search-tools, .pc-section-title span, .location, .note { color: var(--pc-muted); font-size: var(--pc-fs-sm); }
+.secrets-wrap button, .secrets-wrap summary, .step-actions a {
   cursor: pointer;
-  white-space: nowrap;
-  transition: border-color 0.14s ease, color 0.14s ease;
-}
-
-.secrets-reset-btn:hover,
-.braille-toggle-btn:hover {
-  border-color: var(--vp-c-brand-1);
-  color: var(--vp-c-brand-1);
-}
-
-.secrets-stats {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: var(--pc-fs-sm);
-  color: var(--pc-muted);
-}
-
-.braille-ref-box {
-  margin-top: 4px;
-  padding: 12px;
-  border-radius: var(--pc-r-md);
-  border: 1px solid var(--pc-border);
-  background: var(--vp-c-bg);
-}
-
-.braille-ref-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-  font-size: var(--pc-fs-sm);
-}
-
-.braille-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
-  gap: 6px;
-}
-
-.braille-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 6px 4px;
-  border-radius: var(--pc-r-sm);
-  border: 1px solid var(--pc-border);
-  background: var(--vp-c-bg-soft);
-}
-
-.braille-glyph {
-  font-size: 20px;
-  line-height: 1.2;
-}
-
-.braille-letter {
-  font-size: var(--pc-fs-xs);
+  min-height: 40px;
+  padding: 9px 4px;
+  color: var(--accent);
   font-weight: 700;
-  color: var(--pc-muted);
-}
-
-.secrets-group {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.secrets-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
-@media (max-width: 900px) {
-  .secrets-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.secret-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px;
-  background: var(--vp-c-bg);
-}
-
-.sc-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.sc-title-col {
-  min-width: 0;
-  flex: 1;
-}
-
-.sc-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-
-.sc-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: var(--pc-r-pill);
-  font-size: var(--pc-fs-xs);
-  font-weight: 600;
-  background: var(--vp-c-bg-soft);
-  color: var(--pc-muted);
-  border: 1px solid var(--pc-border);
-}
-
-.sc-tag.region {
-  color: var(--vp-c-text-1);
-}
-
-.sc-tag.cipher {
-  color: var(--vp-c-brand-1);
-  border-color: var(--vp-c-brand-soft);
-  background: var(--vp-c-brand-soft);
-}
-
-.sc-tag.warn {
-  color: var(--pc-warn);
-  background: var(--pc-warn-bg);
-  border-color: transparent;
-}
-
-.sc-tag.purple {
-  color: var(--pc-purple);
-  background: var(--pc-purple-bg);
-  border-color: transparent;
-}
-
-.sc-tag.ok {
-  color: var(--pc-ok);
-  background: var(--pc-ok-bg);
-  border-color: transparent;
-}
-
-.sc-title {
-  margin: 0 !important;
-  padding: 0 !important;
-  border: none !important;
-  font-size: var(--pc-fs-lg) !important;
-  font-weight: 700;
-  line-height: 1.35;
-  color: var(--vp-c-text-1);
-}
-
-.sc-loc {
-  margin-top: 2px;
-  font-size: var(--pc-fs-sm);
-  color: var(--pc-muted);
-}
-
-.sc-mons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px;
-  max-width: 170px;
-  flex-shrink: 0;
-}
-
-.sc-cipher-box {
-  padding: 10px 12px;
-  border-radius: var(--pc-r-md);
-  border: 1px dashed var(--pc-border);
-  background: var(--vp-c-bg-soft);
-}
-
-.sc-cipher-raw {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--vp-c-text-1);
-  word-break: break-word;
-}
-
-.sc-cipher-meaning {
-  margin-top: 4px;
-  font-size: var(--pc-fs-xs);
-  color: var(--pc-muted);
-}
-
-.sc-prereq {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: var(--pc-fs-sm);
-  color: var(--vp-c-text-1);
-}
-
-.sc-label {
-  flex-shrink: 0;
-  padding: 1px 6px;
-  border-radius: 4px;
-  font-size: var(--pc-fs-xs);
-  font-weight: 600;
-  background: var(--vp-c-bg-soft);
-  color: var(--pc-muted);
-}
-
-.sc-steps {
-  margin: 0;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: var(--pc-fs-sm);
-  line-height: 1.55;
-  color: var(--vp-c-text-1);
-}
-
-.sc-note {
-  padding: 8px 10px;
-  border-radius: var(--pc-r-sm);
-  background: var(--vp-c-bg-soft);
-  font-size: var(--pc-fs-xs);
   line-height: 1.5;
-  color: var(--pc-muted);
 }
-
-.sc-link {
-  display: inline-flex;
-  align-self: flex-start;
-  font-size: var(--pc-fs-xs);
-  font-weight: 700;
-  color: var(--vp-c-brand-1);
-  text-decoration: none;
+.secrets-wrap button { flex: none; max-width: 100%; }
+.secrets-wrap :is(button, summary, a):hover { text-decoration: underline; text-underline-offset: 3px; }
+.secrets-wrap summary { width: fit-content; }
+.braille-ref[open] { flex: 1 0 100%; }
+.secrets-toolbar:has(.braille-ref[open]) { grid-template-columns: minmax(0, 1fr); }
+.search-tools:has(details[open]) { gap: 0; }
+.braille-grid {
+  margin: 10px 0 4px;
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 2px;
 }
-
-.sc-link:hover {
-  text-decoration: underline;
+.braille-grid div {
+  display: grid;
+  justify-items: center;
+  padding: 4px 0;
+  background: var(--pc-surface);
+  color: var(--accent);
 }
-
-.secrets-empty {
+.braille-grid span, .sc-cipher > strong { color: var(--vp-c-text-1); font-size: var(--pc-fs-xl); }
+.secrets-empty { padding-block: 18px; text-align: center; }
+.secrets-empty button { display: block; margin-inline: auto; }
+.secrets-wrap h2.pc-section-title {
+  margin: 22px 0 10px !important;
+  border: 0;
+  font-size: var(--pc-fs-xl) !important;
+}
+.secret-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 0 24px;
+  margin-block: 10px;
+  padding: 14px 18px 8px;
+  border: 1px solid var(--pc-border);
+  background: var(--pc-surface);
+}
+.secret-card:has(.sc-steps) { border-color: var(--keyline); border-inline-start: 3px solid var(--accent); padding-inline-start: 16px; }
+.secret-card header { gap: 6px 12px; }
+.secret-card header > div:first-child { flex: 1 1 210px; }
+.secret-card .sc-title {
+  margin: 0 !important;
+  font-size: var(--pc-fs-lg) !important;
+  font-weight: 800 !important;
+  line-height: 1.45;
+  letter-spacing: 0;
+  color: var(--vp-c-text-1);
+}
+.location { margin-top: 4px; }
+.sc-mons { gap: 4px; }
+.sc-prereq { border-inline-start: 2px solid var(--keyline); padding-inline-start: 12px; }
+.sc-prereq strong { color: var(--accent); font-size: var(--pc-fs-sm); }
+.sc-prereq .warn { color: var(--pc-warn); }
+.sc-prereq .ok { color: var(--pc-ok); }
+.sc-prereq .purple { color: var(--pc-purple); }
+.sc-prereq .neutral { color: var(--pc-muted); }
+.sc-cipher, .solution, .step-actions { grid-column: 1 / -1; }
+.sc-cipher {
+  margin-top: 12px;
+  padding: 4px 12px;
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 28px;
-  text-align: center;
-  color: var(--pc-muted);
+  gap: 0 12px;
+  background: var(--tint);
+}
+.sc-cipher > span { color: var(--accent); font-weight: 700; }
+.sc-cipher > strong { flex: 1 1 190px; line-height: 1.4; }
+.sc-cipher details[open] { flex-basis: 100%; padding-bottom: 6px; }
+.secret-card .sc-steps {
+  margin: 14px 0 8px 8px;
+  padding: 0 0 0 28px;
+  border-inline-start: 2px solid var(--keyline);
+  line-height: 1.65;
+}
+.sc-steps li { max-width: 65ch; margin-block: 6px; }
+.sc-steps li::marker { color: var(--accent); font-weight: 800; }
+.note { padding: 4px 0 6px 10px; }
+.step-actions { margin-top: 8px; gap: 0 14px; }
+.step-actions .reveal { padding-inline: 12px; border-radius: 5px; background: var(--tint); box-shadow: inset 0 -2px var(--keyline); }
+.step-actions .reveal:hover { color: white; background: var(--ink); box-shadow: inset 0 -2px var(--stamp); text-decoration: none; }
+.step-actions a { margin-inline-start: auto; }
+@container (max-width: 700px) {
+  .secrets-toolbar, .secret-card { grid-template-columns: minmax(0, 1fr); }
+  .secrets-toolbar { padding: 10px 10px 0; }
+  .braille-grid { grid-template-columns: repeat(auto-fit, minmax(39px, 1fr)); }
+  .secret-card { padding: 12px 12px 8px; }
+  .secret-card:has(.sc-steps) { padding-inline-start: 10px; }
+  .sc-prereq { margin-top: 10px; }
+  .step-actions { column-gap: 8px; }
+  .step-actions a { margin-inline-start: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-row .pc-input { transition: none; }
 }
 </style>

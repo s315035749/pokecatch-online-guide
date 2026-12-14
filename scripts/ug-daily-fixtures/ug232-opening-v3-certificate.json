@@ -1,0 +1,153 @@
+{
+  "schema": 3,
+  "gameVersion": "0.6.232",
+  "build": "5c4243f096",
+  "frozenLF": "8bdbe611b588b5f9e267f8fab11824d5fe1a95de947935043b94678e58762aec",
+  "trainHash": "3fa791fe09456723da0ca167d6febd6871071ab415f976b25204b0900e3c74f4",
+  "cells": 278,
+  "forms": 86,
+  "bodies": 80,
+  "special": [
+    48701,
+    64501,
+    64601,
+    64602,
+    64903,
+    71501,
+    71502,
+    72001,
+    73801,
+    73811,
+    73821,
+    73831,
+    73841,
+    77191
+  ],
+  "routes": 255,
+  "branches": 3167,
+  "feasibleQuotas": 696,
+  "feasiblePerOpening": 363,
+  "openingQuotaPairs": 5445,
+  "universalTargets": 201,
+  "shortTargets": 21,
+  "universal": {
+    "short": {
+      "idx": [
+        42,
+        72,
+        78,
+        118,
+        127,
+        130,
+        165,
+        185,
+        189,
+        273
+      ],
+      "trainEq": 90927.209547625,
+      "dualBound": 90927.209547625,
+      "mipGap": 0.0,
+      "runnerUp": {
+        "idx": [
+          42,
+          72,
+          78,
+          118,
+          127,
+          130,
+          165,
+          185,
+          189,
+          271
+        ],
+        "trainEq": 90917.8931605,
+        "dualBound": 90917.8931605,
+        "mipGap": 0.0
+      },
+      "runnerUpDelta": 9.316387124999892
+    },
+    "revenue": {
+      "idx": [
+        0,
+        28,
+        42,
+        78,
+        118,
+        130,
+        165,
+        185,
+        189,
+        270
+      ],
+      "trainEq": 91665.00055675,
+      "dualBound": 91665.00055675,
+      "mipGap": 0.0,
+      "runnerUp": {
+        "idx": [
+          0,
+          28,
+          42,
+          78,
+          118,
+          185,
+          189,
+          248,
+          252,
+          270
+        ],
+        "trainEq": 91537.93840725,
+        "dualBound": 91537.93840725,
+        "mipGap": 0.0
+      },
+      "runnerUpDelta": 127.06214950000867
+    }
+  },
+  "unionFixedIds": [
+    244,
+    245,
+    250,
+    289,
+    382,
+    383,
+    384,
+    483,
+    484,
+    485,
+    486,
+    494,
+    589,
+    643,
+    644,
+    647,
+    697,
+    717,
+    721,
+    55501,
+    64601,
+    64602,
+    70031,
+    70091,
+    71501,
+    72141,
+    72481,
+    73761,
+    73821,
+    73831,
+    73841,
+    74451,
+    74751
+  ],
+  "minimumPreparedForOpeningOptimum": 32,
+  "sensitivity": {
+    "verified": {
+      "trainHash": "4a802328758fcf66103d72b5924691da2ab790ab029f18d5371ed6213f128898",
+      "identicalScreenFrontiers": 75,
+      "improvedQuotaCount": 90
+    },
+    "all": {
+      "trainHash": "ee55d051d1b5901d7ba04444a3d4100bfa1a8cd59ea36de9670c4f7535ce89b7",
+      "identicalScreenFrontiers": 75,
+      "improvedQuotaCount": 90
+    }
+  }
+}

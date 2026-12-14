@@ -260,7 +260,7 @@ const selectedDiff = computed(() => {
 });
 const iconSize = ref<TeamIconSizeKey>('md');
 const sortMode = ref<SortMode>('default');
-const filtersOpen = ref(true);
+const filtersOpen = ref(false);
 const onlyZeroLegend = ref(false);
 const onlyNoLegendMega = ref(false);
 const onlyNoRegularMega = ref(false);
@@ -980,19 +980,20 @@ const UNIVERSAL_GROUPS = computed(() => [
         {{ tf('章节超级团体战（{n}）', 'Chapter Mega Raids ({n})', { n: chapterMegaRaids.length }) }}
       </button>
     </div>
-    <div
-      class="lc-freeze-alert"
-      :class="{ 'is-offline-ok': isChapterMegaRaid }"
-      role="note"
-      :aria-label="isChapterMegaRaid ? t('离线挂机支持说明', 'Offline Catch-Up Note') : t('切后台冻结与踢出提醒', 'Background Freeze & Kick Warning')"
-    >
+    <details class="lc-freeze-alert" :class="{ 'is-offline-ok': isChapterMegaRaid }">
+      <summary>
+        {{ isChapterMegaRaid
+          ? t('章节团体战可离线补算，天气时段结束后自动返回原章节。', 'Chapter raids allow offline progress until the weather changes.')
+            : isBoss && selectedDiff === '0'
+              ? t('离线限制：精英挑战和异色试炼须保持前台。', 'Elite battles and the Shiny Trial require the game in the foreground.')
+              : t('精英挑战和异色试炼切到后台会暂停，超过 15 分钟会退出。', 'Elite battles and Shiny Trials pause in the background and end after 15 minutes.') }}
+      </summary>
       <template v-if="isChapterMegaRaid">
         <p class="lc-freeze-title">
-          <span class="lc-freeze-tag is-offline-ok">{{ t('支持离线挂机', 'Offline AFK OK') }}</span>
-          <strong>{{ t(
-            'v0.6.21 起已取消章节超级团体战的 15 分钟冻结 / 踢出限制，手动进入后切后台、锁屏或关闭页面均可正常离线补算。',
-            'Since v0.6.21, Chapter Mega Raids are no longer subject to the 15-min freeze/kick rule—once entered, combat and stone drops continue via offline catch-up.'
-          ) }}</strong>
+          {{ t(
+            '从 v0.6.21 起，手动进入章节超级团体战后，即使切到后台、锁屏或关闭页面，战斗和掉落也会离线补算。',
+            'Since v0.6.21, battles and drops in a chapter raid continue offline after you enter, even if you switch apps, lock the screen or close the tab.'
+          ) }}
         </p>
         <p class="lc-freeze-detail">
           <strong>{{ t('章节超级团体战：', 'Chapter Mega Raids: ') }}</strong>
@@ -1004,11 +1005,10 @@ const UNIVERSAL_GROUPS = computed(() => [
       </template>
       <template v-else>
         <p class="lc-freeze-title">
-          <span class="lc-freeze-tag">{{ t('禁止离线挂机', 'No Offline AFK') }}</span>
-          <strong>{{ t(
-            '15 分钟冻结 / 踢出机制（ELITE.FREEZE_MS）：切后台、锁屏或关闭页面后，≤ 15 分钟直接冻结不推进任何战斗，> 15 分钟切回直接强制踢出退回普通章节。',
-            '15-Min Freeze & Kick (ELITE.FREEZE_MS): Backgrounding, locking the screen, or closing the tab for ≤ 15 min freezes combat with zero progress; > 15 min kicks you back to normal chapters on return.'
-          ) }}</strong>
+          {{ t(
+            '精英挑战和异色试炼期间，切到后台、锁屏或关闭页面会暂停战斗。离开不超过 15 分钟可继续，超过 15 分钟则在返回时退出挑战，回到普通章节。',
+            'During Elite battles and Shiny Trials, switching apps, locking the screen or closing the tab pauses combat. Return within 15 minutes to resume. After that, you return to the regular chapter.'
+          ) }}
         </p>
         <p class="lc-freeze-detail">
           <template v-if="isBoss">
@@ -1038,7 +1038,7 @@ const UNIVERSAL_GROUPS = computed(() => [
           ) }}
         </p>
       </template>
-    </div>
+    </details>
     <div class="lc-layout" :class="{ 'lc-layout-league': isLeague }">
       <!-- 左栏：神兽列表（移动端为横向滑动条） -->
       <aside v-if="isBoss" class="pc-panel lc-side" :aria-label="t('神兽列表', 'Boss List')">
@@ -1119,7 +1119,7 @@ const UNIVERSAL_GROUPS = computed(() => [
       <section class="lc-main">
         <div v-if="isBoss && !currentBoss" class="pc-empty lc-main-empty">{{ t('没有匹配的神兽。', 'No matching bosses.') }}</div>
 
-        <div v-else class="pc-panel">
+        <div v-else class="lc-sheet">
           <template v-if="currentLeague">
             <div v-if="regionFilter === 'all'" class="diff-tabs league-regions" role="group" :aria-label="t('联盟地区', 'League Region')">
               <button
@@ -1154,13 +1154,16 @@ const UNIVERSAL_GROUPS = computed(() => [
                   <span v-if="member.champion" class="pc-badge pc-badge-purple">{{ t('冠军', 'Champion') }}</span>
                 </li>
               </ul>
+            </div>
+            <details class="lc-rules">
+              <summary>{{ t('联盟配队限制与首通奖励', 'League team limits and first-clear rewards') }}</summary>
               <p class="league-rules">
                 {{ t(
                   '每队限 1 只传说或幻兽，最多 1 只 Mega · 推荐配队的传说与幻兽仅用非闪形态 · 跨区通池 #1–#721（含 Mega） · 每战前自动复活、回满生命值并清除异常 · I–IV 阶首通可自选传说宝石，V 阶解锁边框 · 超过当前精英阶的星级仅按 10% 折算 · 不可切后台/离线（≤15 分钟冻结，>15 分钟踢出）',
                   'Up to 1 Legendary or Mythical Pokémon and 1 Mega per team · Recommended builds use non-Shiny Legendary and Mythical Pokémon · Cross-region pool #1–#721 (including Mega forms) · The team revives, heals to full, and clears status before each battle · First clears of Tiers I–IV grant a Legendary Gem of your choice. Tier V unlocks a border · Ranks above the current Elite tier count at 10% · No background/offline AFK (≤15 min freezes, >15 min kicks out).'
                 ) }}
               </p>
-            </div>
+            </details>
           </template>
 
           <div v-else-if="heroBoss" class="boss-hero">
@@ -1173,7 +1176,7 @@ const UNIVERSAL_GROUPS = computed(() => [
               @click="openQuickDex(heroBoss.foeId)"
             >
               <img :src="spriteUrl(heroBoss.foeId)" alt="" width="64" height="64" class="bh-sprite" />
-              <span class="bh-dex-dot" aria-hidden="true">↗</span>
+              <span v-if="dexNumById.has(heroBoss.foeId)" class="bh-dex-dot" aria-hidden="true">↗</span>
             </button>
             <div class="bh-meta">
               <strong class="bh-name">{{ challengeName }}</strong>
@@ -1223,9 +1226,14 @@ const UNIVERSAL_GROUPS = computed(() => [
                 <template v-if="currentBoss.when"> · {{ currentBoss.when === 'day' ? t('白天', 'Day') : t('夜晚', 'Night') }}</template>
               </span>
             </div>
+            <div v-if="currentBucket && visibleBuilds.length" class="lc-peak" aria-live="polite">
+              <span>{{ t('筛选后最高胜率', 'Best matching win rate') }}</span>
+              <strong>{{ bestWinRate }}%</strong>
+            </div>
           </div>
 
-          <div v-if="isMegaRaid" class="mega-raid-rules">
+          <details v-if="isMegaRaid" class="lc-rules mega-raid-rules">
+            <summary>{{ t('周二开放条件、配队限制与奖励', 'Tuesday raid requirements, team limits and rewards') }}</summary>
             <p>{{ t(
               '卡洛斯联盟通关后，每周二（巴黎时间）开放 · 每队限 1 只传说或幻兽、最多 1 只 Mega · 推荐配队的传说与幻兽仅用非闪形态 · 跨区通池 #1–#721（含 Mega）',
               'Opens on Tuesdays (Paris time) after clearing the Kalos League · Up to 1 Legendary or Mythical Pokémon and 1 Mega per team · Recommended teams use non-Shiny Legendary and Mythical Pokémon · Cross-region pool #1–#721 (including Mega forms)'
@@ -1234,8 +1242,9 @@ const UNIVERSAL_GROUPS = computed(() => [
               'I 阶首通直接获得普通 Mega 或原始形态 · II、IV、V 阶获对应属性至尊宝石 · III 阶解锁边框 · 通关 V 阶后解锁闪光捕获战 · 超过当前精英阶的星级仅按 10% 折算 · 精英 I–V 阶不可切后台/离线（仅通关 V 阶后抓闪光阶段恢复离线补算）',
               'The first Tier I clear grants the regular Mega or Primal form · Tiers II, IV, and V award type-specific Supreme Gems · Tier III unlocks a border · Clearing Tier V unlocks the Shiny capture battle · Ranks above the current Elite tier count at 10% · Elite Tiers I–V cannot run offline (offline catch-up resumes only in the post-V Shiny capture phase)'
             ) }}</p>
-          </div>
-          <div v-else-if="isChapterMegaRaid" class="mega-raid-rules">
+          </details>
+          <details v-else-if="isChapterMegaRaid" class="lc-rules mega-raid-rules">
+            <summary>{{ t('推荐 R0：阶级光环与掉落规则', 'R0 recommended: rank aura and drops') }}</summary>
             <p>
               {{ t('卡洛斯联盟通关后开放，按 7.5% 概率在对应天气时段轮换', 'Unlocks after the Kalos League with a 7.5% rotation chance in matching weather slots') }} ·
               <strong>{{ t('传说与幻兽数量不限', 'No Legendary or Mythical limit') }}</strong> ·
@@ -1249,15 +1258,14 @@ const UNIVERSAL_GROUPS = computed(() => [
               {{ t('闪光宝可梦免受光环惩罚，享地区异色图鉴 +2%–+20% 加成。9 场天气团体战有 90% 普通、10% 闪光（属性 +10%）。Ch.90 超级路卡利欧 100% 闪光，首胜必掉闪光进化石。v0.6.21 起已支持离线挂机补算，天气窗口结束后自动退回进入前的普通章节继续补算。',
                 'Shiny Pokémon ignore the aura penalty and gain +2%–+20% from the regional Shiny Dex. The nine weather raids are 90% Normal and 10% Shiny (+10% stats). Ch.90 Mega Lucario is always Shiny and guarantees a Shiny Stone on the first win. Since v0.6.21, offline catch-up is supported; once the weather window ends, remaining offline time continues on your previous chapter.') }}
             </p>
-          </div>
+          </details>
 
-          <div class="diff-tabs" :class="{ 'league-diffs': !isBoss }" role="tablist" :aria-label="t('切换挑战难度', 'Select Difficulty')">
+          <div class="diff-tabs" :class="{ 'league-diffs': !isBoss }" role="group" :aria-label="t('切换挑战难度', 'Select Difficulty')">
             <button
               v-for="d in diffOptions"
               :key="d.key"
               type="button"
-              role="tab"
-              :aria-selected="selectedDiff === d.key"
+              :aria-pressed="selectedDiff === d.key"
               :disabled="isBoss && d.key !== '0' && !currentBoss?.hasElite"
               class="diff-tab"
               :class="{ active: selectedDiff === d.key }"
@@ -1310,6 +1318,7 @@ const UNIVERSAL_GROUPS = computed(() => [
             </div>
             <!-- 更多筛选 -->
             <div class="list-toolbar">
+              <strong class="lc-count" aria-live="polite">{{ tf('配队 {n}', 'Teams: {n}', { n: visibleBuilds.length }) }}</strong>
               <button
                 type="button"
                 class="pc-btn pc-btn-sm more-filter-btn"
@@ -1340,12 +1349,15 @@ const UNIVERSAL_GROUPS = computed(() => [
             </div>
 
             <div v-show="filtersOpen" id="lc-more-filters" class="more-filters">
-              <p class="shiny-dex-note">
+              <details class="lc-rules">
+                <summary>{{ t('异色图鉴加成与最低要求', 'Shiny Dex bonuses and requirements') }}</summary>
+                <p class="shiny-dex-note">
                 {{ t(
                   '所属地区的异色图鉴完成度每提高 10%，异色加成提高 2%（+2% 至 +20%）。Mega 按基础种所属地区计算异色图鉴加成。配置所列图鉴百分比为最低门槛。',
                   'Each 10% of regional Shiny Dex completion adds 2% to the Shiny bonus (+2% to +20%). Mega forms use their base species\' region. Builds show the minimum required Dex completion.'
                 ) }}
-              </p>
+                </p>
+              </details>
               <div class="mfp-row">
                 <span class="mf-title">{{ t('排序', 'Sort') }}</span>
                 <div class="pc-seg" role="group" :aria-label="t('配队排序方式', 'Sort Teams')">
@@ -1418,6 +1430,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                     v-if="bucketMembers.length > 12"
                     type="button"
                     class="mf-link-btn"
+                    :aria-expanded="showAllMembers"
                     @click="showAllMembers = !showAllMembers"
                   >
                     {{ showAllMembers ? t('收起成员', 'Show Less') : tf('全部 {n} 只', 'All {n}', { n: bucketMembers.length }) }}
@@ -1475,7 +1488,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                     :aria-pressed="!!memberConstraints[activeMember.id]?.missing"
                     @click="toggleMemberConstraint(activeMember.id, 'missing')"
                   >
-                    {{ t('缺这只（排除含它阵容）', 'Missing (exclude teams with it)') }}
+                    {{ t('缺这只（排除相关阵容）', 'Missing (exclude teams with this Pokémon)') }}
                   </button>
                 </div>
               </div>
@@ -1488,6 +1501,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                   v-for="(row, rIdx) in resolvedSquads"
                   :key="`${selectedDiff}-${row.squad.compKey}`"
                   class="team-row"
+                  :class="{ 'is-featured': row.isLowestFirstClear }"
                 >
                   <div class="tr-head">
                     <div class="tr-meta">
@@ -1528,27 +1542,8 @@ const UNIVERSAL_GROUPS = computed(() => [
                       {{
                         copiedKey === `${challengeKey}-${selectedDiff}-${row.squad.compKey}-${row.activeVariant.variantIdx}`
                           ? t('已复制', 'Copied')
-                          : t('复制', 'Copy')
+                          : t('复制配队', 'Copy team')
                       }}
-                    </button>
-                  </div>
-
-                  <!-- 同阵容养成档位切换（仅当存在 >=2 个满足条件的变体时展示） -->
-                  <div v-if="row.eligibleVariants.length > 1" class="variant-bar" role="tablist" :aria-label="t('切换同阵容养成档位', 'Select Build Tier')">
-                    <span class="vb-label">{{ t('养成档位', 'Builds') }}</span>
-                    <button
-                      v-for="v in row.eligibleVariants"
-                      :key="v.variantIdx"
-                      type="button"
-                      role="tab"
-                      :aria-selected="v.variantIdx === row.activeVariant.variantIdx"
-                      class="vb-pill"
-                      :class="{ active: v.variantIdx === row.activeVariant.variantIdx }"
-                      :title="trCostStr(v.costSummary) + turnsSuffix(v.avgTurns)"
-                      @click="selectVariant(row.squad.compKey, v.variantIdx)"
-                    >
-                      <span class="vb-wr" :class="winClass(v.winRate)">{{ v.winRate }}%</span>
-                      <span class="vb-cost">{{ compactBuildCost(v.monBuilds, v.costSummary) }}</span>
                     </button>
                   </div>
 
@@ -1561,6 +1556,28 @@ const UNIVERSAL_GROUPS = computed(() => [
                     :size="isBoss ? 'md' : iconSize"
                     show-order
                   />
+                  <details v-if="row.eligibleVariants.length > 1" class="lc-rules tr-builds">
+                    <summary>
+                      {{ tf('切换养成档位（{n}）', 'Switch builds ({n})', { n: row.eligibleVariants.length }) }}
+                      <span>{{ compactBuildCost(row.activeVariant.monBuilds, row.activeVariant.costSummary) }}</span>
+                    </summary>
+                    <div class="variant-bar" role="group" :aria-label="t('切换同阵容养成档位', 'Select Build Tier')">
+                    <button
+                      v-for="v in row.eligibleVariants"
+                      :key="v.variantIdx"
+                      type="button"
+                      :aria-pressed="v.variantIdx === row.activeVariant.variantIdx"
+                      class="vb-pill"
+                      :class="{ active: v.variantIdx === row.activeVariant.variantIdx }"
+                      :title="trCostStr(v.costSummary) + turnsSuffix(v.avgTurns)"
+                      @click="selectVariant(row.squad.compKey, v.variantIdx)"
+                    >
+                      <span class="vb-wr" :class="winClass(v.winRate)">{{ v.winRate }}%</span>
+                      <span class="vb-cost">{{ compactBuildCost(v.monBuilds, v.costSummary) }}</span>
+                    </button>
+                    </div>
+                  </details>
+                  <span v-else class="tr-turns">{{ compactBuildCost(row.activeVariant.monBuilds, row.activeVariant.costSummary) }}</span>
                 </div>
               </div>
               <div v-else class="pc-empty empty-filter-box">
@@ -1644,58 +1661,42 @@ const UNIVERSAL_GROUPS = computed(() => [
 </template>
 
 <style scoped>
-.lc-mode {
-  display: inline-flex;
-  flex-wrap: wrap;
+.lc-wrap {
+  --vp-c-brand-1: var(--accent);
+  --vp-c-brand-soft: var(--tint);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-wrap .lc-mode {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 8px;
+}
+.lc-mode .pc-seg-btn { white-space: normal; min-width: 0; }
+
+.lc-freeze-alert, .lc-rules {
+  font-size: var(--pc-fs-sm);
+  line-height: 1.5;
+  color: var(--vp-c-text-2);
+}
+.lc-freeze-alert {
+  border-inline-start: 3px solid var(--pc-warn);
+  padding-inline: 10px;
   margin-bottom: 12px;
 }
-
-.lc-freeze-alert {
-  margin-bottom: 14px;
-  padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--vp-c-warning-1, #d97706) 45%, var(--pc-border));
-  border-left: 4px solid var(--vp-c-warning-1, #d97706);
-  border-radius: var(--pc-r-md);
-  background: color-mix(in srgb, var(--vp-c-warning-1, #d97706) 10%, var(--pc-surface));
-  font-size: var(--pc-fs-sm);
-  line-height: 1.55;
+.lc-freeze-alert.is-offline-ok { border-color: var(--pc-ok); }
+.lc-freeze-alert summary, .lc-rules summary {
+  padding: 6px 0;
+  color: var(--vp-c-text-1);
+  font-weight: 600;
+  cursor: pointer;
 }
-
-.lc-freeze-alert.is-offline-ok {
-  border-color: color-mix(in srgb, #16a34a 45%, var(--pc-border));
-  border-left-color: #16a34a;
-  background: color-mix(in srgb, #16a34a 10%, var(--pc-surface));
-}
-
-.lc-freeze-title {
-  margin: 0 0 4px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  color: var(--pc-ink);
-}
-
-.lc-freeze-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--vp-c-warning-1, #d97706);
-  color: #fff;
-  font-size: var(--pc-fs-xs);
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.lc-freeze-tag.is-offline-ok {
-  background: #16a34a;
-}
-
-.lc-freeze-detail {
-  margin: 0;
-  color: var(--pc-muted);
-}
+.lc-wrap summary::marker, .lc-wrap summary:hover { color: var(--accent); }
+.lc-wrap .lc-freeze-alert p { margin: 0 0 6px; line-height: 1.55; }
+.lc-sheet { container-type: inline-size; }
+.lc-sheet > .lc-rules { margin-bottom: 8px; }
+.lc-sheet > .lc-rules[open] { padding-bottom: 8px; border-bottom: 1px dashed var(--keyline); }
 
 /* 布局：移动端上下堆叠，桌面端左右分栏 */
 .lc-layout {
@@ -1735,7 +1736,9 @@ const UNIVERSAL_GROUPS = computed(() => [
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 260px;
+  max-height: 146px;
+  padding: 3px;
+  scroll-padding: 32px 0 4px;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -1791,7 +1794,7 @@ const UNIVERSAL_GROUPS = computed(() => [
   border: 1px solid transparent;
   background: transparent;
   color: var(--vp-c-text-2);
-  font-size: 11px;
+  font-size: var(--pc-fs-xs);
   cursor: pointer;
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
@@ -1818,16 +1821,15 @@ const UNIVERSAL_GROUPS = computed(() => [
 
 .lc-boss-name {
   max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .lc-main-empty {
   margin: 12px 0;
 }
 
-@media (min-width: 960px) {
+@media (min-width: 1080px) {
   .lc-layout {
     display: grid;
     grid-template-columns: 232px minmax(0, 1fr);
@@ -1855,21 +1857,33 @@ const UNIVERSAL_GROUPS = computed(() => [
 
 /* 神兽详情头 */
 .boss-hero {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
-  min-width: 0;
-  margin-bottom: 12px;
+  gap: 10px 14px;
+  padding: 8px 14px 8px 8px;
+  border-block: 1px solid var(--keyline);
+  border-radius: 6px;
+  margin-bottom: 8px;
 }
 
+.lc-peak {
+  display: grid;
+  gap: 2px;
+  padding-inline-start: 14px;
+  border-inline-start: 1px dashed var(--keyline);
+  text-align: end;
+  font-size: var(--pc-fs-xs);
+  line-height: 1.3;
+}
+.lc-peak strong { font-size: var(--pc-fs-xl); color: var(--accent); }
+
 .bh-sprite {
-  width: 64px;
-  height: 64px;
+  width: 84px;
+  height: 84px;
   object-fit: contain;
   image-rendering: pixelated;
-  background: var(--vp-c-bg);
-  border-radius: var(--pc-r-md);
-  flex-shrink: 0;
+  filter: drop-shadow(0 2px 0 var(--stamp)) drop-shadow(0 -1px 0 white);
 }
 
 .bh-meta {
@@ -1892,16 +1906,17 @@ const UNIVERSAL_GROUPS = computed(() => [
   margin-top: 4px;
 }
 
-.mega-raid-rules {
-  margin-bottom: 14px;
-  padding: 8px 12px;
-  border-inline-start: 3px solid var(--vp-c-brand-1);
-  border-radius: var(--pc-r-sm);
-  background: var(--vp-c-bg-soft);
-  color: var(--pc-muted);
-  font-size: var(--pc-fs-sm);
-  line-height: 1.5;
+.lc-wrap :is(.mega-raid-tags, .mega-raid-grid, .league-member) .pc-badge {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--vp-c-text-2);
+  font-size: var(--pc-fs-xs);
+  white-space: normal;
+  line-height: 1.45;
 }
+.lc-wrap .mega-raid-tags > span + span { border-left: 1px solid var(--keyline); padding-left: 6px; }
+.mega-raid-tags .pc-btn { max-width: 100%; white-space: normal; height: auto; }
 
 .lc-wrap .mega-raid-rules p {
   margin: 0;
@@ -1918,17 +1933,16 @@ const UNIVERSAL_GROUPS = computed(() => [
   justify-content: center;
   padding: 0;
   border: none;
-  background: transparent;
-  border-radius: var(--pc-r-md);
+  width: 124px;
+  height: 88px;
+  background: var(--atlas-places) 60% calc(var(--entry) * 100% / 12) / auto 1300% no-repeat;
+  image-rendering: pixelated;
+  border-radius: 4px;
   cursor: pointer;
-  text-decoration: none !important;
-  flex-shrink: 0;
-  transition: box-shadow 0.14s ease, transform 0.14s ease;
 }
-
-.bh-sprite-link:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 0 0 2px var(--vp-c-brand-1);
+.bh-sprite-link:disabled { cursor: default; }
+.bh-sprite-link:enabled:hover {
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .bh-dex-dot {
@@ -1941,7 +1955,7 @@ const UNIVERSAL_GROUPS = computed(() => [
   background: var(--vp-c-bg);
   border: 1px solid var(--pc-border);
   color: var(--pc-muted);
-  font-size: 11px;
+  font-size: var(--pc-fs-xs);
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -1950,29 +1964,30 @@ const UNIVERSAL_GROUPS = computed(() => [
 }
 
 .bh-sprite-link:hover .bh-dex-dot {
-  background: var(--vp-c-brand-1);
-  border-color: var(--vp-c-brand-1);
+  background: var(--ink);
+  border-color: var(--stamp);
   color: #ffffff;
 }
 
 /* 难度切换 */
 .diff-tabs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
-  gap: 8px;
-  margin-bottom: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 68px), 1fr));
+  gap: 4px;
+  margin-bottom: 8px;
 }
 
 .diff-tab {
-  padding: 7px 10px;
-  border-radius: var(--pc-r-md);
+  padding: 7px 4px;
+  min-height: 36px;
+  border-radius: 5px;
   border: 1px solid var(--pc-border);
   background: var(--vp-c-bg);
   color: var(--vp-c-text-1);
-  font-size: var(--pc-fs-md);
+  font-size: var(--pc-fs-sm);
   font-weight: 700;
-  line-height: 1.2;
-  white-space: nowrap;
+  line-height: 1.35;
+  white-space: normal;
   cursor: pointer;
   transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
@@ -1981,10 +1996,12 @@ const UNIVERSAL_GROUPS = computed(() => [
   border-color: var(--vp-c-brand-1);
 }
 
-.diff-tab.active {
-  border-color: var(--vp-c-brand-1);
-  background: var(--vp-c-brand-1);
-  color: #ffffff;
+.diff-tab.active,
+.diff-tab.active:hover:not(:disabled),
+.diff-tab.active:focus-visible {
+  border-color: var(--keyline);
+  background: var(--tint);
+  color: var(--accent);
 }
 
 .diff-tab:disabled {
@@ -2011,7 +2028,16 @@ const UNIVERSAL_GROUPS = computed(() => [
 }
 
 .league-hero {
-  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-block: 1px solid var(--keyline);
+  border-radius: 6px;
+}
+.league-title::before {
+  content: '';
+  width: 38px;
+  height: 38px;
+  background: var(--atlas-marks) 0 calc(var(--entry) * 100% / 12) / 100% 1300% no-repeat;
+  image-rendering: pixelated;
 }
 
 .league-title,
@@ -2033,9 +2059,8 @@ const UNIVERSAL_GROUPS = computed(() => [
 
 .lc-wrap .league-member {
   margin: 0;
-  padding: 4px 8px;
-  border: 1px solid var(--pc-border);
-  border-radius: var(--pc-r-sm);
+  padding: 2px 8px 2px 0;
+  border-right: 1px solid var(--keyline);
   font-size: var(--pc-fs-sm);
 }
 
@@ -2047,14 +2072,19 @@ const UNIVERSAL_GROUPS = computed(() => [
   line-height: 1.5;
 }
 
-.league-kpis,
-.normal-clear-note {
-  margin-bottom: 12px;
+.league-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: var(--pc-fs-sm);
 }
+.league-kpis strong, .tr-verdict, .lc-count { color: var(--accent); font-weight: 750; }
+.league-kpis, .lc-wrap .elite-note { margin-bottom: 10px; }
 
-.league-kpis .pc-kpi-label,
-.league-kpis .pc-kpi-val {
-  display: block;
+.lc-recommendation .pc-seg-btn {
+  flex: 1 1 auto;
+  padding-inline: 8px;
 }
 
 .lc-icon-size {
@@ -2078,6 +2108,9 @@ const UNIVERSAL_GROUPS = computed(() => [
 
 /* 更多筛选 */
 .list-toolbar {
+  padding: 6px 8px;
+  border-block: 1px solid var(--keyline);
+  font-size: var(--pc-fs-sm);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2123,11 +2156,14 @@ const UNIVERSAL_GROUPS = computed(() => [
   gap: 8px;
 }
 
-.sort-seg-btn {
-  height: 26px;
-  padding: 0 10px;
+.lc-recommendation { margin-inline-start: auto; max-width: 100%; }
+.lc-wrap :is(.mf-chip, .filter-chip, .vb-pill, .mf-link-btn, .mf-clear-btn, .pc-btn) {
+  min-height: 34px;
+  max-width: 100%;
+  border-radius: 5px;
   font-size: var(--pc-fs-xs);
 }
+.lc-wrap .member-filter-bar { padding: 10px; border-radius: 5px; }
 
 .filter-chip {
   display: inline-flex;
@@ -2298,17 +2334,17 @@ const UNIVERSAL_GROUPS = computed(() => [
 
 .mf-name {
   font-weight: 600;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .mf-cnt {
-  font-size: 11px;
+  font-size: var(--pc-fs-xs);
   color: var(--pc-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .mf-tag {
-  font-size: 10.5px;
+  font-size: var(--pc-fs-xs);
   font-weight: 700;
   padding: 0 5px;
   border-radius: var(--pc-r-pill);
@@ -2342,12 +2378,10 @@ const UNIVERSAL_GROUPS = computed(() => [
   background: var(--vp-c-bg-soft);
 }
 
-.vb-label {
-  font-size: var(--pc-fs-xs);
-  font-weight: 600;
-  color: var(--pc-muted);
-  margin-right: 2px;
-}
+.tr-builds summary { color: var(--accent); }
+.tr-builds summary span { margin-inline-start: 6px; color: var(--vp-c-text-2); }
+.tr-materials summary { color: var(--vp-c-text-2); font-weight: 500; }
+.tr-builds + .tr-materials { margin-top: -8px; }
 
 .vb-pill {
   display: inline-flex;
@@ -2409,15 +2443,16 @@ const UNIVERSAL_GROUPS = computed(() => [
   padding: 12px 14px;
   border-radius: var(--pc-r-md);
   border: 1px solid var(--pc-border);
-  background: var(--vp-c-bg);
+  background: var(--pc-surface);
   min-width: 0;
-  overflow: hidden;
+  font-size: var(--pc-fs-sm);
 }
-
+.team-row.is-featured { border-color: var(--keyline); border-top: 3px solid var(--accent); }
 .tr-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-bottom: 1px dashed var(--keyline);
+  padding-bottom: 8px;
   align-items: center;
   gap: 8px;
 }
@@ -2448,15 +2483,36 @@ const UNIVERSAL_GROUPS = computed(() => [
   font-weight: 500;
   color: var(--pc-muted);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
+@media (max-width: 1079px) {
+  .lc-wrap .lc-mode { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lc-layout { gap: 10px; }
+  .lc-side { padding: 6px; }
+  .lc-boss-list { flex-direction: row; overflow: auto; }
+  .lc-group, .lc-group-grid.mega-raid-grid { flex: none; }
+  .lc-group-grid, .lc-group-grid.mega-raid-grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 88px; }
+  .lc-group-grid.mega-raid-grid { grid-auto-columns: 154px; align-items: start; }
+  .lc-region { left: 0; width: fit-content; padding-block: 0; }
+  .lc-boss-list:has(.mega-raid-grid) { max-height: 196px; }
+}
+@container (max-width: 520px) {
+  .boss-hero { grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; padding: 6px; }
+  .bh-sprite-link { width: 86px; height: 74px; }
+  .bh-sprite { width: 72px; height: 72px; }
+  .lc-peak { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; border: 0; border-top: 1px dashed var(--keyline); padding: 5px 4px 0; }
+  .lc-peak strong { font-size: var(--pc-fs-lg); }
+  .lc-recommendation { width: 100%; }
+  .lc-recommendation .pc-seg-btn { min-width: 0; flex: 1; padding-inline: 3px; white-space: normal; }
+  .more-filters { padding: 4px; }
+  .lc-wrap .member-filter-bar { padding: 6px; }
+  .team-row { padding: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-wrap :is(button, .filter-chip, .mfb-caret, .bh-dex-dot) { transition: none; }
+}
 @media (max-width: 480px) {
-  .lc-layout {
-    margin-inline: -12px;
-  }
-
-  .lc-main > .pc-panel,
   .team-row {
     padding-inline: 8px;
   }

@@ -2,7 +2,13 @@
 aside: false
 ---
 
-# 地下通道
+<script setup>
+import SiteFooterLine from '../.vitepress/theme/components/SiteFooterLine.vue'
+</script>
+
+# 地下通道 v1.0.0 {#地下通道}
+
+<SiteFooterLine at-heading />
 
 <TopContextBar />
 

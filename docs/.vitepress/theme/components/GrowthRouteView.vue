@@ -7,6 +7,7 @@ import pokemonIndex from '../../data/pokemon-index.json';
 import { openQuickDex } from '../utils/quickDex';
 import { useLocale } from '../utils/i18n';
 import { getTypeTextColor } from '../utils/typeColor';
+import { pokemonSpriteUrl } from '../utils/sprite';
 
 const { isEn, pokeName, typeName, regionName, localePath } = useLocale();
 
@@ -962,14 +963,46 @@ function stageTitle(st: V7Stage) {
   return isEn.value ? st.titleEn : st.titleZh;
 }
 
+const chapterStops = computed(() => v7Stages.map(stage => {
+  const { unlocks, r5Reached, maxTasteReached } = stage.summary;
+  const portrait = unlocks[0] ?? r5Reached[0] ?? maxTasteReached[0];
+  return {
+    id: stage.id,
+    number: stage.number,
+    label: isEn.value ? `Chapter ${stage.number}: ${stage.titleEn}` : `第 ${stage.number} 章：${stage.titleZh}`,
+    portrait
+  };
+}));
+
+// A selected chapter is a preview, not a record of clears.
+const chapterOpener = computed(() => {
+  const step = activeV7Stage.value?.steps[0];
+  if (!step) return '';
+  const node = stepTrainingNodes(step)[0];
+  if (node) return `${monDisplayName(node.id, node.nameZh)} · ${trackShortName(node.track)} ${formatActionShort(node)}`;
+  const battle = unlockBattleEntry(step) ?? stepClearsList(step)[0];
+  if (battle) return isEn.value ? `Challenge ${shortClearTitle(battle)}` : `挑战${shortClearTitle(battle)}`;
+  if (step.subType === 'ug_slot') return isEn.value ? `Buy Underground slot ${step.slot}` : `购入地下第 ${step.slot} 槽`;
+  if (step.subType === 'ug_breakthrough' && step.target) return ugLabel([step.target]);
+  return '';
+});
+
+function showChapterSteps() {
+  const section = document.getElementById('chapter-flow-section');
+  section?.focus({ preventScroll: true });
+  section?.scrollIntoView({ block: 'start' });
+}
+
 const stageChoices = computed(() => {
   if (useChapterFlow) {
     const totalClears = eliteClears.length;
     return [
       {
         key: 'opening',
-        label: isEn.value ? 'Baseline · 54 Pokémon Bare R0' : '初始状态 · 54 宠裸 R0',
-        target: isEn.value ? 'Opening 3-slot teams & carryover' : '开局 3 槽基线阵容',
+        label: isEn.value ? 'Opening · Bare R0' : '初始状态 · 裸 R0',
+        target: opening
+          ? (isEn.value ? `${opening.boxCount} Pokémon, ${opening.ugSlots} Underground slots` : `${opening.boxCount} 只宝可梦，地下 ${opening.ugSlots} 槽`)
+          : (isEn.value ? 'Opening teams & carryover' : '开局阵容与结余'),
         detail: '',
         status: '',
         towerFloors: openingTowerFloors
@@ -2276,36 +2309,20 @@ onUnmounted(() => {
 
 <template>
   <div class="gr-wrap">
-    <section
-      class="gr-version-banner"
-      :class="{ 'is-mismatch': routeVersionMismatch }"
-      :aria-label="isEn ? 'Route Version and Game Compatibility' : '养成路线版本与适用游戏版本'"
-    >
-      <div class="gr-version-badges">
-        <span class="pc-badge pc-badge-neutral">
-          {{ isEn ? `Route Version ${routeVersionLabel}` : `路线版本 ${routeVersionLabel}` }}
-        </span>
-        <span
-          v-if="routeGameVersion"
-          class="pc-badge"
-          :class="routeVersionMismatch ? 'pc-badge-warn' : 'pc-badge-ok'"
-        >
-          {{ isEn ? `For Game ${routeGameVersion}` : `适用游戏版本 ${routeGameVersion}` }}
-        </span>
-        <span v-if="routeGeneratedDate" class="pc-meta">
-          {{ isEn ? `Data generated ${routeGeneratedDate}` : `路线生成于 ${routeGeneratedDate}` }}
-        </span>
-      </div>
-      <p v-if="routeVersionMismatch" class="gr-version-warn">
-        {{
-          isEn
-            ? `Notice: Route ${routeVersionLabel} on this page applies only to game ${routeGameVersion} (earlier than the current site version ${siteGameVersion}) and is not yet updated for v0.6.0+ changes (including Mega Evolution). Reference only.`
-            : `版本提示：当前页面展示的养成路线 ${routeVersionLabel} 仅适用于游戏 ${routeGameVersion}（早于当前全站版本 ${siteGameVersion}），尚未适配 v0.6.0+ 更新（含超级进化与新版机制），仅供参考。`
-        }}
-      </p>
-    </section>
+    <div class="gr-version-note" :class="{ 'is-mismatch': routeVersionMismatch }">
+      <strong>{{ isEn ? `Route ${routeVersionLabel}` : `路线 ${routeVersionLabel}` }}</strong>
+      <span v-if="routeVersionMismatch">
+        {{ isEn
+          ? `For game ${routeGameVersion} only. The site covers ${siteGameVersion}. Changes since v0.6.0, including Mega Evolution, are not included.`
+          : `仅适用于游戏 ${routeGameVersion}。本站版本为 ${siteGameVersion}，路线尚未适配 v0.6.0 起的超级进化等改动，仅供参考。` }}
+      </span>
+      <span v-else-if="routeGameVersion">{{ isEn ? `Game ${routeGameVersion}` : `游戏 ${routeGameVersion}` }}</span>
+      <span v-if="routeGeneratedDate" class="pc-meta">{{ isEn ? `Generated ${routeGeneratedDate}` : `生成于 ${routeGeneratedDate}` }}</span>
+    </div>
 
-    <aside class="gr-eligibility">
+    <details class="gr-opening-notes">
+      <summary>{{ isEn ? 'Starting conditions, resources and guides' : '开局条件、结余与相关指南' }}</summary>
+      <div class="gr-eligibility">
       <div v-if="isV7 && opening">
         <strong>{{ isEn ? 'Requirements' : '适用条件' }}</strong> ·
         {{ isEn
@@ -2412,26 +2429,23 @@ onUnmounted(() => {
           </button>
         </div>
       </section>
-    </aside>
+      </div>
+    </details>
 
     <details v-if="prerequisites" class="gr-card gr-prerequisites">
       <summary>
-        <strong>{{ isEn ? 'Route Prerequisite: Lv. 100 Roster' : '路线开启前提：Lv.100 必备阵容' }}</strong>
-        <span>
-          {{ isEn
-            ? `Train ${prerequisites.regularCount} regular Pokémon to Lv. 100. Catch ${prerequisites.legendCount + prerequisites.benchLegendCount} at Lv. 100 (${prerequisites.legendCount} starters, ${prerequisites.benchLegendCount} Battle Tower reserves).`
-            : `先练满 ${prerequisites.regularCount} 只常规宝可梦。实捕即 Lv.100 的传说与形态共 ${prerequisites.legendCount + prerequisites.benchLegendCount} 只（${prerequisites.legendCount} 只上阵、${prerequisites.benchLegendCount} 只对战塔板凳）。` }}
-        </span>
-        <span v-if="markedTotalCount > 0" class="gr-prereq-progress">
-          {{ isEn
-            ? `Lv. 100 Marked: ${markedRegularCount}/${prerequisites.regularCount} Regular`
-            : `已标满级：${markedRegularCount}/${prerequisites.regularCount} 常规` }}<template v-if="markedTotalCount > markedRegularCount">
-            {{ isEn ? ` · ${markedTotalCount}/${prereqTotalCount} Total` : ` · 总 ${markedTotalCount}/${prereqTotalCount}` }}
-          </template>
+        <strong>{{ isEn ? 'Lv. 100 checklist' : '开局前置 · 满级清单' }}</strong>
+        <span class="gr-prereq-progress">
+          {{ isEn ? `${markedTotalCount}/${prereqTotalCount} marked` : `已标记 ${markedTotalCount}/${prereqTotalCount}` }}
         </span>
         <span class="gr-prereq-toggle gr-prereq-expand">{{ isEn ? 'Expand ▾' : '展开 ▾' }}</span>
         <span class="gr-prereq-toggle gr-prereq-collapse">{{ isEn ? 'Collapse ▴' : '收起 ▴' }}</span>
       </summary>
+      <p class="gr-checklist-intro">
+        {{ isEn
+          ? `Train ${prerequisites.regularCount} regular Pokémon to Lv. 100 (${markedRegularCount} marked). Catch ${prerequisites.legendCount + prerequisites.benchLegendCount} at Lv. 100: ${prerequisites.legendCount} starters and ${prerequisites.benchLegendCount} Battle Tower reserves.`
+          : `先把 ${prerequisites.regularCount} 只常规宝可梦练到 Lv.100（已标记 ${markedRegularCount} 只）。另需捕获 ${prerequisites.legendCount + prerequisites.benchLegendCount} 只满级传说与形态，其中 ${prerequisites.legendCount} 只上阵，${prerequisites.benchLegendCount} 只作对战塔替补。` }}
+      </p>
       <div class="gr-prereq-toolbar">
         <div class="gr-prereq-actions">
           <button
@@ -2538,22 +2552,6 @@ onUnmounted(() => {
               <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
-          <div v-if="useChapterFlow" class="gr-chapter-step-btns">
-            <button
-              type="button"
-              class="gr-step-btn"
-              :aria-label="isEn ? 'Previous chapter' : '上一章'"
-              :disabled="!prevV7Stage"
-              @click="prevV7Stage && selectStage(prevV7Stage.id)"
-            >‹</button>
-            <button
-              type="button"
-              class="gr-step-btn"
-              :aria-label="isEn ? 'Next chapter' : '下一章'"
-              :disabled="!nextV7Stage"
-              @click="nextV7Stage && selectStage(nextV7Stage.id)"
-            >›</button>
-          </div>
           <button
             v-if="!useChapterFlow && !progressSnapshot.isInitial"
             type="button"
@@ -2591,6 +2589,41 @@ onUnmounted(() => {
             </li>
           </ul>
         </div>
+      </div>
+      <nav v-if="useChapterFlow" class="gr-trail" :aria-label="isEn ? 'Growth route' : '成长路线'">
+        <button
+          v-for="stop in chapterStops" :key="stop.id" type="button"
+          :title="stop.label" :aria-label="stop.label"
+          :aria-current="activeStageKey === stop.id ? 'step' : undefined"
+          @click="activeStageKey !== stop.id && selectStage(stop.id)"
+        >
+          <img v-if="stop.portrait" :src="pokemonSpriteUrl(stop.portrait)" width="48" height="48" alt="" />
+          <span>{{ stop.number }}</span>
+        </button>
+      </nav>
+      <div v-if="activeV7Stage" class="gr-itinerary">
+        <button type="button" class="gr-neighbor" @click="selectStage(prevV7Stage?.id ?? 'opening')">
+          <strong>{{ prevV7Stage ? (isEn ? `Previous · ${prevV7Stage.number}` : `上一步 · 第 ${prevV7Stage.number} 章`) : (isEn ? 'Prerequisites' : '开局前置') }}</strong>
+          <span v-if="prevV7Stage">{{ stageTitle(prevV7Stage) }}</span>
+          <span v-if="prevV7Stage && activeV7Stage.beforeKpi.eliteZoneCleared != null && activeV7Stage.beforeKpi.eliteLeagueCleared != null" class="gr-entry-state">
+            {{ isEn
+              ? `At entry: ${activeV7Stage.beforeKpi.eliteZoneCleared} zone and ${activeV7Stage.beforeKpi.eliteLeagueCleared} league clears`
+              : `本章起点：区域首通 ${activeV7Stage.beforeKpi.eliteZoneCleared} 场，联盟首通 ${activeV7Stage.beforeKpi.eliteLeagueCleared} 场` }}
+          </span>
+          <span v-if="!prevV7Stage && opening">{{ isEn ? `${opening.boxCount} at Lv. 100 · Bare R0` : `${opening.boxCount} 只满级 · 裸 R0` }}</span>
+          <span v-else-if="!prevV7Stage">{{ stageChoices[0].label }}</span>
+        </button>
+        <div class="gr-current-action" aria-live="polite">
+          <strong>{{ isEn ? `Chapter ${activeV7Stage.number} · First step` : `当前第 ${activeV7Stage.number} 章 · 第一步` }}</strong>
+          <span>{{ chapterOpener || stageTitle(activeV7Stage) }}</span>
+          <button type="button" @click="showChapterSteps">
+            {{ isEn ? `View all ${activeV7Stage.steps.length} steps` : `查看本章 ${activeV7Stage.steps.length} 步` }}
+          </button>
+        </div>
+        <button type="button" class="gr-neighbor" @click="selectStage(nextV7Stage?.id ?? 'all')">
+          <strong>{{ nextV7Stage ? (isEn ? `Next · ${nextV7Stage.number}` : `下一步 · 第 ${nextV7Stage.number} 章`) : (isEn ? 'End of route' : '路线终点') }}</strong>
+          <span>{{ nextV7Stage ? stageTitle(nextV7Stage) : (isEn ? 'View the full route' : '查看全程总览') }}</span>
+        </button>
       </div>
       <div v-if="useChapterFlow && chapterDeltaBadges.length" class="gr-chapter-delta-bar">
         <span
@@ -2939,11 +2972,12 @@ onUnmounted(() => {
     <section
       v-if="useChapterFlow && activeV7Stage"
       id="chapter-flow-section"
+      tabindex="-1"
       class="gr-card gr-flow-card"
     >
       <div class="gr-section-head">
         <h2 class="gr-title">
-          {{ isEn ? 'Chapter Execution Order' : '本章节执行顺序' }}
+          {{ isEn ? 'Chapter steps' : '本章步骤' }}
           <span class="gr-title-context">
             · {{ isEn ? `Chapter ${activeV7Stage.number}: ${activeV7Stage.titleEn}` : `章节 ${activeV7Stage.number} · ${activeV7Stage.titleZh}` }}
           </span>
@@ -3975,34 +4009,28 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.gr-version-banner {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border-radius: var(--pc-r-md);
-  border: 1px solid var(--pc-border);
-  background: var(--pc-card-bg);
+.gr-version-note {
+  font-size: var(--pc-fs-xs);
+  line-height: 1.6;
+  color: var(--vp-c-text-2);
 }
-
-.gr-version-banner.is-mismatch {
-  border-color: color-mix(in srgb, var(--pc-warn) 42%, var(--pc-border));
-  background: var(--pc-warn-bg);
-}
-
-.gr-version-badges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-}
-
-.gr-version-warn {
-  margin: 0;
-  font-size: var(--pc-fs-sm);
-  line-height: 1.5;
+.gr-version-note > * + * { margin-inline-start: 6px; }
+.gr-version-note.is-mismatch {
+  border-inline-start: 3px solid var(--pc-warn);
+  padding-inline-start: 10px;
   color: var(--vp-c-text-1);
 }
+.gr-version-note.is-mismatch strong { color: var(--pc-warn); }
+.gr-opening-notes > summary {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: var(--pc-fs-sm);
+  padding-block: 6px;
+  cursor: pointer;
+}
+.gr-checklist-intro { font-size: var(--pc-fs-sm); }
+.gr-wrap .gr-card.gr-prerequisites { padding: 10px 14px; }
+.gr-wrap .gr-title { padding-inline-start: 14px !important; letter-spacing: 0; }
 
 .gr-eligibility {
   display: flex;
@@ -4010,7 +4038,7 @@ onUnmounted(() => {
   align-items: baseline;
   gap: 4px 16px;
   padding: 8px 12px;
-  background: var(--vp-c-brand-soft);
+  background: var(--tint);
   border-radius: var(--pc-r-md);
   font-size: var(--pc-fs-sm);
 }
@@ -5885,8 +5913,104 @@ onUnmounted(() => {
 .gr-card.gr-stage-picker.is-v7-picker {
   flex-direction: column;
   align-items: stretch;
-  gap: 10px;
-  padding-block: 12px;
+  gap: 12px;
+  padding: 14px;
+  border-color: var(--keyline);
+  box-shadow: 0 2px 0 var(--keyline);
+}
+.gr-stage-picker .gr-stage-name > span { white-space: normal; overflow: visible; }
+.gr-stage-picker .gr-stage-name { flex-wrap: wrap; }
+.gr-stage-picker .gr-stage-status { white-space: normal; }
+
+.gr-trail {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: end;
+}
+.gr-trail button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  min-width: 0;
+  min-height: 50px;
+  padding: 0 0 4px;
+  font-size: var(--pc-fs-xs);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.gr-trail button:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset: auto auto 15px 50%;
+  width: 100%;
+  border-bottom: 3px dashed var(--keyline);
+  pointer-events: none;
+}
+.gr-trail img { width: min(100%, 52px); height: auto; image-rendering: pixelated; }
+.gr-trail span {
+  position: relative;
+  z-index: 1;
+  width: 26px;
+  line-height: 22px;
+  border: 2px solid var(--keyline);
+  background: var(--pc-surface);
+  color: var(--vp-c-text-2);
+  border-radius: 4px;
+}
+.gr-trail button:is(:hover, :focus-visible) span { border-color: var(--accent); }
+.gr-trail button[aria-current] span {
+  background: var(--ink);
+  color: white;
+  border-color: var(--ink);
+  box-shadow: 0 3px 0 var(--trim);
+}
+.gr-itinerary {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 1fr;
+  align-items: stretch;
+  gap: 8px;
+  font-size: var(--pc-fs-sm);
+  line-height: 1.5;
+}
+.gr-itinerary > * {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: start;
+  padding: 10px;
+  gap: 4px;
+  border-radius: 5px;
+}
+.gr-itinerary strong { color: var(--accent); font-size: var(--pc-fs-xs); }
+.gr-entry-state { font-size: var(--pc-fs-xs); font-variant-numeric: tabular-nums; }
+.gr-neighbor { color: var(--vp-c-text-2); }
+.gr-neighbor:hover { color: var(--accent); text-decoration: underline; }
+.gr-current-action { background: var(--tint); font-weight: 700; }
+.gr-current-action button {
+  margin-top: auto;
+  font-size: var(--pc-fs-xs);
+  padding: 6px 10px;
+  min-height: 36px;
+  border-radius: 4px;
+  color: white;
+  background: var(--ink);
+  box-shadow: inset 0 -2px var(--stamp);
+}
+.gr-current-action button:hover { background: var(--stamp); }
+@media (max-width: 700px) {
+  .gr-card.gr-stage-picker.is-v7-picker { padding: 10px; gap: 8px; }
+  .gr-stage-picker .gr-stage-controls { flex-basis: 100%; }
+  .gr-itinerary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gr-itinerary > * { padding: 6px; }
+  .gr-current-action { grid-column: 1 / -1; grid-row: 1; }
+  .gr-current-action button { width: 100%; min-height: 40px; }
+  .gr-trail span { width: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gr-wrap * { transition: none !important; }
 }
 
 .gr-stage-picker-row {
@@ -5896,19 +6020,18 @@ onUnmounted(() => {
   flex-wrap: wrap;
 }
 
-.gr-chapter-step-btns {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-}
-
 .gr-chapter-delta-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px 16px;
   padding-top: 8px;
-  border-top: 1px solid var(--pc-border);
+  border-top: 1px dashed var(--keyline);
+}
+.gr-chapter-delta-bar .gr-delta-chip {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: var(--pc-fs-xs);
 }
 
 .gr-delta-chip {

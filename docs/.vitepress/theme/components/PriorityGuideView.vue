@@ -123,49 +123,7 @@ function clearFilters() {
 <template>
   <div class="prio-wrap">
     <!-- 顶部核心结论 KPI -->
-    <div class="pc-panel">
-      <div class="pc-hero-banner" style="margin-bottom: 0;">
-        <div class="banner-copy">
-          <template v-if="mode === 'shiny'">
-            <div class="pc-meta">{{ t('异色推荐 · 非传说孵蛋与培育排序', 'Shiny Priority · Non-Legendary Breeding & Hatching') }}</div>
-            <h3 class="banner-title">{{ t('核心非传说同步孵蛋刷闪（+10% 全属性），搭配满口味（+20%）见效最快', 'Breed core non-Legendaries for Shiny (+10% all stats) alongside Max Flavor (+20%) for fastest gains') }}</h3>
-            <div class="banner-sub">
-              {{ t('培育屋异色亲代出闪率 1/16（6.25%），给百变怪喂靛莓果翻倍至 1/8（12.5%）；优先投入精英前置与通池高复用非传说。', 'Daycare shiny-parent rate is 1/16 (6.25%), doubled to 1/8 (12.5%) by feeding Belue Berry to Ditto. Prioritize Elite-prereq and versatile non-Legendaries.') }}
-            </div>
-          </template>
-          <template v-else-if="mode === 'rank'">
-            <div class="pc-meta">{{ t('进阶优先 · 传说 / 幻兽宝石升阶排序', 'Rank-Up Priority · Legendary & Mythical Gem Upgrades') }}</div>
-            <h3 class="banner-title">{{ t('传说无法孵蛋，优先投入地下宝石 Rank 1~2（×1.15~1.32），核心输出拉至 R3~R5', 'Legendaries cannot breed — invest Underground Gems to R1–R2 (×1.15–×1.32) first, then push core carries to R3–R5') }}</h3>
-            <div class="banner-sub">
-              {{ t('宝石每阶乘算 ×1.15，R5 满阶达 ×2.01（面板翻倍）；单价按稀有度分层，优先投资神兽通池与刷图双栖主力。', 'Each Rank multiplies stats by ×1.15 up to ×2.01 at R5. Shard cost scales by gem tier — prioritize versatile dual-mode carries.') }}
-            </div>
-          </template>
-          <template v-else>
-            <div class="pc-meta">{{ t('养成收益排序', 'Progression Upgrade Priority') }}</div>
-            <h3 class="banner-title">{{ t('满口味（+20% 单项）与宝石 Rank 1~2（×1.15~1.32）见效最快，核心非传说同步孵蛋刷闪', 'Max Flavor (+20%) and Gem R1–R2 (×1.15–×1.32) deliver the quickest power spikes while breeding non-Legendaries for Shiny') }}</h3>
-            <div class="banner-sub">
-              {{ t('培育屋异色亲代出闪率 1/16（6.25%），给百变怪喂靛莓果翻倍至 1/8（12.5%）；传说无法孵蛋，优先投入地下宝石升阶。', 'Daycare shiny-parent rate is 1/16 (6.25%), or 1/8 (12.5%) with Ditto + Belue Berry. Legendaries cannot breed — invest Underground Gems instead.') }}
-            </div>
-          </template>
-        </div>
-        <div class="pc-kpi-row">
-          <div class="pc-kpi">
-            <div class="pc-kpi-label">{{ t('异色全属性', 'Shiny Stats') }}</div>
-            <div class="pc-kpi-val">+10%</div>
-          </div>
-          <div class="pc-kpi">
-            <div class="pc-kpi-label">{{ t('满口味单项', 'Max Flavor') }}</div>
-            <div class="pc-kpi-val">+20%</div>
-          </div>
-          <div class="pc-kpi">
-            <div class="pc-kpi-label">{{ t('宝石满阶 R5', 'Gem Max R5') }}</div>
-            <div class="pc-kpi-val">×2.01</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="pc-panel">
+    <div class="guide-content">
       <!-- 仅旧汇总页显示 3 个 Tab -->
       <div v-if="mode === 'all'" class="pc-tabs" role="tablist" :aria-label="t('养成优先级榜单切换', 'Switch priority tab')">
         <button
@@ -176,7 +134,7 @@ function clearFilters() {
           :class="{ active: activeTab === 'regular' }"
           @click="activeTab = 'regular'"
         >
-          {{ tf('非传说培育与升阶榜（{n}）', 'Non-Legendary List ({n})', { n: priorityData.regularPriority.length }) }}
+          {{ tf('非传说（{n}）', 'Non-legendary ({n})', { n: priorityData.regularPriority.length }) }}
         </button>
         <button
           type="button"
@@ -186,7 +144,7 @@ function clearFilters() {
           :class="{ active: activeTab === 'legend' }"
           @click="activeTab = 'legend'"
         >
-          {{ tf('传说 / 幻兽升阶榜（{n}）', 'Legendary / Mythical List ({n})', { n: priorityData.legendPriority.length }) }}
+          {{ tf('传说与幻兽（{n}）', 'Legendary and Mythical ({n})', { n: priorityData.legendPriority.length }) }}
         </button>
         <button
           type="button"
@@ -196,7 +154,7 @@ function clearFilters() {
           :class="{ active: activeTab === 'growth' }"
           @click="activeTab = 'growth'"
         >
-          {{ t('数值收益表 & 地下洞窟刷宝石队', 'Stat Multiplier Table & Daycare Mechanics') }}
+          {{ t('收益与孵蛋', 'Gains and breeding') }}
         </button>
       </div>
 
@@ -211,8 +169,8 @@ function clearFilters() {
             :aria-label="t('搜索宝可梦或用途', 'Search Pokémon or role')"
           />
 
-          <span class="pc-meta">
-            {{ tf('当前显示 {n} 只', 'Showing {n}', { n: currentList.length }) }}{{ tierFilter !== 'all' ? ` (${tierFilter})` : '' }}
+          <span class="pc-meta" role="status">
+            {{ tf('匹配 {n} 只', 'Matches: {n}', { n: currentList.length }) }}{{ tierFilter !== 'all' ? ` (${tierFilter})` : '' }}
           </span>
 
           <button v-if="tierFilter !== 'all' || query" type="button" class="pc-btn pc-btn-sm" @click="clearFilters">
@@ -220,8 +178,10 @@ function clearFilters() {
           </button>
         </div>
 
-        <div v-if="sharedBreedNote" class="shared-note">
-          {{ tf('通用说明：本榜条目默认{note}；特殊例外将在对应条目下方单独注明。', 'Note: Entries default to: {note}. Exceptions are noted below individual cards.', { note: trBreedNoteText(sharedBreedNote) }) }}
+        <div v-if="currentList.length" class="shared-note">
+          <strong v-if="effectiveListType === 'regular'">{{ t('先给主力加满单项口味（最高 +20%），同时孵异色蛋（全属性 +10%）。', 'Max one taste on key team members (up to +20% in one stat) and breed for shinies (+10% to all stats).') }}</strong>
+          <strong v-else>{{ t('先升至 R1 或 R2，常用主力再升至 R3 至 R5。每阶全属性 ×1.15。', 'Start at R1 or R2. Take regular team members to R3 through R5. Each rank multiplies all stats by 1.15.') }}</strong>
+          <div v-if="sharedBreedNote && currentList.some(item => item.breedNote === sharedBreedNote)">{{ trBreedNoteText(sharedBreedNote) }}{{ t('，例外见各条目。', '. Exceptions are listed below.') }}</div>
         </div>
 
         <div v-if="!currentList.length" class="pc-empty">
@@ -239,7 +199,7 @@ function clearFilters() {
               <span class="tier-badge" :class="`tb-${item.tier.toLowerCase()}`">{{ item.tier }}</span>
               <PokemonSlot
                 :id="item.id"
-                :name="item.nameZh"
+                :name="pokeName(item.id, item.nameZh)"
                 :sub-text="item.typesZh.map((tz) => trTerm(tz)).join(' / ')"
                 variant="inline"
               />
@@ -247,14 +207,10 @@ function clearFilters() {
 
             <div class="prio-mid">
               <div class="build-line">
-                <span class="build-label">{{ t('目标练度：', 'Target Build: ') }}</span>
+                <span class="build-label">{{ t('目标练度：', 'Target: ') }}</span>
                 <strong>{{ trTargetBuild(item.targetBuild) }}</strong>
               </div>
-              <div class="reason-tags">
-                <span v-for="r in item.reasons" :key="r" class="pc-tag">
-                  {{ trSceneTag(r) }}
-                </span>
-              </div>
+              <div class="reasons">{{ item.reasons.map(r => trSceneTag(r)).join(' · ') }}</div>
               <div v-if="item.breedNote && item.breedNote !== sharedBreedNote" class="breed-note">
                 {{ trBreedNoteText(item.breedNote) }}
               </div>
@@ -262,30 +218,6 @@ function clearFilters() {
           </div>
         </div>
       </template>
-
-      <!-- 异色推荐专属补充：培育屋机制 -->
-      <div v-if="mode === 'shiny' || effectiveListType === 'growth'" class="pc-section-box">
-        <div class="pc-section-title">
-          <span>{{ t('培育屋刷异色核心机制', 'Daycare Shiny Breeding Mechanics') }}</span>
-        </div>
-        <ul class="mech-list">
-          <li><strong>{{ t('解锁条件', 'Unlock') }}</strong>{{ t('：', ': ') }}{{ t(priorityData.pensionMechanics.unlock, 'Unlocks in Chapter 2') }}.</li>
-          <li><strong>{{ t('闪光概率跃升', 'Shiny Rate Progression') }}</strong>{{ t('：', ': ') }}{{ tf('野生 {w} → 培育屋基础孵蛋 {b} → 异色亲代 {s} → 异色亲代 + 靛莓果 {sb}', 'Wild {w} → Daycare Base {b} → Shiny Parent {s} → Shiny Parent + Belue Berry {sb}', {
-            w: isEn ? '1 / 2048 (0.049%)' : priorityData.pensionMechanics.wildShinyRate,
-            b: isEn ? '1 / 512 (0.195%, 4× Wild)' : priorityData.pensionMechanics.eggBaseShinyRate,
-            s: isEn ? '1 / 16 (6.25%, Shiny Parent)' : priorityData.pensionMechanics.eggShinyParentRate,
-            sb: isEn ? '1 / 8 (12.5%, Shiny Parent + Belue Berry on Ditto ×2)' : priorityData.pensionMechanics.eggShinyParentWithBerry
-          }) }}</li>
-          <li><strong>{{ t('靛莓果来源', 'Belue Berry Source') }}</strong>{{ t('：', ': ') }}{{ t(priorityData.pensionMechanics.belueBerrySource, 'Bought in Shard Shop or farmed from Underground chests / drops') }}</li>
-          <li><strong>{{ t('孵蛋周期与等待队列（v0.5.191）', 'Egg Cycle & Waiting Queue (v0.5.191)') }}</strong>{{ t('：', ': ') }}{{ tf('产蛋 {e} 小时 + 孵化 {h} 小时（配合异色亲代产糖果效率 ×10）。孵化器已满时，剧情/刷图掉蛋（含第 70 章大晴天首访必掉的燃烧虫蛋）会自动进入等待队列，空出蛋位后自动开始孵化。', 'Egg laying {e}h + Hatching {h}h (Shiny parents yield ×10 Candy rate). When incubators are full, story/zone Egg drops (including Ch.70 Sunny first-visit Larvesta Egg) enter a waiting queue automatically.', {
-            e: priorityData.pensionMechanics.eggTimeHours,
-            h: priorityData.pensionMechanics.hatchTimeHours
-          }) }}</li>
-          <li><strong>{{ t('糖果与经验产出', 'Candy & EXP Output') }}</strong>{{ t('：', ': ') }}{{ tf('产出周期 CANDY_MIN 已由 10 分钟缩短至 {m} 分钟，家族经验与糖果产出速度翻倍。', 'CANDY_MIN interval shortened from 10 min to {m} min, doubling family EXP and Candy yield.', { m: priorityData.pensionMechanics.candyIntervalMin }) }}</li>
-          <li><strong>{{ t('双百变怪与任务宠孵蛋（v0.5.20~v0.5.21）', '2nd Ditto & Quest Breeding (v0.5.20–v0.5.21)') }}</strong>{{ t('：', ': ') }}{{ t('百变怪永久拥有 2 个槽位（第 2 只作为普通亲代产百变怪蛋并赚取家族经验）；花岩怪、洛托姆及其 5 种形态完成各自任务后均已开放孵蛋，洛托姆形态孵出同形态。', 'Ditto permanently has 2 slots (the 2nd acts as a regular parent laying Ditto Eggs & earning family EXP). Spiritomb, Rotom, and all 5 Rotom forms can breed once their quests are completed, and Rotom forms hatch the same form.') }}</li>
-          <li><strong>{{ t('禁止产蛋名单', 'Unbreedable List') }}</strong>{{ t('：', ': ') }}{{ isEn ? priorityData.pensionMechanics.noEggNames.map((n) => trTerm(n)).join(', ') + ' (plus standard Legendaries & Mythicals; Manaphy produces Phione Eggs).' : priorityData.pensionMechanics.noEggNames.join('、') + '（以及常规传说/幻兽；玛纳霏可产霏欧纳蛋）。' }}</li>
-        </ul>
-      </div>
 
       <!-- 进阶优先专属补充：全养成数值收益表 -->
       <div v-if="mode === 'rank' || effectiveListType === 'growth'" class="pc-section-box">
@@ -304,154 +236,65 @@ function clearFilters() {
             <tbody>
               <tr v-for="g in priorityData.growthTable" :key="g.item">
                 <td><strong>{{ trGrowthItem(g.item) }}</strong></td>
-                <td><span class="pc-badge pc-badge-ok">{{ trStatMult(g.statMult) }}</span></td>
+                <td class="gain">{{ trStatMult(g.statMult) }}</td>
                 <td>{{ trGrowthExtra(g.extra) }}</td>
               </tr>
             </tbody>
           </table>
         </div>
       </div>
+      <!-- 异色推荐专属补充：培育屋机制 -->
+      <details v-if="mode === 'shiny' || effectiveListType === 'growth'" class="pc-details">
+        <summary>{{ t('培育屋解锁、异色概率与产蛋限制', 'Daycare unlock, shiny odds and breeding limits') }}</summary>
+        <ul class="mech-list">
+          <li><strong>{{ t('解锁条件', 'Unlock') }}</strong>{{ t('：', ': ') }}{{ t(priorityData.pensionMechanics.unlock, 'Defeat Misty at Cerulean Gym for the Cascade Badge') }}</li>
+          <li><strong>{{ t('闪光概率跃升', 'Shiny Rate Progression') }}</strong>{{ t('：', ': ') }}{{ tf('野生 {w} → 培育屋基础孵蛋 {b} → 异色亲代 {s} → 异色亲代 + 靛莓果 {sb}', 'Wild {w} → Daycare Base {b} → Shiny Parent {s} → Shiny Parent + Belue Berry {sb}', {
+            w: isEn ? '1 / 2048 (0.049%)' : priorityData.pensionMechanics.wildShinyRate,
+            b: isEn ? '1 / 512 (0.195%, 4× Wild)' : priorityData.pensionMechanics.eggBaseShinyRate,
+            s: isEn ? '1 / 16 (6.25%, Shiny Parent)' : priorityData.pensionMechanics.eggShinyParentRate,
+            sb: isEn ? '1 / 8 (12.5%, Shiny Parent + Belue Berry on Ditto ×2)' : priorityData.pensionMechanics.eggShinyParentWithBerry
+          }) }}</li>
+          <li><strong>{{ t('靛莓果来源', 'Belue Berry Source') }}</strong>{{ t('：', ': ') }}{{ t(priorityData.pensionMechanics.belueBerrySource, 'Trade 250 BP at the Battle Tower shop after reaching floor 75. Ditto can store 4 berries, one per egg.') }}</li>
+          <li><strong>{{ t('产蛋与孵化', 'Egg cycle') }}</strong>{{ t('：', ': ') }}{{ tf('产蛋 {e} 小时 + 孵化 {h} 小时（配合异色亲代产糖果效率 ×10）。孵化器已满时，剧情/刷图掉蛋（含第 70 章大晴天首访必掉的燃烧虫蛋）会自动进入等待队列，空出蛋位后自动开始孵化。', 'Egg laying {e}h + Hatching {h}h (Shiny parents yield ×10 Candy rate). When incubators are full, story/zone Egg drops (including Ch.70 Sunny first-visit Larvesta Egg) enter a waiting queue automatically.', {
+            e: priorityData.pensionMechanics.eggTimeHours,
+            h: priorityData.pensionMechanics.hatchTimeHours
+          }) }}</li>
+          <li><strong>{{ t('糖果与经验产出', 'Candy & EXP Output') }}</strong>{{ t('：', ': ') }}{{ tf('每 {m} 分钟产出一次家族经验与糖果。', 'Family XP and candy are produced every {m} minutes.', { m: priorityData.pensionMechanics.candyIntervalMin }) }}</li>
+          <li><strong>{{ t('百变怪与任务宝可梦', 'Ditto and quest Pokémon') }}</strong>{{ t('：', ': ') }}{{ t('百变怪永久拥有 2 个槽位（第 2 只作为普通亲代产百变怪蛋并赚取家族经验）；花岩怪、洛托姆及其 5 种形态完成各自任务后均已开放孵蛋，洛托姆形态孵出同形态。', 'Ditto permanently has 2 slots (the 2nd acts as a regular parent laying Ditto Eggs & earning family EXP). Spiritomb, Rotom, and all 5 Rotom forms can breed once their quests are completed, and Rotom forms hatch the same form.') }}</li>
+          <li><strong>{{ t('禁止产蛋名单', 'Unbreedable List') }}</strong>{{ t('：', ': ') }}{{ isEn ? priorityData.pensionMechanics.noEggNames.map((n) => trTerm(n)).join(', ') + ' (plus standard Legendaries & Mythicals; Manaphy produces Phione Eggs).' : priorityData.pensionMechanics.noEggNames.join('、') + '（以及常规传说/幻兽；玛纳霏可产霏欧纳蛋）。' }}</li>
+        </ul>
+      </details>
     </div>
   </div>
 </template>
 
 <style scoped>
-.banner-copy {
-  flex: 1 1 360px;
-  min-width: 0;
-}
-
-.banner-title {
-  margin: 4px 0 !important;
-  font-size: var(--pc-fs-lg) !important;
-  font-weight: 700 !important;
-  border: none !important;
-  padding: 0 !important;
-  line-height: 1.4 !important;
-}
-
-.banner-sub {
-  font-size: var(--pc-fs-sm);
-  color: var(--pc-muted);
-  line-height: 1.55;
-}
-
-.shared-note {
-  margin-bottom: 12px;
-  padding: 8px 12px;
-  border-radius: var(--pc-r-md);
-  background: var(--vp-c-bg);
-  font-size: var(--pc-fs-xs);
-  color: var(--pc-muted);
-  line-height: 1.5;
-}
-
-.prio-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.prio-card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 16px;
-  border-radius: var(--pc-r-md);
-  border: 1px solid var(--pc-border);
-  background: var(--vp-c-bg);
-}
-
-.prio-card.tier-t0 {
-  border-left: 4px solid var(--pc-tier-s);
-}
-
-.prio-card.tier-t1 {
-  border-left: 4px solid var(--pc-tier-a);
-}
-
-.prio-card.tier-t2 {
-  border-left: 4px solid var(--pc-tier-b);
-}
-
-.prio-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: 0 0 248px;
-  min-width: 0;
-}
-
-.tier-badge {
-  width: 34px;
-  height: 34px;
-  border-radius: var(--pc-r-sm);
-  font-size: var(--pc-fs-md);
-  font-weight: 700;
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.tb-t0 {
-  background: var(--pc-tier-s);
-}
-
-.tb-t1 {
-  background: var(--pc-tier-a);
-}
-
-.tb-t2 {
-  background: var(--pc-tier-b);
-}
-
-.prio-mid {
-  flex: 1 1 300px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.build-line {
-  font-size: var(--pc-fs-md);
-}
-
-.build-label {
-  color: var(--pc-muted);
-}
-
-.reason-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.breed-note {
-  font-size: var(--pc-fs-xs);
-  color: var(--pc-warn);
-}
-
-.growth-table {
-  min-width: 560px;
-}
-
-.mech-list {
-  margin: 0;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: var(--pc-fs-md);
-  line-height: 1.6;
-}
-
-@media (max-width: 640px) {
-  .prio-left {
-    flex: 1 1 100%;
-  }
+.prio-wrap { container-type: inline-size; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.guide-content .pc-tabs { flex-wrap: wrap; gap: 4px; }
+.guide-content .pc-tab { white-space: normal; min-height: 40px; }
+.guide-content .pc-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.guide-content .pc-input { flex: 1 1 250px; min-width: 0; max-width: 100%; min-height: 40px; }
+.shared-note { background: var(--tint); border-inline-start: 3px solid var(--accent); line-height: 1.65; padding: 10px 14px; margin-bottom: 8px; }
+.shared-note strong { color: var(--accent); }
+.shared-note div, .reasons, .build-label, .breed-note { font-size: 14px; color: var(--pc-muted); }
+.prio-card { display: grid; grid-template-columns: minmax(190px, 30%) minmax(0, 1fr); gap: 6px 20px; padding: 14px 6px; align-items: center; border-bottom: 1px solid var(--keyline); }
+.prio-card:is(:hover, :focus-within) { background: var(--tint); }
+.prio-left { min-width: 0; display: flex; align-items: center; gap: 10px; }
+.tier-badge { font-size: 16px; font-weight: 800; color: var(--accent); }
+.tb-t1 { color: var(--vp-c-text-1); }
+.tb-t2 { color: var(--pc-muted); }
+.build-line { font-size: 16px; margin-bottom: 3px; }
+.breed-note { color: var(--pc-warn); }
+.guide-content .growth-table { display: table; width: 100%; min-width: 0; table-layout: fixed; }
+.growth-table :is(th, td) { white-space: normal; padding: 10px 8px; }
+.growth-table .gain, .guide-content summary { color: var(--accent); font-weight: 700; }
+.guide-content summary { cursor: pointer; }
+.mech-list { line-height: 1.65; max-width: 65ch; }
+@container (max-width: 620px) {
+  .prio-card { grid-template-columns: minmax(0, 1fr); }
+  .guide-content .growth-table, .growth-table tbody { display: block; }
+  .growth-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .growth-table tr { display: grid; padding: 10px 0; border-bottom: 1px solid var(--keyline); }
+  .growth-table td { border: 0; padding: 2px 6px; }
 }
 </style>

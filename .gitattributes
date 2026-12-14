@@ -1,0 +1,4 @@
+# Keep sealed underground evidence byte-stable across Windows and CI.
+scripts/ug-daily-fixtures/*.json text eol=lf linguist-generated=true
+docs/.vitepress/data/underground-daily-batches.json text eol=lf
+docs/.vitepress/data/underground-daily-loadouts.json text eol=lf

@@ -1,0 +1,224 @@
+{
+  "schema": 4,
+  "gameVersion": "0.6.232",
+  "build": "5c4243f096",
+  "frozenLF": "f5e68c3b3c36358d30ad61605c6c09fbc8e964722a789ec1d2ef6ceb27eee5e3",
+  "trainHash": "a93b8b69cabbb4ab202dbd39dcefb3f480400fa06e9c643fa0f1069ed6f42147",
+  "cells": 278,
+  "forms": 86,
+  "bodies": 80,
+  "special": [
+    48701,
+    64501,
+    64601,
+    64602,
+    64903,
+    71501,
+    71502,
+    72001,
+    73801,
+    73811,
+    73821,
+    73831,
+    73841,
+    77191
+  ],
+  "completeBatchRoutes": 75,
+  "completeBatchBranches": 639,
+  "feasibleQuotas": 696,
+  "feasiblePerOpening": 363,
+  "openingQuotaPairs": 5445,
+  "universalTargets": 201,
+  "shortTargets": 21,
+  "universal": {
+    "short": {
+      "idx": [
+        42,
+        72,
+        78,
+        118,
+        127,
+        185,
+        189,
+        248,
+        252,
+        273
+      ],
+      "trainEq": 92661.75464075,
+      "dualBound": 92661.75464075,
+      "mipGap": 0.0,
+      "runnerUp": {
+        "idx": [
+          42,
+          72,
+          87,
+          127,
+          185,
+          189,
+          248,
+          251,
+          252,
+          273
+        ],
+        "trainEq": 92544.9567625,
+        "dualBound": 92544.95676249999,
+        "mipGap": 0.0
+      },
+      "runnerUpDelta": 116.79787824999948
+    },
+    "revenue": {
+      "idx": [
+        0,
+        28,
+        42,
+        78,
+        118,
+        185,
+        189,
+        248,
+        252,
+        270
+      ],
+      "trainEq": 93418.1784245,
+      "dualBound": 93418.1784245,
+      "mipGap": 0.0,
+      "runnerUp": {
+        "idx": [
+          0,
+          28,
+          42,
+          87,
+          185,
+          189,
+          248,
+          251,
+          252,
+          270
+        ],
+        "trainEq": 93301.38054625,
+        "dualBound": 93301.38054625002,
+        "mipGap": 0.0
+      },
+      "runnerUpDelta": 116.79787824999948
+    }
+  },
+  "unionFixedIds": [
+    244,
+    245,
+    250,
+    289,
+    382,
+    383,
+    384,
+    483,
+    484,
+    485,
+    486,
+    494,
+    589,
+    643,
+    644,
+    647,
+    697,
+    717,
+    721,
+    48701,
+    55501,
+    64601,
+    64602,
+    70031,
+    71501,
+    72141,
+    72481,
+    73761,
+    73821,
+    73831,
+    73841,
+    74451,
+    74751
+  ],
+  "unrestricted": {
+    "idx": [
+      28,
+      42,
+      78,
+      104,
+      116,
+      185,
+      189,
+      194,
+      252,
+      270
+    ],
+    "q": [
+      0,
+      2,
+      3,
+      1,
+      0,
+      4
+    ],
+    "unrestrictedCeiling": 94134.493006,
+    "improvementPercent": 0.7667828613024508,
+    "mipGap": 0.0
+  },
+  "longestTrainTripMin": 216.44,
+  "minPrimaryServiceMinutes": 221,
+  "timing": {
+    "v4-revenue": {
+      "count": 120,
+      "meanNaturalWallMin": 771.5664444444445,
+      "maxNaturalWallMin": 953.9133333333333,
+      "naiveDailyMaxMin": 994,
+      "independentWaveEnvelopeMin": 1054,
+      "minMarginMin": 42.77333333333334,
+      "emergencyScenarios": 0
+    },
+    "v4-short": {
+      "count": 120,
+      "meanNaturalWallMin": 580.7227222222223,
+      "maxNaturalWallMin": 643.3933333333333,
+      "naiveDailyMaxMin": 669,
+      "independentWaveEnvelopeMin": 703,
+      "minMarginMin": 140.77333333333334,
+      "emergencyScenarios": 0
+    },
+    "opening-revenue": {
+      "count": 120,
+      "meanNaturalWallMin": 798.0742777777778,
+      "maxNaturalWallMin": 953.9133333333333,
+      "naiveDailyMaxMin": 994,
+      "independentWaveEnvelopeMin": 1054,
+      "minMarginMin": 42.77333333333334,
+      "emergencyScenarios": 0
+    },
+    "v3-revenue": {
+      "count": 120,
+      "meanNaturalWallMin": 756.4025,
+      "maxNaturalWallMin": 935.8066666666667,
+      "naiveDailyMaxMin": 975,
+      "independentWaveEnvelopeMin": 1032,
+      "minMarginMin": 45.06666666666666,
+      "emergencyScenarios": 0
+    },
+    "v3-short": {
+      "count": 120,
+      "meanNaturalWallMin": 572.8702777777778,
+      "maxNaturalWallMin": 641.5266666666666,
+      "naiveDailyMaxMin": 667,
+      "independentWaveEnvelopeMin": 713,
+      "minMarginMin": 159.06666666666666,
+      "emergencyScenarios": 0
+    },
+    "staggered": {
+      "count": 120,
+      "meanNaturalWallMin": 954.5009444444444,
+      "maxNaturalWallMin": 1224.72,
+      "naiveDailyMaxMin": 1271,
+      "independentWaveEnvelopeMin": 1334,
+      "minMarginMin": 3.8000000000000114,
+      "emergencyScenarios": 0
+    }
+  },
+  "policySHA256": "ce40ae87d1bc77a107ea9670fab1a031d6fbe31244b7d9aa831c95702184fdab"
+}

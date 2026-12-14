@@ -11,7 +11,7 @@ export function shortFormName(name) {
 /**
  * 聚合全部四大终局实测玩法数据（完全剔除开荒裸面板与挂机带练噪音）：
  * 1. 神兽挑战 265 场精英（legend-challenges.json）— 精确拆分 s(闪光) / t(口味与颗数) / r(升阶与阶数)
- * 2. 宝可方块首领 16 战（bloc-boss.json）— 统计出场次数与通用主力标签（不重复加分）
+ * 2. 宝可方块首领 16 战（bloc-boss.json）— 统计后期顶配出场次数
  * 3. 地下通道 500 层新版 5 组队列（underground-full.json）— 含 withLegend / legend / nonLegend / push*
  * 4. 糖果工厂双目标动态频次（candy-factory.json）— 低保 3 队 + 18 属性冲层
  */
@@ -151,18 +151,10 @@ export function loadEndgameStats(dataDir) {
 
   // 2. 聚合 16 只宝可方块首领
   for (const b of blocBoss.bosses || []) {
-    for (const id of b.legendTeam?.ids || []) {
+    for (const id of b.plans.r5.ids) {
       const ent = getEntry(id);
       if (ent) ent.blocLegHits++;
     }
-    for (const id of b.nonLegendTeam?.ids || []) {
-      const ent = getEntry(id);
-      if (ent) ent.blocNonLegHits++;
-    }
-  }
-  for (const id of [...(blocBoss.universal?.legend?.ids || []), ...(blocBoss.universal?.nonLegend?.ids || [])]) {
-    const ent = getEntry(id);
-    if (ent) ent.inBlocUniversal = true;
   }
 
   // 3. 聚合地下通道 500 层全部 5 组队列与单卡池

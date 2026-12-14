@@ -4,7 +4,7 @@ import { useRoute } from 'vitepress';
 import chaptersData from '../../data/chapters.json';
 import { useLocale } from '../utils/i18n';
 import {
-  candyGoal,
+  candyTier,
   casinoTab,
   challengeRegion,
   DEX_REGIONS,
@@ -21,6 +21,7 @@ import {
   typeCategory,
   typeDim,
   undergroundTheme,
+  undergroundGuideMode,
   worldBossPhase,
   type PriorityDimKey,
   type PriorityTopN,
@@ -104,7 +105,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    v-if="pageKind !== 'other'"
+    v-if="pageKind !== 'other' && (pageKind !== 'underground' || undergroundGuideMode !== 'push')"
     class="top-ctx-bar"
     :style="{ top: stickyTop }"
     :aria-label="t('当前页面快捷切换', 'Page Quick Controls')"
@@ -174,28 +175,15 @@ onBeforeUnmount(() => {
       </div>
     </template>
 
-    <!-- 糖果工厂：顶栏切换 50 层低保 / 冲击高层 -->
     <template v-else-if="pageKind === 'candy'">
-      <div class="ctx-group" role="tablist" :aria-label="t('切换糖果工厂攻略目标', 'Select Candy Factory Goal')">
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="candyGoal === 'baseline'"
-          class="ctx-btn"
-          :class="{ active: candyGoal === 'baseline' }"
-          @click="candyGoal = 'baseline'"
-        >
-          {{ t('50 层低保', '50F Safe Clear') }}
+      <div class="ctx-group" role="group" :aria-label="t('糖果工厂练度', 'Candy Factory build')">
+        <button type="button" class="ctx-btn" :class="{ active: candyTier === 'r0' }"
+          :aria-pressed="candyTier === 'r0'" @click="candyTier = 'r0'">
+          {{ t('裸 R0', 'Bare R0') }}
         </button>
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="candyGoal === 'high'"
-          class="ctx-btn"
-          :class="{ active: candyGoal === 'high' }"
-          @click="candyGoal = 'high'"
-        >
-          {{ t('冲击高层', 'High-Floor Push') }}
+        <button type="button" class="ctx-btn" :class="{ active: candyTier === 'r5' }"
+          :aria-pressed="candyTier === 'r5'" @click="candyTier = 'r5'">
+          {{ t('后期顶配', 'Endgame') }}
         </button>
       </div>
     </template>
@@ -422,7 +410,7 @@ onBeforeUnmount(() => {
       </div>
     </template>
 
-    <!-- 游戏城：顶栏切换 老虎机省钱 / 5 区奖品避坑 / 弹珠机保底 -->
+    <!-- 游戏城：顶栏切换 老虎机省钱 / 地区奖品 / 弹珠机保底 -->
     <template v-else-if="pageKind === 'casino'">
       <div class="ctx-group" role="tablist" :aria-label="t('切换游戏城板块', 'Select Game Corner Section')">
         <button
@@ -443,7 +431,7 @@ onBeforeUnmount(() => {
           :class="{ active: casinoTab === 'prizes' }"
           @click="casinoTab = 'prizes'"
         >
-          {{ t('5 区奖品避坑', 'Prize Guide') }}
+          {{ t('地区奖品', 'Prize Guide') }}
         </button>
         <button
           type="button"

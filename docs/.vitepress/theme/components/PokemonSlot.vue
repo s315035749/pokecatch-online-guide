@@ -78,7 +78,7 @@ const typeMap = metaData.types as Record<string, { zh: string; en?: string; colo
 const imgStage = ref(0);
 
 watch(
-  () => props.id,
+  [() => props.id, () => props.shiny],
   () => {
     imgStage.value = 0;
   }
@@ -96,7 +96,16 @@ const displayName = computed(() => {
 });
 const dexNum = computed(() => info.value?.num ?? props.id);
 const mappedFormSpriteId = computed(() => pokemonSpriteId(props.id, dexNum.value));
-const imgFailed = computed(() => imgStage.value >= 2);
+const spriteCandidates = computed(() => {
+  const urls = [pokemonSpriteUrl(mappedFormSpriteId.value)];
+  // Shiny sprites are only available for the base Pokédex, not alternate forms.
+  if (props.shiny && mappedFormSpriteId.value === props.id && props.id >= 1 && props.id <= 721) {
+    urls.unshift(`${import.meta.env.BASE_URL}sprites/pokemon/shiny/${props.id}.png`);
+  }
+  if (mappedFormSpriteId.value !== dexNum.value) urls.push(pokemonSpriteUrl(dexNum.value));
+  return urls;
+});
+const imgFailed = computed(() => imgStage.value >= spriteCandidates.value.length);
 
 const types = computed(() => {
   const p = info.value;
@@ -111,17 +120,10 @@ const types = computed(() => {
 
 const primaryColor = computed(() => types.value[0]?.color || '#7c8696');
 const primaryTextColor = computed(() => getTypeTextColor(types.value[0]?.key || ''));
-const spriteUrl = computed(() => {
-  const targetId = imgStage.value === 0 ? mappedFormSpriteId.value : dexNum.value;
-  return pokemonSpriteUrl(targetId);
-});
+const spriteUrl = computed(() => spriteCandidates.value[imgStage.value]);
 
 function onImgError() {
-  if (imgStage.value === 0 && mappedFormSpriteId.value !== dexNum.value) {
-    imgStage.value = 1;
-  } else {
-    imgStage.value = 2;
-  }
+  imgStage.value++;
 }
 
 function onDexClick() {
@@ -137,7 +139,7 @@ function onDexClick() {
     :class="{ highlight }"
     :style="{ '--ps-accent': primaryColor }"
   >
-    <div class="ps-card-top">
+    <div v-if="badgeText || slotNo" class="ps-card-top">
       <span v-if="slotNo" class="ps-slot-no">{{ slotNo }}</span>
       <span v-if="badgeText" class="ps-corner-badge" :class="`tone-${badgeTone}`">
         {{ badgeText }}
@@ -346,7 +348,7 @@ function onDexClick() {
     class="ps-avatar-chip"
     :class="[`av-${size}`, { highlight }]"
     :style="{ '--ps-accent': primaryColor }"
-    :title="[displayName, buddyTip || caption, shiny && t('异色', 'Shiny')].filter(Boolean).join(' · ')"
+    :title="[displayName, caption, buddyTip, shiny && t('异色', 'Shiny')].filter(Boolean).join(' · ')"
   >
     <span v-if="slotNo" class="ps-avatar-idx">{{ slotNo }}</span>
     <span
@@ -414,6 +416,7 @@ function onDexClick() {
         {{ displayName.slice(0, 1) }}
       </span>
     </template>
+    <span v-if="size === 'sm' && shiny" class="ps-small-shiny" :title="t('异色', 'Shiny')"><ShinyIcon /></span>
     <span v-if="size !== 'sm'" class="ps-avatar-name">
       <span class="ps-avatar-name-text">{{ displayName }}</span>
       <ShinyIcon v-if="shiny" />
@@ -1154,5 +1157,34 @@ function onDexClick() {
 .ps-mini-dex-btn:hover {
   background: var(--vp-c-brand-1);
   color: #ffffff;
+}
+.ps-small-shiny { position: absolute; left: 3px; bottom: 2px; pointer-events: none; }
+.ps-card .ps-name, .ps-avatar-chip .ps-avatar-name, .ps-avatar-chip .ps-avatar-cap {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.ps-card .ps-avatar-name-text, .ps-avatar-chip .ps-avatar-name-text,
+.ps-card .ps-corner-badge { white-space: normal; overflow-wrap: anywhere; }
+.ps-card .ps-slot-no {
+  color: white;
+  background: var(--ink, #424b62);
+  border: 0;
+  border-radius: 3px;
+  font-weight: 800;
+}
+.ps-card .ps-avatar-box {
+  border: none;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ps-accent) 12%, var(--pc-surface));
+  box-shadow: inset 0 -4px color-mix(in srgb, var(--ps-accent) 52%, var(--pc-border));
+  width: 100%;
+  max-width: 130px;
+}
+.ps-card .ps-avatar-box .ps-sprite { max-width: 100%; }
+.ps-card .ps-buddy-pill { font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .ps-card:hover, .ps-avatar-chip:hover, .ps-dex-hit:hover { transform: none; }
 }
 </style>

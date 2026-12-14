@@ -5,7 +5,7 @@ import metaData from '../../data/meta.json';
 import { getTypeTextColor } from '../utils/typeColor';
 import { pokedexRegion } from '../utils/pageContext';
 import { openQuickDex } from '../utils/quickDex';
-import { formatDexNum, readDexStorage, writeDexStorage } from '../utils/dexProgress';
+import { formatDexNum, readDexStorage, useDexProgress, writeDexStorage } from '../utils/dexProgress';
 import { useLocale } from '../utils/i18n';
 import { pokemonSpriteUrl } from '../utils/sprite';
 import { RARITY_ORDER, rarityLabel, type RarityKey } from '../utils/rarity';
@@ -107,6 +107,9 @@ const rarityFilter = ref<'all' | RarityKey>('all');
 const typeFilter = ref('all');
 const sortBy = ref<'num' | 'catch-asc' | 'catch-desc' | 'bst-desc'>('num');
 const query = ref('');
+const searchInput = ref<HTMLInputElement>();
+const caught = useDexProgress();
+const caughtFilter = ref<'all' | 'uncaught' | 'caught'>('all');
 const pageSize = 48;
 const visibleLimit = ref(pageSize);
 
@@ -125,6 +128,7 @@ function catDisplayLabel(p: DexEntry): string {
 }
 
 function setView(next: typeof view.value) {
+  if (next !== view.value) caughtFilter.value = 'all';
   view.value = next;
   writeDexStorage(VIEW_KEY, next);
 }
@@ -199,6 +203,11 @@ const rarityCounts = computed(() => {
 });
 
 const searchTerm = computed(() => query.value.trim().toLowerCase());
+const filtersActive = computed(() => Boolean(searchTerm.value) || typeFilter.value !== 'all' || (
+  view.value === 'grid' ? caughtFilter.value !== 'all' : catFilter.value !== 'all' || rarityFilter.value !== 'all'
+));
+const megaCount = allList.filter(p => p.cat === 'mega').length;
+const outsideKalos = allList.filter(p => p.cat === 'mega' && p.region !== 'kalos').length;
 
 function matchesSearchAndType(p: DexEntry) {
     if (typeFilter.value !== 'all' && !p.types.includes(typeFilter.value)) return false;
@@ -234,6 +243,11 @@ function matchesSearchAndType(p: DexEntry) {
       Boolean(p.evoFrom && (p.evoFrom.cond.toLowerCase().includes(q) || (p.evoFrom.condEn || '').toLowerCase().includes(q))) ||
       p.evoTo.some((e) => e.cond.toLowerCase().includes(q) || (e.condEn || '').toLowerCase().includes(q))
     );
+}
+
+function matchesGridEntry(id: number) {
+  const entry = byIdMap.get(id);
+  return !!entry && matchesSearchAndType(entry);
 }
 
 const filteredList = computed(() => {
@@ -317,120 +331,119 @@ function briefSummary(p: DexEntry) {
 }
 
 function clearFilters() {
-  catFilter.value = 'all';
-  rarityFilter.value = 'all';
+  if (view.value === 'cards') {
+    catFilter.value = 'all';
+    rarityFilter.value = 'all';
+  } else {
+    caughtFilter.value = 'all';
+  }
   typeFilter.value = 'all';
   query.value = '';
+  searchInput.value?.focus({ preventScroll: true });
 }
 </script>
 
 <template>
   <div class="dex-wrap">
-    <div class="dex-view-switch pc-seg" role="group" :aria-label="t('图鉴视图', 'Pokédex view')">
-      <button type="button" class="pc-seg-btn" :class="{ active: view === 'grid' }" :aria-pressed="view === 'grid'" @click="setView('grid')">
-        {{ t('游戏格子', 'Game Grid') }}
-      </button>
-      <button type="button" class="pc-seg-btn" :class="{ active: view === 'cards' }" :aria-pressed="view === 'cards'" @click="setView('cards')">
-        {{ t('攻略卡片', 'Guide Cards') }}
-      </button>
+    <div class="dex-toolbar">
+      <div class="dex-view-switch pc-seg" role="group" :aria-label="t('图鉴视图', 'Pokédex view')">
+        <button type="button" class="pc-seg-btn" :class="{ active: view === 'grid' }" :aria-pressed="view === 'grid'" @click="setView('grid')">
+          {{ t('游戏格子', 'Game grid') }}
+        </button>
+        <button type="button" class="pc-seg-btn" :class="{ active: view === 'cards' }" :aria-pressed="view === 'cards'" @click="setView('cards')">
+          {{ t('攻略卡片', 'Guide cards') }}
+        </button>
+      </div>
+      <div class="dex-scope">
+        <strong>{{ regionFilter === 'all' ? t('全部地区', 'All regions') : regionName(regionFilter) }}</strong>
+        <button v-if="regionFilter !== 'all'" type="button" class="dex-link" @click="regionFilter = 'all'">
+          {{ t('查看全部地区', 'Show all regions') }}
+        </button>
+      </div>
     </div>
-    <PokedexGameGrid
-      v-if="view === 'grid'"
-      v-model:query="query"
-      v-model:type-filter="typeFilter"
-      :has-search="Boolean(searchTerm)"
-      :matches="(id) => matchesSearchAndType(byIdMap.get(id)!)"
-    />
-    <template v-else>
-    <!-- 分类、属性、排序与搜索控制面板 -->
-    <div class="pc-panel">
-      <div class="dex-controls">
-        <div class="pc-seg" role="group" :aria-label="t('按宝可梦类别筛选', 'Filter by category')">
-          <button
-            v-for="c in catOptions"
-            :key="c.key"
-            type="button"
-            class="pc-seg-btn"
-            :class="{ active: catFilter === c.key }"
-            @click="catFilter = c.key"
-          >
-            {{ c.label }} {{ catCounts[c.key] || 0 }}
-          </button>
-        </div>
-
-        <select v-model="rarityFilter" class="pc-select" :aria-label="t('按稀有度筛选', 'Filter by rarity')">
-          <option value="all">{{ t('全部稀有度', 'All Rarities') }}</option>
-          <option v-for="rk in RARITY_ORDER" :key="rk" :value="rk">
-            {{ rarityLabel(rk, isEn) }} ({{ rarityCounts[rk] || 0 }})
-          </option>
-        </select>
-
+    <div class="dex-controls" role="search" :aria-label="t('检索图鉴', 'Search Pokédex')">
+      <div class="dex-search-row">
+        <input
+          ref="searchInput"
+          v-model="query"
+          class="pc-input"
+          type="search"
+          :placeholder="t('名称、编号、招式、道具或地点', 'Name, #, move, item or place')"
+          :aria-label="t('搜索宝可梦、编号、招式、道具或地点', 'Search Pokémon, number, move, item or location')"
+        />
+        <button type="button" class="dex-link" :disabled="!filtersActive && !query" @click="clearFilters">
+          {{ t('清空筛选', 'Clear filters') }}
+        </button>
+      </div>
+      <div class="dex-selects">
         <select v-model="typeFilter" class="pc-select" :aria-label="t('按属性筛选', 'Filter by type')">
-          <option value="all">{{ t('全部属性', 'All Types') }}</option>
+          <option value="all">{{ t('全部属性', 'All types') }}</option>
           <option v-for="tp in typeList" :key="tp.key" :value="tp.key">
             {{ isEn ? typeName(tp.key, tp.zh) : `${tp.zh}系` }}
           </option>
         </select>
-
-        <select v-model="sortBy" class="pc-select" :aria-label="t('排序方式', 'Sort by')">
-          <option value="num">{{ t('按图鉴编号', 'By Dex #') }}</option>
-          <option value="catch-asc">{{ t('捕获率 低 → 高', 'Catch Rate Low → High') }}</option>
-          <option value="catch-desc">{{ t('捕获率 高 → 低', 'Catch Rate High → Low') }}</option>
-          <option value="bst-desc">{{ t('种族值 高 → 低', 'Base Stat Total High → Low') }}</option>
+        <select v-if="view === 'grid'" v-model="caughtFilter" class="pc-select" :aria-label="t('按已抓状态筛选', 'Filter by caught status')">
+          <option value="all">{{ t('全部状态', 'All statuses') }}</option>
+          <option value="uncaught">{{ t('未抓', 'Uncaught') }}</option>
+          <option value="caught">{{ t('已抓', 'Caught') }}</option>
         </select>
-
-        <input
-          v-model="query"
-          class="pc-input"
-          type="search"
-          :placeholder="t('搜索宝可梦、#编号、招式、道具或地点', 'Search Pokémon, #num, move, item, or location')"
-          :aria-label="t('搜索宝可梦、编号、招式、道具或地点', 'Search Pokémon, number, move, item, or location')"
-        />
-
+        <template v-else>
+          <select v-model="rarityFilter" class="pc-select" :aria-label="t('按稀有度筛选', 'Filter by rarity')">
+            <option value="all">{{ t('全部稀有度', 'All rarities') }}</option>
+            <option v-for="rk in RARITY_ORDER" :key="rk" :value="rk">{{ rarityLabel(rk, isEn) }} ({{ rarityCounts[rk] || 0 }})</option>
+          </select>
+          <select v-model="sortBy" class="pc-select dex-sort" :aria-label="t('排序方式', 'Sort by')">
+            <option value="num">{{ t('按图鉴编号', 'By Dex #') }}</option>
+            <option value="catch-asc">{{ t('捕获率 低 → 高', 'Catch rate: low to high') }}</option>
+            <option value="catch-desc">{{ t('捕获率 高 → 低', 'Catch rate: high to low') }}</option>
+            <option value="bst-desc">{{ t('种族值 高 → 低', 'Base stat total: high to low') }}</option>
+          </select>
+        </template>
+      </div>
+      <div v-if="view === 'cards'" class="pc-seg dex-categories" role="group" :aria-label="t('按宝可梦类别筛选', 'Filter by category')">
         <button
-          v-if="catFilter !== 'all' || rarityFilter !== 'all' || typeFilter !== 'all' || query"
+          v-for="c in catOptions"
+          :key="c.key"
           type="button"
-          class="pc-btn pc-btn-sm"
-          @click="clearFilters"
+          class="pc-seg-btn"
+          :class="{ active: catFilter === c.key }"
+          :aria-pressed="catFilter === c.key"
+          @click="catFilter = c.key"
         >
-          {{ t('清空', 'Clear') }}
+          {{ c.label }} {{ catCounts[c.key] || 0 }}
         </button>
       </div>
-
-      <div class="dex-status-bar">
-        <span class="pc-meta">
-          <template v-if="!isEn">
-            共 <strong>{{ filteredList.length }}</strong> 只
-          </template>
-          <template v-else>
-            <strong>{{ filteredList.length }}</strong> matches
-          </template>
-        </span>
-        <div v-if="catFilter === 'mega' || regionFilter === 'kalos'" class="dex-region-hint">
-          <span class="pc-meta">
-            <template v-if="catFilter === 'mega'">
-              {{ t('v0.6.21 起各 Mega 归入基础种所属地区并排在基础种之后，不计入地区图鉴分母。', 'Since v0.6.21, each Mega sits right after its base species in that species’ regional Pokédex (excluded from denominators).') }}
-            </template>
-            <template v-else>
-              {{ t('卡洛斯地区仅含卡洛斯原种与超级蒂安希，其余 49 只 Mega 归入基础种所属地区。', 'Kalos lists Kalos natives and Mega Diancie; the other 49 Megas appear in their base species’ regional Pokédex.') }}
-            </template>
-          </span>
-          <button
-            v-if="catFilter === 'mega' && regionFilter !== 'all'"
-            type="button"
-            class="pc-btn pc-btn-sm"
-            @click="regionFilter = 'all'"
-          >
-            {{ t('查看全地区 50 只 Mega', 'Show all 50 Megas') }}
-          </button>
-        </div>
+    </div>
+    <PokedexGameGrid
+      v-if="view === 'grid'"
+      :filters-active="filtersActive"
+      :caught-filter="caughtFilter"
+      :caught="caught"
+      :matches="matchesGridEntry"
+      @clear="clearFilters"
+    />
+    <template v-else>
+      <div class="dex-status-bar" role="status">
+        <strong>{{ tf('匹配 {n} 条', '{n} matching entries', { n: filteredList.length }) }}</strong>
+        <span v-if="hasMore">{{ tf('已显示 {n} 条', 'Showing {n}', { n: visibleList.length }) }}</span>
       </div>
-    </div>
-
-    <!-- 图鉴卡片网格 -->
-    <div v-if="!visibleList.length" class="pc-empty">
-      {{ t('没有匹配的宝可梦。清空筛选条件后可查看全部图鉴。', 'No matching Pokémon. Clear filters to view full Pokédex.') }}
-    </div>
+      <details v-if="catFilter === 'mega' || regionFilter === 'kalos'" class="dex-region-hint">
+        <summary>{{ t('超级进化的地区归属', 'Regional Pokédex rules for Megas') }}</summary>
+        <template v-if="catFilter === 'mega'">
+          {{ t('从 v0.6.21 起，超级进化形态排在原种之后，归入原种所在地区，不计入地区图鉴分母。', 'Since v0.6.21, Megas follow their base species in the same region and do not count toward the regional total.') }}
+        </template>
+        <template v-else>
+          {{ tf('卡洛斯只列卡洛斯原种和超级蒂安希。其余 {n} 只超级进化形态归入原种所在地区。', 'Kalos lists Kalos natives and Mega Diancie. The other {n} Megas appear in their base species’ regions.', { n: outsideKalos }) }}
+        </template>
+        <button v-if="catFilter === 'mega' && regionFilter !== 'all'" type="button" class="dex-link" @click="regionFilter = 'all'">
+          {{ tf('查看全部地区（共 {n} 只 Mega）', 'Search all regions ({n} Megas)', { n: megaCount }) }}
+        </button>
+      </details>
+      <div v-if="!visibleList.length" class="dex-empty">
+        {{ t('没有符合条件的宝可梦。', 'No Pokémon match these filters.') }}
+        <button v-if="filtersActive" type="button" class="dex-link" @click="clearFilters">{{ t('清空筛选', 'Clear filters') }}</button>
+        <button v-if="regionFilter !== 'all'" type="button" class="dex-link" @click="regionFilter = 'all'">{{ t('搜索全部地区', 'Search all regions') }}</button>
+      </div>
 
     <div v-else class="dex-grid">
       <button
@@ -438,6 +451,7 @@ function clearFilters() {
         :key="p.id"
         type="button"
         class="dex-card"
+        aria-haspopup="dialog"
         :class="{
           'is-rare': p.cat === 'legendary' || p.cat === 'mythical',
           'is-supreme': p.rarity === 'supreme'
@@ -448,7 +462,7 @@ function clearFilters() {
         <div class="dc-top">
           <img
             :src="spriteUrl(p)"
-            :alt="displayMonName(p)"
+            alt=""
             width="54"
             height="54"
             class="dc-sprite"
@@ -459,10 +473,11 @@ function clearFilters() {
             <div class="dc-head">
               <span class="dc-num">No.{{ formatDexNum(p) }}</span>
               <span class="dc-name">{{ displayMonName(p) }}</span>
-              <span v-if="p.rarity" class="pc-rarity-pill dc-rarity" :class="`is-${p.rarity}`">{{ rarityLabel(p.rarity, isEn) }}</span>
-              <span v-if="showCatTag(p)" class="pc-tag dc-cat">{{ catDisplayLabel(p) }}</span>
+              <span v-if="caught.has(p.id)" class="dc-caught">{{ t('✓ 已抓', '✓ Caught') }}</span>
             </div>
             <div class="dc-types">
+              <span v-if="p.rarity" class="dc-rarity">{{ rarityLabel(p.rarity, isEn) }}</span>
+              <span v-if="showCatTag(p)" class="dc-cat">{{ catDisplayLabel(p) }}</span>
               <span
                 v-for="(tp, i) in p.types"
                 :key="tp"
@@ -499,34 +514,81 @@ function clearFilters() {
 </template>
 
 <style scoped>
-.dex-view-switch {
-  margin-bottom: 12px;
+.dex-wrap {
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+
+.dex-toolbar, .dex-scope, .dex-search-row, .dex-status-bar, .dex-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.dex-toolbar, .dex-status-bar { justify-content: space-between; }
+.dex-toolbar { margin-bottom: 10px; }
+.dex-status-bar, .dex-region-hint, .dex-scope { font-size: 14px; color: var(--vp-c-text-2); }
+.dex-status-bar { padding-top: 12px; }
+.dex-status-bar strong, .dex-scope strong { color: var(--accent); }
+.dex-region-hint summary { cursor: pointer; color: var(--accent); padding-block: 6px; }
+.dex-empty { justify-content: center; padding-block: 24px; }
+
+.dex-link {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 650;
+  min-height: 38px;
+}
+.dex-link:disabled { color: var(--vp-c-text-2); cursor: default; opacity: .7; }
+.dex-link:enabled:hover { text-decoration: underline; }
+.dex-wrap button:focus-visible, .dex-region-hint summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .dex-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 16px;
+  background: var(--tint);
+  border-block: 1px solid var(--keyline);
+  padding: 12px;
+}
+.dex-search-row { flex-wrap: nowrap; min-width: 0; }
+.dex-search-row .pc-input { flex: 1; width: 0; min-width: 0; min-height: 40px; }
+.dex-selects { display: flex; gap: 8px; min-width: 0; }
+.dex-selects .pc-select { min-width: 0; max-width: 100%; min-height: 40px; }
+.dex-controls .dex-categories {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.dex-categories button { flex: 1 0 auto; }
+
+@container (max-width: 880px) {
+  .dex-controls { grid-template-columns: minmax(0, 1fr); }
+  .dex-selects .pc-select { flex: 1 1 auto; }
+}
+@container (max-width: 560px) {
+  .dex-controls { padding: 10px 8px; }
+  .dex-selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dex-selects .pc-select { width: 100%; }
+  .dex-sort { grid-column: 1 / -1; }
+  .dex-search-row .pc-input { font-size: 16px; }
+  .dex-controls .dex-categories { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); }
+  .dex-categories .pc-seg-btn { padding-inline: 4px; }
 }
 
-.dex-status-bar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--pc-border);
+.dc-caught { color: var(--pc-ok); font-size: 13px; font-weight: 700; }
+.dex-card .dc-rarity, .dex-card .dc-cat, .dex-card .pc-meta, .dex-card .pc-type-pill, .dex-card .pc-badge {
+  font-size: 13px;
 }
-
-.dex-region-hint {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
+.dc-info { overflow-wrap: anywhere; }
+.dex-card .dc-metrics { border-top: 1px dashed var(--keyline); padding-top: 8px; }
 
 .dex-grid {
   display: grid;
@@ -605,22 +667,10 @@ function clearFilters() {
   height: 56px;
   object-fit: contain;
   image-rendering: pixelated;
-  background: radial-gradient(
-    circle at 50% 54%,
-    color-mix(in srgb, var(--dex-accent, #7c8696) 18%, var(--pc-surface)) 0%,
-    color-mix(in srgb, var(--dex-accent, #7c8696) 5%, var(--vp-c-bg-soft)) 78%
-  );
-  border: 1px solid color-mix(in srgb, var(--dex-accent, #7c8696) 18%, var(--pc-border));
-  border-radius: var(--pc-r-md);
+  background: color-mix(in srgb, var(--dex-accent) 12%, var(--pc-surface));
+  border: 1px solid color-mix(in srgb, var(--dex-accent) 25%, var(--pc-border));
+  border-radius: 6px;
   flex-shrink: 0;
-}
-
-:global(.dark) .dc-sprite {
-  background: radial-gradient(
-    circle at 50% 54%,
-    color-mix(in srgb, var(--dex-accent, #94a3b8) 28%, #253248) 0%,
-    #161d2a 80%
-  );
 }
 
 .dc-info {
@@ -639,7 +689,7 @@ function clearFilters() {
 }
 
 .dc-num {
-  font-size: var(--pc-fs-xs);
+  font-size: 13px;
   font-weight: 700;
   color: var(--pc-muted);
   font-variant-numeric: tabular-nums;
@@ -651,14 +701,9 @@ function clearFilters() {
   color: var(--vp-c-text-1);
 }
 
-.dc-cat {
-  font-size: 12px;
-  padding: 0 6px;
-}
-
-.dc-rarity {
-  font-size: 11px;
-  padding: 0 7px;
+.dc-cat, .dc-rarity {
+  color: var(--vp-c-text-2);
+  font-weight: 650;
 }
 
 .dc-types {
@@ -676,13 +721,19 @@ function clearFilters() {
 }
 
 .dc-summary {
-  font-size: var(--pc-fs-xs);
+  overflow-wrap: anywhere;
+  font-size: 13px;
   color: var(--pc-muted);
   line-height: 1.45;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dex-card, .dex-card::before { transition: none; }
+  .dex-card:hover { transform: none; }
 }
 
 .dex-more {

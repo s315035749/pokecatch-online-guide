@@ -152,6 +152,9 @@ const activeRegion = progressionRegion;
 const selectedChapterNo = ref(1);
 const activeTeamRank = ref(1);
 const copiedKey = ref('');
+const activeTeamHeading = ref<HTMLElement | null>(null);
+const teamPicker = ref<HTMLDetailsElement | null>(null);
+const copyError = ref('');
 
 const isNarrow = ref(false);
 const chapterListEl = ref<HTMLElement | null>(null);
@@ -248,8 +251,8 @@ const currentStarterId = computed(
 const starterGroupTitle = computed(() =>
   activeRegion.value === 'kalos'
     ? t(
-        'v0.6.21 起卡洛斯三御三家在 Ch.85 均开放稀有野生（哈力栗 2号道路白天 / 火狐狸 白檀森林晴天 / 呱呱泡蛙 3号道路雨天）；关闭高门槛池时仅含所选初始，开启后可跨分支共用',
-        'Since v0.6.21, all 3 Kalos starters spawn as Rare wild encounters in Ch.85 (Chespin: Route 2 Day / Fennekin: Santalune Forest Sun / Froakie: Route 3 Rain); included only when High-Barrier is On.'
+        '从 v0.6.21 起，Ch.85 可遇到稀有的野生御三家：哈力栗（2 号道路，白天）、火狐狸（白檀森林，晴天）、呱呱泡蛙（3 号道路，雨天）。高门槛池关闭时只含所选御三家，开启后可跨分支共用。',
+        'Since v0.6.21, all Kalos starters are rare wild encounters in Ch.85: Chespin (Route 2, daytime), Fennekin (Santalune Forest, sun) and Froakie (Route 3, rain). With the high-barrier pool off, only your chosen starter is included. With it on, all three are available across branches.'
       )
     : undefined
 );
@@ -281,6 +284,10 @@ const fossilLocationTitle = computed(() => {
     loc: trTerm(fossil.reviveLocationZh || '')
   });
 });
+
+const currentFossil = computed(() =>
+  currentRegionMeta.value?.fossil?.choices.find(fc => fc.item === currentFossilItem.value)
+);
 
 function fossilChoiceTitle(choice: FossilChoice) {
   const detail = `${trTerm(choice.itemZh)} → ${monName(choice.finalId)}`;
@@ -321,25 +328,26 @@ function getChapterBranch(ch: ChapterEntry, bKey = currentBranchKey.value): Bran
   return ch.branchPool?.[0] || null;
 }
 
+// 联盟冠军和部分终局章也有徽章，先判断阶段，再区分道馆和剧情。
+function chapterKind(ch: ChapterEntry) {
+  if (ch.isPostLeague) return 'post';
+  if (ch.isLeague) return ch.badgeZh ? 'champion' : 'league';
+  return ch.badgeZh ? 'gym' : 'story';
+}
+
+const kindLabel = computed(() => ({
+  gym: t('道馆', 'Gym'),
+  story: t('剧情', 'Story'),
+  league: t('联盟', 'League'),
+  champion: t('冠军', 'Champion'),
+  post: t('终局', 'Post-League')
+}));
+
 const regionChapters = computed(() =>
   chapters
     .filter((ch) => ch.region === activeRegion.value)
-    .map((ch) => ({ ch, br: getChapterBranch(ch) }))
+    .map((ch) => ({ ch, br: getChapterBranch(ch), kind: chapterKind(ch) }))
 );
-
-// 左栏章节列表按 道馆 / 联盟 / 终局 分组
-const chapterGroups = computed(() => {
-  const groups = [
-    { key: 'gym', label: t('道馆', 'Gyms'), items: [] as typeof regionChapters.value },
-    { key: 'league', label: t('联盟', 'League'), items: [] as typeof regionChapters.value },
-    { key: 'post', label: t('终局', 'Post-League'), items: [] as typeof regionChapters.value }
-  ];
-  for (const item of regionChapters.value) {
-    const g = item.ch.isPostLeague ? groups[2] : item.ch.isLeague ? groups[1] : groups[0];
-    g.items.push(item);
-  }
-  return groups.filter((g) => g.items.length);
-});
 
 watch(
   regionChapters,
@@ -366,9 +374,7 @@ function revealActiveChapter() {
   if (!list || !item) return;
   const box = list.getBoundingClientRect();
   const rect = item.getBoundingClientRect();
-  const stickyHead = item.closest('.pc-ch-group')?.querySelector<HTMLElement>('.pc-ch-group-head');
-  const headH = !isNarrow.value && stickyHead ? stickyHead.offsetHeight : 0;
-  if (rect.top < box.top + headH) list.scrollTop += rect.top - box.top - headH - 6;
+  if (rect.top < box.top) list.scrollTop += rect.top - box.top - 6;
   else if (rect.bottom > box.bottom) list.scrollTop += rect.bottom - box.bottom + 6;
   if (rect.left < box.left) list.scrollLeft += rect.left - box.left - 8;
   else if (rect.right > box.right) list.scrollLeft += rect.right - box.right + 8;
@@ -420,12 +426,22 @@ const displayTeams = computed(() => {
   if (leagueDefaultTeam.value) {
     list.push({ tm: leagueDefaultTeam.value, selKey: 0, isDefault: true, label: rankLabel(leagueDefaultTeam.value) });
   }
-  allTeams.value.forEach((tm, i) => list.push({ tm, selKey: tm.rank, isDefault: false, label: `#${i + 1}` }));
+  allTeams.value.forEach((tm, i) => {
+    const label = currentItem.value?.ch.isLeague
+      ? tf('单章 #{n}', 'Single chapter #{n}', { n: i + 1 })
+      : `#${i + 1}`;
+    list.push({ tm, selKey: tm.rank, isDefault: false, label });
+  });
   return list;
 });
 
+const activeRow = computed(() => displayTeams.value.find(row => row.tm === activeTeam.value));
+const alternatives = computed(() => displayTeams.value.filter(row => row.tm !== activeTeam.value));
+
 function selectTeam(selKey: number) {
   activeTeamRank.value = selKey;
+  if (teamPicker.value) teamPicker.value.open = false;
+  nextTick(() => activeTeamHeading.value?.focus());
 }
 
 function getTypeColor(typeKey: string) {
@@ -547,8 +563,13 @@ function buddyPlanForTeam(tm: TeamEntry) {
 
 const activeBuddyPlan = computed(() => (activeTeam.value ? buddyPlanForTeam(activeTeam.value) : { ranks: [], tips: [] }));
 
+const firstBuddy = computed(() => {
+  const idx = activeBuddyPlan.value.ranks.findIndex(rank => rank === 1);
+  return idx < 0 ? null : activeTeam.value?.ids[idx];
+});
+
 function rankLabel(tm: TeamEntry) {
-  return tf('联盟连打默认（全 {n} 章同队）', 'League Default ({n}-ch. no-swap)', {
+  return tf('联盟连打默认（全 {n} 章同队）', 'League default ({n} chapters, no swaps)', {
     n: tm.leagueChapterCount || 5
   });
 }
@@ -615,27 +636,45 @@ function slotBadgeTone(status?: string): 'ok' | 'warn' | 'neutral' | 'brand' {
   }
 }
 
-async function copyTeam(label: string, t: TeamEntry) {
-  const text = t.ids.map((id, i) => `${monName(id)} Lv.${memberLevel(t, i)}`).join(' → ');
+const copyFailureText = computed(() => t('复制失败，请检查剪贴板权限。', 'Copy failed. Check clipboard permissions.'));
+
+function teamKey(selKey: number) {
+  return `${selectedChapterNo.value}-${currentBranchKey.value}-${selKey}`;
+}
+
+async function copyTeam(selKey: number, tm: TeamEntry) {
+  const key = teamKey(selKey);
+  const text = tm.ids.map((id, i) => `${monName(id)} Lv.${memberLevel(tm, i)}`).join(' → ');
+  copiedKey.value = '';
+  copyError.value = '';
   try {
     await navigator.clipboard.writeText(text);
-    copiedKey.value = label;
+    copiedKey.value = key;
     setTimeout(() => {
-      if (copiedKey.value === label) copiedKey.value = '';
+      if (copiedKey.value === key) copiedKey.value = '';
     }, 1800);
   } catch {
-    // 忽略无剪贴板权限环境
+    copyError.value = key;
   }
 }
 </script>
 
 <template>
   <div class="chap-wrap">
-    <section
-      v-if="currentRegionMeta"
-      class="pc-setup-bar"
-      :aria-label="tf('{reg}开荒配置', '{reg} Progression Setup', { reg: regionName(activeRegion) })"
-    >
+    <details v-if="currentRegionMeta" class="pc-setup-bar">
+      <summary>
+        <span class="setup-summary">
+          <strong>{{ t('调整开荒配置', 'Edit setup') }}</strong>
+          <span><img :src="spriteUrl(currentStarterId)" width="32" height="32" alt="" />{{ monName(currentStarterId) }}</span>
+          <span v-if="currentFossil">
+            <img :src="spriteUrl(currentFossil.finalId)" width="32" height="32" alt="" />{{ trTerm(currentFossil.itemZh) }}
+          </span>
+          <span v-if="currentRegionMeta.secondStarter && currentSecondStarterId">
+            <img :src="spriteUrl(currentSecondStarterId)" width="32" height="32" alt="" />{{ monName(currentSecondStarterId) }}
+          </span>
+          <span>{{ allowHardMons ? t('高门槛池已开启', 'High-barrier pool on') : t('高门槛池已关闭', 'High-barrier pool off') }}</span>
+        </span>
+      </summary>
       <div class="setup-group">
         <span id="pc-starter-label" class="setup-label" :title="starterGroupTitle">{{ t('选择御三家', 'Starter') }}</span>
         <div class="setup-options" role="radiogroup" aria-labelledby="pc-starter-label" @keydown="moveRadio">
@@ -657,6 +696,7 @@ async function copyTeam(label: string, t: TeamEntry) {
             <span v-if="currentStarterId === st.id" class="setup-check" aria-hidden="true">✓</span>
           </button>
         </div>
+        <span v-if="starterGroupTitle" class="setup-hint">{{ starterGroupTitle }}</span>
       </div>
 
       <div v-if="currentRegionMeta.fossil" class="setup-group">
@@ -681,11 +721,12 @@ async function copyTeam(label: string, t: TeamEntry) {
             <span v-if="currentFossilItem === fc.item" class="setup-check" aria-hidden="true">✓</span>
           </button>
         </div>
+        <span class="setup-hint">{{ fossilLocationTitle }}</span>
       </div>
 
       <div v-if="currentRegionMeta.secondStarter" class="setup-group">
         <span id="pc-second-starter-label" class="setup-label" :title="secondStarterLocationTitle">
-          {{ t('Ch.86 关都御三家', 'Ch.86 Kanto Starter') }}
+          {{ tf('Ch.{n} 关都御三家', 'Ch.{n} Kanto starter', { n: currentRegionMeta.secondStarter.chapterNo }) }}
         </span>
         <div class="setup-options" role="radiogroup" aria-labelledby="pc-second-starter-label" @keydown="moveRadio">
           <button
@@ -706,94 +747,207 @@ async function copyTeam(label: string, t: TeamEntry) {
             <span v-if="currentSecondStarterId === sc.id" class="setup-check" aria-hidden="true">✓</span>
           </button>
         </div>
+        <span class="setup-hint">{{ secondStarterLocationTitle }}</span>
       </div>
 
       <div class="setup-group">
-        <span class="setup-label">{{ t('高门槛池', 'High-Barrier') }}</span>
+        <span class="setup-label">{{ t('高门槛池', 'High-barrier pool') }}</span>
         <label class="hard-toggle">
-          <input v-model="allowHardMons" type="checkbox" role="switch" class="hard-checkbox" :aria-label="t('高门槛池', 'High-Barrier')" />
-          <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb" /></span>
+          <input v-model="allowHardMons" type="checkbox" role="switch" class="hard-checkbox" :aria-label="t('高门槛池', 'High-barrier pool')" />
           <span class="setup-copy">
-            <strong>{{ t('高门槛', 'High-Barrier') }} · {{ allowHardMons ? t('已开启', 'On') : t('已关闭', 'Off') }}</strong>
-            <small>{{ allowHardMons ? t('含稀有捕捉·联系绳·游戏城·交换', 'Rare Catch · Link Cord · Casino · Trade') : t('不含稀有捕捉·仅常规野生/赠送/商店', 'No Rare Catch · Regular Wild / Gift / Shop') }}</small>
+            <strong>{{ allowHardMons ? t('已开启', 'On') : t('已关闭', 'Off') }}</strong>
+            <small>{{ allowHardMons ? t('含稀有捕捉、联系绳、游戏城和交换', 'Includes rare catches, Link Cord, casino and trades') : t('不含稀有捕捉，仅含常规野生、赠送和商店', 'Regular wild encounters, gifts and shops only. No rare catches.') }}</small>
           </span>
         </label>
       </div>
-    </section>
+    </details>
+
     <div class="pc-layout">
-      <aside class="pc-panel pc-side" :aria-label="tf('{reg}章节', '{reg} Chapters', { reg: regionName(activeRegion) })">
-        <div ref="chapterListEl" class="pc-ch-list">
-          <div
-            v-for="g in chapterGroups"
-            :key="g.key"
-            class="pc-ch-group"
-            role="group"
-            :aria-label="g.label"
+      <aside class="pc-side">
+        <h2 class="map-heading">{{ tf('{reg}路线图', '{reg} route map', { reg: regionName(activeRegion) }) }}</h2>
+        <div
+          ref="chapterListEl"
+          class="pc-ch-list"
+          role="radiogroup"
+          :aria-label="t('选择章节', 'Choose a chapter')"
+          :aria-orientation="isNarrow ? 'horizontal' : 'vertical'"
+          @keydown="moveRadio"
+        >
+          <button
+            v-for="{ ch, br, kind } in regionChapters"
+            :key="ch.chapterNo"
+            type="button"
+            role="radio"
+            class="pc-ch-row"
+            :class="{ active: selectedChapterNo === ch.chapterNo }"
+            :aria-checked="selectedChapterNo === ch.chapterNo"
+            :tabindex="selectedChapterNo === ch.chapterNo ? 0 : -1"
+            :title="chRoute(ch) || chName(ch)"
+            @click="selectChapter(ch.chapterNo)"
           >
-            <div class="pc-ch-group-head" aria-hidden="true">{{ g.label }}</div>
-            <button
-              v-for="{ ch, br } in g.items"
-              :key="ch.chapterNo"
-              type="button"
-              class="pc-ch-row"
-              :class="{ active: currentItem?.ch.chapterNo === ch.chapterNo }"
-              :aria-current="currentItem?.ch.chapterNo === ch.chapterNo ? 'true' : undefined"
-              :title="chRoute(ch) || chName(ch)"
-              @click="selectChapter(ch.chapterNo)"
-            >
-              <span class="cp-dot" :style="{ backgroundColor: getTypeColor(br?.leaderType || '') }" />
-              <span class="pc-ch-no">Ch.{{ ch.chapterNo }}</span>
-              <span class="pc-ch-name">{{ chName(ch) }}</span>
-              <span class="pc-ch-cap">Lv.{{ br?.chapterCap ?? ch.chapterCap ?? 100 }}</span>
-            </button>
-          </div>
+            <span class="map-rail" aria-hidden="true">
+              <span class="map-stop" :data-kind="kind" :style="{ '--type': getTypeColor(br?.leaderType || '') }">
+                <svg viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" fill="currentColor">
+                  <g v-if="kind === 'gym'">
+                    <path d="M2 2h12v8h-2v2h-2v2H6v-2H4v-2H2z" />
+                    <path fill="var(--type)" d="M3 3h10v6h-2v2H9v2H7v-2H5V9H3z" />
+                    <path fill="white" d="M7 4h2v2h2v2H9v2H7V8H5V6h2z" />
+                  </g>
+                  <g v-else-if="kind === 'champion'">
+                    <path d="M1 3h2v2h2v1h1V4h1V2h2v2h1v2h1V5h2V3h2v8h-1v3H2v-3H1z" />
+                    <path fill="var(--trim)" d="M2 6h1v1h2v1h2V6h2v2h2V7h2V6h1v4H2zm1 6h10v1H3z" />
+                  </g>
+                  <g v-else-if="kind === 'league'">
+                    <path d="M2 2h3v2h2V2h2v2h2V2h3v12H2z" />
+                    <path fill="var(--type)" d="M3 6h10v7h-3V9H6v4H3z" />
+                  </g>
+                  <g v-else-if="kind === 'post'">
+                    <path d="M7 1h7v5H9v2h2v2h2v2h2v2H1v-2h2v-2h2V8h2z" />
+                    <path fill="var(--trim)" d="M8 2h5v3H8z" />
+                  </g>
+                  <g v-else>
+                    <path d="M4 4h8v8H4z" />
+                    <path fill="var(--type)" d="M5 5h6v6H5z" />
+                  </g>
+                </svg>
+              </span>
+            </span>
+            <span class="stop-text">
+              <strong>{{ chName(ch) }}</strong>
+              <span class="stop-meta">
+                <span>Ch.{{ ch.chapterNo }}</span>
+                <span>{{ kindLabel[kind] }}</span>
+                <span>Lv.{{ br?.chapterCap ?? ch.chapterCap ?? 100 }}</span>
+              </span>
+            </span>
+          </button>
         </div>
       </aside>
 
       <section class="pc-main">
         <template v-if="currentItem && currentItem.br">
-          <!-- 章节头：标题、上限、弱点、对手 -->
-          <div class="pc-panel pc-chapter-head">
-            <div class="hero-top">
-              <div class="hero-title-group">
-                <h2 class="hero-title">
-                  {{ chName(currentItem.ch) }}
-                  <span v-if="showLeaderSuffix" class="hero-leader">· {{ chLeader(currentItem.br) }}</span>
-                </h2>
-                <span class="level-cap-chip">
-                  {{ t('上限', 'Cap') }} Lv.{{ currentItem.br.chapterCap ?? currentItem.ch.chapterCap ?? 100 }}
-                </span>
-                <span v-if="currentItem.ch.isLeague" class="pc-tag">{{ t('联盟不切队', 'No-Swap League') }}</span>
-                <span
-                  v-if="activeRegion === 'kalos' && currentItem.ch.isLeague"
-                  class="pc-tag"
-                  :title="t('v0.6.2 起，卡洛斯联盟训练家经验倍率由 1.5× 上调至 2.0×（与合众持平）', 'Since v0.6.2, Kalos League trainer XP multiplier increased from 1.5× to 2.0× (matching Unova).')"
-                >
-                  {{ t('联盟经验 2.0×', 'League XP 2.0×') }}
-                </span>
-                <span
-                  v-if="activeRegion !== 'kanto' && !currentItem.ch.isPostLeague"
-                  class="pc-tag"
-                  :title="t('v0.6.2 起，未通关本地区联盟前，本区背包（糖果/进化道具）与相连地区互不通用，无法跨区使用', 'Since v0.6.2, until this region\'s League is cleared, its Bag (candies & evo items) cannot be used on linked-region Pokémon, and vice versa.')"
-                >
-                  {{ t('背包仅限本区', 'Region-Locked Bag') }}
-                </span>
-                <span v-else-if="currentItem.ch.isPostLeague" class="pc-tag">
-                  {{ t('联盟后终局章（跨区合池·背包互通）', 'Post-League (Cross-Region Pool & Bag)') }}
-                </span>
+          <header class="pc-chapter-head">
+            <h2>
+              <span>Ch.{{ currentItem.ch.chapterNo }}</span> {{ chName(currentItem.ch) }}
+              <span v-if="showLeaderSuffix">· {{ chLeader(currentItem.br) }}</span>
+            </h2>
+            <span>{{ t('等级上限', 'Level cap') }} Lv.{{ currentItem.br.chapterCap ?? currentItem.ch.chapterCap ?? 100 }}</span>
+          </header>
+
+          <div class="schemes-toolbar">
+            <span class="schemes-title">{{ t('推荐配队', 'Recommended teams') }}</span>
+            <span v-if="rawTeams.length" class="subtle">
+              {{ onlyEasyObtain
+                ? tf('单章方案 {n}/{total} 套', '{n} of {total} single-chapter teams', { n: allTeams.length, total: rawTeams.length })
+                : tf('单章方案 {n} 套', '{n} single-chapter teams', { n: rawTeams.length }) }}
+            </span>
+            <label v-if="rawTeams.length" class="ease-filter">
+              <input v-model="onlyEasyObtain" type="checkbox" />
+              {{ t('仅无季节或天气限制', 'No season or weather restrictions') }}
+            </label>
+          </div>
+
+          <section v-if="activeRow" class="picked-team">
+            <div class="scheme-head">
+              <h3 ref="activeTeamHeading" tabindex="-1" aria-live="polite">
+                {{ activeRow.label }}
+                <strong :class="activeRow.tm.winRate >= 80 ? 'rate-ok' : 'rate-warn'">
+                  {{ tf('通关率 {r}%', 'Win rate: {r}%', { r: activeRow.tm.winRate }) }}
+                </strong>
+              </h3>
+              <button type="button" class="copy-main" @click="copyTeam(activeRow.selKey, activeRow.tm)">
+                {{ copiedKey === teamKey(activeRow.selKey) ? t('已复制', 'Copied') : t('复制阵容', 'Copy team') }}
+              </button>
+            </div>
+            <span v-if="copyError === teamKey(activeRow.selKey)" role="alert">{{ copyFailureText }}</span>
+            <div class="team-notes">
+              <span v-if="firstBuddy">
+                {{ tf('首选伙伴：{name}', 'First buddy: {name}', { name: monName(firstBuddy) }) }}
+                <span class="subtle">{{ t('（♥ 表示伙伴顺位）', '(♥ marks buddy priority)') }}</span>
+              </span>
+              <details v-if="restrictFullText(activeRow.tm)" :key="teamKey(activeRow.selKey)">
+                <summary>{{ t('查看获取条件', 'Acquisition details') }} · {{ restrictShortText(activeRow.tm) }}</summary>
+                {{ restrictFullText(activeRow.tm) }}
+              </details>
+              <span v-else-if="restrictShortText(activeRow.tm)">{{ restrictShortText(activeRow.tm) }}</span>
+            </div>
+            <div class="pc-team-grid-6">
+              <PokemonSlot
+                v-for="(pid, idx) in activeRow.tm.ids"
+                :key="`${teamKey(activeRow.selKey)}-${pid}-${idx}`"
+                :id="pid"
+                :name="monName(pid)"
+                :slot-no="idx + 1"
+                :badge-text="slotBadgeText(activeRow.tm, idx, currentItem.ch.isPostLeague)"
+                :badge-tone="slotBadgeTone(activeRow.tm.diff?.s?.[idx])"
+                :highlight="['starter', 'starter-evolved'].includes(activeRow.tm.diff?.s?.[idx] || '')"
+                :buddy-rank="activeBuddyPlan.ranks[idx]"
+                :buddy-tip="activeBuddyPlan.tips[idx]"
+                :show-buddy-skip="true"
+                variant="card"
+              />
+            </div>
+          </section>
+
+          <div v-if="onlyEasyObtain && rawTeams.length && !allTeams.length" class="empty-schemes">
+            <span>{{ tf('这 {n} 套单章方案均含季节或天气限定宝可梦。', 'All {n} single-chapter teams use seasonal or weather-locked Pokémon.', { n: rawTeams.length }) }}</span>
+            <button type="button" class="pc-btn" @click="onlyEasyObtain = false">{{ t('显示全部方案', 'Show all teams') }}</button>
+          </div>
+          <span v-else-if="!activeRow">{{ t('本章没有配队数据，请选择其他章节。', 'No team data for this chapter. Choose another chapter.') }}</span>
+
+          <details v-if="alternatives.length" ref="teamPicker" class="team-picker">
+            <summary>{{ tf('切换配队（另有 {n} 套）', 'Switch teams ({n} more)', { n: alternatives.length }) }}</summary>
+            <div v-for="row in alternatives" :key="teamKey(row.selKey)" class="alternative">
+              <div class="scheme-head">
+                <button type="button" class="choose-team" @click="selectTeam(row.selKey)">
+                  {{ tf('选择 {label}', 'Select {label}', { label: row.label }) }}
+                  <strong :class="row.tm.winRate >= 80 ? 'rate-ok' : 'rate-warn'">
+                    {{ tf('通关率 {r}%', 'Win rate: {r}%', { r: row.tm.winRate }) }}
+                  </strong>
+                  <span v-if="restrictShortText(row.tm)" class="subtle" :title="restrictFullText(row.tm) || undefined">
+                    {{ restrictShortText(row.tm) }}
+                  </span>
+                </button>
+                <button type="button" class="pc-btn" @click="copyTeam(row.selKey, row.tm)">
+                  {{ copiedKey === teamKey(row.selKey) ? t('已复制', 'Copied') : t('复制', 'Copy') }}
+                </button>
               </div>
-              <div v-if="currentItem.br.weaknesses?.length" class="hero-weak">
-                <span class="pc-meta">{{ t('弱点', 'Weak') }}</span>
-                <span
-                  v-for="w in currentItem.br.weaknesses"
-                  :key="w.type"
-                  class="pc-type-pill"
-                  :data-type="w.type"
-                  :style="{ backgroundColor: getTypeColor(w.type), color: getTypeTextColor(w.type) }"
-                >
-                  {{ getTypeLabel(w.type) }} {{ w.weakCount }}/{{ currentItem.br.enemyTeam.length }}
-                </span>
-              </div>
+              <span v-if="copyError === teamKey(row.selKey)" role="alert">{{ copyFailureText }}</span>
+              <TeamAvatarStrip
+                :ids="row.tm.ids"
+                :names="row.tm.ids.map(monName)"
+                :captions="row.tm.ids.map((_, i) => `Lv.${memberLevel(row.tm, i)}`)"
+                :highlights="row.tm.ids.map((_, i) => row.tm.diff?.s?.[i] === 'new')"
+                :buddy-ranks="buddyPlanForTeam(row.tm).ranks"
+                :buddy-tips="buddyPlanForTeam(row.tm).tips"
+                show-order
+                size="md"
+              />
+            </div>
+          </details>
+
+          <details class="encounter">
+            <summary>{{ t('查看路线、对手和弱点', 'Route, opponents and weaknesses') }}</summary>
+            <div v-if="chRoute(currentItem.ch)">{{ chRoute(currentItem.ch) }}</div>
+            <div v-if="currentItem.ch.isLeague">{{ t('联盟连打期间不能换队。', 'You cannot switch teams during a League run.') }}</div>
+            <div v-if="activeRegion === 'kalos' && currentItem.ch.isLeague">
+              {{ t('从 v0.6.2 起，卡洛斯联盟训练家经验倍率从 1.5× 提高到 2.0×，与合众相同。', 'Since v0.6.2, the Kalos League trainer XP multiplier has risen from 1.5× to 2.0×, matching Unova.') }}
+            </div>
+            <div v-if="activeRegion !== 'kanto' && !currentItem.ch.isPostLeague">
+              {{ t('从 v0.6.2 起，通关本区联盟前，本区和相连地区不能互用背包里的糖果和进化道具。', 'Since v0.6.2, you cannot share candies or evolution items with linked regions until you clear this region’s League.') }}
+            </div>
+            <div v-else-if="currentItem.ch.isPostLeague">{{ t('联盟后终局章可跨区配队，背包互通。', 'Post-League chapters share the Pokémon pool and Bag across regions.') }}</div>
+            <div v-if="currentItem.br.weaknesses?.length" class="hero-weak">
+              <span>{{ t('弱点', 'Weaknesses') }}</span>
+              <span
+                v-for="w in currentItem.br.weaknesses"
+                :key="w.type"
+                class="pc-type-pill"
+                :data-type="w.type"
+                :style="{ backgroundColor: getTypeColor(w.type), color: getTypeTextColor(w.type) }"
+              >
+                {{ getTypeLabel(w.type) }} {{ w.weakCount }}/{{ currentItem.br.enemyTeam.length }}
+              </span>
             </div>
 
             <div v-if="currentItem.br.enemyTeam?.length" class="hero-foes-band">
@@ -815,811 +969,346 @@ async function copyTeam(label: string, t: TeamEntry) {
                 </button>
               </div>
             </div>
-          </div>
-
-          <!-- 配队列表：选中队伍展开 6 槽，其余折叠为一行头像 -->
-          <div v-if="rawTeams.length || leagueDefaultTeam" class="pc-panel">
-            <div class="schemes-toolbar">
-              <div class="schemes-toolbar-left">
-                <span class="schemes-title">{{ tf('本阶段配队 Top {n}', 'Top {n} Teams', { n: rawTeams.length }) }}</span>
-                <span v-if="leagueDefaultTeam" class="pc-meta">
-                  {{
-                    tf('默认全 {n} 章同队，单章可任选', 'Default {n}-ch. no-swap team; single-chapter options below', {
-                      n: leagueDefaultTeam.leagueChapterCount || 5
-                    })
-                  }}
-                </span>
-                <span v-if="onlyEasyObtain" class="pc-meta">{{ tf('已筛出 {n} 套', '{n} shown', { n: allTeams.length }) }}</span>
-              </div>
-              <label class="ease-filter">
-                <input v-model="onlyEasyObtain" type="checkbox" />
-                <span>{{ t('仅无季节/天气限制', 'No season/weather lock') }}</span>
-              </label>
-            </div>
-
-            <div class="schemes-list">
-              <template v-for="row in displayTeams" :key="row.isDefault ? 'league-default' : `team-${row.tm.rank}`">
-                <!-- 展开：当前选中队伍 -->
-                <div
-                  v-if="activeTeam === row.tm"
-                  class="scheme-row is-expanded active"
-                  :class="{ 'league-default-row': row.isDefault }"
-                >
-                  <div class="scheme-head">
-                    <div class="scheme-meta">
-                      <span v-if="row.isDefault" class="pc-badge pc-badge-purple">{{ row.label }}</span>
-                      <span v-else class="scheme-rank">{{ row.label }}</span>
-                      <span class="pc-badge" :class="row.tm.winRate >= 80 ? 'pc-badge-ok' : 'pc-badge-warn'">
-                        {{ tf('通关率 {r}%', 'Win {r}%', { r: row.tm.winRate }) }}
-                      </span>
-                      <span v-if="restrictShortText(row.tm)" class="pc-tag" :title="restrictFullText(row.tm) || undefined">
-                        {{ restrictShortText(row.tm) }}
-                      </span>
-                      <span class="buddy-legend-chip" :title="t('优先把 ♥伙伴① 设为伙伴', 'Set ♥ Buddy ① first')">
-                        {{ t('♥ 伙伴顺位 ①→⑥', '♥ Buddy Priority ①→⑥') }}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      class="pc-btn pc-btn-sm"
-                      @click="copyTeam(`team-${currentItem.ch.chapterNo}-${row.selKey}`, row.tm)"
-                    >
-                      {{ copiedKey === `team-${currentItem.ch.chapterNo}-${row.selKey}` ? t('已复制', 'Copied') : t('复制阵容', 'Copy Team') }}
-                    </button>
-                  </div>
-
-                  <div class="pc-team-grid-6">
-                    <PokemonSlot
-                      v-for="(pid, idx) in row.tm.ids"
-                      :key="`${currentItem.ch.chapterNo}-${currentBranchKey}-${row.selKey}-${pid}-${idx}`"
-                      :id="pid"
-                      :name="monName(pid)"
-                      :slot-no="idx + 1"
-                      :badge-text="slotBadgeText(row.tm, idx, currentItem.ch.isPostLeague)"
-                      :badge-tone="slotBadgeTone(row.tm.diff?.s?.[idx])"
-                      :highlight="row.tm.diff?.s?.[idx] === 'starter' || row.tm.diff?.s?.[idx] === 'starter-evolved'"
-                      :buddy-rank="activeBuddyPlan.ranks[idx]"
-                      :buddy-tip="activeBuddyPlan.tips[idx]"
-                      :show-buddy-skip="true"
-                      variant="card"
-                    />
-                  </div>
-                </div>
-
-                <!-- 折叠：点击或 Enter/Space 选中并展开 -->
-                <div
-                  v-else
-                  class="scheme-row"
-                  :class="{ 'league-default-row': row.isDefault }"
-                  role="button"
-                  tabindex="0"
-                  aria-expanded="false"
-                  @click="selectTeam(row.selKey)"
-                  @keydown.enter.self="selectTeam(row.selKey)"
-                  @keydown.space.self.prevent="selectTeam(row.selKey)"
-                >
-                  <div class="scheme-head">
-                    <div class="scheme-meta">
-                      <span v-if="row.isDefault" class="pc-badge pc-badge-purple">{{ row.label }}</span>
-                      <span v-else class="scheme-rank">{{ row.label }}</span>
-                      <span class="pc-badge" :class="row.tm.winRate >= 80 ? 'pc-badge-ok' : 'pc-badge-warn'">
-                        {{ tf('通关率 {r}%', 'Win {r}%', { r: row.tm.winRate }) }}
-                      </span>
-                      <span v-if="restrictShortText(row.tm)" class="pc-tag" :title="restrictFullText(row.tm) || undefined">
-                        {{ restrictShortText(row.tm) }}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      class="pc-btn pc-btn-sm"
-                      @click.stop="copyTeam(`team-${currentItem.ch.chapterNo}-${row.selKey}`, row.tm)"
-                    >
-                      {{ copiedKey === `team-${currentItem.ch.chapterNo}-${row.selKey}` ? t('已复制', 'Copied') : t('复制', 'Copy') }}
-                    </button>
-                  </div>
-
-                  <TeamAvatarStrip
-                    :ids="row.tm.ids"
-                    :names="row.tm.ids.map((id) => monName(id))"
-                    :captions="row.tm.ids.map((_, i) => `Lv.${memberLevel(row.tm, i)}`)"
-                    :highlights="row.tm.ids.map((_, i) => row.tm.diff?.s?.[i] === 'new')"
-                    :buddy-ranks="buddyPlanForTeam(row.tm).ranks"
-                    :buddy-tips="buddyPlanForTeam(row.tm).tips"
-                    show-order
-                    size="md"
-                  />
-                </div>
-              </template>
-
-              <div v-if="!allTeams.length" class="empty-schemes">
-                <span>{{ tf('当前 {n} 套单章方案均含季节或天气限定宝可梦。', 'All {n} chapter teams use seasonal or weather-locked Pokémon.', { n: rawTeams.length }) }}</span>
-                <button type="button" class="pc-btn pc-btn-sm" @click="onlyEasyObtain = false">
-                  {{ t('显示全部方案', 'Show All Teams') }}
-                </button>
-              </div>
-            </div>
-          </div>
+          </details>
         </template>
+        <div v-else class="empty-schemes">
+          {{ t('当前配置没有本章数据，请调整开荒配置或选择其他章节。', 'No data for this setup. Change the setup or choose another chapter.') }}
+        </div>
       </section>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* 布局：移动端上下堆叠，桌面端左右分栏（参照 LegendaryChallengesView） */
-.pc-layout {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.pc-main {
-  min-width: 0;
-  /* 切换章节时右栏高度变化，不让浏览器滚动锚定带动页面 */
-  overflow-anchor: none;
-}
-
-.pc-side {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  margin-bottom: 0;
-  min-width: 0;
-}
-
-/* 章节列表：桌面端吸顶侧栏内独立滚动，移动端为横向滑动条 */
-.pc-ch-list {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 6px;
-  padding-bottom: 4px;
-  overflow-x: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-}
-
-.pc-ch-group {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.pc-ch-group-head {
-  padding: 0 2px;
-  font-size: var(--pc-fs-xs);
-  font-weight: 700;
-  color: var(--pc-muted);
-  white-space: nowrap;
-}
-
-.pc-ch-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 11px;
-  border-radius: var(--pc-r-pill);
-  border: 1px solid var(--pc-border);
-  background: var(--pc-surface);
+.chap-wrap {
   color: var(--vp-c-text-1);
-  font-size: var(--pc-fs-xs);
-  font-weight: 600;
-  text-align: left;
-  white-space: nowrap;
-  flex-shrink: 0;
-  min-width: 0;
+  font-size: var(--pc-fs-md);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.chap-wrap :is(h2, h3) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--pc-fs-xl);
+  font-weight: 800;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+.chap-wrap summary {
   cursor: pointer;
-  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+  color: var(--accent);
+  font-weight: 700;
+  padding-block: 11px;
 }
 
-.pc-ch-row:hover {
-  border-color: var(--vp-c-brand-1);
-  color: var(--vp-c-brand-1);
+.chap-wrap summary:hover,
+.choose-team:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.pc-ch-row.active {
-  border-color: var(--vp-c-brand-1);
-  background: var(--vp-c-brand-soft);
-  color: var(--vp-c-brand-1);
-}
-
-.pc-ch-no {
+.subtle, .setup-hint, .setup-copy small, .stop-meta, .foe-info small {
   color: var(--pc-muted);
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
-}
-
-.pc-ch-row.active .pc-ch-no {
-  color: var(--vp-c-brand-1);
-}
-
-.pc-ch-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pc-ch-cap {
-  margin-left: auto;
-  padding-left: 4px;
-  color: var(--pc-muted);
+  font-size: var(--pc-fs-sm);
   font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
 }
 
-.cp-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-@media (min-width: 960px) {
-  .pc-layout {
-    display: grid;
-    grid-template-columns: 232px minmax(0, 1fr);
-    gap: 16px;
-    align-items: start;
-  }
-
-  /* 组件上方有约 54px 高的吸顶地区切换条 */
-  .pc-side {
-    position: sticky;
-    top: calc(var(--vp-nav-height, 64px) + 64px);
-    max-height: calc(100vh - var(--vp-nav-height, 64px) - 80px);
-    margin-bottom: 12px;
-  }
-
-  .pc-ch-list {
-    flex: 1 1 auto;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
-    min-height: 0;
-    padding-bottom: 0;
-    overflow-x: hidden;
-    overflow-y: auto;
-  }
-
-  .pc-ch-group {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
-  }
-
-  .pc-ch-group-head {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    padding: 6px 4px 4px;
-    background: var(--pc-card-bg);
-  }
-
-  .pc-ch-row {
-    display: flex;
-    width: 100%;
-    height: auto;
-    padding: 6px 8px;
-    border-radius: var(--pc-r-sm);
-    border-color: transparent;
-    background: transparent;
-  }
-
-  .pc-ch-row:hover {
-    border-color: transparent;
-    background: var(--vp-c-bg);
-  }
-
-  .pc-ch-row.active {
-    border-color: transparent;
-    background: var(--vp-c-brand-soft);
-    font-weight: 700;
-  }
-
-  .pc-ch-name {
-    flex: 1 1 auto;
-  }
-}
-
+/* 配置收起时仍显示决定当前分支的选项。 */
 .pc-setup-bar {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 6px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--vp-c-brand-1) 5%, var(--pc-surface)) 0%, var(--pc-surface) 40%);
-  border: 1px solid color-mix(in srgb, var(--vp-c-brand-1) 28%, var(--pc-border));
-  border-radius: var(--pc-r-lg);
-  box-shadow: var(--pc-shadow-xs);
-  padding: 10px 14px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
+  padding-inline: 12px;
+  border-block: 1px solid var(--keyline);
 }
 
-.pc-setup-bar::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: var(--vp-c-brand-1);
-  pointer-events: none;
+.pc-setup-bar > summary { padding-block: 6px; }
+.setup-summary {
+  display: inline-flex;
+  width: calc(100% - 24px);
+  flex-wrap: wrap;
+  align-items: center;
+  vertical-align: middle;
+  gap: 2px 14px;
+  min-height: 34px;
+}
+
+.setup-summary > span {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  color: var(--vp-c-text-1);
+  font-size: var(--pc-fs-sm);
+  font-weight: 600;
 }
 
 .setup-group {
   display: grid;
-  flex: 1 0 auto;
-  gap: 4px;
-}
-
-.setup-label {
-  font-size: var(--pc-fs-xs);
-  line-height: 16px;
-  font-weight: 700;
-  color: var(--pc-muted);
-}
-
-.setup-options {
-  display: flex;
-  gap: 4px;
-}
-
-.setup-esc {
-  padding: 1px 4px;
-  border-radius: var(--pc-r-pill);
-  background: var(--pc-warn-bg);
-  color: var(--pc-warn);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-.setup-starter-name {
-  display: inline-flex;
+  grid-template-columns: 9rem minmax(0, 1fr);
   align-items: center;
+  border-top: 1px solid var(--keyline);
+  padding-block: 10px;
+  gap: 6px 12px;
+}
+
+.setup-label { font-weight: 700; }
+.setup-hint { grid-column: 2; }
+.setup-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr));
   gap: 5px;
 }
 
-.setup-option,
-.hard-toggle {
-  position: relative;
+.setup-option, .hard-toggle {
   display: flex;
   align-items: center;
-  flex: 1 0 auto;
-  min-height: 44px;
-  border-radius: var(--pc-r-sm);
-  border: 1px solid var(--pc-border);
-  background: var(--vp-c-bg);
-  color: var(--vp-c-text-1);
-  font-size: var(--pc-fs-sm);
-  font-weight: 600;
-  line-height: 1.25;
+  gap: 6px;
+  padding: 4px 8px;
+  min-height: 46px;
   cursor: pointer;
-  text-align: left;
-  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+  text-align: start;
+  border-radius: 5px;
+  font-size: var(--pc-fs-sm);
 }
 
 .setup-option {
-  gap: 5px;
-  padding: 4px 20px 4px 6px;
-  font-weight: 700;
-}
-
-.hard-toggle {
-  padding: 4px 10px;
-  gap: 8px;
-}
-
-.setup-option:hover,
-.hard-toggle:hover {
-  border-color: var(--vp-c-brand-1);
-}
-
-.setup-option[aria-checked="true"],
-.hard-toggle:has(:checked) {
-  border-color: var(--vp-c-brand-1);
-  box-shadow: inset 0 0 0 1px var(--vp-c-brand-1);
-  background: var(--vp-c-brand-soft);
-  color: var(--vp-c-brand-1);
-  font-weight: 700;
-}
-
-.setup-option:focus-visible,
-.hard-toggle:has(.hard-checkbox:focus-visible) {
-  outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: 2px;
-}
-
-.setup-check {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 15px;
-  height: 15px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border-radius: 50%;
-  background: var(--vp-c-brand-1);
-  color: #ffffff;
-  font-size: 10px;
-  line-height: 1;
-}
-
-.setup-sprite {
-  width: 42px;
-  height: 42px;
-  margin: -2px -3px -2px -2px;
-  object-fit: contain;
-  image-rendering: pixelated;
-  flex-shrink: 0;
-}
-
-.setup-copy {
-  display: grid;
-  gap: 1px;
-}
-
-.setup-copy small {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--pc-muted);
-}
-
-.hard-checkbox {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.toggle-track {
-  width: 32px;
-  height: 18px;
-  border-radius: var(--pc-r-pill);
-  background: var(--pc-border-strong);
-  position: relative;
-  flex-shrink: 0;
-  transition: background-color 0.16s ease;
-}
-
-.hard-checkbox:checked + .toggle-track {
-  background: var(--vp-c-brand-1);
-}
-
-.toggle-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
-  transition: transform 0.16s ease;
-}
-
-.hard-checkbox:checked + .toggle-track .toggle-thumb {
-  transform: translateX(14px);
-}
-
-@media (min-width: 1181px) {
-  .setup-group + .setup-group {
-    padding-left: 10px;
-    border-left: 1px solid var(--pc-border);
-  }
-}
-
-@media (min-width: 1181px) and (max-width: 1439px), (max-width: 640px) {
-  .setup-option:lang(en) {
-    font-size: var(--pc-fs-xs);
-  }
-
-  .setup-starter-name:lang(en) {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1px;
-  }
-}
-
-@media (min-width: 1181px) and (max-width: 1439px) {
-  .pc-setup-bar:lang(en) {
-    column-gap: 4px;
-  }
-
-  .setup-group:lang(en) + .setup-group {
-    padding-left: 4px;
-  }
-
-  .setup-option:lang(en) .setup-copy {
-    width: min-content;
-    line-height: 1.12;
-  }
-
-  .hard-toggle:lang(en) .setup-copy {
-    font-size: var(--pc-fs-xs);
-    line-height: 1.16;
-  }
-
-  .hard-toggle:lang(en) strong {
-    white-space: nowrap;
-  }
-}
-
-@media (min-width: 641px) and (max-width: 1180px) {
-  .setup-group:first-child:nth-last-child(3) {
-    flex-basis: 100%;
-  }
-}
-
-@media (max-width: 640px) {
-  .setup-group {
-    flex: 1 1 100%;
-    min-width: 0;
-  }
-
-  .setup-options {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* 章节头 */
-.pc-chapter-head {
-  display: flex;
-  flex-direction: column;
-  padding: 14px 18px;
-  gap: 12px;
-}
-
-.hero-top,
-.hero-title-group,
-.hero-weak {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.hero-top {
-  justify-content: space-between;
-  gap: 8px 16px;
-}
-
-.hero-title-group {
-  gap: 6px 10px;
-}
-
-.hero-weak {
-  gap: 6px;
-}
-
-.hero-title {
-  margin: 0 !important;
-  padding: 0 !important;
-  border: none !important;
-  font-size: var(--pc-fs-xl) !important;
-  font-weight: 700 !important;
-  line-height: 1.35 !important;
-}
-
-.hero-leader {
-  font-size: var(--pc-fs-lg);
-  font-weight: 600;
-  color: var(--pc-muted);
-}
-
-.level-cap-chip {
-  background: var(--vp-c-bg-soft);
-  border: 1px solid var(--pc-border);
-  border-radius: var(--pc-r-sm);
-  padding: 2px 8px;
-  font-size: var(--pc-fs-xs);
-  font-weight: 600;
-  color: var(--pc-muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.hero-foes-band {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--pc-border);
-}
-
-.foe-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.foe-card {
-  display: inline-flex;
-  align-items: center;
-  height: 46px;
-  padding: 0 12px 0 6px;
-  gap: 6px;
-  border: 1px solid var(--pc-border);
-  border-radius: var(--pc-r-md);
-  background: var(--vp-c-bg);
-  cursor: pointer;
-  text-align: left;
-  transition: border-color 160ms ease, background-color 160ms ease;
-}
-
-.foe-card:hover {
-  border-color: var(--vp-c-brand-1);
   background: var(--pc-surface);
-}
-
-.foe-card:focus-visible {
-  outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: 2px;
-}
-
-.foe-card img {
-  width: 42px;
-  height: 42px;
-  margin: -2px -2px -2px 0;
-  image-rendering: pixelated;
-}
-
-.foe-info {
-  display: grid;
-  gap: 2px;
-  color: var(--vp-c-text-1);
-  font-size: var(--pc-fs-sm);
-  line-height: 1.25;
-}
-
-.foe-info small {
-  color: var(--pc-muted);
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.buddy-legend-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 9px;
-  border-radius: var(--pc-r-pill);
-  font-size: var(--pc-fs-xs);
-  font-weight: 600;
-  color: #be185d;
-  background: rgba(219, 39, 119, 0.1);
-  cursor: help;
-}
-
-:global(.dark) .buddy-legend-chip {
-  color: #f9a8d4;
-  background: rgba(244, 114, 182, 0.16);
-}
-
-/* 配队列表 */
-.schemes-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px 14px;
-  margin-bottom: 10px;
-}
-
-.schemes-toolbar-left {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 10px;
-  min-width: 0;
-}
-
-.schemes-title {
-  font-size: var(--pc-fs-md);
+  border: 1px solid var(--pc-border);
   font-weight: 700;
+}
+
+.setup-option:hover, .foe-card:hover { background: var(--vp-c-bg-soft); }
+.setup-option[aria-checked='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 -3px var(--accent);
+  color: var(--accent);
+}
+
+.setup-check { margin-left: auto; }
+.setup-esc { margin-left: 4px; color: var(--pc-warn); }
+.setup-copy, .foe-info { display: grid; min-width: 0; line-height: 1.35; }
+.chap-wrap img { flex-shrink: 0; image-rendering: pixelated; }
+.hard-checkbox, .ease-filter input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink);
+  flex: none;
+  cursor: pointer;
+}
+
+/* 路线上的折线只表示章节顺序。 */
+.pc-layout {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.pc-side {
+  position: sticky;
+  top: calc(var(--vp-nav-height, 64px) + 64px);
+  max-height: max(220px, calc(100dvh - var(--vp-nav-height, 64px) - 82px));
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--pc-surface);
+  border-block: 1px solid var(--keyline);
+}
+
+.chap-wrap .map-heading {
+  padding: 11px 12px;
+  font-size: var(--pc-fs-md);
+  background: var(--tint);
+  color: var(--accent);
+  border-bottom: 1px solid var(--keyline);
+}
+
+.pc-ch-list {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  min-height: 0;
+}
+
+.pc-ch-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+  flex: none;
+  width: 100%;
+  text-align: start;
+  cursor: pointer;
+  line-height: 1.35;
+}
+
+.pc-ch-row:hover { background-color: var(--vp-c-bg-soft); color: var(--accent); }
+.chap-wrap .pc-ch-list .pc-ch-row:focus-visible { outline-offset: -3px; }
+.stop-text { display: grid; align-content: center; gap: 3px; padding: 8px 6px 8px 0; }
+.stop-meta { display: flex; flex-wrap: wrap; gap: 2px 9px; }
+.stop-meta span { white-space: nowrap; }
+
+.map-rail {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background-color: var(--tint);
+  background-image: radial-gradient(var(--keyline) 1px, transparent 1px);
+  background-size: 8px 8px;
   color: var(--vp-c-text-1);
 }
 
+.map-rail::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: calc(50% - 2px);
+  width: 12px;
+  border: 4px solid var(--keyline);
+  border-left: 0;
+}
+
+.map-stop { position: relative; left: 8px; }
+.map-stop svg { display: block; }
+.pc-ch-row:nth-child(even) .map-rail::before { transform: translateX(-8px) scaleX(-1); }
+.pc-ch-row:nth-child(even) .map-stop { left: -8px; }
+.pc-ch-row:first-child .map-rail::before { top: 50%; border-top: 0; }
+.pc-ch-row:last-child .map-rail::before { bottom: 50%; border-bottom: 0; }
+
+.pc-ch-row.active .map-stop { color: var(--accent); }
+.pc-ch-row.active .map-rail::after {
+  content: '';
+  position: absolute;
+  right: 1px;
+  width: 10px;
+  height: 14px;
+  background: var(--accent);
+  clip-path: polygon(0 0,40% 0,40% 20%,70% 20%,70% 40%,100% 40%,100% 60%,70% 60%,70% 80%,40% 80%,40% 100%,0 100%);
+}
+
+/* 配队结论和复制入口始终位于备选方案、对手详情之前。 */
+.pc-main { min-width: 0; overflow-anchor: none; container: chapter / inline-size; }
+.pc-chapter-head, .schemes-toolbar, .scheme-head, .team-notes,
+.empty-schemes, .hero-weak, .foe-list, .choose-team {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.pc-chapter-head {
+  justify-content: space-between;
+  border-block: 1px solid var(--keyline);
+  padding: 10px 14px;
+}
+
+.pc-chapter-head h2 span:first-child { color: var(--accent); }
+.pc-chapter-head > span { color: var(--pc-muted); font-weight: 600; }
+.schemes-toolbar { padding-block: 10px 6px; }
 .ease-filter {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: var(--pc-fs-sm);
-  font-weight: 600;
-  color: var(--pc-muted);
+  gap: 7px;
+  min-height: 36px;
+  margin-left: auto;
   cursor: pointer;
-  user-select: none;
-}
-
-.ease-filter input {
-  accent-color: var(--vp-c-brand-1);
-  width: 15px;
-  height: 15px;
-  cursor: pointer;
-}
-
-.schemes-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.league-default-row {
-  border-style: dashed;
-  border-color: var(--pc-purple);
-}
-
-.empty-schemes {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 14px 16px;
-  border-radius: var(--pc-r-md);
-  border: 1px dashed var(--pc-border);
-  background: var(--vp-c-bg-soft);
   font-size: var(--pc-fs-sm);
-  color: var(--pc-muted);
 }
 
-.scheme-row {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: var(--pc-r-md);
-  border: 1px solid var(--pc-border);
-  background: var(--vp-c-bg-soft);
-  cursor: pointer;
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
-}
-
-.scheme-row:hover {
-  border-color: var(--vp-c-brand-1);
-}
-
-.scheme-row.active {
-  border-color: var(--vp-c-brand-1);
-  background: var(--vp-c-brand-soft);
-}
-
-.scheme-row.is-expanded {
-  cursor: default;
-  gap: 10px;
-}
-
-.scheme-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-}
-
-.scheme-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  min-width: 0;
-}
-
-.scheme-rank {
-  font-size: var(--pc-fs-sm);
+.scheme-head { justify-content: space-between; margin-bottom: 10px; }
+.scheme-head h3 { scroll-margin-block-start: calc(var(--vp-nav-height, 64px) + 78px); }
+.scheme-head strong { white-space: nowrap; }
+.rate-ok { color: var(--pc-ok); }
+.rate-warn, [role='alert'] { color: var(--pc-warn); }
+[role='alert'] { display: block; margin-bottom: 8px; }
+.copy-main {
+  padding: 8px 16px;
+  min-height: 40px;
   font-weight: 700;
-  color: var(--vp-c-text-1);
-  font-variant-numeric: tabular-nums;
+  background: var(--ink);
+  color: white;
+  border-radius: 5px;
+  box-shadow: inset 0 -3px var(--stamp);
+  cursor: pointer;
+}
+.copy-main:hover { background: var(--stamp); }
+.pc-team-grid-6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.picked-team { padding-bottom: 14px; }
+.picked-team .scheme-head { margin-bottom: 0; }
+.team-notes { justify-content: space-between; margin-block: 6px 10px; font-weight: 600; }
+.team-notes summary { padding-block: 6px; }
+.team-notes details { color: var(--pc-muted); font-weight: 500; }
+.team-notes details[open] { flex-basis: 100%; }
+.empty-schemes { margin-block: 12px; }
+.team-picker, .encounter, .alternative { border-top: 1px solid var(--keyline); }
+.alternative { padding-block: 10px 14px; }
+.choose-team {
+  flex: 1 1 160px;
+  color: var(--accent);
+  min-height: 40px;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+.encounter > div { margin-bottom: 12px; max-width: 65ch; }
+.hero-weak { gap: 6px; }
+.hero-weak .pc-type-pill { font-size: var(--pc-fs-sm); }
+.foe-list { margin-top: 5px; }
+.foe-card { display: flex; gap: 4px; text-align: start; align-items: center; padding: 4px; }
+
+@container chapter (max-width: 675px) {
+  .pc-team-grid-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container chapter (max-width: 460px) {
+  .ease-filter { margin: 0; flex-basis: 100%; }
+  .scheme-head h3 { font-size: var(--pc-fs-md); }
+  .rate-ok, .rate-warn { display: inline-block; }
+  .pc-team-grid-6 { gap: 5px; }
+}
+@container chapter (max-width: 315px) {
+  .pc-team-grid-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+@media (max-width: 959px) {
+  .pc-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .pc-side { position: static; max-height: none; }
+  .chap-wrap .map-heading { padding: 6px 10px; }
+  .pc-ch-list {
+    flex-direction: row;
+    overflow: auto hidden;
+    overscroll-behavior: contain auto;
+  }
+  .pc-ch-row {
+    width: 164px;
+    grid-template-columns: 1fr;
+    grid-template-rows: 42px 1fr;
+    gap: 0;
+    text-align: center;
+  }
+  .stop-text { padding: 5px 6px 9px; align-content: start; }
+  .stop-meta { justify-content: center; gap: 2px 6px; }
+  .pc-ch-row .map-rail::before {
+    inset: calc(50% - 2px) 0 auto;
+    width: auto;
+    border-width: 4px 0 0;
+  }
+  .pc-ch-row:nth-child(even) .map-rail::before { transform: none; }
+  .pc-ch-row:first-child .map-rail::before { left: 50%; top: calc(50% - 2px); border-top: 4px solid var(--keyline); }
+  .pc-ch-row:last-child .map-rail::before { right: 50%; bottom: auto; }
+  .pc-ch-row:nth-child(n) .map-stop { left: 0; }
+  .pc-ch-row.active .map-rail::after { right: calc(50% + 19px); }
+}
+
+@media (max-width: 640px) {
+  .setup-group { grid-template-columns: minmax(0, 1fr); }
+  .setup-hint { grid-column: 1; }
+  .setup-summary { gap: 2px 9px; }
+  .setup-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .setup-option { flex-direction: column; position: relative; text-align: center; gap: 2px; padding-block: 5px 9px; }
+  .setup-check { position: absolute; top: 4px; right: 7px; }
+}
 </style>

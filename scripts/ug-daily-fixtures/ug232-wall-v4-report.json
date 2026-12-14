@@ -1,0 +1,8718 @@
+{
+  "schema": 4,
+  "build": "5c4243f096",
+  "gameVersion": "0.6.232",
+  "trainHash": "a93b8b69cabbb4ab202dbd39dcefb3f480400fa06e9c643fa0f1069ed6f42147",
+  "frozenSHA256": "f5e68c3b3c36358d30ad61605c6c09fbc8e964722a789ec1d2ef6ceb27eee5e3",
+  "policySHA256": "ce40ae87d1bc77a107ea9670fab1a031d6fbe31244b7d9aa831c95702184fdab",
+  "validationSha256": "1e2d9213b53cba7268e8c3ff047a6ccc4eac7769f68108bec2ae698604afc5aa",
+  "replicates": [
+    701,
+    702,
+    703,
+    704,
+    705,
+    706,
+    707,
+    708,
+    709,
+    710,
+    711,
+    712,
+    713,
+    714,
+    715,
+    716,
+    717,
+    718,
+    719,
+    720,
+    721,
+    722,
+    723,
+    724,
+    725,
+    726,
+    727,
+    728,
+    729,
+    730,
+    731,
+    732
+  ],
+  "keys": [
+    "flooded",
+    "volcanic",
+    "crystal",
+    "dark",
+    "ancient",
+    "galleries"
+  ],
+  "method": "Natural endpoints. Time=sum of the slowest duration from each wave. Operated scenario: round each wave up +1 launch +5 claim. Holdout paired t interval on 32 seed means, not 480 independent days.",
+  "scope": "15 equally weighted opening scenarios, not long-term probabilities. Manual emergency cutoffs only. 23h and 24h scenarios leave a 15-min end margin; final hardware actions must be timely.",
+  "entries": [
+    {
+      "cell": 0,
+      "j": 0,
+      "ids": [
+        483,
+        64601,
+        70031
+      ],
+      "key": "flooded",
+      "bodyIds": [
+        483,
+        64601,
+        3
+      ],
+      "namesZh": [
+        "帝牙卢卡",
+        "酋雷姆（暗黑酋雷姆）",
+        "妙蛙花（超级）"
+      ],
+      "trainEq": 9498.476674,
+      "trainMin": 148.1783,
+      "source": "core",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 9690.52,
+        "meanMin": 154.27,
+        "meanFloor": 369.1,
+        "maxMin": 187.13
+      }
+    },
+    {
+      "cell": 28,
+      "j": 2,
+      "ids": [
+        494,
+        72141,
+        643
+      ],
+      "key": "crystal",
+      "bodyIds": [
+        494,
+        214,
+        643
+      ],
+      "namesZh": [
+        "比克提尼",
+        "赫拉克罗斯（超级）",
+        "莱希拉姆"
+      ],
+      "trainEq": 9621.485477,
+      "trainMin": 138.425,
+      "source": "core",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 9428.73,
+        "meanMin": 132.03,
+        "meanFloor": 363,
+        "maxMin": 157.59
+      }
+    },
+    {
+      "cell": 42,
+      "j": 3,
+      "ids": [
+        72481,
+        485,
+        383
+      ],
+      "key": "dark",
+      "bodyIds": [
+        248,
+        485,
+        383
+      ],
+      "namesZh": [
+        "班基拉斯（超级）",
+        "席多蓝恩",
+        "固拉多"
+      ],
+      "trainEq": 8740.843196,
+      "trainMin": 122.3833,
+      "source": "core",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 8477.34,
+        "meanMin": 117.21,
+        "meanFloor": 342.1,
+        "maxMin": 151.67
+      }
+    },
+    {
+      "cell": 72,
+      "j": 0,
+      "ids": [
+        643,
+        64601,
+        70031
+      ],
+      "key": "flooded",
+      "bodyIds": [
+        643,
+        64601,
+        3
+      ],
+      "namesZh": [
+        "莱希拉姆",
+        "酋雷姆（暗黑酋雷姆）",
+        "妙蛙花（超级）"
+      ],
+      "trainEq": 9649.434638,
+      "trainMin": 139.3292,
+      "source": "ug232-extra-fresh-150",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 9819.97,
+        "meanMin": 142.83,
+        "meanFloor": 372,
+        "maxMin": 170.1
+      }
+    },
+    {
+      "cell": 78,
+      "j": 1,
+      "ids": [
+        73821,
+        484,
+        647
+      ],
+      "key": "volcanic",
+      "bodyIds": [
+        73821,
+        484,
+        647
+      ],
+      "namesZh": [
+        "盖欧卡（Primo）",
+        "帕路奇亚",
+        "凯路迪欧"
+      ],
+      "trainEq": 9380.730911,
+      "trainMin": 114.9633,
+      "source": "ug232-extra-fresh-150",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 9163.91,
+        "meanMin": 110.79,
+        "meanFloor": 357.5,
+        "maxMin": 148.77
+      }
+    },
+    {
+      "cell": 100,
+      "j": 5,
+      "ids": [
+        644,
+        64602,
+        73061
+      ],
+      "key": "galleries",
+      "bodyIds": [
+        644,
+        64602,
+        306
+      ],
+      "namesZh": [
+        "捷克罗姆",
+        "酋雷姆（焰白酋雷姆）",
+        "波士可多拉（超级）"
+      ],
+      "trainEq": 9939.876603,
+      "trainMin": 165.8883,
+      "source": "ug232-extra-fresh-150",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 9949.13,
+        "meanMin": 165.46,
+        "meanFloor": 374.3,
+        "maxMin": 200.25
+      }
+    },
+    {
+      "cell": 107,
+      "j": 5,
+      "ids": [
+        289,
+        72081,
+        64601
+      ],
+      "key": "galleries",
+      "bodyIds": [
+        289,
+        208,
+        64601
+      ],
+      "namesZh": [
+        "请假王",
+        "大钢蛇（超级）",
+        "酋雷姆（暗黑酋雷姆）"
+      ],
+      "trainEq": 9816.8678,
+      "trainMin": 180.3375,
+      "source": "ug232-extra-solver-150",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 9562.85,
+        "meanMin": 169.97,
+        "meanFloor": 366.1,
+        "maxMin": 224.05
+      }
+    },
+    {
+      "cell": 118,
+      "j": 2,
+      "ids": [
+        250,
+        244,
+        73831
+      ],
+      "key": "crystal",
+      "bodyIds": [
+        250,
+        244,
+        73831
+      ],
+      "namesZh": [
+        "凤王",
+        "炎帝",
+        "固拉多（Primo）"
+      ],
+      "trainEq": 9715.597234,
+      "trainMin": 137.865,
+      "source": "ug232-extra-solver-150",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 9043.77,
+        "meanMin": 120.45,
+        "meanFloor": 355,
+        "maxMin": 146.39
+      }
+    },
+    {
+      "cell": 127,
+      "j": 4,
+      "ids": [
+        384,
+        64602,
+        74751
+      ],
+      "key": "ancient",
+      "bodyIds": [
+        384,
+        64602,
+        475
+      ],
+      "namesZh": [
+        "烈空坐",
+        "酋雷姆（焰白酋雷姆）",
+        "艾路雷朵（超级）"
+      ],
+      "trainEq": 8809.16337,
+      "trainMin": 107.9692,
+      "source": "ug232-extra-solver-150",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 8700.84,
+        "meanMin": 105.15,
+        "meanFloor": 346.9,
+        "maxMin": 137.34
+      }
+    },
+    {
+      "cell": 130,
+      "j": 1,
+      "ids": [
+        382,
+        245,
+        70091
+      ],
+      "key": "volcanic",
+      "bodyIds": [
+        382,
+        245,
+        9
+      ],
+      "namesZh": [
+        "盖欧卡",
+        "水君",
+        "水箭龟（超级）"
+      ],
+      "trainEq": 9062.339785,
+      "trainMin": 119.9917,
+      "source": "ug232-extra-solver-150",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 8375.05,
+        "meanMin": 104.41,
+        "meanFloor": 340.3,
+        "maxMin": 165.9
+      }
+    },
+    {
+      "cell": 165,
+      "j": 0,
+      "ids": [
+        74451,
+        717,
+        486
+      ],
+      "key": "flooded",
+      "bodyIds": [
+        445,
+        717,
+        486
+      ],
+      "namesZh": [
+        "烈咬陆鲨（超级）",
+        "伊裴尔塔尔",
+        "雷吉奇卡斯"
+      ],
+      "trainEq": 8662.258751,
+      "trainMin": 125.0025,
+      "source": "ug232-expand-B-r1",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 8797.28,
+        "meanMin": 129.82,
+        "meanFloor": 349.8,
+        "maxMin": 159.27
+      }
+    },
+    {
+      "cell": 185,
+      "j": 5,
+      "ids": [
+        644,
+        721,
+        73761
+      ],
+      "key": "galleries",
+      "bodyIds": [
+        644,
+        721,
+        376
+      ],
+      "namesZh": [
+        "捷克罗姆",
+        "波尔凯尼恩",
+        "巨金怪（超级）"
+      ],
+      "trainEq": 9336.306553,
+      "trainMin": 141.015,
+      "source": "ug232-expand-B-r1",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 9018.69,
+        "meanMin": 132.89,
+        "meanFloor": 354.3,
+        "maxMin": 173.69
+      }
+    },
+    {
+      "cell": 189,
+      "j": 2,
+      "ids": [
+        589,
+        55501,
+        71501
+      ],
+      "key": "crystal",
+      "bodyIds": [
+        589,
+        555,
+        71501
+      ],
+      "namesZh": [
+        "骑士蜗牛",
+        "达摩狒狒（达摩模式）",
+        "超梦（Méga X）"
+      ],
+      "trainEq": 9567.744731,
+      "trainMin": 148.2308,
+      "source": "ug232-expand-B-r1",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 8895.14,
+        "meanMin": 130.73,
+        "meanFloor": 351.1,
+        "maxMin": 178.69
+      }
+    },
+    {
+      "cell": 248,
+      "j": 0,
+      "ids": [
+        486,
+        717,
+        48701
+      ],
+      "key": "flooded",
+      "bodyIds": [
+        486,
+        717,
+        48701
+      ],
+      "namesZh": [
+        "雷吉奇卡斯",
+        "伊裴尔塔尔",
+        "骑拉帝纳（起源形态）"
+      ],
+      "trainEq": 8737.737734,
+      "trainMin": 148.7733,
+      "source": "ug232-expand-B-r3",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 8377.62,
+        "meanMin": 137.46,
+        "meanFloor": 340.2,
+        "maxMin": 200.11
+      }
+    },
+    {
+      "cell": 252,
+      "j": 1,
+      "ids": [
+        245,
+        382,
+        74451
+      ],
+      "key": "volcanic",
+      "bodyIds": [
+        245,
+        382,
+        445
+      ],
+      "namesZh": [
+        "水君",
+        "盖欧卡",
+        "烈咬陆鲨（超级）"
+      ],
+      "trainEq": 9257.722108,
+      "trainMin": 121.4733,
+      "source": "ug232-expand-B-r3",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 9168.81,
+        "meanMin": 119.87,
+        "meanFloor": 357.5,
+        "maxMin": 161.84
+      }
+    },
+    {
+      "cell": 270,
+      "j": 5,
+      "ids": [
+        697,
+        64602,
+        73841
+      ],
+      "key": "galleries",
+      "bodyIds": [
+        697,
+        64602,
+        73841
+      ],
+      "namesZh": [
+        "怪颚龙",
+        "酋雷姆（焰白酋雷姆）",
+        "烈空坐（超级）"
+      ],
+      "trainEq": 9561.533806,
+      "trainMin": 131.6642,
+      "source": "ug232-expand-B-r3",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 9410.94,
+        "meanMin": 129.18,
+        "meanFloor": 363.1,
+        "maxMin": 168.23
+      }
+    },
+    {
+      "cell": 271,
+      "j": 5,
+      "ids": [
+        483,
+        697,
+        73841
+      ],
+      "key": "galleries",
+      "bodyIds": [
+        483,
+        697,
+        73841
+      ],
+      "namesZh": [
+        "帝牙卢卡",
+        "怪颚龙",
+        "烈空坐（超级）"
+      ],
+      "trainEq": 9251.511183,
+      "trainMin": 146.4633,
+      "source": "ug232-expand-B-r3",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 9030.57,
+        "meanMin": 141.46,
+        "meanFloor": 354.5,
+        "maxMin": 180.93
+      }
+    },
+    {
+      "cell": 273,
+      "j": 5,
+      "ids": [
+        289,
+        483,
+        73841
+      ],
+      "key": "galleries",
+      "bodyIds": [
+        289,
+        483,
+        73841
+      ],
+      "namesZh": [
+        "请假王",
+        "帝牙卢卡",
+        "烈空坐（超级）"
+      ],
+      "trainEq": 9466.474165,
+      "trainMin": 155.645,
+      "source": "ug232-expand-B-r3",
+      "holdout": {
+        "runs": 32,
+        "meanEq": 9207.32,
+        "meanMin": 149.02,
+        "meanFloor": 358.5,
+        "maxMin": 192.83
+      }
+    }
+  ],
+  "modes": {
+    "v4-revenue": {
+      "name": "v4-revenue",
+      "requiredIds": [
+        244,
+        245,
+        250,
+        382,
+        383,
+        483,
+        484,
+        485,
+        486,
+        494,
+        589,
+        643,
+        644,
+        647,
+        697,
+        717,
+        721,
+        48701,
+        55501,
+        64601,
+        64602,
+        70031,
+        71501,
+        72141,
+        72481,
+        73761,
+        73821,
+        73831,
+        73841,
+        74451
+      ],
+      "requiredBodies": [
+        3,
+        214,
+        244,
+        245,
+        248,
+        250,
+        376,
+        382,
+        383,
+        445,
+        483,
+        484,
+        485,
+        486,
+        494,
+        555,
+        589,
+        643,
+        644,
+        647,
+        697,
+        717,
+        721,
+        48701,
+        64601,
+        64602,
+        71501,
+        73821,
+        73831,
+        73841
+      ],
+      "dailyIds": 30,
+      "forms": 30,
+      "bodies": 30,
+      "comboCount": 10,
+      "distinctDayLists": 1,
+      "meanTrainEq": 93418.1784245,
+      "minTrainEq": 93418.1784245,
+      "maxTrainEq": 93418.1784245,
+      "minWaves": 5,
+      "maxWaves": 6,
+      "routes": [
+        {
+          "missing": [
+            "flooded",
+            "volcanic"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              118,
+              185
+            ],
+            [
+              252,
+              42
+            ],
+            [
+              0,
+              28
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              248,
+              189
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 734.3466666666667,
+          "verifiedBranches": 1,
+          "trainMaxWallMin": 801.4533333333334,
+          "trainingEnvelopeStartMin": 925,
+          "trainMaxOperatedMin": 833,
+          "independentEnvelopeMin": 924,
+          "holdoutWallMin": 706.94,
+          "observedMaxWallMin": 802.06,
+          "maxOperatedMin": 835,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "flooded",
+            "crystal"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              78,
+              270
+            ],
+            [
+              248,
+              189
+            ],
+            [
+              252,
+              42
+            ],
+            [
+              118
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 858.1941666666667,
+          "verifiedBranches": 4,
+          "trainMaxWallMin": 918.7266666666667,
+          "trainingEnvelopeStartMin": 1182,
+          "trainMaxOperatedMin": 958,
+          "independentEnvelopeMin": 1061,
+          "holdoutWallMin": 822.31,
+          "observedMaxWallMin": 894.27,
+          "maxOperatedMin": 933,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "flooded",
+            "dark"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              118
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              0,
+              28
+            ],
+            [
+              252,
+              42
+            ],
+            [
+              248,
+              189,
+              185
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 725.3691666666667,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 759.08,
+          "trainingEnvelopeStartMin": 886,
+          "trainMaxOperatedMin": 792,
+          "independentEnvelopeMin": 897,
+          "holdoutWallMin": 695.1,
+          "observedMaxWallMin": 781.53,
+          "maxOperatedMin": 812,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "flooded",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              118
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              0,
+              28
+            ],
+            [
+              252,
+              42
+            ],
+            [
+              248,
+              189,
+              185
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 725.3691666666667,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 759.08,
+          "trainingEnvelopeStartMin": 886,
+          "trainMaxOperatedMin": 792,
+          "independentEnvelopeMin": 897,
+          "holdoutWallMin": 695.1,
+          "observedMaxWallMin": 781.53,
+          "maxOperatedMin": 812,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "flooded",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              252,
+              118
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              248,
+              189,
+              270
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 727.5391666666667,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 778.4000000000001,
+          "trainingEnvelopeStartMin": 915,
+          "trainMaxOperatedMin": 811,
+          "independentEnvelopeMin": 891,
+          "holdoutWallMin": 700.43,
+          "observedMaxWallMin": 773.31,
+          "maxOperatedMin": 806,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "volcanic",
+            "crystal"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              0,
+              185
+            ],
+            [
+              118
+            ],
+            [
+              252,
+              42
+            ],
+            [
+              248,
+              189
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              28
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 858.1941666666667,
+          "verifiedBranches": 4,
+          "trainMaxWallMin": 918.7266666666667,
+          "trainingEnvelopeStartMin": 1120,
+          "trainMaxOperatedMin": 958,
+          "independentEnvelopeMin": 1061,
+          "holdoutWallMin": 822.31,
+          "observedMaxWallMin": 894.27,
+          "maxOperatedMin": 933,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "volcanic",
+            "dark"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              248,
+              189,
+              185
+            ],
+            [
+              252,
+              42
+            ],
+            [
+              0,
+              28
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              118
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 725.3691666666667,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 759.0799999999999,
+          "trainingEnvelopeStartMin": 1020,
+          "trainMaxOperatedMin": 792,
+          "independentEnvelopeMin": 897,
+          "holdoutWallMin": 695.1,
+          "observedMaxWallMin": 781.53,
+          "maxOperatedMin": 812,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "volcanic",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              248,
+              189,
+              185
+            ],
+            [
+              252,
+              42
+            ],
+            [
+              0,
+              28
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              118
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 725.3691666666667,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 759.0799999999999,
+          "trainingEnvelopeStartMin": 1020,
+          "trainMaxOperatedMin": 792,
+          "independentEnvelopeMin": 897,
+          "holdoutWallMin": 695.1,
+          "observedMaxWallMin": 781.53,
+          "maxOperatedMin": 812,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "volcanic",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              248,
+              189
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              118,
+              42
+            ],
+            [
+              0,
+              252,
+              185
+            ],
+            [
+              28
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 730.4908333333333,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 811.4866666666667,
+          "trainingEnvelopeStartMin": 1020,
+          "trainMaxOperatedMin": 844,
+          "independentEnvelopeMin": 898,
+          "holdoutWallMin": 701.69,
+          "observedMaxWallMin": 769.91,
+          "maxOperatedMin": 802,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "crystal",
+            "dark"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              78,
+              270
+            ],
+            [
+              248,
+              189
+            ],
+            [
+              252,
+              42
+            ],
+            [
+              118
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 858.1941666666667,
+          "verifiedBranches": 4,
+          "trainMaxWallMin": 918.7266666666667,
+          "trainingEnvelopeStartMin": 1182,
+          "trainMaxOperatedMin": 958,
+          "independentEnvelopeMin": 1061,
+          "holdoutWallMin": 822.31,
+          "observedMaxWallMin": 894.27,
+          "maxOperatedMin": 933,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "crystal",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              78,
+              270
+            ],
+            [
+              248,
+              189
+            ],
+            [
+              252,
+              42
+            ],
+            [
+              118
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 858.1941666666667,
+          "verifiedBranches": 4,
+          "trainMaxWallMin": 918.7266666666667,
+          "trainingEnvelopeStartMin": 1182,
+          "trainMaxOperatedMin": 958,
+          "independentEnvelopeMin": 1061,
+          "holdoutWallMin": 822.31,
+          "observedMaxWallMin": 894.27,
+          "maxOperatedMin": 933,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "crystal",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              78,
+              42
+            ],
+            [
+              118
+            ],
+            [
+              248,
+              270
+            ],
+            [
+              252,
+              189
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 866.4191666666667,
+          "verifiedBranches": 4,
+          "trainMaxWallMin": 953.9133333333333,
+          "trainingEnvelopeStartMin": 1139,
+          "trainMaxOperatedMin": 994,
+          "independentEnvelopeMin": 1061,
+          "holdoutWallMin": 823.06,
+          "observedMaxWallMin": 896.47,
+          "maxOperatedMin": 935,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "dark",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              118
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              0,
+              28
+            ],
+            [
+              252,
+              42
+            ],
+            [
+              248,
+              189,
+              185
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 725.3691666666667,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 759.08,
+          "trainingEnvelopeStartMin": 886,
+          "trainMaxOperatedMin": 792,
+          "independentEnvelopeMin": 897,
+          "holdoutWallMin": 695.1,
+          "observedMaxWallMin": 781.53,
+          "maxOperatedMin": 812,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "dark",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              252,
+              118
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              248,
+              189,
+              270
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 727.5391666666667,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 778.4000000000001,
+          "trainingEnvelopeStartMin": 915,
+          "trainMaxOperatedMin": 811,
+          "independentEnvelopeMin": 891,
+          "holdoutWallMin": 700.43,
+          "observedMaxWallMin": 773.31,
+          "maxOperatedMin": 806,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "ancient",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              252,
+              118
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              248,
+              189,
+              270
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 727.5391666666667,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 778.4000000000001,
+          "trainingEnvelopeStartMin": 915,
+          "trainMaxOperatedMin": 811,
+          "independentEnvelopeMin": 891,
+          "holdoutWallMin": 700.43,
+          "observedMaxWallMin": 773.31,
+          "maxOperatedMin": 806,
+          "holdoutEq": 90675.48
+        }
+      ],
+      "holdout": {
+        "runs": 32,
+        "scenarioCount": 480,
+        "meanEq": 90675.48,
+        "ci95": [
+          89511.52,
+          91839.44
+        ],
+        "meanWallMin": 739.85,
+        "minWallMin": 589.49,
+        "maxWallMin": 896.47,
+        "atOrOver24h": 0,
+        "maxOperatedMin": 935,
+        "operatedAtOrOver24h": 0,
+        "meanFloor": 355.3,
+        "maxSingleMin": 200.11,
+        "independentEnvelopeMin": 1061,
+        "triggered23h": 0,
+        "triggered24h": 0,
+        "protectedMeanEq23h": 90675.48,
+        "protectedMeanEq24h": 90675.48
+      },
+      "deadlines": {
+        "720": {
+          "scenarios": 480,
+          "daysWithEmergency": 470,
+          "emergencyTrips": 2158,
+          "meanEq": 87521,
+          "ci95": [
+            86739.89,
+            88302.11
+          ],
+          "maxModelElapsedMin": 705,
+          "meanLoss": 3154.48
+        },
+        "840": {
+          "scenarios": 480,
+          "daysWithEmergency": 258,
+          "emergencyTrips": 720,
+          "meanEq": 90028.39,
+          "ci95": [
+            88989.9,
+            91066.89
+          ],
+          "maxModelElapsedMin": 825,
+          "meanLoss": 647.09
+        },
+        "960": {
+          "scenarios": 480,
+          "daysWithEmergency": 98,
+          "emergencyTrips": 132,
+          "meanEq": 90604.33,
+          "ci95": [
+            89455.28,
+            91753.39
+          ],
+          "maxModelElapsedMin": 923,
+          "meanLoss": 71.15
+        },
+        "1080": {
+          "scenarios": 480,
+          "daysWithEmergency": 13,
+          "emergencyTrips": 14,
+          "meanEq": 90670.54,
+          "ci95": [
+            89507.84,
+            91833.23
+          ],
+          "maxModelElapsedMin": 935,
+          "meanLoss": 4.94
+        },
+        "1200": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 90675.48,
+          "ci95": [
+            89511.52,
+            91839.44
+          ],
+          "maxModelElapsedMin": 935,
+          "meanLoss": 0
+        },
+        "1380": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 90675.48,
+          "ci95": [
+            89511.52,
+            91839.44
+          ],
+          "maxModelElapsedMin": 935,
+          "meanLoss": 0
+        },
+        "1440": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 90675.48,
+          "ci95": [
+            89511.52,
+            91839.44
+          ],
+          "maxModelElapsedMin": 935,
+          "meanLoss": 0
+        }
+      },
+      "realizedDiagnostic": {
+        "meanRolledEq": 89710.73,
+        "ci95": [
+          83690.14,
+          95731.31
+        ]
+      },
+      "legacy142": {
+        "meanEq": 89602.5,
+        "meanWallMin": 702.31,
+        "meanFloor": 352.8
+      }
+    },
+    "v4-short": {
+      "name": "v4-short",
+      "requiredIds": [
+        244,
+        245,
+        250,
+        289,
+        382,
+        383,
+        384,
+        483,
+        484,
+        485,
+        486,
+        589,
+        643,
+        644,
+        647,
+        717,
+        721,
+        48701,
+        55501,
+        64601,
+        64602,
+        70031,
+        71501,
+        72481,
+        73761,
+        73821,
+        73831,
+        73841,
+        74451,
+        74751
+      ],
+      "requiredBodies": [
+        3,
+        244,
+        245,
+        248,
+        250,
+        289,
+        376,
+        382,
+        383,
+        384,
+        445,
+        475,
+        483,
+        484,
+        485,
+        486,
+        555,
+        589,
+        643,
+        644,
+        647,
+        717,
+        721,
+        48701,
+        64601,
+        64602,
+        71501,
+        73821,
+        73831,
+        73841
+      ],
+      "dailyIds": 30,
+      "forms": 30,
+      "bodies": 30,
+      "comboCount": 10,
+      "distinctDayLists": 1,
+      "meanTrainEq": 92661.75464074999,
+      "minTrainEq": 92661.75464075,
+      "maxTrainEq": 92661.75464075,
+      "minWaves": 3,
+      "maxWaves": 4,
+      "routes": [
+        {
+          "missing": [
+            "flooded",
+            "volcanic"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            248,
+            78,
+            252,
+            118,
+            189,
+            42,
+            127,
+            273,
+            185
+          ],
+          "batches": [
+            [
+              118,
+              185
+            ],
+            [
+              72,
+              78
+            ],
+            [
+              42,
+              127
+            ],
+            [
+              248,
+              252,
+              189,
+              273
+            ]
+          ],
+          "trainEq": 92661.75464075,
+          "trainWallMin": 602.8341666666666,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 643.3933333333333,
+          "trainingEnvelopeStartMin": 743,
+          "trainMaxOperatedMin": 669,
+          "independentEnvelopeMin": 722,
+          "holdoutWallMin": 566.73,
+          "observedMaxWallMin": 639.52,
+          "maxOperatedMin": 665,
+          "holdoutEq": 89873.42
+        },
+        {
+          "missing": [
+            "flooded",
+            "crystal"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            248,
+            78,
+            252,
+            118,
+            189,
+            42,
+            127,
+            273,
+            185
+          ],
+          "batches": [
+            [
+              252,
+              42
+            ],
+            [
+              248,
+              189,
+              273
+            ],
+            [
+              78,
+              127
+            ],
+            [
+              72,
+              118,
+              185
+            ]
+          ],
+          "trainEq": 92661.75464075,
+          "trainWallMin": 588.9683333333334,
+          "verifiedBranches": 9,
+          "trainMaxWallMin": 631.2133333333334,
+          "trainingEnvelopeStartMin": 766,
+          "trainMaxOperatedMin": 657,
+          "independentEnvelopeMin": 710,
+          "holdoutWallMin": 559.38,
+          "observedMaxWallMin": 645.82,
+          "maxOperatedMin": 672,
+          "holdoutEq": 89873.42
+        },
+        {
+          "missing": [
+            "flooded",
+            "dark"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            248,
+            78,
+            252,
+            118,
+            189,
+            42,
+            127,
+            273,
+            185
+          ],
+          "batches": [
+            [
+              252,
+              118
+            ],
+            [
+              72,
+              185
+            ],
+            [
+              78,
+              127
+            ],
+            [
+              248,
+              189,
+              42,
+              273
+            ]
+          ],
+          "trainEq": 92661.75464075,
+          "trainWallMin": 588.175,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 631.2133333333334,
+          "trainingEnvelopeStartMin": 733,
+          "trainMaxOperatedMin": 657,
+          "independentEnvelopeMin": 710,
+          "holdoutWallMin": 560.83,
+          "observedMaxWallMin": 645.82,
+          "maxOperatedMin": 672,
+          "holdoutEq": 89873.42
+        },
+        {
+          "missing": [
+            "flooded",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            248,
+            78,
+            252,
+            118,
+            189,
+            42,
+            127,
+            273,
+            185
+          ],
+          "batches": [
+            [
+              252,
+              118
+            ],
+            [
+              72,
+              185
+            ],
+            [
+              78,
+              127
+            ],
+            [
+              248,
+              189,
+              42,
+              273
+            ]
+          ],
+          "trainEq": 92661.75464075,
+          "trainWallMin": 588.175,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 631.2133333333334,
+          "trainingEnvelopeStartMin": 733,
+          "trainMaxOperatedMin": 657,
+          "independentEnvelopeMin": 710,
+          "holdoutWallMin": 560.83,
+          "observedMaxWallMin": 645.82,
+          "maxOperatedMin": 672,
+          "holdoutEq": 89873.42
+        },
+        {
+          "missing": [
+            "flooded",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            248,
+            78,
+            252,
+            118,
+            189,
+            42,
+            127,
+            273,
+            185
+          ],
+          "batches": [
+            [
+              252,
+              118
+            ],
+            [
+              72,
+              185
+            ],
+            [
+              78,
+              127
+            ],
+            [
+              248,
+              189,
+              42,
+              273
+            ]
+          ],
+          "trainEq": 92661.75464075,
+          "trainWallMin": 588.175,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 631.2133333333334,
+          "trainingEnvelopeStartMin": 733,
+          "trainMaxOperatedMin": 657,
+          "independentEnvelopeMin": 710,
+          "holdoutWallMin": 560.83,
+          "observedMaxWallMin": 645.82,
+          "maxOperatedMin": 672,
+          "holdoutEq": 89873.42
+        },
+        {
+          "missing": [
+            "volcanic",
+            "crystal"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            248,
+            78,
+            252,
+            118,
+            189,
+            42,
+            127,
+            273,
+            185
+          ],
+          "batches": [
+            [
+              72,
+              185
+            ],
+            [
+              78,
+              118
+            ],
+            [
+              42,
+              127
+            ],
+            [
+              248,
+              252,
+              189,
+              273
+            ]
+          ],
+          "trainEq": 92661.75464075,
+          "trainWallMin": 592.4333333333333,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 621.74,
+          "trainingEnvelopeStartMin": 743,
+          "trainMaxOperatedMin": 648,
+          "independentEnvelopeMin": 700,
+          "holdoutWallMin": 560.99,
+          "observedMaxWallMin": 623.79,
+          "maxOperatedMin": 649,
+          "holdoutEq": 89873.42
+        },
+        {
+          "missing": [
+            "volcanic",
+            "dark"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            248,
+            78,
+            252,
+            118,
+            189,
+            42,
+            127,
+            273,
+            185
+          ],
+          "batches": [
+            [
+              248,
+              189,
+              273
+            ],
+            [
+              252,
+              127
+            ],
+            [
+              72,
+              118,
+              42,
+              185
+            ],
+            [
+              78
+            ]
+          ],
+          "trainEq": 92661.75464075,
+          "trainWallMin": 577.4416666666667,
+          "verifiedBranches": 36,
+          "trainMaxWallMin": 630.2333333333333,
+          "trainingEnvelopeStartMin": 819,
+          "trainMaxOperatedMin": 656,
+          "independentEnvelopeMin": 710,
+          "holdoutWallMin": 546.58,
+          "observedMaxWallMin": 645.82,
+          "maxOperatedMin": 672,
+          "holdoutEq": 89873.42
+        },
+        {
+          "missing": [
+            "volcanic",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            248,
+            78,
+            252,
+            118,
+            189,
+            42,
+            127,
+            273,
+            185
+          ],
+          "batches": [
+            [
+              248,
+              189,
+              273
+            ],
+            [
+              252,
+              127
+            ],
+            [
+              72,
+              118,
+              42,
+              185
+            ],
+            [
+              78
+            ]
+          ],
+          "trainEq": 92661.75464075,
+          "trainWallMin": 577.4416666666667,
+          "verifiedBranches": 36,
+          "trainMaxWallMin": 630.2333333333333,
+          "trainingEnvelopeStartMin": 819,
+          "trainMaxOperatedMin": 656,
+          "independentEnvelopeMin": 710,
+          "holdoutWallMin": 546.58,
+          "observedMaxWallMin": 645.82,
+          "maxOperatedMin": 672,
+          "holdoutEq": 89873.42
+        },
+        {
+          "missing": [
+            "volcanic",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            248,
+            78,
+            252,
+            118,
+            189,
+            42,
+            127,
+            273,
+            185
+          ],
+          "batches": [
+            [
+              72,
+              118
+            ],
+            [
+              78,
+              185
+            ],
+            [
+              42,
+              127
+            ],
+            [
+              248,
+              252,
+              189,
+              273
+            ]
+          ],
+          "trainEq": 92661.75464075,
+          "trainWallMin": 600.9266666666667,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 643.3933333333333,
+          "trainingEnvelopeStartMin": 733,
+          "trainMaxOperatedMin": 669,
+          "independentEnvelopeMin": 722,
+          "holdoutWallMin": 564.84,
+          "observedMaxWallMin": 639.52,
+          "maxOperatedMin": 665,
+          "holdoutEq": 89873.42
+        },
+        {
+          "missing": [
+            "crystal",
+            "dark"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            248,
+            78,
+            252,
+            118,
+            189,
+            42,
+            127,
+            273,
+            185
+          ],
+          "batches": [
+            [
+              78,
+              127
+            ],
+            [
+              248,
+              189,
+              273
+            ],
+            [
+              252,
+              42
+            ],
+            [
+              72,
+              118,
+              185
+            ]
+          ],
+          "trainEq": 92661.75464075,
+          "trainWallMin": 588.9683333333334,
+          "verifiedBranches": 9,
+          "trainMaxWallMin": 631.2133333333334,
+          "trainingEnvelopeStartMin": 754,
+          "trainMaxOperatedMin": 657,
+          "independentEnvelopeMin": 710,
+          "holdoutWallMin": 559.38,
+          "observedMaxWallMin": 645.82,
+          "maxOperatedMin": 672,
+          "holdoutEq": 89873.42
+        },
+        {
+          "missing": [
+            "crystal",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            248,
+            78,
+            252,
+            118,
+            189,
+            42,
+            127,
+            273,
+            185
+          ],
+          "batches": [
+            [
+              252,
+              42
+            ],
+            [
+              248,
+              189,
+              273
+            ],
+            [
+              78,
+              127
+            ],
+            [
+              72,
+              118,
+              185
+            ]
+          ],
+          "trainEq": 92661.75464075,
+          "trainWallMin": 588.9683333333334,
+          "verifiedBranches": 9,
+          "trainMaxWallMin": 631.2133333333334,
+          "trainingEnvelopeStartMin": 766,
+          "trainMaxOperatedMin": 657,
+          "independentEnvelopeMin": 710,
+          "holdoutWallMin": 559.38,
+          "observedMaxWallMin": 645.82,
+          "maxOperatedMin": 672,
+          "holdoutEq": 89873.42
+        },
+        {
+          "missing": [
+            "crystal",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            248,
+            78,
+            252,
+            118,
+            189,
+            42,
+            127,
+            273,
+            185
+          ],
+          "batches": [
+            [
+              252,
+              42
+            ],
+            [
+              248,
+              189,
+              273
+            ],
+            [
+              78,
+              127
+            ],
+            [
+              72,
+              118,
+              185
+            ]
+          ],
+          "trainEq": 92661.75464075,
+          "trainWallMin": 588.9683333333334,
+          "verifiedBranches": 9,
+          "trainMaxWallMin": 631.2133333333334,
+          "trainingEnvelopeStartMin": 766,
+          "trainMaxOperatedMin": 657,
+          "independentEnvelopeMin": 710,
+          "holdoutWallMin": 559.38,
+          "observedMaxWallMin": 645.82,
+          "maxOperatedMin": 672,
+          "holdoutEq": 89873.42
+        },
+        {
+          "missing": [
+            "dark",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            248,
+            78,
+            252,
+            118,
+            189,
+            42,
+            127,
+            273,
+            185
+          ],
+          "batches": [
+            [
+              248,
+              78,
+              189,
+              273
+            ],
+            [
+              42,
+              127
+            ],
+            [
+              72,
+              252,
+              118,
+              185
+            ]
+          ],
+          "trainEq": 92661.75464075,
+          "trainWallMin": 463.015,
+          "verifiedBranches": 36,
+          "trainMaxWallMin": 493.5933333333333,
+          "trainingEnvelopeStartMin": 618,
+          "trainMaxOperatedMin": 513,
+          "independentEnvelopeMin": 545,
+          "holdoutWallMin": 434.91,
+          "observedMaxWallMin": 489.91,
+          "maxOperatedMin": 509,
+          "holdoutEq": 89873.42
+        },
+        {
+          "missing": [
+            "dark",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            248,
+            78,
+            252,
+            118,
+            189,
+            42,
+            127,
+            273,
+            185
+          ],
+          "batches": [
+            [
+              252,
+              118
+            ],
+            [
+              72,
+              185
+            ],
+            [
+              78,
+              127
+            ],
+            [
+              248,
+              189,
+              42,
+              273
+            ]
+          ],
+          "trainEq": 92661.75464075,
+          "trainWallMin": 588.175,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 631.2133333333334,
+          "trainingEnvelopeStartMin": 733,
+          "trainMaxOperatedMin": 657,
+          "independentEnvelopeMin": 710,
+          "holdoutWallMin": 560.83,
+          "observedMaxWallMin": 645.82,
+          "maxOperatedMin": 672,
+          "holdoutEq": 89873.42
+        },
+        {
+          "missing": [
+            "ancient",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            248,
+            78,
+            252,
+            118,
+            189,
+            42,
+            127,
+            273,
+            185
+          ],
+          "batches": [
+            [
+              252,
+              118
+            ],
+            [
+              72,
+              185
+            ],
+            [
+              78,
+              127
+            ],
+            [
+              248,
+              189,
+              42,
+              273
+            ]
+          ],
+          "trainEq": 92661.75464075,
+          "trainWallMin": 588.175,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 631.2133333333334,
+          "trainingEnvelopeStartMin": 733,
+          "trainMaxOperatedMin": 657,
+          "independentEnvelopeMin": 710,
+          "holdoutWallMin": 560.83,
+          "observedMaxWallMin": 645.82,
+          "maxOperatedMin": 672,
+          "holdoutEq": 89873.42
+        }
+      ],
+      "holdout": {
+        "runs": 32,
+        "scenarioCount": 480,
+        "meanEq": 89873.42,
+        "ci95": [
+          88683.28,
+          91063.57
+        ],
+        "meanWallMin": 550.82,
+        "minWallMin": 385.84,
+        "maxWallMin": 645.82,
+        "atOrOver24h": 0,
+        "maxOperatedMin": 672,
+        "operatedAtOrOver24h": 0,
+        "meanFloor": 353.5,
+        "maxSingleMin": 200.11,
+        "independentEnvelopeMin": 722,
+        "triggered23h": 0,
+        "triggered24h": 0,
+        "protectedMeanEq23h": 89873.42,
+        "protectedMeanEq24h": 89873.42
+      },
+      "deadlines": {
+        "720": {
+          "scenarios": 480,
+          "daysWithEmergency": 36,
+          "emergencyTrips": 38,
+          "meanEq": 89855.87,
+          "ci95": [
+            88670.1,
+            91041.64
+          ],
+          "maxModelElapsedMin": 672,
+          "meanLoss": 17.56
+        },
+        "840": {
+          "scenarios": 480,
+          "daysWithEmergency": 2,
+          "emergencyTrips": 2,
+          "meanEq": 89873.42,
+          "ci95": [
+            88683.28,
+            91063.57
+          ],
+          "maxModelElapsedMin": 672,
+          "meanLoss": 0
+        },
+        "960": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 89873.42,
+          "ci95": [
+            88683.28,
+            91063.57
+          ],
+          "maxModelElapsedMin": 672,
+          "meanLoss": 0
+        },
+        "1080": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 89873.42,
+          "ci95": [
+            88683.28,
+            91063.57
+          ],
+          "maxModelElapsedMin": 672,
+          "meanLoss": 0
+        },
+        "1200": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 89873.42,
+          "ci95": [
+            88683.28,
+            91063.57
+          ],
+          "maxModelElapsedMin": 672,
+          "meanLoss": 0
+        },
+        "1380": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 89873.42,
+          "ci95": [
+            88683.28,
+            91063.57
+          ],
+          "maxModelElapsedMin": 672,
+          "meanLoss": 0
+        },
+        "1440": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 89873.42,
+          "ci95": [
+            88683.28,
+            91063.57
+          ],
+          "maxModelElapsedMin": 672,
+          "meanLoss": 0
+        }
+      },
+      "realizedDiagnostic": {
+        "meanRolledEq": 87966.28,
+        "ci95": [
+          82550.92,
+          93381.63
+        ]
+      },
+      "legacy142": {
+        "meanEq": 88735.18,
+        "meanWallMin": 517.26,
+        "meanFloor": 351
+      }
+    },
+    "opening-revenue": {
+      "name": "opening-revenue",
+      "requiredIds": [
+        244,
+        245,
+        250,
+        289,
+        382,
+        383,
+        483,
+        484,
+        485,
+        486,
+        494,
+        589,
+        643,
+        644,
+        647,
+        697,
+        717,
+        721,
+        48701,
+        55501,
+        64601,
+        64602,
+        70031,
+        71501,
+        72081,
+        72141,
+        72481,
+        73061,
+        73761,
+        73821,
+        73831,
+        73841,
+        74451
+      ],
+      "requiredBodies": [
+        3,
+        208,
+        214,
+        244,
+        245,
+        248,
+        250,
+        289,
+        306,
+        376,
+        382,
+        383,
+        445,
+        483,
+        484,
+        485,
+        486,
+        494,
+        555,
+        589,
+        643,
+        644,
+        647,
+        697,
+        717,
+        721,
+        48701,
+        64601,
+        64602,
+        71501,
+        73821,
+        73831,
+        73841
+      ],
+      "dailyIds": 30,
+      "forms": 33,
+      "bodies": 33,
+      "comboCount": 13,
+      "distinctDayLists": 2,
+      "meanTrainEq": 93662.95384565,
+      "minTrainEq": 93418.1784245,
+      "maxTrainEq": 94030.116977375,
+      "minWaves": 5,
+      "maxWaves": 6,
+      "routes": [
+        {
+          "missing": [
+            "flooded",
+            "volcanic"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              28,
+              100
+            ],
+            [
+              248,
+              252
+            ],
+            [
+              189,
+              107
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              118,
+              271
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "trainWallMin": 793.135,
+          "verifiedBranches": 1,
+          "trainMaxWallMin": 869.6800000000001,
+          "trainingEnvelopeStartMin": 1077,
+          "trainMaxOperatedMin": 903,
+          "independentEnvelopeMin": 990,
+          "holdoutWallMin": 752.78,
+          "observedMaxWallMin": 844.62,
+          "maxOperatedMin": 877,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "flooded",
+            "crystal"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              78,
+              270
+            ],
+            [
+              248,
+              189
+            ],
+            [
+              252,
+              42
+            ],
+            [
+              118
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 858.1941666666667,
+          "verifiedBranches": 4,
+          "trainMaxWallMin": 918.7266666666667,
+          "trainingEnvelopeStartMin": 1182,
+          "trainMaxOperatedMin": 958,
+          "independentEnvelopeMin": 1061,
+          "holdoutWallMin": 822.31,
+          "observedMaxWallMin": 894.27,
+          "maxOperatedMin": 933,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "flooded",
+            "dark"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              28,
+              100
+            ],
+            [
+              248,
+              252
+            ],
+            [
+              189,
+              107
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              118,
+              271
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "trainWallMin": 793.135,
+          "verifiedBranches": 1,
+          "trainMaxWallMin": 869.6800000000001,
+          "trainingEnvelopeStartMin": 1077,
+          "trainMaxOperatedMin": 903,
+          "independentEnvelopeMin": 990,
+          "holdoutWallMin": 752.78,
+          "observedMaxWallMin": 844.62,
+          "maxOperatedMin": 877,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "flooded",
+            "ancient"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              28,
+              100
+            ],
+            [
+              248,
+              252
+            ],
+            [
+              189,
+              107
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              118,
+              271
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "trainWallMin": 793.135,
+          "verifiedBranches": 1,
+          "trainMaxWallMin": 869.6800000000001,
+          "trainingEnvelopeStartMin": 1077,
+          "trainMaxOperatedMin": 903,
+          "independentEnvelopeMin": 990,
+          "holdoutWallMin": 752.78,
+          "observedMaxWallMin": 844.62,
+          "maxOperatedMin": 877,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "flooded",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              252,
+              118
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              248,
+              189,
+              270
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 727.5391666666667,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 778.4000000000001,
+          "trainingEnvelopeStartMin": 915,
+          "trainMaxOperatedMin": 811,
+          "independentEnvelopeMin": 891,
+          "holdoutWallMin": 700.43,
+          "observedMaxWallMin": 773.31,
+          "maxOperatedMin": 806,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "volcanic",
+            "crystal"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              0,
+              185
+            ],
+            [
+              118
+            ],
+            [
+              252,
+              42
+            ],
+            [
+              248,
+              189
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              28
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 858.1941666666667,
+          "verifiedBranches": 4,
+          "trainMaxWallMin": 918.7266666666667,
+          "trainingEnvelopeStartMin": 1120,
+          "trainMaxOperatedMin": 958,
+          "independentEnvelopeMin": 1061,
+          "holdoutWallMin": 822.31,
+          "observedMaxWallMin": 894.27,
+          "maxOperatedMin": 933,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "volcanic",
+            "dark"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              28,
+              100
+            ],
+            [
+              248,
+              252
+            ],
+            [
+              189,
+              107
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              118,
+              271
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "trainWallMin": 793.135,
+          "verifiedBranches": 1,
+          "trainMaxWallMin": 869.6800000000001,
+          "trainingEnvelopeStartMin": 1077,
+          "trainMaxOperatedMin": 903,
+          "independentEnvelopeMin": 990,
+          "holdoutWallMin": 752.78,
+          "observedMaxWallMin": 844.62,
+          "maxOperatedMin": 877,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "volcanic",
+            "ancient"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              28,
+              100
+            ],
+            [
+              248,
+              252
+            ],
+            [
+              189,
+              107
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              118,
+              271
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "trainWallMin": 793.135,
+          "verifiedBranches": 1,
+          "trainMaxWallMin": 869.6800000000001,
+          "trainingEnvelopeStartMin": 1077,
+          "trainMaxOperatedMin": 903,
+          "independentEnvelopeMin": 990,
+          "holdoutWallMin": 752.78,
+          "observedMaxWallMin": 844.62,
+          "maxOperatedMin": 877,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "volcanic",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              248,
+              189
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              118,
+              42
+            ],
+            [
+              0,
+              252,
+              185
+            ],
+            [
+              28
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 730.4908333333333,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 811.4866666666667,
+          "trainingEnvelopeStartMin": 1020,
+          "trainMaxOperatedMin": 844,
+          "independentEnvelopeMin": 898,
+          "holdoutWallMin": 701.69,
+          "observedMaxWallMin": 769.91,
+          "maxOperatedMin": 802,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "crystal",
+            "dark"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              78,
+              270
+            ],
+            [
+              248,
+              189
+            ],
+            [
+              252,
+              42
+            ],
+            [
+              118
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 858.1941666666667,
+          "verifiedBranches": 4,
+          "trainMaxWallMin": 918.7266666666667,
+          "trainingEnvelopeStartMin": 1182,
+          "trainMaxOperatedMin": 958,
+          "independentEnvelopeMin": 1061,
+          "holdoutWallMin": 822.31,
+          "observedMaxWallMin": 894.27,
+          "maxOperatedMin": 933,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "crystal",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              78,
+              270
+            ],
+            [
+              248,
+              189
+            ],
+            [
+              252,
+              42
+            ],
+            [
+              118
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 858.1941666666667,
+          "verifiedBranches": 4,
+          "trainMaxWallMin": 918.7266666666667,
+          "trainingEnvelopeStartMin": 1182,
+          "trainMaxOperatedMin": 958,
+          "independentEnvelopeMin": 1061,
+          "holdoutWallMin": 822.31,
+          "observedMaxWallMin": 894.27,
+          "maxOperatedMin": 933,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "crystal",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              78,
+              42
+            ],
+            [
+              118
+            ],
+            [
+              248,
+              270
+            ],
+            [
+              252,
+              189
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 866.4191666666667,
+          "verifiedBranches": 4,
+          "trainMaxWallMin": 953.9133333333333,
+          "trainingEnvelopeStartMin": 1139,
+          "trainMaxOperatedMin": 994,
+          "independentEnvelopeMin": 1061,
+          "holdoutWallMin": 823.06,
+          "observedMaxWallMin": 896.47,
+          "maxOperatedMin": 935,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "dark",
+            "ancient"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              28,
+              100
+            ],
+            [
+              248,
+              252
+            ],
+            [
+              189,
+              107
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              118,
+              271
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "trainWallMin": 793.135,
+          "verifiedBranches": 1,
+          "trainMaxWallMin": 869.6800000000001,
+          "trainingEnvelopeStartMin": 1077,
+          "trainMaxOperatedMin": 903,
+          "independentEnvelopeMin": 990,
+          "holdoutWallMin": 752.78,
+          "observedMaxWallMin": 844.62,
+          "maxOperatedMin": 877,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "dark",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              252,
+              118
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              248,
+              189,
+              270
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 727.5391666666667,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 778.4000000000001,
+          "trainingEnvelopeStartMin": 915,
+          "trainMaxOperatedMin": 811,
+          "independentEnvelopeMin": 891,
+          "holdoutWallMin": 700.43,
+          "observedMaxWallMin": 773.31,
+          "maxOperatedMin": 806,
+          "holdoutEq": 90675.48
+        },
+        {
+          "missing": [
+            "ancient",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              252,
+              118
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              248,
+              189,
+              270
+            ]
+          ],
+          "trainEq": 93418.1784245,
+          "trainWallMin": 727.5391666666667,
+          "verifiedBranches": 6,
+          "trainMaxWallMin": 778.4000000000001,
+          "trainingEnvelopeStartMin": 915,
+          "trainMaxOperatedMin": 811,
+          "independentEnvelopeMin": 891,
+          "holdoutWallMin": 700.43,
+          "observedMaxWallMin": 773.31,
+          "maxOperatedMin": 806,
+          "holdoutEq": 90675.48
+        }
+      ],
+      "holdout": {
+        "runs": 32,
+        "scenarioCount": 480,
+        "meanEq": 90844.44,
+        "ci95": [
+          89752.55,
+          91936.33
+        ],
+        "meanWallMin": 762.13,
+        "minWallMin": 589.49,
+        "maxWallMin": 896.47,
+        "atOrOver24h": 0,
+        "maxOperatedMin": 935,
+        "operatedAtOrOver24h": 0,
+        "meanFloor": 355.6,
+        "maxSingleMin": 224.05,
+        "independentEnvelopeMin": 1061,
+        "triggered23h": 0,
+        "triggered24h": 0,
+        "protectedMeanEq23h": 90844.44,
+        "protectedMeanEq24h": 90844.44
+      },
+      "deadlines": {
+        "720": {
+          "scenarios": 480,
+          "daysWithEmergency": 476,
+          "emergencyTrips": 2439,
+          "meanEq": 87043.22,
+          "ci95": [
+            86315.87,
+            87770.58
+          ],
+          "maxModelElapsedMin": 705,
+          "meanLoss": 3801.21
+        },
+        "840": {
+          "scenarios": 480,
+          "daysWithEmergency": 366,
+          "emergencyTrips": 955,
+          "meanEq": 89948.69,
+          "ci95": [
+            88981.84,
+            90915.55
+          ],
+          "maxModelElapsedMin": 825,
+          "meanLoss": 895.74
+        },
+        "960": {
+          "scenarios": 480,
+          "daysWithEmergency": 150,
+          "emergencyTrips": 190,
+          "meanEq": 90738.51,
+          "ci95": [
+            89658.4,
+            91818.62
+          ],
+          "maxModelElapsedMin": 923,
+          "meanLoss": 105.93
+        },
+        "1080": {
+          "scenarios": 480,
+          "daysWithEmergency": 13,
+          "emergencyTrips": 14,
+          "meanEq": 90839.5,
+          "ci95": [
+            89748.76,
+            91930.24
+          ],
+          "maxModelElapsedMin": 935,
+          "meanLoss": 4.94
+        },
+        "1200": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 90844.44,
+          "ci95": [
+            89752.55,
+            91936.33
+          ],
+          "maxModelElapsedMin": 935,
+          "meanLoss": 0
+        },
+        "1380": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 90844.44,
+          "ci95": [
+            89752.55,
+            91936.33
+          ],
+          "maxModelElapsedMin": 935,
+          "meanLoss": 0
+        },
+        "1440": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 90844.44,
+          "ci95": [
+            89752.55,
+            91936.33
+          ],
+          "maxModelElapsedMin": 935,
+          "meanLoss": 0
+        }
+      },
+      "realizedDiagnostic": {
+        "meanRolledEq": 89572.63,
+        "ci95": [
+          83695.87,
+          95449.39
+        ]
+      },
+      "legacy142": {
+        "meanEq": 89319.94,
+        "meanWallMin": 709.34,
+        "meanFloor": 352.2
+      }
+    },
+    "v3-revenue": {
+      "name": "v3-revenue",
+      "requiredIds": [
+        244,
+        245,
+        250,
+        382,
+        383,
+        483,
+        484,
+        485,
+        486,
+        494,
+        589,
+        643,
+        644,
+        647,
+        697,
+        717,
+        721,
+        55501,
+        64601,
+        64602,
+        70031,
+        70091,
+        71501,
+        72141,
+        72481,
+        73761,
+        73821,
+        73831,
+        73841,
+        74451
+      ],
+      "requiredBodies": [
+        3,
+        9,
+        214,
+        244,
+        245,
+        248,
+        250,
+        376,
+        382,
+        383,
+        445,
+        483,
+        484,
+        485,
+        486,
+        494,
+        555,
+        589,
+        643,
+        644,
+        647,
+        697,
+        717,
+        721,
+        64601,
+        64602,
+        71501,
+        73821,
+        73831,
+        73841
+      ],
+      "dailyIds": 30,
+      "forms": 30,
+      "bodies": 30,
+      "comboCount": 10,
+      "distinctDayLists": 1,
+      "meanTrainEq": 93147.31711875,
+      "minTrainEq": 93147.31711875,
+      "maxTrainEq": 93147.31711875,
+      "minWaves": 5,
+      "maxWaves": 6,
+      "routes": [
+        {
+          "missing": [
+            "flooded",
+            "volcanic"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            165,
+            78,
+            130,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              118,
+              185
+            ],
+            [
+              130,
+              42
+            ],
+            [
+              165,
+              28
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              0,
+              189
+            ]
+          ],
+          "verifiedBranches": 1,
+          "trainEq": 93147.31711875,
+          "trainWallMin": 717.6516666666666,
+          "trainMaxWallMin": 738.3133333333334,
+          "trainingEnvelopeStartMin": 925,
+          "trainMaxOperatedMin": 770,
+          "independentEnvelopeMin": 887,
+          "holdoutWallMin": 699.43,
+          "observedMaxWallMin": 754.41,
+          "maxOperatedMin": 785,
+          "holdoutEq": 90301.39
+        },
+        {
+          "missing": [
+            "flooded",
+            "crystal"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            165,
+            78,
+            130,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              78,
+              270
+            ],
+            [
+              165,
+              189
+            ],
+            [
+              130,
+              42
+            ],
+            [
+              118
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ]
+          ],
+          "verifiedBranches": 4,
+          "trainEq": 93147.31711875,
+          "trainWallMin": 844.6608333333334,
+          "trainMaxWallMin": 902.6733333333333,
+          "trainingEnvelopeStartMin": 1102,
+          "trainMaxOperatedMin": 942,
+          "independentEnvelopeMin": 1043,
+          "holdoutWallMin": 813.76,
+          "observedMaxWallMin": 893.81,
+          "maxOperatedMin": 932,
+          "holdoutEq": 90301.39
+        },
+        {
+          "missing": [
+            "flooded",
+            "dark"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            165,
+            78,
+            130,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              118
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              165,
+              28
+            ],
+            [
+              130,
+              42
+            ],
+            [
+              0,
+              189,
+              185
+            ]
+          ],
+          "verifiedBranches": 6,
+          "trainEq": 93147.31711875,
+          "trainWallMin": 707.2566666666667,
+          "trainMaxWallMin": 734.44,
+          "trainingEnvelopeStartMin": 875,
+          "trainMaxOperatedMin": 766,
+          "independentEnvelopeMin": 860,
+          "holdoutWallMin": 682.91,
+          "observedMaxWallMin": 750.03,
+          "maxOperatedMin": 782,
+          "holdoutEq": 90301.39
+        },
+        {
+          "missing": [
+            "flooded",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            165,
+            78,
+            130,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              118
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              165,
+              28
+            ],
+            [
+              130,
+              42
+            ],
+            [
+              0,
+              189,
+              185
+            ]
+          ],
+          "verifiedBranches": 6,
+          "trainEq": 93147.31711875,
+          "trainWallMin": 707.2566666666667,
+          "trainMaxWallMin": 734.44,
+          "trainingEnvelopeStartMin": 875,
+          "trainMaxOperatedMin": 766,
+          "independentEnvelopeMin": 860,
+          "holdoutWallMin": 682.91,
+          "observedMaxWallMin": 750.03,
+          "maxOperatedMin": 782,
+          "holdoutEq": 90301.39
+        },
+        {
+          "missing": [
+            "flooded",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            165,
+            78,
+            130,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              130,
+              118
+            ],
+            [
+              165,
+              185
+            ],
+            [
+              28
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              0,
+              189,
+              270
+            ]
+          ],
+          "verifiedBranches": 6,
+          "trainEq": 93147.31711875,
+          "trainWallMin": 714.0466666666666,
+          "trainMaxWallMin": 779.52,
+          "trainingEnvelopeStartMin": 915,
+          "trainMaxOperatedMin": 812,
+          "independentEnvelopeMin": 868,
+          "holdoutWallMin": 687.99,
+          "observedMaxWallMin": 744.29,
+          "maxOperatedMin": 775,
+          "holdoutEq": 90301.39
+        },
+        {
+          "missing": [
+            "volcanic",
+            "crystal"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            165,
+            78,
+            130,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              0,
+              185
+            ],
+            [
+              118
+            ],
+            [
+              130,
+              42
+            ],
+            [
+              165,
+              189
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              28
+            ]
+          ],
+          "verifiedBranches": 4,
+          "trainEq": 93147.31711875,
+          "trainWallMin": 844.6608333333334,
+          "trainMaxWallMin": 902.6733333333333,
+          "trainingEnvelopeStartMin": 1107,
+          "trainMaxOperatedMin": 942,
+          "independentEnvelopeMin": 1043,
+          "holdoutWallMin": 813.76,
+          "observedMaxWallMin": 893.81,
+          "maxOperatedMin": 932,
+          "holdoutEq": 90301.39
+        },
+        {
+          "missing": [
+            "volcanic",
+            "dark"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            165,
+            78,
+            130,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              0,
+              189,
+              185
+            ],
+            [
+              130,
+              42
+            ],
+            [
+              165,
+              28
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              118
+            ]
+          ],
+          "verifiedBranches": 6,
+          "trainEq": 93147.31711875,
+          "trainWallMin": 707.2566666666667,
+          "trainMaxWallMin": 734.44,
+          "trainingEnvelopeStartMin": 940,
+          "trainMaxOperatedMin": 766,
+          "independentEnvelopeMin": 860,
+          "holdoutWallMin": 682.91,
+          "observedMaxWallMin": 750.03,
+          "maxOperatedMin": 782,
+          "holdoutEq": 90301.39
+        },
+        {
+          "missing": [
+            "volcanic",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            165,
+            78,
+            130,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              0,
+              189,
+              185
+            ],
+            [
+              130,
+              42
+            ],
+            [
+              165,
+              28
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              118
+            ]
+          ],
+          "verifiedBranches": 6,
+          "trainEq": 93147.31711875,
+          "trainWallMin": 707.2566666666667,
+          "trainMaxWallMin": 734.44,
+          "trainingEnvelopeStartMin": 940,
+          "trainMaxOperatedMin": 766,
+          "independentEnvelopeMin": 860,
+          "holdoutWallMin": 682.91,
+          "observedMaxWallMin": 750.03,
+          "maxOperatedMin": 782,
+          "holdoutEq": 90301.39
+        },
+        {
+          "missing": [
+            "volcanic",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            165,
+            78,
+            130,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              165,
+              28
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              0,
+              189
+            ],
+            [
+              130,
+              42
+            ],
+            [
+              118,
+              185
+            ]
+          ],
+          "verifiedBranches": 1,
+          "trainEq": 93147.31711875,
+          "trainWallMin": 717.6516666666666,
+          "trainMaxWallMin": 738.3133333333333,
+          "trainingEnvelopeStartMin": 898,
+          "trainMaxOperatedMin": 770,
+          "independentEnvelopeMin": 887,
+          "holdoutWallMin": 699.43,
+          "observedMaxWallMin": 754.41,
+          "maxOperatedMin": 785,
+          "holdoutEq": 90301.39
+        },
+        {
+          "missing": [
+            "crystal",
+            "dark"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            165,
+            78,
+            130,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              78,
+              270
+            ],
+            [
+              165,
+              189
+            ],
+            [
+              130,
+              42
+            ],
+            [
+              118
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ]
+          ],
+          "verifiedBranches": 4,
+          "trainEq": 93147.31711875,
+          "trainWallMin": 844.6608333333334,
+          "trainMaxWallMin": 902.6733333333333,
+          "trainingEnvelopeStartMin": 1102,
+          "trainMaxOperatedMin": 942,
+          "independentEnvelopeMin": 1043,
+          "holdoutWallMin": 813.76,
+          "observedMaxWallMin": 893.81,
+          "maxOperatedMin": 932,
+          "holdoutEq": 90301.39
+        },
+        {
+          "missing": [
+            "crystal",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            165,
+            78,
+            130,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              78,
+              270
+            ],
+            [
+              165,
+              189
+            ],
+            [
+              130,
+              42
+            ],
+            [
+              118
+            ],
+            [
+              0,
+              185
+            ],
+            [
+              28
+            ]
+          ],
+          "verifiedBranches": 4,
+          "trainEq": 93147.31711875,
+          "trainWallMin": 844.6608333333334,
+          "trainMaxWallMin": 902.6733333333333,
+          "trainingEnvelopeStartMin": 1102,
+          "trainMaxOperatedMin": 942,
+          "independentEnvelopeMin": 1043,
+          "holdoutWallMin": 813.76,
+          "observedMaxWallMin": 893.81,
+          "maxOperatedMin": 932,
+          "holdoutEq": 90301.39
+        },
+        {
+          "missing": [
+            "crystal",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            165,
+            78,
+            130,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              78,
+              42
+            ],
+            [
+              118
+            ],
+            [
+              0,
+              270
+            ],
+            [
+              130,
+              189
+            ],
+            [
+              165,
+              185
+            ],
+            [
+              28
+            ]
+          ],
+          "verifiedBranches": 4,
+          "trainEq": 93147.31711875,
+          "trainWallMin": 853.6675,
+          "trainMaxWallMin": 935.8066666666667,
+          "trainingEnvelopeStartMin": 1069,
+          "trainMaxOperatedMin": 975,
+          "independentEnvelopeMin": 1034,
+          "holdoutWallMin": 815.29,
+          "observedMaxWallMin": 893.99,
+          "maxOperatedMin": 933,
+          "holdoutEq": 90301.39
+        },
+        {
+          "missing": [
+            "dark",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            165,
+            78,
+            130,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              118
+            ],
+            [
+              78,
+              270
+            ],
+            [
+              165,
+              28
+            ],
+            [
+              130,
+              42
+            ],
+            [
+              0,
+              189,
+              185
+            ]
+          ],
+          "verifiedBranches": 6,
+          "trainEq": 93147.31711875,
+          "trainWallMin": 707.2566666666667,
+          "trainMaxWallMin": 734.44,
+          "trainingEnvelopeStartMin": 875,
+          "trainMaxOperatedMin": 766,
+          "independentEnvelopeMin": 860,
+          "holdoutWallMin": 682.91,
+          "observedMaxWallMin": 750.03,
+          "maxOperatedMin": 782,
+          "holdoutEq": 90301.39
+        },
+        {
+          "missing": [
+            "dark",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            165,
+            78,
+            130,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              130,
+              118
+            ],
+            [
+              165,
+              185
+            ],
+            [
+              28
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              0,
+              189,
+              270
+            ]
+          ],
+          "verifiedBranches": 6,
+          "trainEq": 93147.31711875,
+          "trainWallMin": 714.0466666666666,
+          "trainMaxWallMin": 779.52,
+          "trainingEnvelopeStartMin": 915,
+          "trainMaxOperatedMin": 812,
+          "independentEnvelopeMin": 868,
+          "holdoutWallMin": 687.99,
+          "observedMaxWallMin": 744.29,
+          "maxOperatedMin": 775,
+          "holdoutEq": 90301.39
+        },
+        {
+          "missing": [
+            "ancient",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            3,
+            1,
+            0,
+            2
+          ],
+          "cells": [
+            0,
+            165,
+            78,
+            130,
+            118,
+            28,
+            189,
+            42,
+            270,
+            185
+          ],
+          "batches": [
+            [
+              130,
+              118
+            ],
+            [
+              165,
+              185
+            ],
+            [
+              28
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              0,
+              189,
+              270
+            ]
+          ],
+          "verifiedBranches": 6,
+          "trainEq": 93147.31711875,
+          "trainWallMin": 714.0466666666666,
+          "trainMaxWallMin": 779.52,
+          "trainingEnvelopeStartMin": 915,
+          "trainMaxOperatedMin": 812,
+          "independentEnvelopeMin": 868,
+          "holdoutWallMin": 687.99,
+          "observedMaxWallMin": 744.29,
+          "maxOperatedMin": 775,
+          "holdoutEq": 90301.39
+        }
+      ],
+      "holdout": {
+        "runs": 32,
+        "scenarioCount": 480,
+        "meanEq": 90301.39,
+        "ci95": [
+          89204.5,
+          91398.27
+        ],
+        "meanWallMin": 729.85,
+        "minWallMin": 625.29,
+        "maxWallMin": 893.99,
+        "atOrOver24h": 0,
+        "maxOperatedMin": 933,
+        "operatedAtOrOver24h": 0,
+        "meanFloor": 354.5,
+        "maxSingleMin": 187.13,
+        "independentEnvelopeMin": 1043,
+        "triggered23h": 0,
+        "triggered24h": 0,
+        "protectedMeanEq23h": 90301.39,
+        "protectedMeanEq24h": 90301.39
+      },
+      "deadlines": {
+        "720": {
+          "scenarios": 480,
+          "daysWithEmergency": 450,
+          "emergencyTrips": 1981,
+          "meanEq": 87554.29,
+          "ci95": [
+            86770.93,
+            88337.66
+          ],
+          "maxModelElapsedMin": 705,
+          "meanLoss": 2747.1
+        },
+        "840": {
+          "scenarios": 480,
+          "daysWithEmergency": 227,
+          "emergencyTrips": 634,
+          "meanEq": 89787.83,
+          "ci95": [
+            88784.3,
+            90791.36
+          ],
+          "maxModelElapsedMin": 825,
+          "meanLoss": 513.56
+        },
+        "960": {
+          "scenarios": 480,
+          "daysWithEmergency": 80,
+          "emergencyTrips": 91,
+          "meanEq": 90261.21,
+          "ci95": [
+            89173.32,
+            91349.11
+          ],
+          "maxModelElapsedMin": 914,
+          "meanLoss": 40.17
+        },
+        "1080": {
+          "scenarios": 480,
+          "daysWithEmergency": 6,
+          "emergencyTrips": 7,
+          "meanEq": 90299.49,
+          "ci95": [
+            89202.97,
+            91396.02
+          ],
+          "maxModelElapsedMin": 933,
+          "meanLoss": 1.89
+        },
+        "1200": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 90301.39,
+          "ci95": [
+            89204.5,
+            91398.27
+          ],
+          "maxModelElapsedMin": 933,
+          "meanLoss": 0
+        },
+        "1380": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 90301.39,
+          "ci95": [
+            89204.5,
+            91398.27
+          ],
+          "maxModelElapsedMin": 933,
+          "meanLoss": 0
+        },
+        "1440": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 90301.39,
+          "ci95": [
+            89204.5,
+            91398.27
+          ],
+          "maxModelElapsedMin": 933,
+          "meanLoss": 0
+        }
+      },
+      "realizedDiagnostic": {
+        "meanRolledEq": 89623.14,
+        "ci95": [
+          83554.39,
+          95691.89
+        ]
+      },
+      "legacy142": {
+        "meanEq": 89424.02,
+        "meanWallMin": 699.35,
+        "meanFloor": 352.5
+      }
+    },
+    "v3-short": {
+      "name": "v3-short",
+      "requiredIds": [
+        244,
+        245,
+        250,
+        289,
+        382,
+        383,
+        384,
+        483,
+        484,
+        485,
+        486,
+        589,
+        643,
+        644,
+        647,
+        717,
+        721,
+        55501,
+        64601,
+        64602,
+        70031,
+        70091,
+        71501,
+        72481,
+        73761,
+        73821,
+        73831,
+        73841,
+        74451,
+        74751
+      ],
+      "requiredBodies": [
+        3,
+        9,
+        244,
+        245,
+        248,
+        250,
+        289,
+        376,
+        382,
+        383,
+        384,
+        445,
+        475,
+        483,
+        484,
+        485,
+        486,
+        555,
+        589,
+        643,
+        644,
+        647,
+        717,
+        721,
+        64601,
+        64602,
+        71501,
+        73821,
+        73831,
+        73841
+      ],
+      "dailyIds": 30,
+      "forms": 30,
+      "bodies": 30,
+      "comboCount": 10,
+      "distinctDayLists": 1,
+      "meanTrainEq": 92390.893335,
+      "minTrainEq": 92390.893335,
+      "maxTrainEq": 92390.893335,
+      "minWaves": 3,
+      "maxWaves": 4,
+      "routes": [
+        {
+          "missing": [
+            "flooded",
+            "volcanic"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            165,
+            78,
+            130,
+            118,
+            189,
+            42,
+            127,
+            185,
+            273
+          ],
+          "batches": [
+            [
+              118,
+              185
+            ],
+            [
+              165,
+              78
+            ],
+            [
+              42,
+              127
+            ],
+            [
+              72,
+              130,
+              189,
+              273
+            ]
+          ],
+          "verifiedBranches": 6,
+          "trainEq": 92390.893335,
+          "trainWallMin": 589.6625,
+          "trainMaxWallMin": 623.56,
+          "trainingEnvelopeStartMin": 743,
+          "trainMaxOperatedMin": 650,
+          "independentEnvelopeMin": 703,
+          "holdoutWallMin": 557.79,
+          "observedMaxWallMin": 634.34,
+          "maxOperatedMin": 660,
+          "holdoutEq": 89499.33
+        },
+        {
+          "missing": [
+            "flooded",
+            "crystal"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            165,
+            78,
+            130,
+            118,
+            189,
+            42,
+            127,
+            185,
+            273
+          ],
+          "batches": [
+            [
+              130,
+              42
+            ],
+            [
+              72,
+              118,
+              185
+            ],
+            [
+              78,
+              127
+            ],
+            [
+              165,
+              189,
+              273
+            ]
+          ],
+          "verifiedBranches": 9,
+          "trainEq": 92390.893335,
+          "trainWallMin": 582.225,
+          "trainMaxWallMin": 612.22,
+          "trainingEnvelopeStartMin": 714,
+          "trainMaxOperatedMin": 638,
+          "independentEnvelopeMin": 706,
+          "holdoutWallMin": 551.28,
+          "observedMaxWallMin": 624.59,
+          "maxOperatedMin": 650,
+          "holdoutEq": 89499.33
+        },
+        {
+          "missing": [
+            "flooded",
+            "dark"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            165,
+            78,
+            130,
+            118,
+            189,
+            42,
+            127,
+            185,
+            273
+          ],
+          "batches": [
+            [
+              78,
+              118,
+              185
+            ],
+            [
+              165
+            ],
+            [
+              42,
+              127
+            ],
+            [
+              72,
+              130,
+              189,
+              273
+            ]
+          ],
+          "verifiedBranches": 36,
+          "trainEq": 92390.893335,
+          "trainWallMin": 579.1624999999999,
+          "trainMaxWallMin": 623.56,
+          "trainingEnvelopeStartMin": 743,
+          "trainMaxOperatedMin": 650,
+          "independentEnvelopeMin": 703,
+          "holdoutWallMin": 553.91,
+          "observedMaxWallMin": 634.34,
+          "maxOperatedMin": 660,
+          "holdoutEq": 89499.33
+        },
+        {
+          "missing": [
+            "flooded",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            165,
+            78,
+            130,
+            118,
+            189,
+            42,
+            127,
+            185,
+            273
+          ],
+          "batches": [
+            [
+              78,
+              118,
+              185
+            ],
+            [
+              165
+            ],
+            [
+              42,
+              127
+            ],
+            [
+              72,
+              130,
+              189,
+              273
+            ]
+          ],
+          "verifiedBranches": 36,
+          "trainEq": 92390.893335,
+          "trainWallMin": 579.1624999999999,
+          "trainMaxWallMin": 623.56,
+          "trainingEnvelopeStartMin": 743,
+          "trainMaxOperatedMin": 650,
+          "independentEnvelopeMin": 703,
+          "holdoutWallMin": 553.91,
+          "observedMaxWallMin": 634.34,
+          "maxOperatedMin": 660,
+          "holdoutEq": 89499.33
+        },
+        {
+          "missing": [
+            "flooded",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            165,
+            78,
+            130,
+            118,
+            189,
+            42,
+            127,
+            185,
+            273
+          ],
+          "batches": [
+            [
+              130,
+              118
+            ],
+            [
+              72,
+              185
+            ],
+            [
+              78,
+              127
+            ],
+            [
+              165,
+              189,
+              42,
+              273
+            ]
+          ],
+          "verifiedBranches": 6,
+          "trainEq": 92390.893335,
+          "trainWallMin": 580.7783333333333,
+          "trainMaxWallMin": 612.2666666666667,
+          "trainingEnvelopeStartMin": 733,
+          "trainMaxOperatedMin": 638,
+          "independentEnvelopeMin": 706,
+          "holdoutWallMin": 549.76,
+          "observedMaxWallMin": 616.33,
+          "maxOperatedMin": 642,
+          "holdoutEq": 89499.33
+        },
+        {
+          "missing": [
+            "volcanic",
+            "crystal"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            165,
+            78,
+            130,
+            118,
+            189,
+            42,
+            127,
+            185,
+            273
+          ],
+          "batches": [
+            [
+              72,
+              185
+            ],
+            [
+              130,
+              118
+            ],
+            [
+              165,
+              127
+            ],
+            [
+              78,
+              189,
+              42,
+              273
+            ]
+          ],
+          "verifiedBranches": 6,
+          "trainEq": 92390.893335,
+          "trainWallMin": 587.7375,
+          "trainMaxWallMin": 641.5266666666666,
+          "trainingEnvelopeStartMin": 743,
+          "trainMaxOperatedMin": 667,
+          "independentEnvelopeMin": 717,
+          "holdoutWallMin": 562.03,
+          "observedMaxWallMin": 618.47,
+          "maxOperatedMin": 644,
+          "holdoutEq": 89499.33
+        },
+        {
+          "missing": [
+            "volcanic",
+            "dark"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            165,
+            78,
+            130,
+            118,
+            189,
+            42,
+            127,
+            185,
+            273
+          ],
+          "batches": [
+            [
+              72,
+              118,
+              185
+            ],
+            [
+              130,
+              127
+            ],
+            [
+              165,
+              189,
+              42,
+              273
+            ],
+            [
+              78
+            ]
+          ],
+          "verifiedBranches": 36,
+          "trainEq": 92390.893335,
+          "trainWallMin": 571.2233333333334,
+          "trainMaxWallMin": 621.74,
+          "trainingEnvelopeStartMin": 743,
+          "trainMaxOperatedMin": 648,
+          "independentEnvelopeMin": 706,
+          "holdoutWallMin": 535.9,
+          "observedMaxWallMin": 616.33,
+          "maxOperatedMin": 641,
+          "holdoutEq": 89499.33
+        },
+        {
+          "missing": [
+            "volcanic",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            165,
+            78,
+            130,
+            118,
+            189,
+            42,
+            127,
+            185,
+            273
+          ],
+          "batches": [
+            [
+              72,
+              118,
+              185
+            ],
+            [
+              130,
+              127
+            ],
+            [
+              165,
+              189,
+              42,
+              273
+            ],
+            [
+              78
+            ]
+          ],
+          "verifiedBranches": 36,
+          "trainEq": 92390.893335,
+          "trainWallMin": 571.2233333333334,
+          "trainMaxWallMin": 621.74,
+          "trainingEnvelopeStartMin": 743,
+          "trainMaxOperatedMin": 648,
+          "independentEnvelopeMin": 706,
+          "holdoutWallMin": 535.9,
+          "observedMaxWallMin": 616.33,
+          "maxOperatedMin": 641,
+          "holdoutEq": 89499.33
+        },
+        {
+          "missing": [
+            "volcanic",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            165,
+            78,
+            130,
+            118,
+            189,
+            42,
+            127,
+            185,
+            273
+          ],
+          "batches": [
+            [
+              165,
+              118
+            ],
+            [
+              78,
+              185
+            ],
+            [
+              42,
+              127
+            ],
+            [
+              72,
+              130,
+              189,
+              273
+            ]
+          ],
+          "verifiedBranches": 6,
+          "trainEq": 92390.893335,
+          "trainWallMin": 586.0575,
+          "trainMaxWallMin": 620.2933333333333,
+          "trainingEnvelopeStartMin": 733,
+          "trainMaxOperatedMin": 646,
+          "independentEnvelopeMin": 703,
+          "holdoutWallMin": 556.39,
+          "observedMaxWallMin": 634.34,
+          "maxOperatedMin": 660,
+          "holdoutEq": 89499.33
+        },
+        {
+          "missing": [
+            "crystal",
+            "dark"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            165,
+            78,
+            130,
+            118,
+            189,
+            42,
+            127,
+            185,
+            273
+          ],
+          "batches": [
+            [
+              78,
+              127
+            ],
+            [
+              72,
+              118,
+              185
+            ],
+            [
+              130,
+              42
+            ],
+            [
+              165,
+              189,
+              273
+            ]
+          ],
+          "verifiedBranches": 9,
+          "trainEq": 92390.893335,
+          "trainWallMin": 582.225,
+          "trainMaxWallMin": 612.22,
+          "trainingEnvelopeStartMin": 697,
+          "trainMaxOperatedMin": 638,
+          "independentEnvelopeMin": 706,
+          "holdoutWallMin": 551.28,
+          "observedMaxWallMin": 624.59,
+          "maxOperatedMin": 650,
+          "holdoutEq": 89499.33
+        },
+        {
+          "missing": [
+            "crystal",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            165,
+            78,
+            130,
+            118,
+            189,
+            42,
+            127,
+            185,
+            273
+          ],
+          "batches": [
+            [
+              130,
+              42
+            ],
+            [
+              72,
+              118,
+              185
+            ],
+            [
+              78,
+              127
+            ],
+            [
+              165,
+              189,
+              273
+            ]
+          ],
+          "verifiedBranches": 9,
+          "trainEq": 92390.893335,
+          "trainWallMin": 582.225,
+          "trainMaxWallMin": 612.22,
+          "trainingEnvelopeStartMin": 714,
+          "trainMaxOperatedMin": 638,
+          "independentEnvelopeMin": 706,
+          "holdoutWallMin": 551.28,
+          "observedMaxWallMin": 624.59,
+          "maxOperatedMin": 650,
+          "holdoutEq": 89499.33
+        },
+        {
+          "missing": [
+            "crystal",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            165,
+            78,
+            130,
+            118,
+            189,
+            42,
+            127,
+            185,
+            273
+          ],
+          "batches": [
+            [
+              130,
+              42
+            ],
+            [
+              72,
+              118,
+              185
+            ],
+            [
+              78,
+              127
+            ],
+            [
+              165,
+              189,
+              273
+            ]
+          ],
+          "verifiedBranches": 9,
+          "trainEq": 92390.893335,
+          "trainWallMin": 582.225,
+          "trainMaxWallMin": 612.22,
+          "trainingEnvelopeStartMin": 714,
+          "trainMaxOperatedMin": 638,
+          "independentEnvelopeMin": 706,
+          "holdoutWallMin": 551.28,
+          "observedMaxWallMin": 624.59,
+          "maxOperatedMin": 650,
+          "holdoutEq": 89499.33
+        },
+        {
+          "missing": [
+            "dark",
+            "ancient"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            165,
+            78,
+            130,
+            118,
+            189,
+            42,
+            127,
+            185,
+            273
+          ],
+          "batches": [
+            [
+              72,
+              78,
+              118,
+              185
+            ],
+            [
+              42,
+              127
+            ],
+            [
+              165,
+              130,
+              189,
+              273
+            ]
+          ],
+          "verifiedBranches": 36,
+          "trainEq": 92390.893335,
+          "trainWallMin": 457.59000000000003,
+          "trainMaxWallMin": 493.59333333333336,
+          "trainingEnvelopeStartMin": 561,
+          "trainMaxOperatedMin": 513,
+          "independentEnvelopeMin": 537,
+          "holdoutWallMin": 429.7,
+          "observedMaxWallMin": 489.91,
+          "maxOperatedMin": 509,
+          "holdoutEq": 89499.33
+        },
+        {
+          "missing": [
+            "dark",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            165,
+            78,
+            130,
+            118,
+            189,
+            42,
+            127,
+            185,
+            273
+          ],
+          "batches": [
+            [
+              130,
+              118
+            ],
+            [
+              72,
+              185
+            ],
+            [
+              78,
+              127
+            ],
+            [
+              165,
+              189,
+              42,
+              273
+            ]
+          ],
+          "verifiedBranches": 6,
+          "trainEq": 92390.893335,
+          "trainWallMin": 580.7783333333333,
+          "trainMaxWallMin": 612.2666666666667,
+          "trainingEnvelopeStartMin": 733,
+          "trainMaxOperatedMin": 638,
+          "independentEnvelopeMin": 706,
+          "holdoutWallMin": 549.76,
+          "observedMaxWallMin": 616.33,
+          "maxOperatedMin": 642,
+          "holdoutEq": 89499.33
+        },
+        {
+          "missing": [
+            "ancient",
+            "galleries"
+          ],
+          "q": [
+            2,
+            2,
+            2,
+            1,
+            1,
+            2
+          ],
+          "cells": [
+            72,
+            165,
+            78,
+            130,
+            118,
+            189,
+            42,
+            127,
+            185,
+            273
+          ],
+          "batches": [
+            [
+              130,
+              118
+            ],
+            [
+              72,
+              185
+            ],
+            [
+              78,
+              127
+            ],
+            [
+              165,
+              189,
+              42,
+              273
+            ]
+          ],
+          "verifiedBranches": 6,
+          "trainEq": 92390.893335,
+          "trainWallMin": 580.7783333333333,
+          "trainMaxWallMin": 612.2666666666667,
+          "trainingEnvelopeStartMin": 733,
+          "trainMaxOperatedMin": 638,
+          "independentEnvelopeMin": 706,
+          "holdoutWallMin": 549.76,
+          "observedMaxWallMin": 616.33,
+          "maxOperatedMin": 642,
+          "holdoutEq": 89499.33
+        }
+      ],
+      "holdout": {
+        "runs": 32,
+        "scenarioCount": 480,
+        "meanEq": 89499.33,
+        "ci95": [
+          88360.94,
+          90637.72
+        ],
+        "meanWallMin": 542.66,
+        "minWallMin": 356.67,
+        "maxWallMin": 634.34,
+        "atOrOver24h": 0,
+        "maxOperatedMin": 660,
+        "operatedAtOrOver24h": 0,
+        "meanFloor": 352.8,
+        "maxSingleMin": 192.83,
+        "independentEnvelopeMin": 717,
+        "triggered23h": 0,
+        "triggered24h": 0,
+        "protectedMeanEq23h": 89499.33,
+        "protectedMeanEq24h": 89499.33
+      },
+      "deadlines": {
+        "720": {
+          "scenarios": 480,
+          "daysWithEmergency": 9,
+          "emergencyTrips": 9,
+          "meanEq": 89496.13,
+          "ci95": [
+            88358.86,
+            90633.4
+          ],
+          "maxModelElapsedMin": 660,
+          "meanLoss": 3.2
+        },
+        "840": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 89499.33,
+          "ci95": [
+            88360.94,
+            90637.72
+          ],
+          "maxModelElapsedMin": 660,
+          "meanLoss": 0
+        },
+        "960": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 89499.33,
+          "ci95": [
+            88360.94,
+            90637.72
+          ],
+          "maxModelElapsedMin": 660,
+          "meanLoss": 0
+        },
+        "1080": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 89499.33,
+          "ci95": [
+            88360.94,
+            90637.72
+          ],
+          "maxModelElapsedMin": 660,
+          "meanLoss": 0
+        },
+        "1200": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 89499.33,
+          "ci95": [
+            88360.94,
+            90637.72
+          ],
+          "maxModelElapsedMin": 660,
+          "meanLoss": 0
+        },
+        "1380": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 89499.33,
+          "ci95": [
+            88360.94,
+            90637.72
+          ],
+          "maxModelElapsedMin": 660,
+          "meanLoss": 0
+        },
+        "1440": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 89499.33,
+          "ci95": [
+            88360.94,
+            90637.72
+          ],
+          "maxModelElapsedMin": 660,
+          "meanLoss": 0
+        }
+      },
+      "realizedDiagnostic": {
+        "meanRolledEq": 87878.69,
+        "ci95": [
+          82423.39,
+          93333.99
+        ]
+      },
+      "legacy142": {
+        "meanEq": 88556.71,
+        "meanWallMin": 514.33,
+        "meanFloor": 350.7
+      }
+    },
+    "staggered": {
+      "name": "staggered",
+      "routes": [
+        {
+          "missing": [
+            "flooded",
+            "volcanic"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              118,
+              271
+            ],
+            [
+              248,
+              252
+            ],
+            [
+              189,
+              107
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              28,
+              100
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "ops": "+2+5-2-5+0+1-0-1+2+5-2-5+1+3-1-3+2+5",
+          "trainWallMin": 793.135,
+          "trainMaxWallMin": 869.68,
+          "trainingEnvelopeStartMin": 974,
+          "trainMaxOperatedMin": 903,
+          "independentEnvelopeMin": 990,
+          "holdoutWallMin": 752.78,
+          "observedMaxWallMin": 844.62,
+          "maxOperatedMin": 877,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "flooded",
+            "crystal"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              271,
+              78
+            ],
+            [
+              42
+            ],
+            [
+              28
+            ],
+            [
+              107
+            ],
+            [
+              189,
+              248
+            ],
+            [
+              252,
+              100
+            ],
+            [
+              118
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "ops": "+5+1-1+3-5+2-2+5-3-5+2+0-0-2+1+5-1-5+2",
+          "trainWallMin": 1052.8466666666666,
+          "trainMaxWallMin": 1153.7866666666666,
+          "trainingEnvelopeStartMin": 1312,
+          "trainMaxOperatedMin": 1200,
+          "independentEnvelopeMin": 1307,
+          "holdoutWallMin": 998.66,
+          "observedMaxWallMin": 1101.75,
+          "maxOperatedMin": 1147,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "flooded",
+            "dark"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              118,
+              271
+            ],
+            [
+              248,
+              252
+            ],
+            [
+              189,
+              107
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              28,
+              100
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "ops": "+2+5-2-5+0+1-0-1+2+5-2-5+1+3-1-3+2+5",
+          "trainWallMin": 793.135,
+          "trainMaxWallMin": 869.68,
+          "trainingEnvelopeStartMin": 974,
+          "trainMaxOperatedMin": 903,
+          "independentEnvelopeMin": 990,
+          "holdoutWallMin": 752.78,
+          "observedMaxWallMin": 844.62,
+          "maxOperatedMin": 877,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "flooded",
+            "ancient"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              118,
+              271
+            ],
+            [
+              248,
+              252
+            ],
+            [
+              189,
+              107
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              28,
+              100
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "ops": "+2+5-2-5+0+1-0-1+2+5-2-5+1+3-1-3+2+5",
+          "trainWallMin": 793.135,
+          "trainMaxWallMin": 869.68,
+          "trainingEnvelopeStartMin": 974,
+          "trainMaxOperatedMin": 903,
+          "independentEnvelopeMin": 990,
+          "holdoutWallMin": 752.78,
+          "observedMaxWallMin": 844.62,
+          "maxOperatedMin": 877,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "flooded",
+            "galleries"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              118,
+              78
+            ],
+            [
+              42
+            ],
+            [
+              100
+            ],
+            [
+              28
+            ],
+            [
+              271
+            ],
+            [
+              248,
+              252
+            ],
+            [
+              189,
+              107
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "ops": "+2+1-1+3-2+5-5+2-2+5-3-5+0+1-0-1+2+5",
+          "trainWallMin": 1051.7383333333332,
+          "trainMaxWallMin": 1153.7866666666666,
+          "trainingEnvelopeStartMin": 1312,
+          "trainMaxOperatedMin": 1200,
+          "independentEnvelopeMin": 1309,
+          "holdoutWallMin": 999.54,
+          "observedMaxWallMin": 1101.75,
+          "maxOperatedMin": 1147,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "volcanic",
+            "crystal"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              100,
+              248
+            ],
+            [
+              118,
+              78
+            ],
+            [
+              42
+            ],
+            [
+              107
+            ],
+            [
+              28
+            ],
+            [
+              271
+            ],
+            [
+              252,
+              189
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "ops": "+5+0-0-5+2+1-1+3-2+5-5+2-2+5-3-5+1+2",
+          "trainWallMin": 1047.7541666666666,
+          "trainMaxWallMin": 1137.7333333333333,
+          "trainingEnvelopeStartMin": 1296,
+          "trainMaxOperatedMin": 1184,
+          "independentEnvelopeMin": 1287,
+          "holdoutWallMin": 997.77,
+          "observedMaxWallMin": 1094.57,
+          "maxOperatedMin": 1140,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "volcanic",
+            "dark"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              118,
+              271
+            ],
+            [
+              248,
+              252
+            ],
+            [
+              189,
+              107
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              28,
+              100
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "ops": "+2+5-2-5+0+1-0-1+2+5-2-5+1+3-1-3+2+5",
+          "trainWallMin": 793.135,
+          "trainMaxWallMin": 869.68,
+          "trainingEnvelopeStartMin": 974,
+          "trainMaxOperatedMin": 903,
+          "independentEnvelopeMin": 990,
+          "holdoutWallMin": 752.78,
+          "observedMaxWallMin": 844.62,
+          "maxOperatedMin": 877,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "volcanic",
+            "ancient"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              118,
+              271
+            ],
+            [
+              248,
+              252
+            ],
+            [
+              189,
+              107
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              28,
+              100
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "ops": "+2+5-2-5+0+1-0-1+2+5-2-5+1+3-1-3+2+5",
+          "trainWallMin": 793.135,
+          "trainMaxWallMin": 869.68,
+          "trainingEnvelopeStartMin": 974,
+          "trainMaxOperatedMin": 903,
+          "independentEnvelopeMin": 990,
+          "holdoutWallMin": 752.78,
+          "observedMaxWallMin": 844.62,
+          "maxOperatedMin": 877,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "volcanic",
+            "galleries"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              189,
+              248
+            ],
+            [
+              271,
+              78
+            ],
+            [
+              42
+            ],
+            [
+              28
+            ],
+            [
+              100
+            ],
+            [
+              252,
+              118
+            ],
+            [
+              107
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "ops": "+2+0-0-2+5+1-1+3-5+2-2+5-3-5+1+2-1-2+5",
+          "trainWallMin": 1055.9033333333334,
+          "trainMaxWallMin": 1153.7866666666666,
+          "trainingEnvelopeStartMin": 1312,
+          "trainMaxOperatedMin": 1200,
+          "independentEnvelopeMin": 1322,
+          "holdoutWallMin": 1009.41,
+          "observedMaxWallMin": 1101.75,
+          "maxOperatedMin": 1147,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "crystal",
+            "dark"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              271,
+              78
+            ],
+            [
+              248
+            ],
+            [
+              118
+            ],
+            [
+              100
+            ],
+            [
+              189,
+              252
+            ],
+            [
+              42,
+              107
+            ],
+            [
+              28
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "ops": "+5+1-1+0-5+2-2+5-0-5+2+1-1-2+3+5-3-5+2",
+          "trainWallMin": 1067.2433333333333,
+          "trainMaxWallMin": 1224.7199999999998,
+          "trainingEnvelopeStartMin": 1349,
+          "trainMaxOperatedMin": 1271,
+          "independentEnvelopeMin": 1334,
+          "holdoutWallMin": 1009.89,
+          "observedMaxWallMin": 1119.49,
+          "maxOperatedMin": 1165,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "crystal",
+            "ancient"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              271,
+              78
+            ],
+            [
+              248
+            ],
+            [
+              118
+            ],
+            [
+              100
+            ],
+            [
+              189,
+              252
+            ],
+            [
+              42,
+              107
+            ],
+            [
+              28
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "ops": "+5+1-1+0-5+2-2+5-0-5+2+1-1-2+3+5-3-5+2",
+          "trainWallMin": 1067.2433333333333,
+          "trainMaxWallMin": 1224.7199999999998,
+          "trainingEnvelopeStartMin": 1349,
+          "trainMaxOperatedMin": 1271,
+          "independentEnvelopeMin": 1334,
+          "holdoutWallMin": 1009.89,
+          "observedMaxWallMin": 1119.49,
+          "maxOperatedMin": 1165,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "crystal",
+            "galleries"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              78,
+              248
+            ],
+            [
+              118,
+              42
+            ],
+            [
+              100
+            ],
+            [
+              28
+            ],
+            [
+              271
+            ],
+            [
+              252,
+              189
+            ],
+            [
+              107
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "ops": "+1+0-0-1+2+3-2+5-5+2-2+5-3-5+1+2-1-2+5",
+          "trainWallMin": 1075.445,
+          "trainMaxWallMin": 1224.72,
+          "trainingEnvelopeStartMin": 1349,
+          "trainMaxOperatedMin": 1271,
+          "independentEnvelopeMin": 1339,
+          "holdoutWallMin": 1019.75,
+          "observedMaxWallMin": 1130.83,
+          "maxOperatedMin": 1176,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "dark",
+            "ancient"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              118,
+              271
+            ],
+            [
+              248,
+              252
+            ],
+            [
+              189,
+              107
+            ],
+            [
+              78,
+              42
+            ],
+            [
+              28,
+              100
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "ops": "+2+5-2-5+0+1-0-1+2+5-2-5+1+3-1-3+2+5",
+          "trainWallMin": 793.135,
+          "trainMaxWallMin": 869.68,
+          "trainingEnvelopeStartMin": 974,
+          "trainMaxOperatedMin": 903,
+          "independentEnvelopeMin": 990,
+          "holdoutWallMin": 752.78,
+          "observedMaxWallMin": 844.62,
+          "maxOperatedMin": 877,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "dark",
+            "galleries"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              118,
+              78
+            ],
+            [
+              248
+            ],
+            [
+              271
+            ],
+            [
+              28
+            ],
+            [
+              100,
+              252
+            ],
+            [
+              189,
+              42
+            ],
+            [
+              107
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "ops": "+2+1-1+0-2+5-5+2-0-2+5+1-1-5+2+3-2-3+5",
+          "trainWallMin": 1070.265,
+          "trainMaxWallMin": 1224.72,
+          "trainingEnvelopeStartMin": 1349,
+          "trainMaxOperatedMin": 1271,
+          "independentEnvelopeMin": 1336,
+          "holdoutWallMin": 1012.03,
+          "observedMaxWallMin": 1119.49,
+          "maxOperatedMin": 1165,
+          "holdoutEq": 91097.88
+        },
+        {
+          "missing": [
+            "ancient",
+            "galleries"
+          ],
+          "q": [
+            1,
+            2,
+            3,
+            1,
+            0,
+            3
+          ],
+          "cells": [
+            248,
+            78,
+            252,
+            118,
+            28,
+            189,
+            42,
+            100,
+            107,
+            271
+          ],
+          "batches": [
+            [
+              118,
+              78
+            ],
+            [
+              248
+            ],
+            [
+              271
+            ],
+            [
+              28
+            ],
+            [
+              100,
+              252
+            ],
+            [
+              189,
+              42
+            ],
+            [
+              107
+            ]
+          ],
+          "trainEq": 94030.116977375,
+          "ops": "+2+1-1+0-2+5-5+2-0-2+5+1-1-5+2+3-2-3+5",
+          "trainWallMin": 1070.265,
+          "trainMaxWallMin": 1224.72,
+          "trainingEnvelopeStartMin": 1349,
+          "trainMaxOperatedMin": 1271,
+          "independentEnvelopeMin": 1336,
+          "holdoutWallMin": 1012.03,
+          "observedMaxWallMin": 1119.49,
+          "maxOperatedMin": 1165,
+          "holdoutEq": 91097.88
+        }
+      ],
+      "forms": 30,
+      "bodies": 30,
+      "requiredIds": [
+        244,
+        245,
+        250,
+        289,
+        382,
+        383,
+        483,
+        484,
+        485,
+        486,
+        494,
+        589,
+        643,
+        644,
+        647,
+        697,
+        717,
+        48701,
+        55501,
+        64601,
+        64602,
+        71501,
+        72081,
+        72141,
+        72481,
+        73061,
+        73821,
+        73831,
+        73841,
+        74451
+      ],
+      "requiredBodies": [
+        208,
+        214,
+        244,
+        245,
+        248,
+        250,
+        289,
+        306,
+        382,
+        383,
+        445,
+        483,
+        484,
+        485,
+        486,
+        494,
+        555,
+        589,
+        643,
+        644,
+        647,
+        697,
+        717,
+        48701,
+        64601,
+        64602,
+        71501,
+        73821,
+        73831,
+        73841
+      ],
+      "dailyIds": 30,
+      "comboCount": 10,
+      "distinctDayLists": 1,
+      "meanTrainEq": 94030.116977375,
+      "minTrainEq": 94030.116977375,
+      "maxTrainEq": 94030.116977375,
+      "minWaves": 5,
+      "maxWaves": 7,
+      "holdout": {
+        "runs": 32,
+        "scenarioCount": 480,
+        "meanEq": 91097.88,
+        "ci95": [
+          90048.47,
+          92147.29
+        ],
+        "meanWallMin": 905.71,
+        "minWallMin": 675.78,
+        "maxWallMin": 1130.83,
+        "atOrOver24h": 0,
+        "maxOperatedMin": 1176,
+        "operatedAtOrOver24h": 0,
+        "meanFloor": 356.1,
+        "maxSingleMin": 224.05,
+        "independentEnvelopeMin": 1339,
+        "triggered23h": 1,
+        "triggered24h": 0,
+        "protectedMeanEq23h": 91097.88,
+        "protectedMeanEq24h": 91097.88
+      },
+      "deadlines": {
+        "720": {
+          "scenarios": 480,
+          "daysWithEmergency": 480,
+          "emergencyTrips": 3523,
+          "meanEq": 80541.81,
+          "ci95": [
+            80142.47,
+            80941.15
+          ],
+          "maxModelElapsedMin": 705,
+          "meanLoss": 10556.07
+        },
+        "840": {
+          "scenarios": 480,
+          "daysWithEmergency": 402,
+          "emergencyTrips": 2433,
+          "meanEq": 85813.89,
+          "ci95": [
+            85194.33,
+            86433.45
+          ],
+          "maxModelElapsedMin": 825,
+          "meanLoss": 5283.99
+        },
+        "960": {
+          "scenarios": 480,
+          "daysWithEmergency": 294,
+          "emergencyTrips": 1577,
+          "meanEq": 88914.44,
+          "ci95": [
+            88116.19,
+            89712.68
+          ],
+          "maxModelElapsedMin": 945,
+          "meanLoss": 2183.44
+        },
+        "1080": {
+          "scenarios": 480,
+          "daysWithEmergency": 254,
+          "emergencyTrips": 727,
+          "meanEq": 90571.32,
+          "ci95": [
+            89589.56,
+            91553.08
+          ],
+          "maxModelElapsedMin": 1065,
+          "meanLoss": 526.56
+        },
+        "1200": {
+          "scenarios": 480,
+          "daysWithEmergency": 103,
+          "emergencyTrips": 127,
+          "meanEq": 91038.99,
+          "ci95": [
+            89998.28,
+            92079.7
+          ],
+          "maxModelElapsedMin": 1153,
+          "meanLoss": 58.89
+        },
+        "1380": {
+          "scenarios": 480,
+          "daysWithEmergency": 1,
+          "emergencyTrips": 1,
+          "meanEq": 91097.88,
+          "ci95": [
+            90048.47,
+            92147.29
+          ],
+          "maxModelElapsedMin": 1176,
+          "meanLoss": 0
+        },
+        "1440": {
+          "scenarios": 480,
+          "daysWithEmergency": 0,
+          "emergencyTrips": 0,
+          "meanEq": 91097.88,
+          "ci95": [
+            90048.47,
+            92147.29
+          ],
+          "maxModelElapsedMin": 1176,
+          "meanLoss": 0
+        }
+      },
+      "realizedDiagnostic": {
+        "meanRolledEq": 89365.48,
+        "ci95": [
+          83546.05,
+          95184.91
+        ]
+      },
+      "legacy142": {
+        "meanEq": 88896.1,
+        "meanWallMin": 828.14,
+        "meanFloor": 351.3
+      }
+    }
+  },
+  "comparisons": {
+    "v4-revenue vs v4-short": {
+      "pairs": 32,
+      "meanDelta": 802.06,
+      "ci95": [
+        191.17,
+        1412.94
+      ],
+      "meanWallDelta": 189.02,
+      "wallCi95": [
+        177.92,
+        200.13
+      ],
+      "floorDelta": 1.775,
+      "wins": 21,
+      "ties": 0,
+      "losses": 11
+    },
+    "v4-revenue vs v3-revenue": {
+      "pairs": 32,
+      "meanDelta": 374.09,
+      "ci95": [
+        -28.99,
+        777.17
+      ],
+      "meanWallDelta": 10,
+      "wallCi95": [
+        3.35,
+        16.65
+      ],
+      "floorDelta": 0.753,
+      "wins": 20,
+      "ties": 1,
+      "losses": 11
+    },
+    "v4-revenue vs v3-revenue-legacy142": {
+      "pairs": 32,
+      "meanDelta": 1251.46,
+      "ci95": [
+        790.89,
+        1712.03
+      ],
+      "meanWallDelta": 40.49,
+      "wallCi95": [
+        31.43,
+        49.56
+      ],
+      "floorDelta": 2.831,
+      "wins": 27,
+      "ties": 0,
+      "losses": 5
+    },
+    "v3-revenue vs v3-revenue-legacy142": {
+      "pairs": 32,
+      "meanDelta": 877.37,
+      "ci95": [
+        660.26,
+        1094.47
+      ],
+      "meanWallDelta": 30.5,
+      "wallCi95": [
+        24.83,
+        36.16
+      ],
+      "floorDelta": 2.078,
+      "wins": 31,
+      "ties": 1,
+      "losses": 0
+    },
+    "v4-short vs v3-short": {
+      "pairs": 32,
+      "meanDelta": 374.09,
+      "ci95": [
+        -28.99,
+        777.17
+      ],
+      "meanWallDelta": 8.16,
+      "wallCi95": [
+        2.66,
+        13.66
+      ],
+      "floorDelta": 0.753,
+      "wins": 20,
+      "ties": 1,
+      "losses": 11
+    },
+    "v4-short vs v3-short-legacy142": {
+      "pairs": 32,
+      "meanDelta": 1316.71,
+      "ci95": [
+        916.02,
+        1717.41
+      ],
+      "meanWallDelta": 36.49,
+      "wallCi95": [
+        28,
+        44.98
+      ],
+      "floorDelta": 2.834,
+      "wins": 28,
+      "ties": 0,
+      "losses": 4
+    },
+    "v3-short vs v3-short-legacy142": {
+      "pairs": 32,
+      "meanDelta": 942.62,
+      "ci95": [
+        694.91,
+        1190.33
+      ],
+      "meanWallDelta": 28.33,
+      "wallCi95": [
+        21.41,
+        35.25
+      ],
+      "floorDelta": 2.081,
+      "wins": 30,
+      "ties": 2,
+      "losses": 0
+    },
+    "opening-revenue vs v4-revenue": {
+      "pairs": 32,
+      "meanDelta": 168.96,
+      "ci95": [
+        -32.95,
+        370.87
+      ],
+      "meanWallDelta": 22.29,
+      "wallCi95": [
+        16.55,
+        28.03
+      ],
+      "floorDelta": 0.337,
+      "wins": 20,
+      "ties": 1,
+      "losses": 11
+    },
+    "staggered vs v4-revenue": {
+      "pairs": 32,
+      "meanDelta": 422.4,
+      "ci95": [
+        -82.38,
+        927.17
+      ],
+      "meanWallDelta": 165.87,
+      "wallCi95": [
+        151.54,
+        180.19
+      ],
+      "floorDelta": 0.844,
+      "wins": 20,
+      "ties": 1,
+      "losses": 11
+    }
+  },
+  "series": {
+    "v4-revenue": {
+      "eq": [
+        87134.30274199999,
+        85439.44258599999,
+        90367.377782,
+        92169.19580999998,
+        92922.08986499999,
+        89052.75619200003,
+        86448.35670899999,
+        96560.24717100004,
+        89920.19119299998,
+        95782.509416,
+        89003.06879399998,
+        94187.02405699996,
+        93451.39062600001,
+        87613.91610100002,
+        91103.01121399997,
+        95352.58345100003,
+        87208.83383799998,
+        91980.12376499998,
+        88878.850296,
+        91905.59266799998,
+        92648.80917300003,
+        92442.47650300004,
+        91078.16751300001,
+        91152.69861100001,
+        83520.989133,
+        88399.23693199999,
+        90011.98291500004,
+        84736.23592700002,
+        94360.92995300003,
+        92715.757196,
+        91624.7289,
+        92442.47650499998
+      ],
+      "wall": [
+        696.5808888888888,
+        656.7991111111112,
+        751.4640000000002,
+        736.428,
+        782.4351111111113,
+        716.0284444444444,
+        725.7911111111111,
+        792.452888888889,
+        720.2875555555554,
+        792.4248888888891,
+        700.3671111111111,
+        803.1302222222222,
+        769.7137777777776,
+        695.2493333333332,
+        707.4573333333332,
+        800.1062222222222,
+        705.4164444444446,
+        754.3853333333334,
+        730.632,
+        745.3133333333333,
+        760.5857777777779,
+        737.3364444444443,
+        760.3462222222222,
+        707.1648888888889,
+        667.688,
+        725.7848888888889,
+        738.5808888888889,
+        692.0106666666668,
+        795.9653333333333,
+        795.280888888889,
+        748.7728888888888,
+        763.0684444444445
+      ],
+      "rolled": [
+        69833.0568,
+        89699.2992,
+        77588.76160000001,
+        81621.08959999999,
+        74854.4144,
+        70536.40559999997,
+        79221.554,
+        103670.89119999997,
+        131846.71879999994,
+        82273.0656,
+        78226.6328,
+        103055.2888,
+        127712.6328,
+        103940.41639999999,
+        82078.45999999998,
+        99019.22680000003,
+        89335.3184,
+        97072.58119999997,
+        118889.686,
+        75561.62280000001,
+        70475.28520000001,
+        98122.90479999997,
+        91124.26640000001,
+        85734.54319999999,
+        94831.02719999998,
+        92258.5212,
+        81915.37800000001,
+        60946.26199999999,
+        105501.12479999996,
+        68832.00760000001,
+        88920.422,
+        96044.41760000003
+      ],
+      "meanFloor": [
+        347.6000000000001,
+        344.1000000000001,
+        354.8000000000001,
+        357.8999999999999,
+        360.1000000000001,
+        352,
+        346.5,
+        368.1000000000001,
+        353,
+        365.8000000000001,
+        351.8000000000001,
+        362.6999999999999,
+        361.3999999999999,
+        348.6999999999999,
+        356.1000000000001,
+        364.8999999999999,
+        347.8999999999999,
+        358.8000000000001,
+        351.3000000000001,
+        358.5,
+        359,
+        359,
+        356,
+        356.3000000000001,
+        339.69999999999993,
+        350.1999999999999,
+        354.1999999999999,
+        342.1000000000001,
+        363.3999999999999,
+        360.1000000000001,
+        358.1999999999999,
+        359
+      ]
+    },
+    "v4-revenue-legacy142": {
+      "eq": [
+        86530.47088199997,
+        84860.45442499997,
+        88978.22509399996,
+        91714.426146,
+        90573.71044999997,
+        88192.904264,
+        85315.22408699998,
+        95253.20865299998,
+        89415.734131,
+        93831.629191,
+        88548.29912999997,
+        92144.35210900001,
+        91813.80094300001,
+        87059.77164099997,
+        89987.139218,
+        92723.34027000002,
+        86729.22047600002,
+        91681.99937300004,
+        88168.06056499996,
+        90193.47188599997,
+        91383.87498000001,
+        91582.62457500001,
+        90424.64825499996,
+        90772.46004600005,
+        83272.55213900002,
+        86885.865746,
+        89358.46365600002,
+        84256.62256500001,
+        93103.57883500004,
+        90648.24154899998,
+        90541.28367800002,
+        91334.187582
+      ],
+      "wall": [
+        673.800888888889,
+        631.3844444444444,
+        706.5066666666667,
+        721.6604444444444,
+        701.6657777777777,
+        687.6884444444445,
+        676.6377777777777,
+        739.4035555555555,
+        702.6795555555558,
+        732.5959999999999,
+        684.5337777777776,
+        740.0364444444443,
+        720.2871111111111,
+        673.3493333333332,
+        675.7848888888888,
+        734.4275555555556,
+        685.2017777777779,
+        737.5315555555554,
+        713.2653333333333,
+        694.0333333333333,
+        713.1351111111113,
+        712.803111111111,
+        724.5355555555556,
+        696.3782222222221,
+        649.7546666666665,
+        693.9026666666666,
+        710.0075555555554,
+        673.1506666666666,
+        738.3279999999999,
+        710.5333333333334,
+        703.6395555555554,
+        715.2684444444446
+      ],
+      "meanFloor": [
+        346,
+        342.6000000000001,
+        351.6999999999999,
+        356.8999999999999,
+        354.8000000000001,
+        350.1999999999999,
+        343.6000000000001,
+        364.5,
+        351.8000000000001,
+        362.1000000000001,
+        350.8000000000001,
+        357.8000000000001,
+        357.3000000000001,
+        347.3000000000001,
+        354.1000000000001,
+        359.3000000000001,
+        346.8000000000001,
+        357.6000000000001,
+        350.1000000000001,
+        354.1000000000001,
+        356.3999999999999,
+        357.1999999999999,
+        354.1999999999999,
+        355.6000000000001,
+        338.69999999999993,
+        346.6000000000001,
+        352.3999999999999,
+        341,
+        360,
+        355.1000000000001,
+        355.5,
+        356.1999999999999
+      ]
+    },
+    "v4-short": {
+      "eq": [
+        87539.38500600003,
+        84405.68476299997,
+        85769.993752,
+        90449.49195399998,
+        91177.54230999995,
+        87258.52123799999,
+        88448.92433200001,
+        95849.45744100002,
+        88431.66370499997,
+        95857.04051299999,
+        87738.13460099998,
+        90118.94078799996,
+        93632.879597,
+        87514.54130399997,
+        90118.94078799998,
+        93352.015829,
+        83694.89502899999,
+        90615.81477600003,
+        89077.59989099999,
+        91450.82300399998,
+        92723.34027200003,
+        95171.094481,
+        87514.54130499998,
+        92922.08986499999,
+        84231.77886399999,
+        88349.549534,
+        88672.51762600003,
+        85745.15005099999,
+        92194.039508,
+        91425.97930400002,
+        92385.20603,
+        92111.92533799999
+      ],
+      "wall": [
+        517.2377777777778,
+        525.5631111111111,
+        507.1671111111111,
+        536.2653333333334,
+        584.0675555555556,
+        514.3319999999999,
+        543.9653333333333,
+        605.839111111111,
+        510.436888888889,
+        587.3528888888887,
+        509.09599999999983,
+        584.048888888889,
+        588.5382222222223,
+        528.8111111111109,
+        520.4639999999999,
+        607.6373333333333,
+        498.89777777777766,
+        550.0475555555555,
+        541.3955555555556,
+        561.6519999999999,
+        573.4897777777776,
+        607.596888888889,
+        501.8875555555555,
+        578.7693333333334,
+        523.3044444444444,
+        534.3115555555556,
+        522.3835555555556,
+        538.2719999999999,
+        563.6555555555555,
+        628.3355555555555,
+        584.727111111111,
+        546.7528888888888
+      ],
+      "rolled": [
+        76655.882,
+        88939.5964,
+        78403.6064,
+        74294.436,
+        71853.17720000002,
+        68214.95079999999,
+        83038.3792,
+        92422.206,
+        125895.99200000003,
+        77550.82960000003,
+        78472.31799999998,
+        93483.73680000004,
+        125363.74640000002,
+        110613.50600000004,
+        78499.9464,
+        96637.75560000002,
+        78657.44720000002,
+        101024.84239999998,
+        109434.77120000006,
+        78640.61840000002,
+        77368.14639999998,
+        96304.55399999999,
+        91093.9024,
+        84613.822,
+        88187.1912,
+        102045.44799999995,
+        81594.72439999998,
+        64244.77359999998,
+        86770.28760000001,
+        70888.6908,
+        89041.482,
+        94670.11159999997
+      ],
+      "meanFloor": [
+        348.3999999999999,
+        341.6000000000001,
+        344.6000000000001,
+        354.3000000000001,
+        356.3999999999999,
+        348.1000000000001,
+        350.3999999999999,
+        366.8999999999999,
+        349.5,
+        366.1000000000001,
+        349.1999999999999,
+        353.8000000000001,
+        361.3000000000001,
+        348.3000000000001,
+        353.8000000000001,
+        361,
+        340.4,
+        355.8000000000001,
+        352.1000000000001,
+        357.5,
+        359.3000000000001,
+        365,
+        348.3000000000001,
+        360.1000000000001,
+        340.9,
+        350,
+        351.3000000000001,
+        344.5,
+        358,
+        357.3999999999999,
+        359.6000000000001,
+        358.5
+      ]
+    },
+    "v4-short-legacy142": {
+      "eq": [
+        87159.14644100002,
+        83975.75879799997,
+        85034.36032200001,
+        89969.87859100003,
+        89564.796327,
+        86398.66931000001,
+        86580.15828,
+        94087.64926000002,
+        88051.42513999996,
+        94129.75358400002,
+        87663.60350199998,
+        88374.393233,
+        90904.261617,
+        87390.322807,
+        89763.54592199999,
+        91078.16751400002,
+        83570.676532,
+        89987.139218,
+        87912.04049700002,
+        90292.846683,
+        91458.40607900002,
+        92996.62096300001,
+        87390.32280800001,
+        91276.91710800001,
+        83066.21946999998,
+        85827.26422400003,
+        87638.75980200004,
+        85240.69298899997,
+        90978.792715,
+        89408.15105600002,
+        91252.07340899996,
+        91103.01121299996
+      ],
+      "wall": [
+        507.66444444444437,
+        509.7137777777778,
+        483.3604444444444,
+        521.8351111111111,
+        527.9142222222222,
+        487.1186666666668,
+        506.76533333333316,
+        556.7808888888889,
+        498.34355555555555,
+        547.0195555555557,
+        503.9982222222222,
+        543.9111111111112,
+        515.8328888888888,
+        522.3462222222221,
+        514.0173333333333,
+        537.4355555555554,
+        489.2311111111111,
+        524.9773333333334,
+        524.0288888888889,
+        524.2733333333332,
+        535.7733333333334,
+        546.3960000000001,
+        494.7675555555555,
+        524.6226666666666,
+        481.9511111111111,
+        488.3213333333333,
+        496.8968888888889,
+        518.2453333333333,
+        522.4822222222223,
+        542.3853333333332,
+        537.5337777777779,
+        516.5062222222222
+      ],
+      "meanFloor": [
+        347.6999999999999,
+        340.69999999999993,
+        343.3000000000001,
+        353.1999999999999,
+        352.3999999999999,
+        346.3000000000001,
+        346.1999999999999,
+        362.3000000000001,
+        348.8000000000001,
+        363.3000000000001,
+        348.8999999999999,
+        350.1000000000001,
+        355.3000000000001,
+        347.8000000000001,
+        353.1999999999999,
+        356,
+        339.9,
+        354.1000000000001,
+        349.8999999999999,
+        354.5,
+        356.6999999999999,
+        360.3999999999999,
+        347.8000000000001,
+        356.8000000000001,
+        338.69999999999993,
+        344,
+        348.8000000000001,
+        343.3000000000001,
+        355.6000000000001,
+        352.6000000000001,
+        356.6999999999999,
+        356.1000000000001
+      ]
+    },
+    "opening-revenue": {
+      "eq": [
+        87064.74038359997,
+        85975.22870200001,
+        91409.1375748,
+        92804.3567236,
+        92416.11618819999,
+        89214.789098,
+        87004.01778459997,
+        96599.99708980002,
+        90697.51005259997,
+        94902.78252879999,
+        88698.87794159997,
+        93287.42221019998,
+        93653.17345079998,
+        87746.13656780003,
+        90636.78745599998,
+        95140.86314660002,
+        86583.61040399998,
+        92304.1895766,
+        88849.03785640001,
+        91905.59266799998,
+        92943.06254500001,
+        93391.76574860004,
+        91352.5459258,
+        92336.6163498,
+        84754.59427139998,
+        88693.49030439998,
+        90365.86116580003,
+        85635.8377734,
+        94383.83814179999,
+        92748.60286520001,
+        91290.7256088,
+        92230.7562002
+      ],
+      "wall": [
+        702.6226666666665,
+        716.2835555555556,
+        789.6373333333333,
+        774.4519999999999,
+        792.316,
+        733.911111111111,
+        744.1964444444445,
+        804.6795555555556,
+        739.7008888888888,
+        797.3902222222224,
+        711.4737777777777,
+        810.2391111111111,
+        817.3728888888887,
+        730.4048888888888,
+        724.9355555555555,
+        812.5662222222222,
+        712.8644444444445,
+        773.2822222222222,
+        739.0693333333332,
+        766.5528888888888,
+        778.5773333333333,
+        787.5062222222222,
+        784.7217777777777,
+        765.4391111111111,
+        695.271111111111,
+        766.5746666666666,
+        761.4475555555556,
+        715.5120000000001,
+        799.0640000000002,
+        813.5057777777779,
+        763.4666666666666,
+        763.1431111111111
+      ],
+      "rolled": [
+        67945.12192,
+        90786.84015999999,
+        81872.37824,
+        83183.88479999999,
+        76703.43424000002,
+        71158.56031999998,
+        78812.19095999999,
+        103914.33599999998,
+        131348.81319999995,
+        82523.91679999999,
+        82086.11696,
+        99426.20288,
+        127974.60176,
+        101158.31192,
+        80557.35183999999,
+        98727.46632000004,
+        87940.89216,
+        97953.53639999997,
+        116371.70264,
+        76011.44136000001,
+        71281.28520000001,
+        96838.97999999998,
+        91744.8776,
+        86106.57903999998,
+        96136.89616,
+        92266.72839999999,
+        79320.49016,
+        60998.863119999995,
+        106562.11583999997,
+        69507.35576,
+        83367.79944,
+        95735.04096000003
+      ],
+      "meanFloor": [
+        347.32,
+        345.26000000000005,
+        357.0000000000001,
+        359.46,
+        359.06000000000006,
+        352.32,
+        347.74,
+        368.26000000000005,
+        354.8,
+        363.9200000000001,
+        351.24,
+        360.73999999999995,
+        361.88,
+        348.89999999999986,
+        355.22,
+        364.38,
+        346.38,
+        359.44,
+        351.18000000000006,
+        358.5,
+        359.52000000000004,
+        361.15999999999997,
+        356.44,
+        358.74,
+        342.34,
+        350.71999999999997,
+        354.96,
+        344.06000000000006,
+        363.15999999999997,
+        359.90000000000003,
+        357.5199999999999,
+        358.47999999999996
+      ]
+    },
+    "opening-revenue-legacy142": {
+      "eq": [
+        86431.09608439998,
+        84374.35570819999,
+        89242.6660264,
+        91529.48505119998,
+        90219.83219999998,
+        88020.9338784,
+        85374.84896579999,
+        94777.04741579999,
+        89617.51695500001,
+        92789.8693986,
+        88346.51630519998,
+        91072.77987700001,
+        91155.73184020001,
+        86838.11385659999,
+        89825.10631199999,
+        92217.36659360002,
+        86216.3425488,
+        91123.30506780003,
+        87946.40278059998,
+        89961.87662199998,
+        91039.9342092,
+        91380.8417506,
+        90252.67786939998,
+        90825.18067440002,
+        83695.9927482,
+        86399.76702880001,
+        89338.58869680001,
+        84570.7508966,
+        92637.35507700003,
+        90194.988501,
+        89750.99410840002,
+        91069.74664920001
+      ],
+      "wall": [
+        676.4613333333333,
+        646.1062222222222,
+        714.9786666666666,
+        734.2737777777777,
+        717.8906666666667,
+        695.4911111111112,
+        680.0137777777777,
+        744.208,
+        704.0182222222224,
+        735.7293333333334,
+        697.8777777777776,
+        738.8039999999999,
+        728.7782222222223,
+        696.3128888888889,
+        701.1404444444444,
+        735.0906666666666,
+        694.8124444444444,
+        733.1195555555555,
+        718.5079999999999,
+        702.3782222222222,
+        710.7026666666667,
+        724.9968888888887,
+        738.1004444444444,
+        708.4097777777777,
+        651.447111111111,
+        705.8693333333333,
+        719.6902222222221,
+        677.1426666666666,
+        729.8906666666664,
+        712.5742222222221,
+        705.8799999999998,
+        718.3271111111112
+      ],
+      "meanFloor": [
+        345.6,
+        341.64000000000004,
+        352.09999999999985,
+        356.81999999999994,
+        354.04,
+        349.84,
+        343.84000000000003,
+        363.58,
+        352.28000000000003,
+        359.90000000000003,
+        350.32000000000005,
+        355.4800000000001,
+        355.9800000000001,
+        346.74,
+        353.78000000000003,
+        358.26000000000005,
+        345.40000000000015,
+        356.68000000000006,
+        349.54,
+        353.50000000000006,
+        355.68,
+        356.71999999999997,
+        353.84,
+        355.4800000000001,
+        339.73999999999995,
+        345.64000000000004,
+        352.31999999999994,
+        341.6,
+        359.12,
+        353.94,
+        353.97999999999996,
+        355.7999999999999
+      ]
+    },
+    "v3-revenue": {
+      "eq": [
+        84149.66469500003,
+        86803.75157599998,
+        91401.13560499997,
+        92094.66471299998,
+        92616.38239799999,
+        88978.22509300003,
+        86398.66931000001,
+        96560.24717100004,
+        89945.03489300002,
+        92922.089866,
+        89127.28729099997,
+        93508.66109999998,
+        93757.09809300001,
+        88118.373163,
+        88424.080634,
+        94517.57522400001,
+        87233.67753800002,
+        91550.19780099999,
+        88804.319198,
+        91351.44820700002,
+        91383.87498100002,
+        93856.47289100003,
+        89788.38962100001,
+        91731.68677100002,
+        84405.68476,
+        88118.373165,
+        89226.66208599998,
+        85489.12998400001,
+        94336.08625299997,
+        92186.45643500003,
+        90665.50217500002,
+        90193.47188799999
+      ],
+      "wall": [
+        679.4635555555556,
+        681.436,
+        761.8177777777778,
+        735.0684444444444,
+        758.7191111111111,
+        685.5613333333332,
+        699.1911111111111,
+        778.0204444444444,
+        706.695111111111,
+        762.685777777778,
+        732.0568888888889,
+        775.5657777777777,
+        763.3639999999998,
+        698.8644444444445,
+        688.9337777777777,
+        768.4911111111111,
+        710.724,
+        751.8964444444445,
+        729.7577777777777,
+        727.0853333333337,
+        722.2071111111111,
+        746.1284444444447,
+        752.524888888889,
+        711.5079999999999,
+        665.0715555555556,
+        723.9928888888887,
+        713.3062222222222,
+        709.8746666666667,
+        781.8502222222221,
+        747.4102222222224,
+        748.3031111111111,
+        737.5355555555558
+      ],
+      "rolled": [
+        68423.28080000004,
+        86259.5112,
+        77783.14959999998,
+        81615.08959999999,
+        73924.66359999999,
+        70532.40559999997,
+        79221.554,
+        103670.89119999997,
+        131846.71879999994,
+        80767.12679999998,
+        78262.52239999999,
+        102687.48879999996,
+        127716.6328,
+        102503.2404,
+        80778.672,
+        97640.45079999999,
+        89335.3184,
+        96525.39320000002,
+        118889.686,
+        75013.4348,
+        70169.75840000002,
+        105756.51679999995,
+        91104.26640000001,
+        86035.07000000004,
+        96026.41519999999,
+        92254.5212,
+        81358.18999999997,
+        63493.47399999996,
+        105501.12479999996,
+        68826.00760000001,
+        89290.98479999999,
+        94726.89079999996
+      ],
+      "meanFloor": [
+        341.3999999999999,
+        347.1000000000001,
+        357.3000000000001,
+        357.6000000000001,
+        359.6999999999999,
+        351.6999999999999,
+        346.3000000000001,
+        368.1000000000001,
+        353.1000000000001,
+        360.1000000000001,
+        352.3000000000001,
+        360.8000000000001,
+        361.8000000000001,
+        349.8999999999999,
+        350.3000000000001,
+        363.1999999999999,
+        348,
+        357.8999999999999,
+        351,
+        357.1000000000001,
+        356.3999999999999,
+        362.1999999999999,
+        353.3000000000001,
+        357.8000000000001,
+        341.6000000000001,
+        349.8999999999999,
+        352.6999999999999,
+        344.3000000000001,
+        363.3000000000001,
+        358.8000000000001,
+        356,
+        354.1000000000001
+      ]
+    },
+    "v3-revenue-legacy142": {
+      "eq": [
+        83545.83283500001,
+        85769.993752,
+        89606.900653,
+        91639.895049,
+        90268.00298299997,
+        88978.22509300003,
+        85844.524849,
+        95732.82201600003,
+        89820.81639600002,
+        91781.37416999998,
+        88217.74796400002,
+        91639.89504799999,
+        92549.43437399997,
+        87564.22870300003,
+        87589.072406,
+        91962.86314100001,
+        86754.06417599999,
+        91252.07340899998,
+        88093.52946699996,
+        90143.78448699998,
+        90474.33565400002,
+        92765.444595,
+        89134.87036300001,
+        91351.44820600002,
+        84157.24776599999,
+        87109.45904099997,
+        89152.13098699998,
+        84860.45442599998,
+        93078.73513499998,
+        91483.249777,
+        89582.05695299998,
+        89664.17112600003
+      ],
+      "wall": [
+        656.6835555555557,
+        639.0733333333334,
+        709.8062222222223,
+        720.4853333333333,
+        694.8635555555555,
+        684.4346666666668,
+        677.1044444444444,
+        740.6346666666667,
+        699.1751111111113,
+        727.7946666666664,
+        699.6502222222223,
+        724.5822222222222,
+        720.3177777777779,
+        676.9644444444444,
+        662.3248888888886,
+        710.2502222222222,
+        690.1706666666668,
+        735.3355555555555,
+        712.3911111111112,
+        683.3653333333334,
+        685.695111111111,
+        720.4595555555555,
+        718.5982222222224,
+        700.7213333333335,
+        647.1382222222221,
+        693.215111111111,
+        708.6728888888887,
+        680.9280000000001,
+        730.0391111111112,
+        712.436888888889,
+        703.1697777777779,
+        712.742222222222
+      ],
+      "meanFloor": [
+        339.80000000000007,
+        344.6000000000001,
+        353.3999999999999,
+        356.6000000000001,
+        354.3999999999999,
+        351.6999999999999,
+        344.8999999999999,
+        365.6000000000001,
+        352.6000000000001,
+        358,
+        350.3000000000001,
+        356.6000000000001,
+        358.6000000000001,
+        348.5,
+        348.6000000000001,
+        357.8999999999999,
+        346.8999999999999,
+        356.6999999999999,
+        349.8000000000001,
+        353.8999999999999,
+        354.3999999999999,
+        360.3000000000001,
+        351.5,
+        357.1000000000001,
+        340.6,
+        347.5,
+        352.3999999999999,
+        342.6000000000001,
+        359.8999999999999,
+        356.8000000000001,
+        353.3000000000001,
+        352.8000000000001
+      ]
+    },
+    "v3-short": {
+      "eq": [
+        84554.74695899998,
+        85769.99375299996,
+        86803.75157500003,
+        90374.96085699998,
+        90871.83484299995,
+        87183.99013899997,
+        88399.236933,
+        95849.45744100002,
+        88456.50740500003,
+        92996.620963,
+        87862.35309799995,
+        89440.57783100002,
+        93938.58706400005,
+        88018.99836599997,
+        87440.01020799998,
+        92517.00760199998,
+        83719.738729,
+        90185.88881199996,
+        89003.06879299997,
+        90896.678543,
+        91458.40608000003,
+        96585.09086899996,
+        86224.76341300001,
+        93501.07802499997,
+        85116.47449099997,
+        88068.685767,
+        87887.19679700001,
+        86498.04410800003,
+        92169.19580799996,
+        90896.678543,
+        91425.97930500002,
+        89862.92072099999
+      ],
+      "wall": [
+        501.3026666666666,
+        538.1475555555556,
+        518.472888888889,
+        537.2764444444445,
+        565.8644444444445,
+        485.9711111111111,
+        541.7035555555556,
+        599.7755555555556,
+        500.7302222222222,
+        556.4688888888888,
+        530.9857777777778,
+        556.6493333333332,
+        592.3711111111112,
+        520.1995555555555,
+        508.51733333333334,
+        589.396888888889,
+        502.4102222222221,
+        545.5706666666666,
+        537.2453333333334,
+        542.8920000000002,
+        542.7488888888888,
+        608.9471111111112,
+        504.4479999999999,
+        578.3804444444445,
+        520.688,
+        538.7946666666667,
+        515.4862222222223,
+        550.172,
+        552.244,
+        576.2213333333333,
+        574.4666666666666,
+        530.6342222222221
+      ],
+      "rolled": [
+        75246.106,
+        85499.8084,
+        78597.9944,
+        74288.436,
+        70923.4264,
+        68210.95079999999,
+        83038.3792,
+        92422.206,
+        125895.99200000003,
+        76044.89079999996,
+        78508.20760000001,
+        93115.93680000001,
+        125367.74640000002,
+        109176.33000000002,
+        77200.15840000004,
+        95258.97959999998,
+        78657.44720000002,
+        100477.65439999997,
+        109434.77120000006,
+        78092.43039999998,
+        77062.6196,
+        103938.16599999998,
+        91073.9024,
+        84914.3488,
+        89382.57920000002,
+        102041.44799999995,
+        81037.53640000001,
+        66791.9856,
+        86770.28760000001,
+        70882.6908,
+        89412.04480000002,
+        93352.5848
+      ],
+      "meanFloor": [
+        342.1999999999999,
+        344.6000000000001,
+        347.1000000000001,
+        354,
+        356,
+        347.8000000000001,
+        350.1999999999999,
+        366.8999999999999,
+        349.6000000000001,
+        360.3999999999999,
+        349.6999999999999,
+        351.8999999999999,
+        361.6999999999999,
+        349.5,
+        348,
+        359.3000000000001,
+        340.5,
+        354.8999999999999,
+        351.8000000000001,
+        356.1000000000001,
+        356.6999999999999,
+        368.1999999999999,
+        345.6000000000001,
+        361.6000000000001,
+        342.8000000000001,
+        349.6999999999999,
+        349.8000000000001,
+        346.6999999999999,
+        357.8999999999999,
+        356.1000000000001,
+        357.3999999999999,
+        353.6000000000001
+      ]
+    },
+    "v3-short-legacy142": {
+      "eq": [
+        84174.50839400003,
+        84885.29812499999,
+        85663.03588100002,
+        89895.34749400003,
+        89259.08886,
+        87183.99013899997,
+        87109.45904199997,
+        94567.26262299997,
+        88456.50740500003,
+        92079.498563,
+        87333.05233599998,
+        87869.93617199997,
+        91639.89504799999,
+        87894.77986899998,
+        87365.47910999999,
+        90317.69038500001,
+        83595.520232,
+        89557.21325400003,
+        87837.50939900002,
+        90243.15928400004,
+        90548.866753,
+        94179.440983,
+        86100.544916,
+        91855.90526799999,
+        83950.91509699999,
+        86050.85751900004,
+        87432.427133,
+        85844.52485,
+        90953.94901499998,
+        90243.15928400004,
+        90292.84668399999,
+        89432.99475699998
+      ],
+      "wall": [
+        491.72933333333344,
+        504.8622222222223,
+        491.05511111111105,
+        523.1519999999999,
+        514.9022222222221,
+        485.9711111111111,
+        510.2257777777777,
+        556.808888888889,
+        500.7302222222222,
+        538.1235555555558,
+        512.1817777777777,
+        522.7266666666667,
+        521.6577777777777,
+        513.6528888888887,
+        503.33066666666673,
+        520.3635555555555,
+        492.7435555555556,
+        521.0862222222223,
+        519.8786666666667,
+        521.1226666666666,
+        517.38,
+        546.6773333333334,
+        497.512,
+        528.0684444444444,
+        479.3346666666667,
+        494.9146666666667,
+        501.1973333333334,
+        520.0586666666666,
+        515.8386666666668,
+        540.4257777777776,
+        532.3648888888889,
+        518.5542222222224
+      ],
+      "meanFloor": [
+        341.5,
+        342.6999999999999,
+        345,
+        352.8999999999999,
+        352,
+        347.8000000000001,
+        347.5,
+        363.3999999999999,
+        349.6000000000001,
+        359.1999999999999,
+        348.3999999999999,
+        348.8999999999999,
+        356.6000000000001,
+        349,
+        347.6999999999999,
+        354.6000000000001,
+        340,
+        353.1999999999999,
+        349.6000000000001,
+        354.3000000000001,
+        354.6999999999999,
+        363.5,
+        345.1000000000001,
+        358.3000000000001,
+        340.6,
+        344.8999999999999,
+        348.8000000000001,
+        344.8999999999999,
+        355.5,
+        354.3000000000001,
+        354.5,
+        352.6999999999999
+      ]
+    },
+    "staggered": {
+      "eq": [
+        86960.39684600002,
+        86778.90787600001,
+        92971.77726399999,
+        93757.098094,
+        91657.15567300002,
+        89457.83845699999,
+        87837.50939800001,
+        96659.62196799998,
+        91863.48834199997,
+        93583.19219799999,
+        88242.59166299996,
+        91938.01943999997,
+        93955.84768799997,
+        87944.46726799998,
+        89937.451819,
+        94823.28269000001,
+        85645.77525299999,
+        92790.28829400001,
+        88804.319197,
+        91905.59266799998,
+        93384.44260299999,
+        94815.69961700003,
+        91764.11354500001,
+        94112.49295799996,
+        86605.00197899996,
+        89134.87036300001,
+        90896.67854200001,
+        86985.24054299996,
+        94418.20042499996,
+        92797.87136900003,
+        90789.72067199998,
+        91913.17574300004
+      ],
+      "wall": [
+        817.5377777777778,
+        906.5902222222222,
+        956.511111111111,
+        945.006222222222,
+        901.9048888888889,
+        859.1457777777778,
+        894.8426666666668,
+        945.3702222222222,
+        905.0377777777778,
+        911.1386666666668,
+        829.8048888888887,
+        928.2746666666668,
+        1004.9324444444447,
+        862.7919999999999,
+        843.8919999999999,
+        959.1057777777776,
+        817.7213333333332,
+        929.4413333333334,
+        875.8524444444445,
+        903.8088888888888,
+        928.8284444444445,
+        961.2742222222221,
+        931.2457777777778,
+        959.864888888889,
+        862.1760000000002,
+        941.860888888889,
+        906.356888888889,
+        843.8359999999999,
+        937.7666666666667,
+        942.9653333333333,
+        894.9422222222221,
+        872.9186666666667
+      ],
+      "rolled": [
+        65113.21959999998,
+        92418.1516,
+        88297.80319999998,
+        85528.07759999999,
+        79476.964,
+        72091.7924,
+        78198.14639999998,
+        104279.50319999998,
+        130601.95479999996,
+        82900.19359999997,
+        87875.34319999999,
+        93982.57400000001,
+        128367.55520000002,
+        96985.15519999998,
+        78275.68960000001,
+        98289.82560000003,
+        85849.25279999999,
+        99274.96919999999,
+        112594.72760000004,
+        76686.16920000002,
+        72490.28520000001,
+        94913.0928,
+        92675.79440000001,
+        86664.6328,
+        98095.6996,
+        92279.03919999998,
+        75428.1584,
+        61077.7648,
+        108153.60239999999,
+        70520.37800000001,
+        75038.86559999999,
+        95270.97600000001
+      ],
+      "meanFloor": [
+        346.8999999999999,
+        347,
+        360.3000000000001,
+        361.8000000000001,
+        357.5,
+        352.8000000000001,
+        349.6000000000001,
+        368.5,
+        357.5,
+        361.1000000000001,
+        350.3999999999999,
+        357.8000000000001,
+        362.6000000000001,
+        349.1999999999999,
+        353.8999999999999,
+        363.6000000000001,
+        344.1000000000001,
+        360.3999999999999,
+        351,
+        358.5,
+        360.3000000000001,
+        364.3999999999999,
+        357.1000000000001,
+        362.3999999999999,
+        346.3000000000001,
+        351.5,
+        356.1000000000001,
+        347,
+        362.8000000000001,
+        359.6000000000001,
+        356.5,
+        357.6999999999999
+      ]
+    },
+    "staggered-legacy142": {
+      "eq": [
+        86282.03388799999,
+        83645.20763300001,
+        89639.32742500001,
+        91252.07340899996,
+        89689.01482499998,
+        87762.9783,
+        85464.286284,
+        94062.80556,
+        89920.191191,
+        91227.22971000003,
+        88043.842068,
+        89465.421529,
+        90168.62818600002,
+        86505.62718000004,
+        89582.05695299998,
+        91458.40607900002,
+        85447.02565800001,
+        90285.26361000001,
+        87613.91610400003,
+        89614.48372599996,
+        90524.023053,
+        91078.16751400002,
+        89994.72229099998,
+        90904.261617,
+        84331.153662,
+        85670.61895300003,
+        89308.77625800001,
+        85041.94339399997,
+        91938.01944000002,
+        89515.10892900002,
+        88565.55975400003,
+        90673.08525
+      ],
+      "wall": [
+        786.3044444444444,
+        768.5368888888889,
+        833.9684444444446,
+        862.560888888889,
+        837.3995555555555,
+        805.605777777778,
+        809.1617777777776,
+        867.8168888888888,
+        841.0440000000002,
+        846.1960000000001,
+        819.7524444444444,
+        828.8653333333333,
+        855.6137777777778,
+        810.4937777777777,
+        832.9502222222222,
+        842.7706666666668,
+        802.9204444444445,
+        850.2106666666666,
+        846.9115555555557,
+        819.0048888888889,
+        831.5124444444444,
+        839.567111111111,
+        868.1844444444444,
+        833.4715555555556,
+        774.8079999999998,
+        841.3764444444446,
+        844.9639999999998,
+        776.2026666666666,
+        850.9333333333335,
+        819.6813333333334,
+        818.6755555555554,
+        832.9337777777778
+      ],
+      "meanFloor": [
+        345,
+        340.19999999999993,
+        352.6999999999999,
+        356.6999999999999,
+        352.8999999999999,
+        349.3000000000001,
+        344.1999999999999,
+        362.1999999999999,
+        353,
+        356.6000000000001,
+        349.6000000000001,
+        352,
+        354,
+        345.8999999999999,
+        353.3000000000001,
+        356.6999999999999,
+        343.3000000000001,
+        355.3000000000001,
+        348.6999999999999,
+        352.6000000000001,
+        354.6000000000001,
+        356,
+        353.3000000000001,
+        355.3000000000001,
+        341.30000000000007,
+        344.1999999999999,
+        352.1999999999999,
+        342.5,
+        357.8000000000001,
+        352.1999999999999,
+        351.6999999999999,
+        355.1999999999999
+      ]
+    }
+  }
+}

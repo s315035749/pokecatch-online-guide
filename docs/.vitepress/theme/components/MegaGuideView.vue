@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { withBase } from 'vitepress';
 import megaGuide from '../../data/mega-guide.json';
 import metaData from '../../data/meta.json';
 import { megaTab, syncMegaTabFromUrl, type MegaTabKey } from '../utils/pageContext';
 import { useLocale } from '../utils/i18n';
 import { getTypeTextColor } from '../utils/typeColor';
+import { pokemonSpriteUrl } from '../utils/sprite';
 import PokemonSlot from './PokemonSlot.vue';
 
 const { isEn, t, tf, typeName, localePath } = useLocale();
@@ -28,9 +29,10 @@ const currentToc = computed<TocItem[]>(() => {
   switch (activeTab.value) {
     case 'rules':
       return [
-        { id: 'sec-unlock', zh: '解锁进度', en: 'Unlock Flow' },
+        { id: 'sec-lookup', zh: '查进化来源', en: 'Find a form' },
+        { id: 'sec-unlock', zh: '解锁条件', en: 'Requirements' },
         { id: 'sec-lifecycle', zh: '进化 / 取回 / 放生', en: 'Evolve / Revert / Release' },
-        { id: 'sec-modes', zh: '14 玩法准入矩阵', en: '14-Mode Matrix' },
+        { id: 'sec-modes', zh: '玩法限制', en: 'Team limits' },
         { id: 'sec-dex', zh: '图鉴与异色加成', en: 'Dex & Shiny Bonus' },
         { id: 'sec-changelog', zh: 'v0.6.0–0.6.21 变更', en: 'v0.6.0–0.6.21 Notes' }
       ];
@@ -51,7 +53,7 @@ const currentToc = computed<TocItem[]>(() => {
       return [
         { id: 'sec-gem-sources', zh: '至尊宝石 2 大来源', en: '2 Supreme Gem Sources' },
         { id: 'sec-rank-table', zh: 'R1–R5 升阶与倍率', en: 'Rank 1–5 Scaling' },
-        { id: 'sec-form-diffs', zh: '50 形态变化速查', en: '50 Form Changes', badge: filteredForms.value.length }
+        { id: 'sec-form-diffs', zh: '形态变化', en: 'Form changes', badge: filteredForms.value.length }
       ];
     case 'collection':
       return [
@@ -65,9 +67,18 @@ const currentToc = computed<TocItem[]>(() => {
 });
 
 function scrollToSection(id: string) {
-  if (typeof document === 'undefined') return;
-  const el = document.getElementById(id);
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const target = document.getElementById(id);
+  if (!target) return;
+  if (target instanceof HTMLDetailsElement) target.open = true;
+  target.setAttribute('tabindex', '-1');
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: 'start' });
+}
+
+async function goTo(tab: MegaTabKey, id: string) {
+  activeTab.value = tab;
+  await nextTick();
+  scrollToSection(id);
 }
 
 function syncFromLocation() {
@@ -75,6 +86,8 @@ function syncFromLocation() {
   if (typeof window === 'undefined') return;
   const params = new URLSearchParams(window.location.search);
   const q = params.get('q');
+  if (q && activeTab.value === 'gems') formQuery.value = q;
+  if (q && activeTab.value === 'rules' && params.get('tab') === 'rules') lookupQuery.value = q;
   if (q) {
     stoneQuery.value = q;
     if (!params.get('tab')) activeTab.value = 'stones';
@@ -89,9 +102,9 @@ function syncFromLocation() {
 watch(activeTab, (tab) => {
   if (typeof window === 'undefined') return;
   const url = new URL(window.location.href);
-  if (tab === 'rules') url.searchParams.delete('tab');
+  if (tab === 'rules' && !url.searchParams.has('q') && !url.searchParams.has('cat')) url.searchParams.delete('tab');
   else url.searchParams.set('tab', tab);
-  window.history.replaceState(null, '', url.toString());
+  window.history.replaceState(window.history.state, '', url.toString());
 });
 
 onMounted(() => {
@@ -134,28 +147,28 @@ const UNLOCK_STEPS = [
     step: 1,
     titleZh: '抵达卡洛斯地区',
     titleEn: 'Reach Kalos',
-    descZh: '通关合众主线并启程卡洛斯，自动解除“收藏 › 超级石”锁定状态。',
+    descZh: '通关合众主线，前往卡洛斯后即可打开「收藏 › 超级石」。',
     descEn: 'Clear the Unova story and travel to Kalos to unlock Collection › Mega Stones.'
   },
   {
     step: 2,
     titleZh: '剧情必得 4 颗普通超级石',
-    titleEn: 'Claim 4 Story Normal Stones',
+    titleEn: 'Get four normal stones in the story',
     descZh: 'Ch.86 博士研究所选御三家、Ch.87 胜超级大嘴娃、Ch.90 胜可尔妮、Ch.96 胜超级班基拉斯。',
     descEn: 'Ch.86 Sycamore Lab starter, Ch.87 Mega Mawile, Ch.90 Korrina, and Ch.96 Mega Tyranitar.'
   },
   {
     step: 3,
-    titleZh: '联盟前分区限制',
-    titleEn: 'Pre-League Region Lock',
+    titleZh: '联盟前限制出身地区',
+    titleEn: 'Before the Kalos League',
     descZh: '通关卡洛斯联盟前，卡洛斯超级石仅用于卡洛斯侧宝可梦，已升阶个体可直接进化并保留等阶。',
     descEn: 'Until the Kalos League is cleared, Kalos Mega Stones only work on Kalos-side Pokémon (ranked Pokémon can Mega Evolve and keep their rank).'
   },
   {
     step: 4,
-    titleZh: '通关卡洛斯联盟全解禁',
-    titleEn: 'Post-League Full Unlock',
-    descZh: '解除跨区隔离，同时开放其余 80 槽超级石渠道、至尊晶洞 10% 掉石与周二传说超级团体战。',
+    titleZh: '通关卡洛斯联盟',
+    titleEn: 'Clear the Kalos League',
+    descZh: '解除跨区限制，开放其余 80 个超级石收集槽和周二传说超级团体战。至尊晶洞有 10% 的概率掉落超级石。',
     descEn: 'Lifts region separation and unlocks the remaining 80 stone slots, 10% Supreme Geode stone drops, and Tuesday Legendary Mega Raids.'
   }
 ];
@@ -390,12 +403,15 @@ const stoneCatCounts = computed<Record<StoneCategoryFilter, number>>(() => {
   return counts as Record<StoneCategoryFilter, number>;
 });
 
-const filteredStones = computed(() => {
-  const q = normalizeQuery(stoneQuery.value);
-  const chapterQuery = q.match(/^(?:ch\.?([0-9]+)|第([0-9]+)章)$/);
-  return megaGuide.stones.filter((s) => {
-    if (stoneCategory.value !== 'all' && !s.categories.includes(stoneCategory.value)) return false;
-    if (!q) return true;
+type Stone = typeof megaGuide.stones[number];
+type MegaForm = typeof megaGuide.forms[number];
+const stonesByForm = new Map(megaGuide.stones.map(s => [s.megaId, s] as const));
+const raidsByForm = new Map(megaGuide.legendRaids.map(r => [r.foeId, r] as const));
+const formsById = new Map(megaGuide.forms.map(f => [f.id, f] as const));
+
+function matchesStone(s: Stone, q: string) {
+    const chapterQuery = q.match(/^(?:ch\.?([0-9]+)|第([0-9]+)章)$/);
+    if (q === String(s.megaId) || q === `#${s.baseId}`) return true;
     const sources = [
       ...s.normalSourcesZh,
       ...s.normalSourcesEn,
@@ -424,7 +440,13 @@ const filteredStones = computed(() => {
       ].join(' ')
     );
     return hay.includes(q);
-  });
+}
+
+const filteredStones = computed(() => {
+  const q = normalizeQuery(stoneQuery.value);
+  return megaGuide.stones.filter(s =>
+    (stoneCategory.value === 'all' || s.categories.includes(stoneCategory.value)) && (!q || matchesStone(s, q))
+  );
 });
 
 // Group by primaryCategory when viewing "all" without search query, so the 42 stones form a clear hierarchy
@@ -523,9 +545,16 @@ const filteredForms = computed(() => {
     if (formFilter.value === 'type_changed' && !f.typeChanged) return false;
     if (formFilter.value === 'stat_drop' && !f.hasStatDrop) return false;
     if (formFilter.value === 'move_diff' && !f.hasMoveDiff) return false;
-    if (!q) return true;
+    return !q || matchesForm(f, q);
+  });
+});
+
+function matchesForm(f: MegaForm, q: string) {
+    if (q === String(f.id) || q === `#${f.baseId}`) return true;
+    const stone = stonesByForm.get(f.id);
     const hay = normalizeQuery(
       [
+        stone?.stoneZh, stone?.stoneEn, stone?.stoneFr,
         f.nameZh,
         f.nameEn,
         f.baseNameZh,
@@ -534,14 +563,51 @@ const filteredForms = computed(() => {
         f.rarityEn,
         f.rankGemZh,
         f.rankGemEn,
-        ...f.types.map((tp) => typeName(tp)),
+        ...f.types.flatMap(tp => [typeName(tp), typeMap[tp]?.zh, typeMap[tp]?.en, tp]),
         ...f.movesAdded.map((m) => `${m.zh} ${m.en}`),
         ...f.movesRemoved.map((m) => `${m.zh} ${m.en}`)
       ].join(' ')
     );
     return hay.includes(q);
+}
+
+const lookupQuery = ref('');
+const lookupResults = computed(() => {
+  const q = normalizeQuery(lookupQuery.value);
+  if (!q) return [];
+  return megaGuide.forms.flatMap(form => {
+    const stone = stonesByForm.get(form.id);
+    const raid = raidsByForm.get(form.id);
+    const raidMatch = raid && [raid.zoneZh, raid.zoneEn, raid.burstZh, raid.burstEn]
+      .some(text => normalizeQuery(text).includes(q));
+    if (!matchesForm(form, q) && !(stone && matchesStone(stone, q)) && !raidMatch) return [];
+    return [{ form, stone, raid }];
   });
 });
+
+function viewForm(id: number) {
+  const form = formsById.get(id);
+  if (!form) return;
+  formQuery.value = t(form.nameZh, form.nameEn);
+  formFilter.value = 'all';
+  goTo('gems', 'sec-form-diffs');
+}
+
+function viewSource(id: number) {
+  const stone = stonesByForm.get(id);
+  if (stone) {
+    stoneQuery.value = t(stone.stoneZh, stone.stoneEn);
+    stoneCategory.value = 'all';
+    goTo('stones', 'sec-stone-finder');
+  } else if (raidsByForm.has(id)) {
+    goTo('raids', `legend-${id}`);
+  }
+}
+
+function viewChapterRaid(id: number) {
+  chapterWeatherFilter.value = 'all';
+  goTo('raids', `chapter-raid-${id}`);
+}
 
 const STAT_HEADERS = [
   { zh: 'HP', en: 'HP' },
@@ -585,17 +651,15 @@ function fmtDiff(v: number): string {
       </button>
     </div>
 
-    <!-- 二级分区目录条（按当前标签动态显示内部小节，支持一键平滑跳转） -->
-    <nav class="mega-toc-bar" :aria-label="t('当前板块分级目录', 'Section Outline')">
-      <span class="mega-toc-label">{{ t('本区目录', 'Sections') }}</span>
+    <nav class="mega-toc-bar" :aria-label="t('本页目录', 'On this tab')">
+      <span class="mega-toc-label">{{ t('直达', 'Jump to') }}</span>
       <button
-        v-for="(item, idx) in currentToc"
+        v-for="item in currentToc"
         :key="item.id"
         type="button"
         class="mega-toc-btn"
         @click="scrollToSection(item.id)"
       >
-        <span class="mega-toc-idx">{{ idx + 1 }}</span>
         <span>{{ t(item.zh, item.en) }}</span>
         <span v-if="item.badge !== undefined" class="mega-toc-badge">{{ item.badge }}</span>
       </button>
@@ -605,41 +669,64 @@ function fmtDiff(v: number): string {
          Tab 1：规则总览
          ================================================================ -->
     <template v-if="activeTab === 'rules'">
-      <!-- 顶部全局 KPI 摘要 -->
-      <div class="pc-hero-banner mega-hero">
-        <div class="pc-kpi-row">
-          <div class="pc-kpi">
-            <div class="pc-kpi-label">{{ t('实装形态总数', 'Total Forms') }}</div>
-            <div class="pc-kpi-val">{{ megaGuide.counts.totalForms }}</div>
-          </div>
-          <div class="pc-kpi">
-            <div class="pc-kpi-label">{{ t('常规超级石收集槽', 'Mega Stone Slots') }}</div>
-            <div class="pc-kpi-val">{{ megaGuide.counts.stoneSlots }} <span class="pc-meta">({{ megaGuide.counts.regularMegas }}×2)</span></div>
-          </div>
-          <div class="pc-kpi">
-            <div class="pc-kpi-label">{{ t('周二传说超级团体战', 'Tuesday Legend Raids') }}</div>
-            <div class="pc-kpi-val">{{ megaGuide.counts.legendRaids }}</div>
-          </div>
-          <div class="pc-kpi">
-            <div class="pc-kpi-label">{{ t('至尊宝石属性池', 'Supreme Gem Types') }}</div>
-            <div class="pc-kpi-val">{{ megaGuide.mechanics.supremeGemTypes.length }}</div>
-          </div>
+      <section id="sec-lookup" class="mega-sec lookup">
+        <h2><label for="mega-lookup">{{ t('想获得哪种形态？', 'Which form do you want?') }}</label></h2>
+        <div class="lookup-search">
+          <input id="mega-lookup" v-model="lookupQuery" type="search" class="pc-input"
+            :placeholder="t('搜宝可梦、超级石、招式或章节，如 Ch.86', 'Search Pokémon, stone, move or chapter, e.g. Ch.86')" />
+          <span role="status">{{ lookupQuery.trim() ? tf('匹配 {n} / {total} 种形态', '{n} of {total} forms', { n: lookupResults.length, total: megaGuide.forms.length }) : tf('共 {n} 种形态', '{n} forms', { n: megaGuide.forms.length }) }}</span>
         </div>
-        <div class="mega-hero-actions">
-          <button type="button" class="pc-btn" @click="activeTab = 'stones'">
-            {{ t('查阅 84 槽超级石', 'Browse 84 Stones') }} →
-          </button>
-          <a class="pc-btn" :href="withBase(localePath('/guide/legendary-challenges?mode=mega-raid'))">
-            {{ t('查看传说团体战配队', 'Mega Raid Teams') }} →
-          </a>
+        <template v-if="lookupQuery.trim()">
+          <div v-if="!lookupResults.length" class="lookup-empty">
+            {{ t('没有匹配的形态。试试基础种名称或超级石名称。', 'No matching forms. Try a base species or Mega Stone name.') }}
+            <button type="button" class="jump" @click="lookupQuery = ''">{{ t('清空搜索', 'Clear search') }}</button>
+          </div>
+          <div v-else class="lookup-results">
+            <div v-for="{ form, stone, raid } in lookupResults" :key="form.id" class="lookup-entry">
+              <img :src="pokemonSpriteUrl(form.id)" width="64" height="64" alt="" loading="lazy" />
+              <div>
+                <strong>{{ t(form.nameZh, form.nameEn) }}</strong>
+                <div v-if="stone">{{ tf('{base} + 同色{stone}', '{base} + matching {stone}', { base: t(form.baseNameZh, form.baseNameEn), stone: t(stone.stoneZh, stone.stoneEn) }) }}</div>
+                <div v-else-if="raid">{{ tf('通关卡洛斯联盟并持有{base}，周二在{zone}挑战。', 'Clear the Kalos League and own {base}. Battle at {zone} on Tuesday.', { base: t(form.baseNameZh, form.baseNameEn), zone: t(raid.zoneZh, raid.zoneEn) }) }}</div>
+                <span class="pc-meta">{{ tf('升阶：{gem}', 'Rank up: {gem}', { gem: t(form.rankGemZh, form.rankGemEn) }) }}</span>
+              </div>
+              <div class="jump-row">
+                <button class="jump" type="button" @click="viewSource(form.id)">{{ stone ? t('查超级石来源', 'Find stone') : t('查团体战', 'Find raid') }}</button>
+                <button class="jump" type="button" @click="viewForm(form.id)">{{ t('看形态变化', 'Compare form') }}</button>
+              </div>
+            </div>
+          </div>
+        </template>
+        <template v-else>
+          <div class="lookup-entry">
+            <img :src="pokemonSpriteUrl(megaGuide.stones[0].megaId)" width="64" height="64" alt="" />
+            <div>
+              <strong>{{ tf('{n} 种形态需要超级石', '{n} forms need a Mega Stone', { n: megaGuide.counts.regularMegas }) }}</strong>
+              <div>{{ tf('抵达卡洛斯后，用与基础种同色的超级石进化。普通石和异色石共占 {n} 个收集槽。', 'Reach Kalos and match the stone to the base Pokémon’s color. Normal and shiny stones fill {n} collection slots.', { n: megaGuide.counts.stoneSlots }) }}</div>
+            </div>
+            <button type="button" class="jump" @click="goTo('stones', 'sec-stone-finder')">{{ t('查超级石来源', 'Find a stone') }} →</button>
+          </div>
+          <div class="lookup-entry">
+            <img :src="pokemonSpriteUrl(megaGuide.legendRaids[0].foeId)" width="64" height="64" alt="" />
+            <div>
+              <strong>{{ tf('{n} 种形态从周二团体战直接获得', 'Get {n} forms directly from Tuesday raids', { n: megaGuide.counts.legendRaids }) }}</strong>
+              <div>{{ t('通关卡洛斯联盟并持有对应基础种。首次通过 I 阶可获得普通 Lv.100 形态，无需超级石。', 'Clear the Kalos League and own the base species. Tier I awards the normal Lv.100 form, no stone needed.') }}</div>
+            </div>
+            <button type="button" class="jump" @click="goTo('raids', 'sec-legend-raids')">{{ t('查周二轮换', 'Check rotation') }} →</button>
+          </div>
+        </template>
+        <div class="jump-row">
+          <button class="jump" type="button" @click="goTo('gems', 'sec-form-diffs')">{{ t('比较形态', 'Compare forms') }}</button>
+          <button class="jump" type="button" @click="goTo('gems', 'sec-rank-table')">{{ t('查升阶消耗', 'Rank costs') }}</button>
+          <a class="jump" :href="withBase(localePath('/guide/legendary-challenges?mode=mega-raid'))">{{ t('查看传说团体战配队', 'Legendary raid teams') }}</a>
         </div>
-      </div>
+      </section>
 
       <!-- 1.1 解锁进度 -->
       <section id="sec-unlock" class="pc-panel mega-sec">
         <div class="pc-section-title">
-          <span>{{ t('1. 解锁进度阶梯', '1. Unlock Progression') }}</span>
-          <span class="pc-meta">{{ tf('当前口径：v{v}', 'Version v{v}', { v: megaGuide.gameVersion }) }}</span>
+          <span>{{ t('什么时候能用超级石？', 'When can you use Mega Stones?') }}</span>
+          <span class="pc-meta">v{{ megaGuide.gameVersion }}</span>
         </div>
         <div class="mega-steps-grid">
           <div v-for="s in UNLOCK_STEPS" :key="s.step" class="mega-step-card">
@@ -655,12 +742,12 @@ function fmtDiff(v: number): string {
       <!-- 1.2 进化 / 取回 / 放生 -->
       <section id="sec-lifecycle" class="pc-panel mega-sec">
         <div class="pc-section-title">
-          <span>{{ t('2. 超级进化、取回超级石与放生规则', '2. Mega Evolve, Take Back Stone & Release') }}</span>
+          <span>{{ t('为什么不能进化或取回超级石？', 'What blocks evolution or stone recovery?') }}</span>
         </div>
 
         <div class="mega-alert ok">
-          <strong>{{ t('说明（v0.6.2 双向保阶与稀有度拆轨）：', 'Note (v0.6.2 Rank Preservation & Rarity Split): ') }}</strong>
-          <span>{{ t('已升阶宝可梦可直接超级进化并保留等阶；非传说 Mega 升阶后也可“取回超级石”并保留等阶。42 只非传说 Mega 按各自稀有度（罕见／稀有）用常规宝石升阶；仅 8 只传说／原始 Mega 为“至尊”并用至尊宝石。', 'Ranked Pokémon can now Mega Evolve directly and keep their rank, and ranked non-legendary Megas can still "Take back the Mega Stone" while keeping their rank. All 42 non-legendary Megas use regular Uncommon/Rare Gems; only the 8 Legendary/Primal Megas belong to Supreme rarity and use Supreme Gems.') }}</span>
+          <strong>{{ t('进化和取回都保留等阶。', 'Evolution and stone recovery keep your rank. ') }}</strong>
+          <span>{{ t('42 种超级石形态按稀有度使用罕见或稀有宝石。只有 8 种传说或原始形态需要至尊宝石。', 'The 42 stone forms use Uncommon or Rare Gems. Only the 8 Legendary or Primal forms need Supreme Gems.') }}</span>
         </div>
 
         <div class="mega-tri-grid">
@@ -708,7 +795,7 @@ function fmtDiff(v: number): string {
       <!-- 1.3 全 14 玩法准入矩阵 -->
       <section id="sec-modes" class="pc-panel mega-sec">
         <div class="pc-section-title">
-          <span>{{ t('3. 全 14 种玩法 Mega 准入与限制矩阵', '3. 14-Mode Eligibility & Team Limit Matrix') }}</span>
+          <span>{{ t('各玩法能带几只 Mega？', 'How many Megas can you bring?') }}</span>
           <span class="pc-meta">{{ t('8 只传说／原始 Mega 同步占用精英模式的 1 传说席位', 'The 8 Legendary/Primal Megas also use the 1-Legendary slot in Elite modes') }}</span>
         </div>
 
@@ -742,7 +829,7 @@ function fmtDiff(v: number): string {
       <div class="mega-dual-grid">
         <section id="sec-dex" class="pc-panel mega-sec">
           <div class="pc-section-title">
-            <span>{{ t('4. 图鉴分母与异色图鉴加成', '4. Pokédex & Shiny Dex Bonus') }}</span>
+            <span>{{ t('异色 Mega 怎么计入图鉴？', 'How do Shiny Megas count toward the Pokédex?') }}</span>
           </div>
           <ul class="mega-list">
             <li>
@@ -764,10 +851,8 @@ function fmtDiff(v: number): string {
           </ul>
         </section>
 
-        <section id="sec-changelog" class="pc-panel mega-sec">
-          <div class="pc-section-title">
-            <span>{{ t('5. v0.6.0 → v0.6.21 核心变动核实', '5. v0.6.0 → v0.6.21 Key Changes') }}</span>
-          </div>
+        <details id="sec-changelog" class="mega-sec guide-notes">
+          <summary>{{ t('查看 v0.6.0 至 v0.6.21 的变化', 'See changes from v0.6.0 to v0.6.21') }}</summary>
           <ul class="mega-list">
             <li>
               <span class="pc-badge pc-badge-neutral">v0.6.0</span>
@@ -790,7 +875,7 @@ function fmtDiff(v: number): string {
               {{ t('异色 Mega 战斗加成与图鉴排布改归基础种原地区（紧随基础种之后）。章节天气超级团体战支持离线推进，天气结束后剩余时间回原章节继续。地下柜台暂撤至尊宝石；修复远征带阶 Mega 归零。差不多娃娃单独配百变怪恢复产自己蛋，仅同屋有其他亲代时照看孵蛋。9 只基础种升档，与对应 Mega 稀有度统一。', 'Shiny Mega combat bonus and Pokédex placement now follow the base species’ region (listed right after their base form). Chapter weather Mega Raids progress offline and resume the origin chapter after weather ends. Removed Supreme Gems from the Underground Counter and fixed ranked Megas resetting in expeditions. Audino alone with Ditto lays its own eggs again (watches over births only with another parent). Raised 9 base species to match their Megas’ rarities.') }}
             </li>
           </ul>
-        </section>
+        </details>
       </div>
     </template>
 
@@ -799,6 +884,10 @@ function fmtDiff(v: number): string {
          ================================================================ -->
     <template v-else-if="activeTab === 'stones'">
       <section id="sec-stone-finder" class="pc-panel mega-sec">
+        <div class="pc-section-title">
+          <span>{{ t('在哪里获得超级石？', 'Where can you find a Mega Stone?') }}</span>
+          <span class="pc-meta" role="status">{{ tf('匹配 {n} / {total} 种', '{n} of {total} stones', { n: filteredStones.length, total: megaGuide.stones.length }) }}</span>
+        </div>
         <div class="pc-controls mega-stone-controls">
           <input
             v-model="stoneQuery"
@@ -807,7 +896,7 @@ function fmtDiff(v: number): string {
             :placeholder="t('搜章节号、地点、宝可梦、石名或谜面…', 'Search by chapter (Ch.53), location, Pokémon, stone, or hint…')"
             :aria-label="t('搜索超级石', 'Search Mega Stones')"
           />
-          <button type="button" class="pc-btn" @click="showHints = !showHints">
+          <button type="button" class="pc-btn" :aria-pressed="showHints" @click="showHints = !showHints">
             {{ showHints ? t('隐藏谜面', 'Hide Hints') : t('显示谜面', 'Show Hints') }}
           </button>
           <button
@@ -828,6 +917,7 @@ function fmtDiff(v: number): string {
             type="button"
             class="pc-chip"
             :class="{ active: stoneCategory === c.key }"
+            :aria-pressed="stoneCategory === c.key"
             @click="stoneCategory = c.key"
           >
             <span>{{ t(c.zh, c.en) }}</span>
@@ -836,7 +926,7 @@ function fmtDiff(v: number): string {
         </div>
 
         <details class="pc-details" style="margin-top: 12px;">
-          <summary>{{ t('双色分流规则说明（普通石 vs 异色石）', 'Normal vs. Shiny Stone Distribution Rules') }}</summary>
+          <summary>{{ t('普通石和异色石怎么掉落？', 'How do normal and shiny stones drop?') }}</summary>
           <ul class="mega-list" style="margin-top: 6px;">
             <li>
               <strong>{{ t('缺色 90 / 10 补齐（野怪、带队拾取、推币机、至尊晶洞）：', '90 / 10 Missing-Color Fill (Wild, Spots, Coin Pusher, Supreme Geodes): ') }}</strong>
@@ -855,11 +945,8 @@ function fmtDiff(v: number): string {
       </section>
 
       <!-- 多石同图连刷速查（全 102 章自动核算可同时刷取 2–3 种超级石的最优章节） -->
-      <section id="sec-multi-farm" class="pc-panel mega-sec">
-        <div class="pc-section-title">
-          <span>{{ t('多石同图连刷推荐（一章同时刷 2–3 种超级石）', 'Multi-Stone Farming Routes (2–3 Stones per Chapter)') }}</span>
-          <span class="pc-meta">{{ t('最高单轮同刷 3 石 · 均需通关卡洛斯联盟', 'Up to 3 stones/loop · Post-Kalos League') }}</span>
-        </div>
+      <details id="sec-multi-farm" class="mega-sec guide-notes">
+        <summary>{{ t('通关卡洛斯联盟后，哪些章节能同时刷 2 至 3 种超级石？', 'Which chapters offer 2 or 3 stones per loop after the Kalos League?') }}</summary>
 
         <div class="pc-table-wrap">
           <table class="pc-table mega-multi-table">
@@ -959,7 +1046,7 @@ function fmtDiff(v: number): string {
             {{ t('夜雾同时携带恰雷姆与诅咒娃娃时，系统先判恰雷姆进化石；待其出点等待拾取或双色集齐后，才会轮到诅咒娃娃进化石。', 'On Foggy Nights with Medicham and Banette, Medichamite rolls first; Banettite rolls once Medichamite is waiting on the ground or both colors are owned.') }}
           </li>
         </ul>
-      </section>
+      </details>
 
       <section id="sec-stone-list" class="mega-sec">
         <div v-if="!groupedStones.length" class="pc-empty">
@@ -1033,6 +1120,13 @@ function fmtDiff(v: number): string {
                 </ul>
               </div>
 
+              <div class="jump-row">
+                <button class="jump" type="button" @click="viewForm(s.megaId)">{{ t('看形态变化', 'Compare form') }}</button>
+                <button v-if="s.categories.includes('chapter_raid')" class="jump" type="button" @click="viewChapterRaid(s.megaId)">{{ t('查开战条件', 'Raid conditions') }}</button>
+                <button v-if="s.categories.includes('geode')" class="jump" type="button" @click="goTo('raids', 'sec-geode-shop')">{{ t('查晶洞掉落', 'Geode drops') }}</button>
+                <button v-if="s.categories.includes('casino')" class="jump" type="button" @click="goTo('raids', 'sec-coin-pusher')">{{ t('查推币机奖励', 'Coin pusher rewards') }}</button>
+                <button class="jump" type="button" @click="goTo('rules', 'sec-lifecycle')">{{ t('查进化条件', 'Evolution requirements') }}</button>
+              </div>
               <div v-if="showHints" class="msc-hint">
                 <span class="msc-hint-label">{{ t('石盒谜面', 'Case Hint') }}</span>
                 <span>{{ isEn ? s.hintEn : s.hintZh }}</span>
@@ -1050,7 +1144,7 @@ function fmtDiff(v: number): string {
       <!-- 3.1 周二传说超级团体战 -->
       <section id="sec-legend-raids" class="pc-panel mega-sec">
         <div class="pc-section-title">
-          <span>{{ t('1. 周二传说超级团体战（8 只直获形态）', '1. Tuesday Legendary Mega Raids (8 Forms)') }}</span>
+          <span>{{ t('周二能直接获得哪些形态？', 'Which forms can you earn on Tuesdays?') }}</span>
           <a class="pc-btn pc-btn-sm" :href="withBase(localePath('/guide/legendary-challenges?mode=mega-raid'))">
             {{ t('查看精英配队', 'View Raid Teams') }} →
           </a>
@@ -1085,7 +1179,7 @@ function fmtDiff(v: number): string {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="b in megaGuide.legendRaids" :key="b.foeId">
+              <tr v-for="b in megaGuide.legendRaids" :key="b.foeId" :id="`legend-${b.foeId}`">
                 <td class="pc-num"><strong>#{{ b.rotationOrder }}</strong></td>
                 <td>
                   <PokemonSlot
@@ -1094,6 +1188,7 @@ function fmtDiff(v: number): string {
                     :sub-text="tf('需持有 {base}', 'Needs {base}', { base: isEn ? b.baseNameEn : b.baseNameZh })"
                     variant="inline"
                   />
+                  <button class="jump" type="button" @click="viewForm(b.foeId)">{{ t('看形态变化', 'Compare form') }}</button>
                 </td>
                 <td>
                   <div>{{ isEn ? b.zoneEn : b.zoneZh }}</div>
@@ -1144,7 +1239,7 @@ function fmtDiff(v: number): string {
       <!-- 3.2 旧地区章节天气超级团体战 + 可尔妮 -->
       <section id="sec-chapter-raids" class="pc-panel mega-sec">
         <div class="pc-section-title">
-          <span>{{ t('2. 章节天气超级团体战（9 场）与可尔妮异色战（1 场）', '2. Chapter Weather Mega Raids (9) & Korrina Shiny Battle (1)') }}</span>
+          <span>{{ t('章节团体战在哪开打？', 'Where can you start a chapter raid?') }}</span>
           <span class="pc-meta">{{ t('通关卡洛斯联盟后开启 · Lv.100 六槽不可捕捉 · 支持离线推进', 'Post-Kalos League · Lv.100 6-slot uncatchable · Offline progress supported') }}</span>
         </div>
 
@@ -1166,6 +1261,7 @@ function fmtDiff(v: number): string {
             type="button"
             class="pc-chip"
             :class="{ active: chapterWeatherFilter === w.key }"
+            :aria-pressed="chapterWeatherFilter === w.key"
             @click="chapterWeatherFilter = w.key"
           >
             {{ t(w.zh, w.en) }}
@@ -1185,7 +1281,7 @@ function fmtDiff(v: number): string {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="r in filteredChapterRaids" :key="r.key">
+              <tr v-for="r in filteredChapterRaids" :key="r.key" :id="`chapter-raid-${r.megaId}`">
                 <td class="pc-num mega-nowrap"><strong>Ch.{{ r.chapter }}</strong></td>
                 <td>
                   <PokemonSlot
@@ -1195,6 +1291,7 @@ function fmtDiff(v: number): string {
                     :shiny="r.shinyOnly"
                     variant="inline"
                   />
+                  <button class="jump" type="button" @click="viewSource(r.megaId)">{{ t('查超级石来源', 'Find stone') }}</button>
                 </td>
                 <td>
                   <div><strong>{{ isEn ? r.placeEn : r.placeZh }}</strong></div>
@@ -1234,7 +1331,7 @@ function fmtDiff(v: number): string {
       <div class="mega-dual-grid">
         <section id="sec-geode-shop" class="pc-panel mega-sec">
           <div class="pc-section-title">
-            <span>{{ t('3. 地下通道至尊晶洞', '3. Underground Supreme Geode') }}</span>
+            <span>{{ t('地下通道至尊晶洞', 'Underground Supreme Geode') }}</span>
           </div>
           <div class="pc-table-wrap" style="margin-bottom: 12px;">
             <table class="pc-table">
@@ -1265,7 +1362,7 @@ function fmtDiff(v: number): string {
 
         <section id="sec-coin-pusher" class="pc-panel mega-sec">
           <div class="pc-section-title">
-            <span>{{ t('4. 密阿雷游戏城推币机（胡地进化石）', '4. Lumiose Coin Pusher (Alakazite)') }}</span>
+            <span>{{ t('密阿雷游戏城推币机（胡地进化石）', 'Lumiose Coin Pusher (Alakazite)') }}</span>
             <a class="pc-btn pc-btn-sm" :href="withBase(localePath('/reference/casino'))">
               {{ t('前往游戏城', 'Game Corner') }} →
             </a>
@@ -1291,7 +1388,7 @@ function fmtDiff(v: number): string {
         <!-- 4.1 至尊宝石 2 大来源 -->
         <section id="sec-gem-sources" class="pc-panel mega-sec">
           <div class="pc-section-title">
-            <span>{{ t('1. 至尊宝石（Supreme Gems）2 大获取渠道', '1. Two Sources of Supreme Gems') }}</span>
+            <span>{{ t('至尊宝石从哪里获得？', 'Where can you get Supreme Gems?') }}</span>
             <span class="pc-meta">{{ t('仅限 9 种属性 · 专供 8 只至尊 Mega', '9 types only · 8 Supreme Megas') }}</span>
           </div>
           <div class="pc-table-wrap">
@@ -1337,7 +1434,7 @@ function fmtDiff(v: number): string {
         <!-- 4.2 R1-R5 升阶消耗与倍率 -->
         <section id="sec-rank-table" class="pc-panel mega-sec">
           <div class="pc-section-title">
-            <span>{{ t('2. Mega 升阶消耗与倍率（R1–R5）', '2. Mega Rank Costs & Multipliers (R1–R5)') }}</span>
+            <span>{{ t('升到每一阶需要多少宝石？', 'How many gems does each rank cost?') }}</span>
             <span class="pc-meta">{{ t('需 Lv.100，满阶共 15 枚对应宝石', 'Lv.100 required · 15 tier-matching Gems total') }}</span>
           </div>
           <div class="pc-table-wrap">
@@ -1373,7 +1470,7 @@ function fmtDiff(v: number): string {
       <!-- 4.3 50 形态数值、属性与招式变化速查 -->
       <section id="sec-form-diffs" class="pc-panel mega-sec">
         <div class="pc-section-title">
-          <span>{{ t('3. 全 50 只 Mega／原始形态变化速查', '3. All 50 Mega & Primal Form Changes') }}</span>
+          <span>{{ t('进化后，属性、能力和招式怎么变？', 'How do types, stats and moves change?') }}</span>
           <span class="pc-meta">{{ t('全员种族值总和 +100、HP +0 · 含 v0.6.21 实际稀有度与升阶宝石', 'All 50 gain +100 BST and +0 HP · with v0.6.21 rarity & rank gem tier') }}</span>
         </div>
 
@@ -1392,6 +1489,7 @@ function fmtDiff(v: number): string {
               type="button"
               class="pc-chip"
               :class="{ active: formFilter === f.key }"
+              :aria-pressed="formFilter === f.key"
               @click="formFilter = f.key"
             >
               <span>{{ t(f.zh, f.en) }}</span>
@@ -1400,7 +1498,13 @@ function fmtDiff(v: number): string {
           </div>
         </div>
 
-        <div class="pc-table-wrap">
+        <div class="jump-row">
+          <span role="status" class="pc-meta">{{ tf('匹配 {n} / {total} 种形态', '{n} of {total} forms', { n: filteredForms.length, total: megaGuide.forms.length }) }}</span>
+          <button v-if="formQuery || formFilter !== 'all'" class="jump" type="button" @click="formQuery = ''; formFilter = 'all'">{{ t('重置筛选', 'Reset filters') }}</button>
+          <button class="jump" type="button" @click="scrollToSection('sec-rank-table')">{{ t('查升阶消耗', 'Rank costs') }}</button>
+        </div>
+        <p v-if="!filteredForms.length" class="pc-empty">{{ t('没有匹配的形态。换个关键词或重置筛选。', 'No matching forms. Try another keyword or reset filters.') }}</p>
+        <div v-else class="pc-table-wrap">
           <table class="pc-table mega-forms-table">
             <thead>
               <tr>
@@ -1420,6 +1524,7 @@ function fmtDiff(v: number): string {
                     :name="isEn ? f.nameEn : f.nameZh"
                     variant="inline"
                   />
+                  <button class="jump" type="button" @click="viewSource(f.id)">{{ stonesByForm.has(f.id) ? t('查超级石来源', 'Find stone') : t('查周二团体战', 'Find Tuesday raid') }}</button>
                 </td>
                 <td class="mega-rarity-cell">
                   <span class="pc-rarity-pill" :class="`is-${f.rarity}`">
@@ -1493,7 +1598,7 @@ function fmtDiff(v: number): string {
     <template v-else>
       <section id="sec-frames" class="pc-panel mega-sec">
         <div class="pc-section-title">
-          <span>{{ t('1. 相框奖励', '1. Profile Frames') }}</span>
+          <span>{{ t('相框奖励', 'Profile frames') }}</span>
           <span class="pc-meta">{{ t('均按图鉴历史登记判定，取回或放生不扣进度', 'Based on Pokédex history; reverting or releasing keeps credit') }}</span>
         </div>
         <div class="mega-tri-grid">
@@ -1509,7 +1614,7 @@ function fmtDiff(v: number): string {
 
       <section id="sec-looks" class="pc-panel mega-sec">
         <div class="pc-section-title">
-          <span>{{ t('2. 训练家装扮（4 套）', '2. Trainer Looks (4)') }}</span>
+          <span>{{ t('训练家装扮', 'Trainer looks') }}</span>
           <span class="pc-meta">{{ t('图鉴登记对应 Mega 即永久解锁，普通／异色均可', 'Permanently unlocked on Pokédex registration (normal or shiny)') }}</span>
         </div>
         <div class="mega-looks-grid">
@@ -1526,7 +1631,7 @@ function fmtDiff(v: number): string {
 
       <section id="sec-cutscenes" class="pc-panel mega-sec">
         <div class="pc-section-title">
-          <span>{{ t('3. 可回放过场动画（8 项）', '3. Replayable Cutscenes (8)') }}</span>
+          <span>{{ t('可回放过场动画', 'Replayable cutscenes') }}</span>
           <span class="pc-meta">{{ t('于“收藏 › 过场动画”解锁回放', 'Unlock replay in Collection › Cutscenes') }}</span>
         </div>
         <div class="mega-looks-grid">
@@ -1559,12 +1664,11 @@ function fmtDiff(v: number): string {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border-radius: var(--pc-r-md);
-  border: 1px solid var(--pc-border);
-  background: var(--pc-surface);
-  box-shadow: var(--pc-shadow-xs);
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--keyline);
+  background: var(--tint);
 }
 
 .mega-toc-label {
@@ -1579,75 +1683,98 @@ function fmtDiff(v: number): string {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--pc-r-pill);
-  border: 1px solid var(--pc-border);
-  background: var(--vp-c-bg-soft);
-  color: var(--vp-c-text-1);
+  min-height: 40px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: var(--accent);
   font-size: var(--pc-fs-xs);
   font-weight: 600;
   cursor: pointer;
-  white-space: nowrap;
-  transition: border-color 0.14s var(--pc-ease), color 0.14s var(--pc-ease), background-color 0.14s var(--pc-ease);
+  white-space: normal;
+  text-align: start;
 }
 
-.mega-toc-btn:hover {
-  border-color: var(--vp-c-brand-1);
-  color: var(--vp-c-brand-1);
-  background: var(--vp-c-brand-soft);
+.mega-toc-btn:hover { background: var(--pc-surface); text-decoration: underline; }
+
+.mega-toc-badge, .mega-tab-cnt, .mega-chip-cnt {
+  color: inherit;
+  font-size: var(--pc-fs-xs);
+  font-variant-numeric: tabular-nums;
 }
 
-.mega-toc-idx {
+.mega-sec, .mega-wrap tr[id] { scroll-margin-top: 144px; }
+.mega-sec { margin: 0 !important; min-width: 0; }
+.mega-wrap .pc-panel.mega-sec {
+  border: none;
+  border-top: 1px solid var(--keyline);
+  border-radius: 0;
+  background: transparent;
+  padding: 16px 0 0;
+}
+.mega-wrap :is(button, a, summary, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mega-wrap tr[id]:focus > td { background: var(--tint); box-shadow: inset 0 -2px var(--accent); }
+.mega-wrap .pc-table-wrap { max-width: 100%; overflow-x: auto; }
+.mega-wrap .pc-controls { flex-wrap: wrap; min-width: 0; }
+.mega-wrap .pc-input { min-width: 0; flex: 1 1 280px; min-height: 44px; }
+.mega-wrap .pc-chip { min-height: 36px; }
+.mega-wrap .pc-chip[aria-pressed='true'] { background: var(--tint); color: var(--accent); border-color: var(--accent); }
+.mega-wrap .pc-section-title { flex-wrap: wrap; }
+.mega-wrap .guide-notes { border-block: 1px solid var(--keyline); padding-block: 4px; }
+.guide-notes > summary { padding-block: 10px; color: var(--accent); font-weight: 700; cursor: pointer; }
+#sec-modes + .mega-dual-grid { grid-template-columns: minmax(0, 1fr); }
+.lookup { font-size: var(--pc-fs-md); line-height: 1.55; }
+.lookup h2 { margin: 0 0 12px !important; }
+.lookup-search, .jump-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
+.lookup-search { margin-bottom: 8px; }
+.lookup-search span { color: var(--pc-muted); font-size: var(--pc-fs-sm); font-variant-numeric: tabular-nums; }
+.lookup-results { max-height: 54vh; overflow-y: auto; }
+.lookup-entry {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 12px 6px;
+  border-top: 1px solid var(--keyline);
+  overflow-wrap: anywhere;
+}
+.lookup-entry:hover, .lookup-entry:focus-within { background: var(--tint); }
+.lookup-entry img { image-rendering: pixelated; }
+.lookup-entry strong { display: block; margin-bottom: 2px; }
+.lookup-entry .jump-row { display: grid; gap: 0; }
+.lookup > .jump-row { border-top: 1px solid var(--keyline); padding-top: 6px; }
+.mega-wrap .jump {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--pc-surface);
-  border: 1px solid var(--pc-border);
-  font-size: 11px;
+  min-height: 36px;
+  font-size: var(--pc-fs-sm);
   font-weight: 700;
-  color: var(--pc-muted);
+  line-height: 1.45;
+  text-align: start;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--keyline);
 }
-
-.mega-toc-badge {
-  padding: 0 5px;
-  border-radius: var(--pc-r-pill);
-  background: var(--pc-surface);
-  color: var(--pc-muted);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.mega-sec {
-  scroll-margin-top: 128px;
-  margin: 0 !important;
-}
-
-.mega-tab-cnt,
-.mega-chip-cnt {
-  padding: 0 5px;
-  border-radius: var(--pc-r-pill);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  background: color-mix(in srgb, currentColor 14%, transparent);
-}
-
-/* Hero Banner */
-.mega-hero {
-  margin-bottom: 0 !important;
-}
-
-.mega-hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.mega-hero-actions a.pc-btn {
-  text-decoration: none;
+.mega-wrap .jump:hover { text-decoration-color: currentColor; }
+.mega-wrap td .jump { display: flex; }
+.mega-wrap .mega-group-head, .mega-wrap .msc-head { flex-wrap: wrap; }
+.mega-wrap .msc-hint { overflow-wrap: anywhere; }
+.mega-wrap .mega-stone-card { border-radius: 6px; box-shadow: none; border-top: 3px solid var(--keyline); }
+.mega-wrap .mega-tri-grid .mega-info-card { border: none; padding: 0; box-shadow: none; background: none; }
+@media (max-width: 720px) {
+  .mega-wrap .mega-toc-bar { gap: 2px; }
+  .mega-wrap .mega-toc-label { display: none; }
+  .mega-wrap .mega-toc-btn { padding-inline: 6px; min-height: 44px; }
+  .lookup-entry { grid-template-columns: 48px minmax(0, 1fr); gap: 0 10px; padding-inline: 0; }
+  .lookup-entry img { width: 48px; height: 48px; }
+  .lookup-entry > .jump, .lookup-entry > .jump-row { grid-column: 2; justify-self: start; }
+  .lookup-entry .jump-row { display: flex; gap: 0 14px; }
+  .mega-wrap .jump, .mega-wrap .pc-chip { min-height: 44px; }
+  .mega-wrap .msc-hint { flex-direction: column; gap: 4px; }
+  .mega-wrap .pc-input { flex-basis: 100%; font-size: 16px; }
+  .mega-wrap .mega-chip-row { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding: 4px; }
+  .mega-wrap .mega-chip-row button { flex: none; }
+  .mega-wrap .mega-looks-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* 解锁步骤条 */
@@ -1670,10 +1797,9 @@ function fmtDiff(v: number): string {
 }
 
 .mega-step-card {
-  padding: 12px 14px;
-  border-radius: var(--pc-r-md);
-  border: 1px solid var(--pc-border);
-  background: var(--pc-surface);
+  padding: 10px 12px;
+  border-top: 2px solid var(--keyline);
+  background: var(--tint);
 }
 
 .mega-step-head {
@@ -1930,7 +2056,7 @@ function fmtDiff(v: number): string {
 
 .mega-stone-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr));
   gap: 12px;
 }
 

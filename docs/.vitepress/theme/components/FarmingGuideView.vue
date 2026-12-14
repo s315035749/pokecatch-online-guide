@@ -2,8 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import farmingData from '../../data/farming.json';
 import { farmingTab, syncFarmingTabFromUrl } from '../utils/pageContext';
+import { useLocale } from '../utils/i18n';
 import PokemonSlot from './PokemonSlot.vue';
 
+const { t, tf, isEn, pokeName } = useLocale();
 const activeTab = farmingTab;
 const urlSynced = ref(false);
 
@@ -42,587 +44,193 @@ watch(activeTab, (tab) => {
   }
 });
 
-const spiritomb = farmingData.farmingBench.spiritomb;
+const rates = farmingData.farmingBench;
+const spiritomb = rates.spiritomb;
 const spiritombGhosts = spiritomb.requiredGhostIds.map((id, idx) => ({
   id,
   nameZh: spiritomb.requiredGhostNamesZh[idx] ?? `#${id}`,
 }));
 const belueMapCount = computed(() => new Set(farmingData.belueBerryBench.map((row) => row.chapter)).size);
-const belueSafariNotes = computed(() =>
-  farmingData.belueBerryBench
-    .map((row) => {
-      const note = 'safariNote' in row ? row.safariNote : '';
-      return note ? `${row.map}（${note}）` : '';
-    })
-    .filter(Boolean)
-);
+const night = `${String(spiritomb.nightFromHour).padStart(2, '0')}:00–${String(spiritomb.nightEndHour - 1).padStart(2, '0')}:59`;
 
-const SHORT_TIPS = [
-  { title: '3× 速度与精简动画', desc: '开启 3× 速度并关闭特效动画可提速。离线每次捕捉结算多用 4.5 秒。' },
-  { title: '双树果叠加', desc: '兰萨果使直钱 ×1.25，凰梨果使战斗经验 ×1.25。两种增益可同时生效，各最多 8 小时。' },
-  { title: '升级位设伙伴', desc: '板凳位设为伙伴仍有 ×1.3 战斗经验。伙伴还会按击杀数获得伙伴经验糖。' },
-  { title: '离线等级上限', desc: '每次离线结算中，每只宝可梦最多升 12 级。' },
-  { title: '每日额外收益', desc: '糖果工厂每天最多掉落 25 颗神奇糖果。主线挂机时也可派队伍去地下通道远征。' }
-];
-
-const rates = farmingData.farmingBench;
-const ONLINE_LEGEND = '在线数值：开动画 / 关动画';
-
-function shortCarryName(name: string) {
-  return name.replace(/^酋雷姆[（(](焰白酋雷姆|暗黑酋雷姆)[）)]$/, '$1');
+const terms: Record<string, string> = {
+  '关都': 'Kanto', '城都': 'Johto', '丰缘': 'Hoenn', '神奥': 'Sinnoh', '合众': 'Unova', '卡洛斯': 'Kalos',
+  '巨人洞窟': 'Giant Chasm', '夜·黑色市': 'night, Black City', '昼·白森林': 'day, White Forest',
+  '传说徽章': 'Legend Badge', '双龙道馆': 'Opelucid Gym', '冠军之路': 'Victory Road', '联盟': ' League',
+  '连战': 'battles', '银河队基地': 'Galactic HQ', '白银山': 'Mt. Silver', '打败联盟后': 'Post-League',
+  '严酷山': 'Stark Mountain', '森林徽章': 'Forest Badge', '铺石徽章': 'Cobble Badge', '矿山徽章': 'Mine Badge',
+  '毁坏的世界': 'Distortion World', '遗迹徽章': 'Relic Badge', '冰河徽章': 'Icicle Badge',
+  '森之洋馆': 'Old Chateau', '百代森林': 'Eterna Forest', '山谷发电厂': 'Valley Windworks', '迷失塔': 'Lost Tower',
+  '含灵魂之塔': 'includes Hallowed Tower', '白天最高': 'best by day', '仅夜间出幽灵': ' has Ghosts only at night',
+  '夜间诅咒娃娃': 'Banette at night', '可兼刷靛莓果': 'also yields Belue Berries', '北': 'north',
+  '送行之泉': 'Sendoff Spring', '场野生': 'wild battles', '互动广场': 'Amity Square', '睿智湖畔': 'Acuity Lakefront',
+  '睿智湖': 'Lake Acuity', '昼': 'day', '夜': 'night', '综合收益': 'Mixed rewards', '兼顾刷金币': 'Extra gold',
+  '单带 5 只': 'One carry, five trainees', '联盟带练': 'League training', '离线带练': 'Offline training',
+  'V 阶满口味': 'Rank 5, max taste', '满口味': 'max taste', '离线': 'Offline', '直钱': 'gold',
+};
+const termPattern = new RegExp(Object.keys(terms).sort((a, b) => b.length - a.length).join('|'), 'g');
+function local(value: string) {
+  if (!isEn.value) return value;
+  return value.replace(/([\d,]+) 万/g, (_, amount: string) => `${(Number(amount.replace(/,/g, '')) * 10000).toLocaleString('en-US')}`).replace(/ 颗/g, '').replace(/(\d+)号道路/g, 'Route $1')
+    .replace(termPattern, key => terms[key]).replace(/（/g, ' (').replace(/）/g, ')').replace(/·/g, ' · ');
 }
 
-const expCards = computed(() =>
-  farmingData.endgameXCarryY.map((row) => {
-    const hasDefeats = row.wipeRisk.some(({ defeats }) => defeats > 0) || row.offlineDefeats > 0;
-    const hasSkips = row.wipeRisk.some(({ skips }) => skips > 0);
-    return {
-      ...row,
-      carryNames: row.carryNamesZh.map(shortCarryName),
-      stable: !hasDefeats && !hasSkips,
-      stabilityLabel: hasDefeats ? (hasSkips ? '有败退和跳过' : '有败退') : hasSkips ? '有首领跳过' : '稳定',
-    };
-  })
-);
+const expCards = computed(() => farmingData.endgameXCarryY.map(row => {
+  const hasDefeats = row.wipeRisk.some(({ defeats }) => defeats > 0) || row.offlineDefeats > 0;
+  const hasSkips = row.wipeRisk.some(({ skips }) => skips > 0);
+  return {
+    ...row,
+    stable: !hasDefeats && !hasSkips,
+    stabilityLabel: hasDefeats
+      ? (hasSkips ? t('有败退和跳过', 'Losses and skips') : t('有败退', 'Losses'))
+      : hasSkips ? t('有首领跳过', 'Boss skips') : t('稳定', 'Stable'),
+  };
+}));
+
+const titles = computed(() => ({
+  exp: t('带练地图与每小时收益', 'Training rewards per hour'), gold: t('六人队每小时金币', 'Gold per hour with a full team'),
+  belue: t('靛莓果产出', 'Belue Berry yields'), soul: t('神奥花岩怪灵魂', 'Spiritomb souls in Sinnoh'),
+}));
+const columns = computed(() => {
+  if (activeTab.value === 'gold') return [t('在线直钱', 'Online, direct'), t('在线含卖', 'Online, incl. sales'), t('离线直钱', 'Offline, direct'), t('离线含卖', 'Offline, incl. sales')];
+  if (activeTab.value === 'belue') return [t('在线 /h', 'Online /h'), t('离线 /h', 'Offline /h'), t('离线 8 小时期望', 'Expected in 8h offline')];
+  return [t('在线 /h', 'Online /h'), tf('集齐 {n} 颗用时', 'Time to {n}', { n: spiritomb.need }), t('离线 /h', 'Offline /h'), t('离线 8 小时', 'Offline, 8h')];
+});
+const rows = computed(() => {
+  if (activeTab.value === 'gold') return farmingData.pureMoneyBench.map(row => ({
+    map: row.map, sub: local(row.tier), detail: '', values: [row.onlineDirect, row.onlineWithSell, row.offlineDirect, row.offlineWithSell],
+  }));
+  if (activeTab.value === 'belue') return farmingData.belueBerryBench.map(row => ({
+    map: row.map, sub: `${local(row.tier)} · ${row.towns} ${t('城镇', 'towns')}`,
+    detail: 'safariNote' in row && row.safariNote ? t(row.safariNote, 'Friend Safari: daily wild encounters are limited to one type. Estimate averaged across 18 types.') : '',
+    values: [row.onlineBelue, row.offlineBelue, row.offline8h],
+  }));
+  return farmingData.spiritombSoulsBench.map((row, index) => ({
+    map: row.map, sub: index === 0 ? t('首选', 'First choice') : index === 1 ? t('兼触发花岩怪', 'Also triggers Spiritomb') : '',
+    detail: `${local(row.ghostNote)} · ${row.steps} ${t('步/局', 'steps/run')} · ${local(row.soulsPerClear)} ${t('/局', 'souls/run')}`,
+    values: [row.onlineSouls, row.hoursTo108, row.offlineSouls, row.offline8h],
+  }));
+});
+const berryTips: Record<string, [string, string]> = {
+  '培育屋异色率翻倍': ['Breeding', 'Feed Ditto to double the next egg’s shiny chance: 1/16 to 1/8 with a shiny parent or 1/512 to 1/256 otherwise. Store up to 4. Each sells for 10,000 gold.'],
+  '为何卡 120 秒更快': ['Town cooldown', 'Town events are at least 120 seconds apart. Short runs may miss an event. At #84 at night (650 ms), Rank 0 averages 128.3 s/run and 1.89/h; max-taste Rank 5 averages 85.6 s/run and 1.69/h.'],
+  '对战塔商店兑换': ['Battle Tower', 'Unlock Unova and reach floor 75 to exchange 250 BP for one berry.'],
+  '游戏城弹珠台': ['Game Corner pinball', 'After unlocking Unova, the tier 4 ultra-rare hole includes Belue Berry with a weight of 2.5.'],
+};
 </script>
 
 <template>
   <div class="farm-wrap">
-    <!-- Tab 1：刷经验（带练升级地图） -->
+    <div class="pc-section-title">{{ titles[activeTab] }}</div>
+    <div v-if="activeTab === 'soul'" class="condition">
+      <PokemonSlot :id="spiritomb.id" :name="pokeName(spiritomb.id, '花岩怪')" :caption="t('#52 夜', '#52 night')" variant="avatar" size="md" highlight />
+      <div>
+        <strong>{{ tf('先收服 {n} 种幽灵，再刷 #50 森林徽章。', 'Catch all {n} required Ghost types, then farm #50 Forest Badge.', { n: spiritombGhosts.length }) }}</strong>
+        {{ tf('集齐 {n} 颗后，夜间（{night}）经过 #52 灵魂之塔，触发 Lv.30 花岩怪。', 'With {n} souls, pass Hallowed Tower in #52 at night ({night}) to encounter Lv.30 Spiritomb.', { n: spiritomb.need, night }) }}
+        <details><summary>{{ t('前置图鉴', 'Required Pokédex entries') }}</summary>
+          <div class="lineup"><PokemonSlot v-for="g in spiritombGhosts" :key="g.id" :id="g.id" :name="pokeName(g.id, g.nameZh)" variant="avatar" size="sm" /></div>
+        </details>
+      </div>
+    </div>
+    <div v-else-if="activeTab === 'belue'" class="condition">
+      <div>
+        <strong>{{ t('集齐本区 8 枚徽章并解锁雾莲果。', 'Earn all 8 regional badges and unlock Watmel Berry.') }}</strong>
+        {{ tf('这 {n} 张地图的城镇事件有约 {p}% 的概率掉落靛莓果。普通宝箱不掉落。', 'Town events on these {n} maps have about a {p}% chance to drop a Belue Berry. Regular chests do not.', { n: belueMapCount, p: (rates.belueChance * 100).toFixed(2) }) }}
+      </div>
+    </div>
+    <details v-else-if="activeTab === 'gold'" class="pc-details">
+      <summary>{{ t('队伍顺序与口味', 'Team order and taste') }}</summary>
+      <p>{{ t('超梦、阿尔宙斯、焰白酋雷姆、烈空坐、盖欧卡、固拉多。', 'Mewtwo, Arceus, White Kyurem, Rayquaza, Kyogre, Groudon.') }}</p>
+      {{ tf('满口味 {n} 点。烈空坐和固拉多加物攻、减特攻，其余主力相反。', 'Max taste: {n}. Raise Atk and lower Sp. Atk for Rayquaza and Groudon. Reverse this for the others.', { n: farmingData.mechanics.tasteMax }) }}
+    </details>
+    <div class="legend">{{ t('在线数据依次为开动画 / 关动画。', 'Online figures show animations on / off.') }}</div>
+
     <template v-if="activeTab === 'exp'">
-      <div class="pc-panel">
-        <div class="pc-section-title" style="margin-bottom: 14px;">
-          <span>带练升级推荐地图</span>
-          <span class="pc-meta">{{ ONLINE_LEGEND }}</span>
-        </div>
-
-        <div class="exp-grid">
-          <article
-            v-for="c in expCards"
-            :key="c.id"
-            class="exp-card"
-            :class="{ featured: c.featured }"
-          >
-            <!-- 顶行：定位 + 地图 + 容量/稳定性 -->
-            <div class="ec-head">
-              <div class="ec-head-left">
-                <span class="ec-role" :class="{ hot: c.id === 'giant-chasm' || c.id === 'giant-chasm-r5' || c.id === 'unova-league' }">
-                  {{ c.role }}
-                </span>
-                <strong class="ec-map">{{ c.map }}</strong>
-              </div>
-              <div class="ec-head-pills">
-                <span class="pc-badge pc-badge-neutral">带 {{ c.traineeCount }} 只</span>
-                <span class="pc-badge" :class="c.stable ? 'pc-badge-ok' : 'pc-badge-warn'">
-                  {{ c.stabilityLabel }}
-                </span>
-              </div>
-            </div>
-
-            <!-- 中段：出战主力 + 升级位占位格 -->
-            <div class="ec-lineup">
-              <PokemonSlot
-                v-for="(id, idx) in c.carryIds"
-                :key="`${c.id}-${id}`"
-                :id="id"
-                :name="c.carryNames[idx]"
-                :caption="c.carryCaption"
-                variant="avatar"
-                size="md"
-              />
-              <div class="ec-bench-slot" :title="`其余 ${c.traineeCount} 个空位放入待升级宝可梦`">
-                <span class="ec-bench-plus">+{{ c.traineeCount }}</span>
-                <span class="ec-bench-lbl">升级位</span>
-              </div>
-            </div>
-
-            <!-- 底段：三项并列指标卡（经验 / 金币 / 靛莓果） -->
-            <div class="ec-kpis">
-              <div class="ec-kpi">
-                <span class="ec-kpi-lbl">单只经验 /h</span>
-                <strong class="ec-kpi-val ok">{{ c.onlineXpPerY }}</strong>
-                <span v-if="c.onlineXpWithCandy" class="ec-kpi-sub">+糖果均分 {{ c.onlineXpWithCandy }}</span>
-              </div>
-              <div class="ec-kpi">
-                <span class="ec-kpi-lbl">含卖金币 /h</span>
-                <strong class="ec-kpi-val">{{ c.onlineMoney }}</strong>
-                <span class="ec-kpi-sub">{{ c.onlineMoney === c.onlineDirect ? '纯战斗直钱' : `直钱 ${c.onlineDirect}` }}</span>
-              </div>
-              <div class="ec-kpi">
-                <span class="ec-kpi-lbl">靛莓果 /h</span>
-                <strong class="ec-kpi-val" :class="c.belueOnline === '0 颗' ? 'muted' : 'belue'">{{ c.belueOnline }}</strong>
-                <span v-if="c.belueOffline" class="ec-kpi-sub">{{ c.belueOffline }}</span>
-              </div>
-            </div>
-
-            <div class="ec-foot">
-              <span class="pc-meta">离线 {{ c.offlineSummary }}</span>
-            </div>
-          </article>
-        </div>
-      </div>
-    </template>
-
-    <!-- Tab 2：刷金币（6 人纯刷金币排行 + 5 项挂机设置） -->
-    <template v-else-if="activeTab === 'gold'">
-      <div class="pc-panel">
-        <div class="pc-section-title" style="margin-bottom: 12px;">
-          <span>6 人纯刷金币小时收益排行</span>
-          <span class="pc-meta">{{ ONLINE_LEGEND }}</span>
-        </div>
-        <div class="pc-table-wrap">
-          <table class="pc-table farm-table">
-            <thead>
-              <tr>
-                <th>挂机地图</th>
-                <th>档位</th>
-                <th>在线直钱 /h</th>
-                <th>在线含卖 /h</th>
-                <th>离线直钱 /h</th>
-                <th>离线含卖 /h</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in farmingData.pureMoneyBench" :key="`${row.map}-${row.tier}`">
-                <td><strong>{{ row.map }}</strong></td>
-                <td>{{ row.tier }}</td>
-                <td class="pc-num">{{ row.onlineDirect }}</td>
-                <td class="pc-num"><strong>{{ row.onlineWithSell }}</strong></td>
-                <td class="pc-num">{{ row.offlineDirect }}</td>
-                <td class="pc-num"><strong>{{ row.offlineWithSell }}</strong></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <ul class="farm-notes">
-          <li>队伍顺序为超梦、阿尔宙斯、焰白酋雷姆、烈空坐、盖欧卡、固拉多。</li>
-          <li>满口味为 {{ farmingData.mechanics.tasteMax }} 点。烈空坐和固拉多加物攻、减特攻，其余主力加特攻、减物攻。</li>
-        </ul>
-      </div>
-    </template>
-
-    <!-- Tab 3：刷靛莓果（主线唯八可掉落地图排行 + 用途与补充来源） -->
-    <template v-else-if="activeTab === 'belue'">
-      <div class="pc-panel">
-        <div class="pc-section-title" style="margin-bottom: 12px;">
-          <span>主线挂机刷靛莓果小时产出排行</span>
-          <span class="pc-meta">前置为本区 8 枚徽章 · {{ ONLINE_LEGEND }}</span>
-        </div>
-        <div class="pc-table-wrap">
-          <table class="pc-table farm-table">
-            <thead>
-              <tr>
-                <th>挂机地图</th>
-                <th>档位</th>
-                <th>城镇数</th>
-                <th>在线靛莓果 /h</th>
-                <th>离线靛莓果 /h</th>
-                <th>8h 离线期望</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in farmingData.belueBerryBench" :key="`${row.map}-${row.tier}`">
-                <td><strong>{{ row.map }}</strong></td>
-                <td>{{ row.tier }}</td>
-                <td>{{ row.towns }} 城镇</td>
-                <td class="pc-num"><strong>{{ row.onlineBelue }}</strong></td>
-                <td class="pc-num">{{ row.offlineBelue }}</td>
-                <td class="pc-num"><strong>{{ row.offline8h }}</strong></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <ul class="farm-notes">
-          <li>表内 {{ belueMapCount }} 张地图的城镇事件可掉落靛莓果。普通宝箱无靛莓果。</li>
-          <li>持有本区 8 枚徽章并解锁雾莲果后，每个城镇事件的靛莓果掉落率约为 {{ (rates.belueChance * 100).toFixed(2) }}%。#84 的 3 个城镇都触发时，至少掉 1 颗的概率约为 {{ (rates.belueAnyChasm * 100).toFixed(2) }}%。</li>
-          <li v-for="note in belueSafariNotes" :key="note">{{ note }}。</li>
-        </ul>
-      </div>
-
-      <div class="pc-panel">
-        <div class="pc-section-title" style="margin-bottom: 12px;">
-          <span>靛莓果用途与补充获取途径</span>
-        </div>
-        <div class="belue-tips-grid">
-          <div v-for="tip in farmingData.belueBerryTips" :key="tip.title" class="tip-card">
-            <strong class="tip-title">{{ tip.title }}</strong>
-            <span class="tip-desc">{{ tip.desc }}</span>
+      <article v-for="c in expCards" :key="c.id" class="training" :class="{ featured: c.featured }">
+        <div>
+          <strong>{{ local(c.map) }}</strong>
+          <div class="meta">{{ local(c.role) }} · {{ tf('带 {n} 只', '{n} trainees', { n: c.traineeCount }) }} · <span :class="c.stable ? 'stable' : 'risk'">{{ c.stabilityLabel }}</span></div>
+          <div v-if="c.id === 'giant-chasm'" class="risk">{{ t('先击败阿戴克。首次获胜前，战败会回到起点，不能跳过首领。', 'Defeat Alder first. Before your first win, a loss restarts the run instead of skipping the boss.') }}</div>
+          <div class="lineup">
+            <PokemonSlot v-for="(id, idx) in c.carryIds" :key="id" :id="id" :name="pokeName(id, c.carryNamesZh[idx].replace(/^酋雷姆[（(](焰白酋雷姆|暗黑酋雷姆)[）)]$/, '$1'))" :caption="local(c.carryCaption)" variant="avatar" size="md" />
           </div>
         </div>
-      </div>
+        <div>
+          <div class="metric"><span>{{ t('单只经验', 'XP per trainee') }}</span><strong>{{ local(c.onlineXpPerY) }}</strong></div>
+          <div v-if="c.onlineXpWithCandy" class="metric meta"><span>{{ t('含均分糖果', 'With shared candy') }}</span>{{ local(c.onlineXpWithCandy) }}</div>
+          <div class="metric"><span>{{ t('金币含卖', 'Gold incl. sales') }}</span><b>{{ local(c.onlineMoney) }}</b></div>
+          <div class="metric meta"><span>{{ t('战斗直钱', 'Battle gold') }}</span>{{ local(c.onlineDirect) }}</div>
+          <div class="metric"><span>{{ t('靛莓果', 'Belue Berries') }}</span>{{ local(c.belueOnline) }}</div>
+          <div class="meta">{{ t('离线', 'Offline') }} {{ local(c.offlineSummary) }}<template v-if="c.belueOffline"> · {{ t('靛莓果', 'Belue') }} {{ local(c.belueOffline) }}</template></div>
+          <details v-if="!c.stable">
+            <summary>{{ t('败退与首领跳过记录', 'Losses and boss skips') }}</summary>
+            <div v-for="(risk, i) in c.wipeRisk" :key="i">{{ i === 0 ? t('开动画', 'On') : t('关动画', 'Off') }} · {{ tf('{attempts} 局，败退 {defeats}，跳过 {skips}', '{attempts} runs, {defeats} losses, {skips} skips', risk) }}</div>
+            {{ tf('离线败退 {n} 次', 'Offline losses: {n}', { n: c.offlineDefeats }) }}
+          </details>
+        </div>
+      </article>
     </template>
-
-    <!-- Tab 4：花岩怪灵魂（神奥出幽灵地图排行 + 16 种前置与获取要点） -->
-    <template v-else>
-      <div class="pc-panel">
-        <div class="pc-section-title" style="margin-bottom: 12px;">
-          <span>神奥刷花岩怪灵魂效率排行</span>
-          <span class="pc-meta">集齐 {{ spiritomb.need }} 颗 · {{ ONLINE_LEGEND }}</span>
-        </div>
-        <div class="pc-table-wrap">
-          <table class="pc-table farm-table">
-            <thead>
-              <tr>
-                <th>挂机地图</th>
-                <th>幽灵分布路线</th>
-                <th>平均步数 / 局</th>
-                <th>单局期望</th>
-                <th>在线灵魂 /h</th>
-                <th>刷满 {{ spiritomb.need }} 颗</th>
-                <th>离线灵魂 /h</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="(row, idx) in farmingData.spiritombSoulsBench"
-                :key="`${row.chapter}-${row.daytime}`"
-                :class="{ 'soul-row-top': idx < 2 }"
-              >
-                <td>
-                  <strong>{{ row.map }}</strong>
-                  <span v-if="idx === 0" class="pc-badge pc-badge-ok soul-badge">首选</span>
-                  <span v-else-if="idx === 1" class="pc-badge pc-badge-neutral soul-badge">兼触发</span>
-                </td>
-                <td>{{ row.ghostNote }}</td>
-                <td class="pc-num">{{ row.steps }}</td>
-                <td class="pc-num">{{ row.soulsPerClear }}</td>
-                <td class="pc-num"><strong>{{ row.onlineSouls }}</strong></td>
-                <td class="pc-num"><strong>{{ row.hoursTo108 }}</strong></td>
-                <td class="pc-num">{{ row.offlineSouls }}（8h 约 {{ row.offline8h }}）</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <ul class="farm-notes">
-          <li>夜晚判定为实机 {{ String(spiritomb.nightFromHour).padStart(2, '0') }}:00~次日 {{ String(spiritomb.nightEndHour - 1).padStart(2, '0') }}:59；#50 森林徽章夜间最快，白天（{{ String(spiritomb.nightEndHour).padStart(2, '0') }}:00~{{ String(spiritomb.nightFromHour - 1).padStart(2, '0') }}:59）仍以 #50（昼）为最高。</li>
-          <li>#54 矿山徽章、#66 严酷山、#51 遗迹徽章白天 0 幽灵；神奥 #49 / #53 / #55 / #57 / #59 / #60 / #61~65 全天不出野生幽灵。</li>
-          <li>神奥野生幽灵基础掉率为 {{ Math.round(spiritomb.rate * 100) }}%（离线减半为 {{ Math.round(spiritomb.offlineRate * 100) }}%）；已捕获 #442 花岩怪或持有满 {{ spiritomb.need }} 颗灵魂后停止掉落。</li>
-        </ul>
-      </div>
-
-      <div class="pc-panel">
-        <div class="pc-section-title" style="margin-bottom: 12px;">
-          <span>前置要求：先收服 {{ spiritombGhosts.length }} 种幽灵属性宝可梦</span>
-          <span class="pc-meta">图鉴收齐后再打神奥野生幽灵才掉灵魂 · 目标 #{{ spiritomb.id }} 花岩怪</span>
-        </div>
-        <div class="soul-prereq-wrap">
-          <div class="soul-ghost-grid">
-            <PokemonSlot
-              v-for="g in spiritombGhosts"
-              :key="g.id"
-              :id="g.id"
-              :name="g.nameZh"
-              variant="avatar"
-              size="sm"
-            />
-          </div>
-          <div class="soul-target-box">
-            <PokemonSlot
-              :id="spiritomb.id"
-              name="花岩怪"
-              caption="108 颗 · #52 夜"
-              variant="avatar"
-              size="md"
-              highlight
-            />
-          </div>
-        </div>
-      </div>
-
-      <div class="pc-panel">
-        <div class="pc-section-title" style="margin-bottom: 12px;">
-          <span>灵魂获取与花岩怪触发要点</span>
-        </div>
-        <div class="belue-tips-grid">
-          <div v-for="tip in farmingData.spiritombSoulTips" :key="tip.title" class="tip-card">
-            <strong class="tip-title">{{ tip.title }}</strong>
-            <span class="tip-desc">{{ tip.desc }}</span>
-          </div>
-        </div>
-      </div>
-    </template>
-
-    <!-- 四个页签共用的挂机必开设置（默认收起） -->
-    <details class="pc-details farm-tips-fold">
-      <summary>挂机必开设置</summary>
-      <div class="tips-grid" style="margin-top: 12px;">
-        <div v-for="tip in SHORT_TIPS" :key="tip.title" class="tip-card">
-          <strong class="tip-title">{{ tip.title }}</strong>
-          <span class="tip-desc">{{ tip.desc }}</span>
-        </div>
-      </div>
+    <table v-else :key="activeTab" class="pc-table yields">
+      <thead><tr><th scope="col">{{ t('地图与条件', 'Map and conditions') }}</th><th v-for="col in columns" :key="col" scope="col">{{ col }}</th></tr></thead>
+      <tbody>
+        <tr v-for="row in rows" :key="`${row.map}-${row.sub}`">
+          <td>
+            <strong>{{ local(row.map) }}</strong><div v-if="row.sub" class="meta">{{ row.sub }}</div>
+            <details v-if="row.detail"><summary>{{ activeTab === 'soul' ? t('幽灵分布与单局收益', 'Ghosts and yield per run') : t('狩猎场估算', 'Safari estimate') }}</summary>{{ row.detail }}</details>
+          </td>
+          <td v-for="(value, i) in row.values" :key="i" :data-label="columns[i]" :class="{ main: activeTab === 'gold' ? i % 2 === 1 : i === 0 || i === 1 && activeTab === 'soul' || i === 2 && activeTab === 'belue' }">{{ local(value) }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <details v-if="activeTab === 'belue'" class="pc-details">
+      <summary>{{ t('城镇掉率、靛莓果用途与其他来源', 'Town drops, uses and other sources') }}</summary>
+      <p>{{ tf('#84 的 3 个城镇都触发时，至少掉 1 颗的概率约为 {p}%。', 'If all 3 towns trigger in #84, the chance of at least one berry is about {p}%.', { p: (rates.belueAnyChasm * 100).toFixed(2) }) }}</p>
+      <p v-for="tip in farmingData.belueBerryTips" :key="tip.title"><strong>{{ t(tip.title, berryTips[tip.title]?.[0] ?? tip.title) }}</strong> {{ t(tip.desc, berryTips[tip.title]?.[1] ?? tip.desc) }}</p>
+    </details>
+    <details v-if="activeTab === 'soul'" class="pc-details">
+      <summary>{{ t('灵魂掉率与幽灵分布', 'Soul drop rates and Ghost locations') }}</summary>
+      <p>{{ tf('只打神奥主线野生幽灵才掉灵魂，在线掉率 {p}%，离线 {q}%。集齐 {n} 颗或捕获花岩怪后停止掉落。', 'Only wild Ghosts in the Sinnoh story drop souls: {p}% online, {q}% offline. Drops stop at {n} souls or after catching Spiritomb.', { p: Math.round(spiritomb.rate * 100), q: Math.round(spiritomb.offlineRate * 100), n: spiritomb.need }) }}</p>
+      <p>{{ t('按设备时间判断昼夜。#50 昼夜都最快。#54、#66、#51 白天没有幽灵。神奥 #49、#53、#55、#57、#59、#60、#61 至 #65 全天没有野生幽灵。', 'Night follows device time. #50 is fastest day and night. #54, #66 and #51 have no daytime Ghosts. Sinnoh #49, #53, #55, #57, #59, #60 and #61 to #65 have no wild Ghosts at any time.') }}</p>
+    </details>
+    <details class="pc-details">
+      <summary>{{ t('挂机设置与离线上限', 'Farming settings and offline limits') }}</summary>
+      <ul>
+        <li>{{ t('开启 3× 速度，关闭特效动画。离线每次捕捉多用 4.5 秒，每次结算每只最多升 12 级。', 'Use 3× speed and disable effects. Offline catches take 4.5 seconds longer. Each Pokémon can gain up to 12 levels per offline session.') }}</li>
+        <li>{{ t('兰萨果使直钱 ×1.25，凰梨果使战斗经验 ×1.25。可同时生效，各最多 8 小时。', 'Lansat Berry multiplies battle gold by 1.25 and Pinap Berry multiplies battle XP by 1.25. Both can run together for up to 8 hours each.') }}</li>
+        <li>{{ t('把升级位设为伙伴，坐板凳也能获得 ×1.3 战斗经验。击败对手还可获得伙伴经验糖。', 'Set a trainee as your buddy for 1.3× battle XP even on the bench, plus buddy XP candy based on defeats.') }}</li>
+        <li>{{ t('糖果工厂每天最多掉落 25 颗神奇糖果。主线挂机时可同时派队远征地下通道。', 'The Candy Factory drops up to 25 Rare Candies daily. Underground expeditions can run alongside story farming.') }}</li>
+      </ul>
     </details>
   </div>
 </template>
 
 <style scoped>
-/* 刷经验：疏朗 2 列网格卡片 */
-.exp-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+.farm-wrap { container-type: inline-size; font-size: 15px; line-height: 1.6; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.condition, .lineup, .metric { display: flex; gap: 8px 12px; align-items: center; }
+.condition { background: var(--tint); border-inline-start: 3px solid var(--accent); padding: 10px 12px; margin-block: 12px; }
+.condition > div { min-width: 0; }
+.lineup { flex-wrap: wrap; margin-top: 10px; }
+.legend, .meta, details { color: var(--pc-muted); font-size: 14px; }
+.legend { margin-block: 12px; }
+.farm-wrap summary { color: var(--accent); font-weight: 650; padding-block: 7px; cursor: pointer; }
+.farm-wrap .pc-details { margin: 12px 0; padding-block: 4px; }
+.training { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 10px 24px; border-top: 1px solid var(--keyline); padding: 16px 0; }
+.training.featured { background: var(--tint); }
+.metric { justify-content: space-between; flex-wrap: wrap; }
+.metric strong, .yields td.main { color: var(--accent); font-weight: 750; }
+.stable { color: var(--pc-ok); }
+.risk { color: var(--pc-warn); }
+.farm-wrap .yields { display: table; width: 100%; min-width: 0; table-layout: fixed; font-size: 14px; margin: 0; }
+.yields :is(th,td) { white-space: normal; text-align: right; padding: 10px 6px; border: 0; border-bottom: 1px solid var(--keyline); }
+.yields :is(th,td):first-child { text-align: left; width: 32%; }
+@container (max-width: 720px) {
+  .training { grid-template-columns: minmax(0, 1fr); }
+  .farm-wrap .yields, .yields tbody, .yields tr { display: block; }
+  .yields thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .yields tr { padding-bottom: 10px; }
+  .yields td:first-child { display: block; width: auto; padding: 8px; background: var(--tint); margin-bottom: 4px; }
+  .yields td:not(:first-child) { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border: 0; }
+  .yields td[data-label]::before { content: attr(data-label); text-align: left; color: var(--pc-muted); font-weight: 500; }
 }
-
-@media (max-width: 960px) {
-  .exp-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.exp-card {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 16px 18px;
-  border-radius: var(--pc-r-md);
-  border: 1px solid var(--pc-border);
-  background: var(--vp-c-bg);
-}
-
-.exp-card.featured {
-  border-top: 3px solid var(--vp-c-brand-1);
-}
-
-.ec-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.ec-head-left {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.ec-role {
-  display: inline-flex;
-  align-self: flex-start;
-  font-size: var(--pc-fs-xs);
-  font-weight: 700;
-  color: var(--pc-muted);
-}
-
-.ec-role.hot {
-  color: var(--vp-c-brand-1);
-}
-
-.ec-map {
-  font-size: var(--pc-fs-lg);
-  font-weight: 700;
-  line-height: 1.3;
-  color: var(--vp-c-text-1);
-}
-
-.ec-head-pills {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.ec-lineup {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 8px;
-}
-
-.ec-bench-slot {
-  min-width: 78px;
-  padding: 6px 12px;
-  border-radius: var(--pc-r-md);
-  border: 1.5px dashed var(--pc-border);
-  background: var(--vp-c-bg-soft);
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-}
-
-.ec-bench-plus {
-  font-size: 18px;
-  font-weight: 800;
-  color: var(--vp-c-brand-1);
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.ec-bench-lbl {
-  font-size: var(--pc-fs-xs);
-  color: var(--pc-muted);
-  font-weight: 600;
-}
-
-.ec-kpis {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-@media (max-width: 640px) {
-  .ec-kpis {
-    grid-template-columns: 1fr;
-  }
-}
-
-.ec-kpi {
-  padding: 10px;
-  border-radius: var(--pc-r-sm);
-  background: var(--vp-c-bg-soft);
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.ec-kpi-lbl {
-  font-size: var(--pc-fs-xs);
-  color: var(--pc-muted);
-}
-
-.ec-kpi-val {
-  font-size: 15px;
-  font-weight: 800;
-  color: var(--vp-c-text-1);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.25;
-}
-
-.ec-kpi-val.ok {
-  color: var(--pc-ok);
-}
-
-.ec-kpi-val.belue {
-  color: var(--vp-c-indigo-1, #5b6ee1);
-}
-
-.ec-kpi-val.muted {
-  color: var(--pc-muted);
-}
-
-.ec-kpi-sub {
-  font-size: var(--pc-fs-xs);
-  color: var(--pc-muted);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.35;
-}
-
-.ec-foot {
-  padding-top: 8px;
-  border-top: 1px solid var(--pc-border);
-  display: grid;
-  gap: 4px;
-}
-
-.farm-notes {
-  margin: 12px 0 0;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: var(--pc-fs-xs);
-  line-height: 1.6;
-  color: var(--pc-muted);
-}
-
-.farm-tips-fold {
-  margin-top: 14px;
-}
-
-.farm-table {
-  min-width: 740px;
-}
-
-.tips-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.belue-tips-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-@media (max-width: 1080px) {
-  .tips-grid,
-  .belue-tips-grid {
-    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
-  }
-}
-
-.tip-card {
-  padding: 12px 14px;
-  border-radius: var(--pc-r-md);
-  border: 1px solid var(--pc-border);
-  background: var(--vp-c-bg);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tip-title {
-  font-size: var(--pc-fs-md);
-  color: var(--vp-c-text-1);
-}
-
-.tip-desc {
-  font-size: var(--pc-fs-xs);
-  color: var(--pc-muted);
-  line-height: 1.5;
-}
-
-.soul-badge {
-  margin-left: 6px;
-  vertical-align: middle;
-}
-
-.soul-row-top {
-  background: color-mix(in srgb, var(--vp-c-brand-1) 5%, transparent);
-}
-
-.soul-prereq-wrap {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 14px;
-  align-items: center;
-}
-
-.soul-ghost-grid {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.soul-target-box {
-  padding-left: 14px;
-  border-left: 1px dashed var(--pc-border);
-  display: flex;
-  justify-content: center;
-}
-
-@media (max-width: 1080px) {
-  .soul-ghost-grid {
-    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
-  }
-}
-
-@media (max-width: 720px) {
-  .soul-prereq-wrap {
-    grid-template-columns: 1fr;
-  }
-
-  .soul-target-box {
-    padding-left: 0;
-    padding-top: 12px;
-    border-left: none;
-    border-top: 1px dashed var(--pc-border);
-  }
-}
+@container (max-width: 360px) { .condition { flex-wrap: wrap; } }
 </style>
