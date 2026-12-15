@@ -1,35 +1,75 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue';
 import schedule from '../../data/honey-tree.json';
 import { useLocale } from '../utils/i18n';
 import { openQuickDex } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
 
 const { t, tf, pokeName } = useLocale();
-const pool = schedule.pool.map(mon => ({
-  ...mon,
-  localShare: Number((schedule.share * mon.percent).toFixed(2))
-}));
+type Mode = 'base' | 'sun';
+type Row = { id: number; weight: number; poolShare: number };
+type Examples = Partial<Record<Mode, Record<number, number>>>;
+// Old schedules still have the base pool, but no per-location examples.
+const tree: {
+  pool: typeof schedule.pool;
+  pools?: Record<Mode, Row[]>;
+  encounterPctByLocation?: Examples[];
+} = schedule;
+const mode = ref<Mode>('base');
+const locationIndex = ref(0);
+const location = computed(() => schedule.locations[locationIndex.value]);
+const examples = computed(() => tree.encounterPctByLocation?.[locationIndex.value]);
+const naturalSun = computed(() => location.value.allowedWeather?.day.includes('sun'));
+const sunnyExample = computed(() => naturalSun.value && examples.value?.sun);
+watch(locationIndex, () => { if (!sunnyExample.value) mode.value = 'base'; });
+const pool = computed(() => {
+  const rates = examples.value?.[mode.value];
+  const rows = tree.pools?.[mode.value] ?? tree.pool.map(p => ({ id: p.id, poolShare: p.percent }));
+  return rows.map(row => {
+    const id = rates && row.id === 412 ? location.value.cloak : row.id;
+    const rate = rates?.[id];
+    return { id, percent: Number(row.poolShare.toFixed(2)), local: rate == null ? '—' : `${rate.toFixed(3)}%` };
+  });
+});
 </script>
 
 <template>
   <div id="honey-encounters" class="pool">
-    <p>{{ tf(
-      '甜甜蜜树约占当地基础遭遇权重的 {share}%。当地占比为估算值，不是每场战斗的遇见率或捕获率。',
-      'The Honey Tree accounts for about {share}% of local base encounter weight. Local shares are estimates, not per-battle encounter rates or catch rates.',
-      { share: schedule.share * 100 }
-    ) }}</p>
+    <template v-if="tree.pools && examples">
+      <div class="controls">
+        <label class="place">
+          {{ t('蜜树地点', 'Tree location') }}
+          <select v-model="locationIndex">
+            <option v-for="(loc, index) in schedule.locations" :key="loc.en" :value="index">
+              Ch.{{ loc.chapter }} {{ t(loc.zh, loc.en) }}
+            </option>
+          </select>
+        </label>
+        <div class="modes" role="group" :aria-label="t('当地天气示例', 'Local weather examples')">
+          <button type="button" :aria-pressed="mode === 'base'" @click="mode = 'base'">{{ t('常规', 'Regular') }}</button>
+          <button type="button" :aria-pressed="mode === 'sun'" :disabled="!sunnyExample" @click="mode = 'sun'">{{ t('大晴天', 'Sunny') }}</button>
+        </div>
+      </div>
+      <p class="conditions" aria-live="polite">
+        {{ mode === 'sun'
+          ? t('条件预览：蜜树轮到此处，当地白天为大晴天，四季相同，无树果等加成。', 'Example: the tree is here and this location has Sunny weather during the day, in any season, without Berries or other boosts.')
+          : t('条件预览：蜜树轮到此处，白天无特殊天气，四季相同，无树果等加成。', 'Example: the tree is here during the day in clear weather, in any season, without Berries or other boosts.') }}
+        <strong v-if="naturalSun === false">{{ t('此处可轮到蜜树，但不会自然出现大晴天。', 'The tree can rotate here, but Sunny weather never occurs naturally.') }}</strong>
+      </p>
+    </template>
+    <p v-else>{{ t('当前仅有常规蜜树占比，暂无地点遭遇率。', 'Only regular tree shares are available. Local encounter rates are unavailable.') }}</p>
     <div class="head" aria-hidden="true">
       <span>{{ t('宝可梦', 'Pokémon') }}</span>
       <span>{{ t('蜜树内占比', 'Tree share') }}</span>
-      <span>{{ t('当地占比', 'Local share') }}</span>
+      <span>{{ t('当地单次遭遇率', 'Local encounter rate') }}</span>
     </div>
-    <button v-for="mon in pool" :key="mon.id" type="button" @click="openQuickDex(mon.id)"
-      :aria-label="tf('查看{name}图鉴，蜜树内占比 {tree}%，当地占比约 {local}%', 'View {name} in the Pokédex. Tree share: {tree}%. Estimated local share: {local}%.', { name: pokeName(mon.id), tree: mon.percent, local: mon.localShare })">
+    <button v-for="mon in pool" :key="mon.id" class="entry" type="button" @click="openQuickDex(mon.id)"
+      :aria-label="tf('查看{name}图鉴，蜜树内占比 {tree}%，当地单次遭遇率 {local}', 'View {name} in the Pokédex. Tree share: {tree}%. Local encounter rate: {local}.', { name: pokeName(mon.id), tree: mon.percent, local: mon.local })">
       <img :src="pokemonSpriteUrl(mon.id)" alt="" width="48" height="48" />
       <span>{{ pokeName(mon.id) }}</span>
       <span class="track" aria-hidden="true"><span :style="{ width: `${mon.percent}%` }" /></span>
       <strong>{{ mon.percent }}%</strong>
-      <span class="estimate">≈ {{ mon.localShare }}%</span>
+      <span class="estimate">{{ mon.local }}</span>
     </button>
     <a href="#honey-schedule">↑ {{ t('查看今日地点和结草儿蓑衣', 'Check today’s location and Burmy cloak') }}</a>
   </div>
@@ -37,25 +77,39 @@ const pool = schedule.pool.map(mon => ({
 
 <style scoped>
 .pool { scroll-margin-top: 156px; font-variant-numeric: tabular-nums; }
-.pool .head, .pool button {
-  display: grid; width: 100%; grid-template-columns: 48px 8em 1fr 7em 7em; align-items: center;
+.controls, .place, .modes { display: flex; align-items: center; }
+.controls { gap: 12px; flex-wrap: wrap; justify-content: space-between; }
+.place { gap: 8px; min-width: 0; flex-wrap: wrap; }
+.place select, .modes button {
+  padding: 6px 12px; min-height: 40px; border: 1px solid var(--keyline);
+  border-radius: 5px; background: var(--vp-c-bg); color: inherit; font: inherit; cursor: pointer;
+}
+.place select { max-width: 100%; appearance: auto; }
+.modes button:first-child { border-radius: 5px 0 0 5px; }
+.modes button:last-child { border-radius: 0 5px 5px 0; border-left: none; }
+.modes button[aria-pressed="true"] { color: var(--accent); background: var(--tint); font-weight: 700; }
+.modes button:disabled { color: var(--pc-muted); cursor: not-allowed; }
+.conditions { font-size: var(--pc-fs-sm); color: var(--pc-muted); }
+.conditions strong { display: block; }
+.pool .head, .pool .entry {
+  display: grid; width: 100%; grid-template-columns: 48px minmax(0, 9em) minmax(0, 1fr) 7em 8em; align-items: center;
   gap: 8px; padding-inline: 8px; text-align: start; font-size: var(--pc-fs-md); border-bottom: 1px solid var(--pc-border);
 }
 .pool .head { background: var(--tint); border-block: 1px solid var(--keyline); padding-block: 8px; font-weight: 700; }
 .head span:first-child { grid-column: 1 / 4; }
 .head span:not(:first-child), .pool strong, .estimate { text-align: end; }
-.pool button:hover { background: var(--tint); }
-.pool button:hover, .pool strong, .pool a { color: var(--accent); }
+.pool button:enabled:hover { background: var(--tint); }
+.pool button:enabled:hover, .pool strong, .pool a { color: var(--accent); }
 .pool a { display: inline-block; padding-top: 12px; font-weight: 650; }
-.pool :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pool :is(button, select, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pool img { image-rendering: pixelated; }
 .track { height: 8px; background: var(--tint); box-shadow: inset 0 0 0 1px var(--keyline); }
 .track span { display: block; height: 100%; background: var(--accent); }
 @media (max-width: 620px) {
-  .pool .head, .pool button { grid-template-columns: 36px minmax(0, 1fr) 24% 24%; gap: 4px; padding-inline: 4px; }
+  .pool .head, .pool .entry { grid-template-columns: 36px minmax(0, 1fr) 21% 27%; gap: 4px; padding-inline: 4px; overflow-wrap: anywhere; }
   .pool .head { font-size: var(--pc-fs-sm); line-height: 1.35; }
   .head span:first-child { grid-column: 1 / 3; }
-  .pool button { min-height: 50px; overflow-wrap: anywhere; }
+  .pool .entry { min-height: 50px; }
   .pool img { width: 36px; height: 36px; }
   .track { display: none; }
 }

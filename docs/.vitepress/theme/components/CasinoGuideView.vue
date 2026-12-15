@@ -2,13 +2,21 @@
 import { computed, nextTick, ref } from 'vue';
 import { withBase } from 'vitepress';
 import casinoData from '../../data/casino.json';
+import { mechanics } from '../../data/mega-guide.json';
+
+const pusher = (mechanics as { coinPusher?: { cost: number; skyEvery: number; eligibleThreshold: number } }).coinPusher;
 import { casinoTab } from '../utils/pageContext';
 import { useLocale } from '../utils/i18n';
 import PokemonSlot from './PokemonSlot.vue';
 
-const { t, tf, isEn, pokeName, localePath } = useLocale();
+const { t, tf, isEn, localePath } = useLocale();
 const activeTab = casinoTab;
 const { slots, prizesSummary: totals, pachinko } = casinoData;
+const regularPrizes = casinoData.casinos.flatMap(c => c.prizes);
+const milestones = pachinko.shinyPity.map(s => ({
+  ...s,
+  regularPrice: regularPrizes.find(p => p.id === s.id)?.price
+}));
 const fastest = pachinko.multipliers.reduce((a, b) => a.intervalMs < b.intervalMs ? a : b);
 const budgetInput = ref<HTMLInputElement>();
 const targetCoins = ref(0);
@@ -31,7 +39,12 @@ const targetCoinPresets = computed(() => [
   { label: t('多边兽 (600 币)', 'Porygon (600 Coins)'), coins: 600 },
   { label: t('玉虹全兑成就 (1,372 币)', 'Celadon Full Exchange (1,372 Coins)'), coins: 1372 },
   { label: t('原 3 只独占兑换目标 (6,400 币)', 'Former 3-exclusive goal (6,400 Coins)'), coins: 6400 },
-  { label: t('弹珠机 1 阶闪光 (25,000 币)', 'Pachinko Shiny Pity #1 (25,000 Coins)'), coins: 25000 }
+  ...milestones.map((s, index) => ({
+    label: tf('弹珠机第 {n} 档：异色{p}（{c}）', 'Pachinko tier {n}: Shiny {p} ({c})', {
+      n: index + 1, p: isEn.value ? s.nameEn : s.nameZh, c: coinsLabel(s.at)
+    }),
+    coins: s.at
+  }))
 ]);
 
 const MULTS = [1, 5, 10, 50, 100, 250] as const;
@@ -334,7 +347,7 @@ const goldenRules = computed(() => [
           <span v-if="c.hasAchievement">{{ t('有全兑成就', 'Full-exchange achievement') }}</span>
         </h2>
         <div class="region-info">
-          <span>{{ tf('需{b}', 'Requires the {b} Badge', { b: isEn ? c.badgeEn || c.badgeZh : c.badgeZh }) }}</span>
+          <span>{{ tf('需{b}', 'Requires the {b} Badge', { b: isEn ? c.badgeEn : c.badgeZh }) }}</span>
           <strong>{{ tf('全换 {c} 币（约 {g} ₽）', 'All prizes: {c} Coins (≈ {g} ₽)', { c: c.totalCoins.toLocaleString('en-US'), g: fmtGold(c.totalEstGold) }) }}</strong>
         </div>
         <div v-for="p in c.prizes" :key="p.id" class="prize-row">
@@ -365,21 +378,25 @@ const goldenRules = computed(() => [
 
     <template v-else>
       <section>
-        <h2 class="pc-section-title">{{ t('弹珠机闪光保底', 'Guaranteed shiny rewards') }}</h2>
+        <h2 class="pc-section-title">{{ t('弹珠机异色奖励', 'Guaranteed shiny rewards') }}</h2>
         <div class="pachi-cost">
           <strong>{{ tf('每球 {n} 币，不返代币。', '{n} Coins per ball. No Coin refunds.', { n: pachinko.coinsPerBall }) }}</strong>
           <span>{{ isEn ? pachinko.unlockNoteEn : pachinko.unlockNote }}</span>
-          <span>{{ tf('各档单价相同。×{q} 最快，每次 {c} 币，发射间隔 {ms} ms。', 'The unit cost is fixed. ×{q} is fastest: {c} Coins per batch, {ms} ms between balls.', {
+          <span>{{ tf('各倍率每球单价相同。×{q} 最快，每次 {c} 币，发射间隔 {ms} ms。', 'The unit cost is fixed. ×{q} is fastest: {c} Coins per batch, {ms} ms between balls.', {
             q: fastest.qty, c: fastest.cost, ms: fastest.intervalMs
           }) }}</span>
         </div>
-        <div class="pity-info">{{ t('累计投币数跨地区保留。达到门槛后，闪光宝可梦自动送入队伍或 PC。', 'Coins spent carry over across regions. Each milestone sends a shiny Pokémon to your party or PC.') }}</div>
+        <div class="pity-info">{{ t(
+          '每档单独计数，跨地区保留进度。投满本档所需代币后自动发奖，每档限领一次。多投的代币转入下一档；如果下一档尚未解锁，投币不累积。',
+          'Each tier has its own Coin target. Progress carries across regions. Each reward is granted automatically once. Extra Coins count toward the next tier only if it is already unlocked.'
+        ) }}</div>
         <ol class="milestones">
-          <li v-for="(s, index) in pachinko.shinyPity" :key="s.id">
+          <li v-for="(s, index) in milestones" :key="s.id">
             <img :src="shinySpriteUrl(s.id)" alt="" width="64" height="64" loading="lazy" />
             <div class="shiny">
-              <strong>{{ isEn ? s.nameEn || pokeName(s.id, s.nameZh) : s.nameZh }}</strong>
-              <span>{{ tf('第 {n} 阶', 'Tier {n}', { n: index + 1 }) }} · {{ isEn ? s.unlockEn || s.unlock : s.unlock }}</span>
+              <strong>{{ tf('异色{p}', 'Shiny {p}', { p: isEn ? s.nameEn : s.nameZh }) }}</strong>
+              <span>{{ tf('第 {n} 档', 'Tier {n}', { n: index + 1 }) }} · {{ isEn ? s.unlockEn : s.unlock }}</span>
+              <span v-if="s.regularPrice">{{ tf('普通兑换：{c} 币', 'Non-shiny exchange: {c} Coins', { c: s.regularPrice.toLocaleString('en-US') }) }}</span>
             </div>
             <div class="price">
               <strong>{{ coinsLabel(s.at) }}</strong>
@@ -388,8 +405,8 @@ const goldenRules = computed(() => [
             <button
               type="button"
               class="action"
-              :aria-label="tf('估算第 {n} 阶预算', 'Estimate tier {n} budget', { n: index + 1 })"
-              @click="estimateTarget(s.at, tf('第 {n} 阶闪光保底', 'Shiny milestone {n}', { n: index + 1 }))"
+              :aria-label="tf('估算第 {n} 档预算', 'Estimate tier {n} budget', { n: index + 1 })"
+              @click="estimateTarget(s.at, tf('弹珠机第 {n} 档', 'Pachinko tier {n}', { n: index + 1 }))"
             >
               {{ t('估算预算', 'Estimate budget') }}
             </button>
@@ -426,16 +443,16 @@ const goldenRules = computed(() => [
         <h2 class="pc-section-title">{{ t('卡洛斯推币机', 'Kalos coin pusher') }}</h2>
         <div class="pusher">
           <PokemonSlot :id="70651" :sub-text="t('胡地进化石 · 普通 / 异色', 'Alakazite · Normal / Shiny')" variant="inline" />
-          <strong>{{ t('通关卡洛斯联盟后解锁，每次 10 币。', 'Unlocks after the Kalos League. Each drop costs 10 Coins.') }}</strong>
-          <a :href="withBase(localePath('/reference/mega?tab=raids'))">{{ t('查看超级进化资料', 'Mega Evolution reference') }}</a>
+          <strong>{{ tf('通关卡洛斯联盟后解锁，每枚 {cost} 代币。', 'Unlocks after the Kalos League. Each drop costs {cost} Coins.', { cost: pusher?.cost ?? 10 }) }}</strong>
+          <a :href="withBase(localePath('/reference/mega?tab=raids#sec-coin-pusher'))">{{ t('查看超级进化资料', 'Mega Evolution reference') }}</a>
         </div>
         <details class="pc-details">
           <summary>{{ t('查看胡地进化石出盘和落槽规则', 'Alakazite spawn and payout rules') }}</summary>
           <ul>
-            <li>{{ t('普通和异色尚未集齐，且盘面和待落队列都没有进化石时，第 2,000 次合资格投币必定在中央展示位排入 1 颗胡地进化石。', 'If you are missing either color and no stone is on the tray or in the queue, the 2,000th eligible drop adds an Alakazite to the center display.') }}</li>
-            <li>{{ t('每 100 枚优先触发普通天降，这次投币不计入保底。', 'Every 100th coin triggers a regular sky drop instead and does not advance the counter.') }}</li>
+            <li>{{ tf('第 {n} 枚有效币让胡地进化石进入中央展示位，计数归零。出盘不代表获奖。', 'Eligible drop {n} queues Alakazite at center and resets the counter. This is not a payout.', { n: (pusher?.eligibleThreshold ?? 3300).toLocaleString('en-US') }) }}</li>
+            <li>{{ tf('每 {n} 枚优先触发普通天降，该枚不计数。盘面、空中或队列已有石头，或正在发奖时，也不计数。', 'Every {n}th drop triggers a regular sky prize first and does not count. Counting also pauses while a stone is on the tray, airborne, queued or being awarded.', { n: pusher?.skyEvery ?? 100 }) }}</li>
             <li>{{ t('推入有效奖槽才发放。两色都缺时，普通占 90%，异色占 10%。已有一色时，必得另一色。', 'Only a prize slot awards the stone. If both colors are missing, the odds are 90% normal and 10% shiny. If you have one color, you get the other.') }}</li>
-            <li>{{ t('落入侧边损失格会回传，冷却 1,400 ms 后重新累计。', 'A side loss returns the stone. The counter restarts after a 1,400 ms cooldown.') }}</li>
+            <li>{{ t('使用中的石头也算持有。两色齐全后停止计数。推币机与兑换、弹珠机分别计数。', 'Stones in use count as owned. Counting stops once you own both colors. Redemptions and Pachinko do not advance this counter.') }}</li>
           </ul>
         </details>
       </section>

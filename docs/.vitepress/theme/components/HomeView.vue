@@ -3,6 +3,7 @@ import { withBase } from 'vitepress';
 import { useLocale } from '../utils/i18n';
 import DailyShinyRaidBanner from './DailyShinyRaidBanner.vue';
 import FriendSafariBanner from './FriendSafariBanner.vue';
+import LegendaryRaidBanner from './LegendaryRaidBanner.vue';
 import ChapterRaidSchedule from './ChapterRaidSchedule.vue';
 import SiteFooterLine from './SiteFooterLine.vue';
 
@@ -27,6 +28,7 @@ const signs = {
       </nav>
     </DailyShinyRaidBanner>
     <FriendSafariBanner />
+    <LegendaryRaidBanner />
     <ChapterRaidSchedule />
     <SiteFooterLine />
   </div>
@@ -59,6 +61,11 @@ const signs = {
   --sign: var(--safari-sign);
   --paint: #086353;
   --edge: #5bd398;
+}
+.home-shell :deep(#legend-raid-title) {
+  --sign: var(--chapter-sign);
+  --paint: #155782;
+  --edge: #73d9ff;
 }
 .home-shell :deep(#chapter-raid-title) {
   --sign: var(--chapter-sign);

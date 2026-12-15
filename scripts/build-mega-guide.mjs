@@ -3,6 +3,7 @@
  * 输出：site/docs/.vitepress/data/mega-guide.json
  */
 
+import { buildMegaRules, matchesAt, readMegaApp } from './mega-rules.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -166,19 +167,20 @@ function extractChapterIntroCutscenes(appSrc) {
   return set;
 }
 
-export async function buildMegaGuide() {
+export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
+  const appSrc = readMegaApp();
   const eng = await createEngine({ autoUpdate: false });
   const { g } = eng;
   g.Game.load();
 
   const metaRaw = JSON.parse(fs.readFileSync(path.join(DATA_ROOT, 'meta.json'), 'utf8'));
   const movesRaw = JSON.parse(fs.readFileSync(path.join(DATA_ROOT, 'raw', 'moves.json'), 'utf8'));
-  const pokedexFull = JSON.parse(fs.readFileSync(POKEDEX_PATH, 'utf8'));
-  const typeLabels = JSON.parse(fs.readFileSync(path.join(SITE_ROOT, 'docs', '.vitepress', 'data', 'meta.json'), 'utf8')).types;
-  const pdMap = new Map((pokedexFull.list || []).map((p) => [p.id, p]));
+  // Sync already has the current names and types. Standalone runs use the published index.
+  const list = pokemon ?? JSON.parse(fs.readFileSync(POKEDEX_PATH, 'utf8')).list;
+  const typeLabels = types ?? JSON.parse(fs.readFileSync(path.join(SITE_ROOT, 'docs', '.vitepress', 'data', 'meta.json'), 'utf8')).types;
+  const pdMap = new Map(list.map((p) => [p.id, p]));
   const moveMap = new Map(movesRaw.map((m) => [m.key, m]));
 
-  const appSrc = fs.readFileSync(path.join(REPO_ROOT, 'cache', 'app.js'), 'utf8');
   const zhDict = g.I18N?.['zh-Hans'] || {};
   const enDict = g.I18N?.en || {};
   const enData = g.I18N_DATA?.en || {};
@@ -203,8 +205,9 @@ export async function buildMegaGuide() {
     }
     return base;
   };
-  const matchesAt = (atList, nodeName, reg) =>
-    !atList || atList.some((x) => x === nodeName || x === `${reg}:${nodeName}` || x === `${reg}:*`);
+  const rules = buildMegaRules(g, { appSrc, types: typeLabels });
+  const { coinPusher, stonePolicy, partyRules, spotPity, normalCapture } = rules;
+  const sources = Object.values(rules.sourcesByKey).flat();
 
   const chapterRoutes = g.STORY.CHAPTERS.flatMap((ch, ci) => {
     const region = ch.reg || 'kanto';
@@ -224,49 +227,15 @@ export async function buildMegaGuide() {
     });
   });
   const directoryPhases = ['morning', 'day', 'night'];
-  const routePools = new Map();
-  const scenariosFor = (route) => {
-    if (routePools.has(route)) return routePools.get(route);
-    const { chapter, node, indoor, friendSafari } = route;
-    const climate = indoor ? null : g.WEATHER.climateOf(node);
-    const weathers = [null, ...Object.keys(climate || {}).filter((key) => climate[key] > 0)];
-    const rotation = g.CONFIG.SAFARI_DAYS;
-    const rotations = friendSafari ? rotation.types : [null];
-    try {
-      const scenarios = rotations.flatMap((rotationType) => {
-        // Select one rotation in the local simulator without depending on today's date.
-        if (rotationType) g.CONFIG.SAFARI_DAYS = { ...rotation, types: [rotationType] };
-        return (indoor ? [null] : directoryPhases).flatMap((phase) => weathers.map((weather) => ({
-          phase,
-          weather,
-          rotationType,
-          ids: g.Adventure.zonePool(node, chapter - 1, false, { phase, weather }, true)
-            .filter((entry) => entry.pct > 0)
-            .map((entry) => entry.id)
-        })));
-      });
-      const result = { scenarios, weathers, rotations };
-      routePools.set(route, result);
-      return result;
-    } finally {
-      if (friendSafari) g.CONFIG.SAFARI_DAYS = rotation;
-    }
-  };
   const routeLabel = (route, isEn) => {
     const reg = (isEn ? REGION_EN : REGION_ZH)[route.region] || route.region;
     return `Ch.${route.chapter} ${reg} · ${isEn ? route.placeEn : route.placeZh}`;
   };
-  const findWildLocations = (drop) => chapterRoutes.flatMap((route) => {
-    if (!matchesAt(drop.at, route.node.name, route.region) || (route.indoor && drop.when)) return [];
-    const { scenarios, weathers, rotations } = scenariosFor(route);
-    const valid = scenarios.filter(({ phase, weather, ids }) =>
-      (!drop.when || drop.when === (phase === 'morning' ? 'day' : phase) || drop.when === weather) &&
-      ids.some((id) => drop.fam.includes(id))
-    );
-    if (!valid.length) return [];
-    const phases = directoryPhases.filter((phase) => valid.some((s) => s.phase === phase));
-    const observedWeather = weathers.filter((weather) => valid.some((s) => s.weather === weather));
-    const types = rotations.filter((type) => type && valid.some((scenario) => scenario.rotationType === type));
+  const findWildLocations = (source) => source.locations.map(({ chapter, name, windows }) => {
+    const route = chapterRoutes.find(r => r.chapter === chapter && r.node.name === name);
+    const phases = directoryPhases.filter(phase => windows.some(w => w.phase.includes(phase)));
+    const observedWeather = [...new Set(windows.flatMap(w => w.weather))];
+    const types = [...new Set(windows.flatMap(w => w.rotation))];
     const label = (isEn) => {
       const conditions = [];
       if (phases.length === 2 && phases.includes('morning') && phases.includes('day')) {
@@ -274,7 +243,7 @@ export async function buildMegaGuide() {
       } else if (phases.length && phases.length < directoryPhases.length) {
         conditions.push(phases.map((phase) => phase === 'morning' ? (isEn ? 'Morning' : '早晨') : (isEn ? WEATHER_EN : WEATHER_ZH)[phase]).join(isEn ? ' or ' : '或'));
       }
-      if (observedWeather.length < weathers.length && !observedWeather.includes(null)) {
+      if (!observedWeather.includes('clear')) {
         conditions.push(observedWeather.map((weather) => (isEn ? WEATHER_EN : WEATHER_ZH)[weather] || weather).join(isEn ? ' or ' : '或'));
       }
       if (types.length) {
@@ -283,7 +252,7 @@ export async function buildMegaGuide() {
       }
       return `${routeLabel(route, isEn)}${conditions.length ? (isEn ? ` (${conditions.join('; ')})` : `：${conditions.join('、')}`) : ''}`;
     };
-    return [{ chapter: route.chapter, region: route.region, zh: label(false), en: label(true) }];
+    return { chapter, region: route.region, zh: label(false), en: label(true) };
   });
 
   // Extract French Mega Stone names before i18n overwrite
@@ -326,6 +295,7 @@ export async function buildMegaGuide() {
       types: mDex.types,
       baseTypes: bDex.types,
       typeChanged: JSON.stringify(mDex.types) !== JSON.stringify(bDex.types),
+      sources: rules.sourcesByKey[key],
       categories: [],
       primaryCategory: '',
       dualRule: 'split_90_10',
@@ -389,19 +359,20 @@ export async function buildMegaGuide() {
   }
 
   // 1b. Wild drops (post-Kalos League, 90/10 missing-color rule)
-  for (const drop of g.Mega.DROPS) {
-    const keys = [].concat(drop.gem);
+  for (const source of sources.filter(s => s.channel === 'wild' && s.stoneKey === s.candidates[0])) {
+    const keys = source.candidates;
+    const drop = { fam: source.familyIds, when: source.conditions.when, rate: source.rate };
     const shared = keys.length > 1;
     const famZh = drop.fam.map(monNameZh).join(' / ');
     const famEn = drop.fam.map(monNameEn).join(' / ');
-    const locations = findWildLocations(drop);
+    const locations = findWildLocations(source);
     if (!locations.length) throw new Error(`No eligible chapter route for ${keys.join(', ')}`);
     const rateTxt = fmtPct(drop.rate);
     const sharedZh = shared ? '（X / Y 共享判定，命中后从未集齐候选中均分）' : '';
     const sharedEn = shared ? ' (shared roll for X & Y; picks evenly among incomplete stones)' : '';
 
-    const zhText = `联盟后在下列路线击败野生${famZh}，有 ${rateTxt} 概率掉落${sharedZh}。`;
-    const enText = `Post-League: defeat wild ${famEn} on the routes below for a ${rateTxt} drop chance${sharedEn}.`;
+    const zhText = `通关卡洛斯联盟后，在下列路线每击败一只符合条件的野生${famZh}，有 ${rateTxt} 概率掉落${sharedZh}。`;
+    const enText = `After the Kalos League, each eligible wild ${famEn} defeated on these routes has a ${rateTxt} drop chance${sharedEn}.`;
 
     for (const key of keys) {
       const row = stoneEntries.get(key);
@@ -417,12 +388,13 @@ export async function buildMegaGuide() {
     }
   }
 
-  // 1c. Hidden spots (post-Kalos League, team requirement, 1% every >=15 battles)
-  for (const spot of g.Mega.SPOTS) {
+  // 1c. Hidden spots: one discovery counter per stone, shared by both colors
+  for (const source of sources.filter(s => s.channel === 'spot')) {
+    const spot = { gem: source.stoneKey, when: source.conditions.when, team: source.team };
     const row = stoneEntries.get(spot.gem);
     if (!row) continue;
     pushUnique(row.categories, 'spot');
-    const locations = chapterRoutes.filter(({ node, region }) => spot.at === `${region}:${node.name}`);
+    const locations = chapterRoutes.filter(({ node, chapter }) => source.locations.some(l => l.chapter === chapter && l.name === node.name));
     if (!locations.length) throw new Error(`No chapter pickup route for ${spot.gem}`);
     for (const { region } of locations) pushUnique(row.regions, region);
     if (spot.when) row.weather = spot.when;
@@ -432,8 +404,9 @@ export async function buildMegaGuide() {
     const pEn = locations.map((route) => routeLabel(route, true)).join(' or ');
     const wZh = spot.when ? `（${WEATHER_ZH[spot.when] || spot.when}）` : '';
     const wEn = spot.when ? ` (${WEATHER_EN[spot.when] || spot.when})` : '';
-    const zhText = `联盟后队伍携带${teamZh}前往${pZh}${wZh}战斗，每间隔 ≥${g.Mega.SPOT_GAP} 场有 ${fmtPct(g.Mega.SPOT_RATE)} 生成当地拾取点`;
-    const enText = `Post-League: bring ${teamEn} to ${pEn}${wEn}; ${fmtPct(g.Mega.SPOT_RATE)} chance to spawn a pickup every ≥${g.Mega.SPOT_GAP} battles`;
+    const { after, step, guarantee, expectedChecks } = source.pity;
+    const zhText = `通关卡洛斯联盟后，带上${teamZh}，在${pZh}${wZh}战斗。首次符合条件即可判定，之后同一颗石至少间隔 ${source.gap} 场战斗。前 ${after} 次有效判定的出现率为 ${fmtPct(source.rate)}，第 ${after + 1} 次起每次增加 ${step * 100} 个百分点。平均 ${expectedChecks.toFixed(2)} 次，最迟第 ${guarantee} 次出现拾取点。两色共用计数，出现时清零，待拾取期间只暂停这颗石的判定。`;
+    const enText = `After the Kalos League, battle at ${pEn}${wEn} with ${teamEn}. The first eligible battle counts immediately. Later checks for this stone are at least ${source.gap} battles apart. The first ${after} checks have a ${fmtPct(source.rate)} chance each, rising by ${step * 100} percentage points per check from check ${after + 1}. A pickup appears after ${expectedChecks.toFixed(2)} checks on average and by check ${guarantee} at the latest. Both colors share a counter. It resets on spawn and pauses only for this stone until pickup.`;
     row.normalSourcesZh.push(zhText);
     row.normalSourcesEn.push(enText);
     row.shinySourcesZh.push(zhText);
@@ -458,10 +431,11 @@ export async function buildMegaGuide() {
       Math.floor(Math.floor((2 * baseHp + 110) * (isShiny ? 1.1 : 1)) * 2.5 * 1.1 * (4.5 * raid.hp));
     const normalHp = raid.shiny ? null : calcChapterHp(false);
     const shinyHp = calcChapterHp(true);
-    const dropRate = raid.gem ?? g.CONFIG.MEGA_CHAPTER.GEM;
+    const rule = rules.chapterRaids.find(r => r.key === raid.key);
+    const { dropRate, pity } = rule;
 
     chapterRaids.push({
-      key: raid.key,
+      ...rule,
       megaId: raid.mega,
       baseId: g.FORMS.baseOf(raid.mega),
       nameZh: monNameZh(raid.mega),
@@ -496,19 +470,20 @@ export async function buildMegaGuide() {
     if (raid.when) row.weather = raid.when;
     if (raid.shiny) {
       row.dualRule = 'exact_split';
-      row.shinySourcesZh.push(`联盟后在 Ch.${chNo} ${placeZh}遇小时窗口击败可尔妮（固定异色），100% 必掉异色石`);
-      row.shinySourcesEn.push(`Post-League: defeat Korrina (guaranteed shiny) at Ch.${chNo} ${placeEn} during its hourly window for a 100% shiny stone drop`);
+      row.shinySourcesZh.push(`通关卡洛斯联盟后，尚未持有异色石时，在 Ch.${chNo} ${placeZh}的开放时段击败可尔妮，必得异色石。无天气要求。`);
+      row.shinySourcesEn.push(`After the Kalos League, defeat Korrina during a Ch.${chNo} ${placeEn} window for the missing shiny stone. Any weather.`);
     } else {
       row.dualRule = 'raid_boss_color';
       const wZh = raid.when ? WEATHER_ZH[raid.when] || raid.when : '';
       const wEn = raid.when ? WEATHER_EN[raid.when] || raid.when : '';
       const extraNoteZh = extraZh.length ? `（${extraZh.join('、')}仅同步天气，不开战）` : '';
       const extraNoteEn = extraEn.length ? ` (${extraEn.join(', ')} syncs weather only)` : '';
-      const shinyOverall = fmtPct(dropRate * g.CONFIG.MEGA_CHAPTER.SHINY);
-      row.normalSourcesZh.push(`联盟后 Ch.${chNo} ${placeZh}${wZh ? `（${wZh}）` : ''}小时窗口普通首领，胜 ${fmtPct(dropRate)} 掉普通石${extraNoteZh}`);
-      row.normalSourcesEn.push(`Post-League: Ch.${chNo} ${placeEn}${wEn ? ` (${wEn})` : ''} hourly normal boss (${fmtPct(dropRate)} drop on win)${extraNoteEn}`);
-      row.shinySourcesZh.push(`同地点 10% 刷出异色首领，胜 ${fmtPct(dropRate)} 掉异色石（总计每胜 ${shinyOverall}，重复色作废）`);
-      row.shinySourcesEn.push(`Same node: 10% shiny boss spawn, ${fmtPct(dropRate)} shiny stone drop on win (${shinyOverall} overall; duplicate color is discarded)`);
+      const shiny = fmtPct(rule.bossColorRule.shinyBeforeNormal);
+      for (const [color, curve] of Object.entries(pity)) {
+        const normal = color === 'normal';
+        row[`${color}SourcesZh`].push(`通关卡洛斯联盟后，在 Ch.${chNo} ${placeZh}（${wZh}）开放时段击败${normal ? '普通' : '异色'}首领${extraNoteZh}。只计缺少该色石时对该首领的同色胜场。前 ${curve.after} 胜掉率为 ${fmtPct(dropRate)}，第 ${curve.after + 1} 胜起每胜增加 ${curve.step * 100} 个百分点。平均 ${curve.expectedWins.toFixed(2)} 胜，最迟第 ${curve.guarantee} 胜获得。${normal ? '' : `未得普通石时首领有 ${shiny} 概率为异色，已有普通石后必为异色。`}`);
+        row[`${color}SourcesEn`].push(`After the Kalos League, defeat the ${color} boss during a Ch.${chNo} ${placeEn} (${wEn}) window${extraNoteEn}. Only wins against this boss of the matching color count while the stone is missing. The first ${curve.after} wins have a ${fmtPct(dropRate)} drop chance each, rising by ${curve.step * 100} percentage point per win from win ${curve.after + 1}. The stone drops after ${curve.expectedWins.toFixed(2)} wins on average and by win ${curve.guarantee} at the latest.${normal ? '' : ` Shiny boss chance: ${shiny} before the normal stone, then 100%.`}`);
+      }
     }
   }
 
@@ -584,8 +559,9 @@ export async function buildMegaGuide() {
     if (row) {
       pushUnique(row.categories, 'casino');
       pushUnique(row.regions, 'kalos');
-      const zhText = '通关卡洛斯联盟后，前往密阿雷市游戏城的推币机（城市索引：Ch.91）。每枚 10 代币，第 2,000 次合资格投币时进化石必定进入中央展示位。推入有效奖槽后领取。';
-      const enText = 'After clearing the Kalos League, use the Coin Pusher at the Lumiose City Game Corner (city index: Ch.91). Each drop costs 10 Coins. The stone appears at center on the 2,000th eligible drop and is awarded when pushed into a prize slot.';
+      const count = coinPusher.eligibleThreshold.toLocaleString('en-US');
+      const zhText = `通关卡洛斯联盟后，在密阿雷市游戏城玩推币机。每枚 ${coinPusher.cost} 代币，普通天降不计数。第 ${count} 枚有效币使石头进入中央展示位，推入有效奖槽才发奖。`;
+      const enText = `After the Kalos League, use the Lumiose Game Corner Coin Pusher. Each drop costs ${coinPusher.cost} Coins. Regular sky drops do not count. Eligible drop ${count} queues the stone at center. Only a prize slot awards it.`;
       row.normalSourcesZh.push(zhText);
       row.normalSourcesEn.push(enText);
       row.shinySourcesZh.push(zhText);
@@ -604,7 +580,7 @@ export async function buildMegaGuide() {
 
   // --- 2. 8 Legendary Mega Raids (Tuesday Paris time) ---
   const legendRaidIds = [...g.MegaRaid.BOSSES];
-  // Local preview anchor 2026-12-01 (Tuesday); official first live raid announced as 2026-12-15 (w = 2 -> index 2 = Kyogre)
+  // Keep initial dates for the shared schedule's slot lookup, never as live confirmations.
   const previewDatesByOrder = new Map();
   const baseTuesday = Date.UTC(2026, 11, 15, 12); // 2026-12-15
   for (let offset = 0; offset < 8; offset++) {
@@ -726,6 +702,10 @@ export async function buildMegaGuide() {
       rarityColor: rm.color,
       baseRarity: baseRm.key,
       rarityUpgraded: rm.key !== 'supreme' && rm.gemTier > baseRm.gemTier,
+      shinyRegion: g.Game.shinyRegion(f.id),
+      rarityIndex: g.Game.tierIndex(f.id),
+      family: [...g.Game.familyOf(f.base)].map(id => ({ id, zh: monNameZh(id), en: monNameEn(id) })),
+      familySlots: { extra: legendSet.has(f.id) ? 0 : g.Game.familyOf(f.base).reduce((n, id) => n + g.Mega.gemsFor(id).length, 0) },
       rankGemTier: rm.gemTier,
       rankGemZh: rm.gemZh,
       rankGemEn: rm.gemEn,
@@ -759,8 +739,8 @@ export async function buildMegaGuide() {
         nameEn: 'Mega Evolution Frame',
         kindZh: '旋转超级石框',
         kindEn: 'Spinning Frame',
-        condZh: '图鉴登记 40 种不同 Mega（50 选 40，普通或异色均可；取回或放生不扣进度）',
-        condEn: 'Register 40 different Megas in Pokédex (out of 50; normal or shiny; reverting or releasing keeps progress)'
+        condZh: '图鉴登记 40 种不同 Mega（50 选 40，普通或异色均可；放生不扣进度）',
+        condEn: 'Register 40 different Megas in Pokédex (out of 50; normal or shiny; releasing keeps progress)'
       },
       {
         id: 'megashiny',
@@ -826,12 +806,7 @@ export async function buildMegaGuide() {
   // --- 5. Multi-Stone Farming Overlap Routes (computed from engine zone pools + DROPS + SPOTS + Chapter Raids) ---
   const MULTI_TIMES = ['day', 'night'];
   const MULTI_WEATHERS = ['clear', 'rain', 'sun', 'fog', 'storm', 'snow', 'gale', 'blizzard'];
-  const isRowActive = (whenArr, time, weather) => {
-    if (!whenArr || !whenArr.length) return true;
-    const times = whenArr.filter((x) => x === 'day' || x === 'night');
-    const weathers = whenArr.filter((x) => x !== 'day' && x !== 'night');
-    return (!times.length || times.includes(time)) && (!weathers.length || weathers.includes(weather));
-  };
+
   const isDropCondActive = (when, time, weather) => !when || when === time || when === weather;
 
   const BERRY_CANDIDATES = [
@@ -848,32 +823,11 @@ export async function buildMegaGuide() {
     if (cfg.only) return tier === cfg.only ? 1 : 0;
     return tier === cfg.tier ? cfg.mult : 1;
   };
-  const prepareRawPool = (Aa, ci) => {
-    const pool = g.Adventure.zonePool(Aa, ci, true, null, true, false) || [];
-    const onSumW = pool.filter((r) => r.on).reduce((s, r) => s + (r.w || 0), 0) || 1;
-    const offGroups = new Map();
-    for (const r of pool) {
-      if (r.on || !(r.pct > 0)) continue;
-      const base = g.FORMS?.baseOf?.(r.id) ?? r.id;
-      const root = g.Game.candyFamily?.(base) ?? base;
-      const gk = `${root}|${(r.when || []).join(',')}`;
-      if (!offGroups.has(gk)) offGroups.set(gk, []);
-      offGroups.get(gk).push(r);
-    }
-    const offW = new Map();
-    for (const rows of offGroups.values()) {
-      const totP = rows.reduce((s, r) => s + r.pct, 0);
-      const totW = totP < 1 ? (onSumW * totP) / (1 - totP) : onSumW;
-      for (const r of rows) {
-        offW.set(r, totP > 0 ? totW * (r.pct / totP) : 0);
-      }
-    }
-    return pool
-      .filter((r) => (r.pct || 0) > 0)
-      .map((r) => ({ id: r.id, when: r.when, rawW: r.on ? (r.w || 0) : (offW.get(r) || 0) }));
-  };
-  const normalizePool = (rawPool, time, weather, berryKey) => {
-    const active = rawPool.filter((r) => isRowActive(r.when, time, weather) && r.rawW > 0);
+  // Query active encounters for the selected window. Reconstructing inactive
+  // weights from a different hour loses weather-specific additions.
+  const normalizePool = (node, time, weather, berryKey) => {
+    const pool = g.Adventure.zonePool(node, node.ch, false, { phase: time, weather: weather === 'clear' ? null : weather }, true);
+    const active = pool.filter(r => r.on && r.pct > 0).map(r => ({ id: r.id, rawW: r.pct }));
     const weighted = active.map((r) => ({ ...r, bw: r.rawW * berryWeight(r.id, berryKey) }));
     const sumBw = weighted.reduce((s, r) => s + r.bw, 0);
     if (sumBw > 0) return weighted.map((r) => ({ ...r, ep: r.bw / sumBw }));
@@ -914,32 +868,32 @@ export async function buildMegaGuide() {
 
   const MULTI_BERRY_NOTES = {
     1: {
-      zh: '妙蛙花与水箭龟遇敌近翻倍，大针蜂仍保底 1.68%/轮；勿吃樱子果（御三家归零且大针蜂反降至 1.75%）。',
-      en: 'Nearly doubles Venusaurite & Blastoisinite while keeping Beedrillite at 1.68%/loop; avoid Cheri Berry (zeroes starters and lowers Beedrillite to 1.75%).'
+      zh: '提高御三家遇敌权重。樱子果会排除稀有种，不适合同刷。',
+      en: 'Raises starter encounter weights. Cheri Berry excludes Rare species, so avoid it for this route.'
     },
     2: {
-      zh: '喷火龙 X/Y 与水箭龟均为稀有种，雨夜双线遇敌近翻倍，总期望提升约 +84%。',
-      en: 'Both Charizardite X/Y and Blastoisinite targets are Rare, lifting rainy-night total yield by ~+84%.'
+      zh: '雨夜可同时找小火龙和杰尼龟。X 和 Y 共享一次掉落判定，两种都未集齐时各分一半。',
+      en: 'Look for Charmander and Squirtle on rainy nights. X and Y split one drop roll equally when both are incomplete.'
     },
     33: {
-      zh: '优先补齐大嘴娃瓶颈（+79%），总期望 +25%；若大嘴娃已双色毕业改单刷波士可多拉，可换吃樱子果（0.72% → 0.82%/轮）。',
-      en: 'Boosts bottleneck Mawilite (+79%) and total yield (+25%); once both Mawilite colors are done, switch to Cheri Berry for solo Aggronite (0.72% → 0.82%/loop).'
+      zh: '同刷时优先提高大嘴娃的遇敌权重。只缺波士可多拉石时可换樱子果。',
+      en: 'Prioritize Mawile encounters. Switch to Cheri Berry when only Aggronite is missing.'
     },
     18: {
-      zh: '凯罗斯与飞天螳螂均为稀有种，双石同享 +78% 遇敌提升，单轮总期望 1.48% → 2.64%。',
-      en: 'Both Pinsir and Scyther are Rare, giving a +78% lift to both stones (1.48% → 2.64%/loop total).'
+      zh: '凯罗斯和飞天螳螂都是稀有种，蕉香果对两者都生效。',
+      en: 'Nanab Berry boosts both Pinsir and Scyther because both are Rare.'
     },
     5: {
-      zh: '狩猎地带凯罗斯遇敌 +71%（0.63% → 1.08%/轮），且不影响宝可梦塔耿鬼 15 场拾取判定。',
-      en: 'Boosts Safari Zone Pinsirite by +71% (0.63% → 1.08%/loop) without affecting Pokémon Tower Gengarite spot rolls.'
+      zh: '提高凯罗斯遇敌权重，不影响耿鬼石拾取判定。',
+      en: 'Boosts Pinsir encounters without changing Gengarite pickup checks.'
     },
     32: {
-      zh: '丰缘三只御三家均为稀有种，白天/夜间下雨双线均提升约 +85%～+93%，夜间下雨总期望可达 1.00%/轮。',
-      en: 'All three Hoenn starters are Rare (+85%–93% in both rainy windows; Night+Rain reaches 1.00%/loop total).'
+      zh: '蕉香果提高丰缘御三家的遇敌权重，雨天昼夜都适用。',
+      en: 'Nanab Berry boosts Hoenn starter encounters by day and night in rain.'
     },
     39: {
-      zh: '白雾吃蕉香果提速凯罗斯（0.42% → 0.79%/轮，+88%）；夜雾双巡逻不看遇敌种，无需吃遇敌果（可按需吃凰梨果/兰萨果）。',
-      en: 'Use Nanab Berry on Day+Fog for Pinsirite (0.42% → 0.79%/loop, +88%); Night+Fog dual spots ignore wild species, so no encounter berry is needed.'
+      zh: '白天起雾时提高凯罗斯遇敌权重。夜间两处拾取判定都不看遇敌种类。',
+      en: 'Boosts Pinsir in daytime fog. Neither nighttime pickup check depends on the species encountered.'
     }
   };
 
@@ -970,8 +924,7 @@ export async function buildMegaGuide() {
           lv: st.lv || g.STORY.routeBand(ci, rIdx, routeSteps.length)
         };
         const isSafari = Boolean(g.Adventure.isSafari?.(Aa));
-        const rawPool = isSafari ? [] : prepareRawPool(Aa, ci);
-        routes.push({ st, isSafari, rawPool, wild: st.wild });
+        routes.push({ st, isSafari, node: Aa, wild: st.wild });
         rIdx++;
       }
     }
@@ -979,22 +932,24 @@ export async function buildMegaGuide() {
     const evalWindowDrops = (time, weather, berryKey) => {
       const active = new Map();
       const wildByTag = new Map();
-      for (const { st, isSafari, rawPool, wild } of routes) {
+      for (const { st, isSafari, node, wild } of routes) {
         if (isSafari) continue;
-        const effRows = normalizePool(rawPool, time, weather, berryKey);
+        const effRows = normalizePool(node, time, weather, berryKey);
 
         for (const drop of g.Mega.DROPS) {
           if (!matchesAt(drop.at, st.name, reg)) continue;
           if (!isDropCondActive(drop.when, time, weather)) continue;
           const encP = effRows.filter((row) => drop.fam.includes(row.id)).reduce((sum, r) => sum + r.ep, 0);
           if (encP <= 0) continue;
+          const keys = [].concat(drop.gem);
           const expDrop = encP * wild * drop.rate;
           const tag = drop.tag || drop.gem;
           wildByTag.set(tag, (wildByTag.get(tag) || 0) + expDrop);
-          for (const key of [].concat(drop.gem)) {
+          for (const key of keys) {
             const sEntry = stoneEntries.get(key);
             const prev = active.get(key);
-            const totalExp = (prev?.expDrop || 0) + expDrop;
+            // Per-stone estimates assume all candidates still lack a color.
+            const totalExp = (prev?.expDrop || 0) + expDrop / keys.length;
             active.set(key, {
               key,
               megaId: sEntry?.megaId || 0,
@@ -1146,7 +1101,7 @@ export async function buildMegaGuide() {
     };
 
     const chRaids = g.MegaChapters.RAIDS.filter(
-      (r) => r.reg === reg && (ch.steps || []).some((st) => st.name === r.at[0])
+      (r) => g.MegaChapters.chapterOf(r.key) === ci && r.reg === reg && (ch.steps || []).some((st) => st.name === r.at[0])
     ).map((r) => {
       const sEntry = stoneEntries.get(r.key);
       return {
@@ -1227,13 +1182,21 @@ export async function buildMegaGuide() {
       geodeStoneKeys: g.CONFIG.UNDERGROUND.MEGA_STONES.KEYS,
       audiniteEggs: g.Mega.NURSE_EGGS,
       chapterWindowThreshold: g.CONFIG.MEGA_CHAPTER.EVENT,
-      chapterWindowEffectivePct: 6.98,
+      chapterWindowEffectivePct: Number((100 * g.CONFIG.MEGA_CHAPTER.EVENT / (1 + g.CONFIG.MEGA_CHAPTER.EVENT)).toFixed(2)),
       chapterDropRate: g.CONFIG.MEGA_CHAPTER.GEM,
       chapterShinyRate: g.CONFIG.MEGA_CHAPTER.SHINY,
       spotGap: g.Mega.SPOT_GAP,
       spotRate: g.Mega.SPOT_RATE,
-      coinPusherCost: 10,
-      coinPusherPity: 2000,
+      spotPity,
+      migrationZh: `旧档保留已有计数。若首领没有分色记录，普通石沿用该首领的历史总胜场，异色石取总胜场的 ${fmtPct(g.CONFIG.MEGA_CHAPTER.SHINY)}，向下取整。若定点石没有未出现次数，两色都没拿到才沿用该石的历史判定次数，缺记录按 0 次算。已有任一色（含使用中）则从 0 开始。待拾取的石头保留原色。`,
+      migrationEn: `Old saves keep existing counters. If a boss has no color counters, normal starts at all past wins against that boss and shiny at ${fmtPct(g.CONFIG.MEGA_CHAPTER.SHINY)} of those wins, rounded down. A missing spot counter starts at the stone's past check count (or zero if absent) only if neither color is owned. Owning either color, including one in use, starts it at zero. Pending pickups keep their color.`,
+      normalCapture,
+      normalCaptureZh: `每次战胜精英 I 可投 ${normalCapture.ballsPerWin} 球，捕获率为 ${fmtPct(normalCapture.rate)}。失败只记胜场，须再胜精英 I 才能重试。成功捕获才获得普通形态并解锁精英 II，不发超级石。`,
+      normalCaptureEn: `Each Elite I win gives ${normalCapture.ballsPerWin} throw at a ${fmtPct(normalCapture.rate)} catch rate. A miss counts as a win, but you must beat Elite I again to retry. Only a successful catch awards the normal form and unlocks Elite II. No Mega Stone is awarded.`,
+      coinPusher, stonePolicy, partyRules,
+      legendRewards: { ...g.CONFIG.MEGA_RAID.REWARDS },
+      coinPusherCost: coinPusher.cost,
+      coinPusherPity: coinPusher.eligibleThreshold,
       coinPusherCooldownMs: 1400,
       firstRaidDate: '2026-12-15',
       shinyDexDenominators: { kanto: 146, johto: 94, hoenn: 125, sinnoh: 91, unova: 138, kalos: 66 }
@@ -1246,6 +1209,7 @@ export async function buildMegaGuide() {
     collection
   };
 
+  if (!write) return payload;
   fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });
   fs.writeFileSync(OUT_PATH, JSON.stringify(payload), 'utf8');
   const kb = (fs.statSync(OUT_PATH).size / 1024).toFixed(1);

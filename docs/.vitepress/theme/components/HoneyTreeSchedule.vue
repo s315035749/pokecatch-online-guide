@@ -31,6 +31,11 @@ function cloakName(id: number) {
   return cloak ? t(cloak.zh, cloak.en) : pokeName(id);
 }
 
+// A climate restriction is not a weather observation.
+function allowsNaturalSun(spot: { en: string; allowedWeather?: { day: string[] } }) {
+  return spot.allowedWeather?.day.includes('sun');
+}
+
 function refresh() { day.value = parisDay(new Date()); }
 let timer: number;
 onMounted(() => {
@@ -48,14 +53,16 @@ onUnmounted(() => {
   <div id="honey-schedule" class="honey-schedule">
     <div v-if="today" class="itinerary" :class="{ split: nextDays.length }">
       <div class="today" aria-live="polite">
-        <div class="label">{{ t('今日甜甜蜜树', 'Today’s Honey Tree') }} · <time :datetime="today.date">{{ today.date }}</time></div>
+        <div class="label">{{ t('今日蜜树轮换预测', 'Today’s predicted Honey Tree') }} · <time :datetime="today.date">{{ today.date }}</time></div>
         <strong>Ch.{{ today.chapter }} {{ t(today.zh, today.en) }}</strong>
         <button type="button" class="burmy" @click="openQuickDex(today.cloak)">
           <img :src="pokemonSpriteUrl(today.cloak)" alt="" width="72" height="72" />
           <span>{{ tf('结草儿（{cloak}）', 'Burmy ({cloak})', { cloak: cloakName(today.cloak) }) }}</span>
         </button>
-        <span>{{ t('在有甜甜蜜图标的地点进行野生战斗。', 'Battle wild Pokémon at the stop marked with the Honey icon.') }}</span>
-        <a href="#honey-encounters">{{ t('查看出没宝可梦和占比', 'See encounters and shares') }} ↓</a>
+        <span>{{ t('解锁该地点后，在甜甜蜜图标处进行野生战斗。', 'Once you unlock this location, battle wild Pokémon at the Honey icon.') }}</span>
+        <span v-if="allowsNaturalSun(today) === false">{{ t('这里可轮到蜜树，但不会自然出现大晴天。', 'The tree can rotate here, but Sunny weather never occurs naturally.') }}</span>
+        <span v-else-if="allowsNaturalSun(today)">{{ t('此处白天遇到大晴天时，蜜树还会吸引晴天形态的樱花儿。', 'If this stop has Sunny weather during the day, the tree also attracts Sunshine Form Cherrim.') }}</span>
+        <a href="#honey-encounters">{{ t('查看宝可梦和遭遇率', 'See Pokémon and encounter rates') }} ↓</a>
       </div>
       <div v-if="nextDays.length" class="next-days">
         <strong>{{ t('接下来去哪？', 'Where to go next') }}</strong>
@@ -64,6 +71,7 @@ onUnmounted(() => {
           <div>
             <b>Ch.{{ spot.chapter }} {{ t(spot.zh, spot.en) }}</b>
             <span>{{ cloakName(spot.cloak) }}</span>
+            <span v-if="allowsNaturalSun(spot) === false">{{ t('无自然大晴天', 'No natural Sunny weather') }}</span>
           </div>
           <img :src="pokemonSpriteUrl(spot.cloak)" alt="" width="44" height="44" />
         </div>
@@ -90,7 +98,9 @@ onUnmounted(() => {
       <summary>{{ t('查看各地点最近的轮换日期', 'View the next date for each location') }}</summary>
       <div v-for="spot in visits" :key="spot.date" class="visit full">
         <time :datetime="spot.date" :class="{ current: spot.today }">{{ spot.date }}</time>
-        <span>Ch.{{ spot.chapter }} {{ t(spot.zh, spot.en) }}</span>
+        <span>Ch.{{ spot.chapter }} {{ t(spot.zh, spot.en) }}
+          <small v-if="allowsNaturalSun(spot) === false">{{ t('无自然大晴天', 'No natural Sunny weather') }}</small>
+        </span>
         <span>{{ cloakName(spot.cloak) }}</span>
       </div>
     </details>
@@ -114,7 +124,7 @@ onUnmounted(() => {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
   gap: 12px; border-top: 1px solid var(--keyline); padding-block: 8px;
 }
-.stop span { display: block; color: var(--pc-muted); }
+.stop span, .full small { display: block; color: var(--pc-muted); font-size: var(--pc-fs-sm); }
 .visit.active { box-shadow: inset 3px 0 var(--accent); background: var(--tint); }
 .honey-schedule :is(button, summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .honey-schedule .reset { color: var(--pc-muted); margin-block: 8px; font-size: var(--pc-fs-sm); line-height: 1.6; }

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import pokedexFull from '../../data/pokedex-full.json';
+import layout from '../../data/pokedex-grid.json';
+import { buildDexSearch, type Acquisition, type DexNote, type ItemSource } from '../utils/pokedexSearch';
 import metaData from '../../data/meta.json';
 import { getTypeTextColor } from '../utils/typeColor';
 import { pokedexRegion } from '../utils/pageContext';
-import { openQuickDex } from '../utils/quickDex';
+import { closeQuickDex, openQuickDex, quickDexId } from '../utils/quickDex';
 import { formatDexNum, readDexStorage, useDexProgress, writeDexStorage } from '../utils/dexProgress';
 import { useLocale } from '../utils/i18n';
 import { pokemonSpriteUrl } from '../utils/sprite';
@@ -13,9 +15,10 @@ import PokedexGameGrid from './PokedexGameGrid.vue';
 
 const { t, tf, isEn, pokeName, typeName, regionName } = useLocale();
 
-type EvoLink = { id: number; nameZh: string; nameEn?: string; cond: string; condEn?: string };
+type EvoLink = { id: number; nameZh: string; nameEn?: string; cond: string; condEn?: string; itemSource?: ItemSource };
 type MoveBrief = { lv: number; nameZh: string; nameEn?: string; type: string; typeZh: string; typeEn?: string; power: number };
 type LegendInfo = {
+  shinyUnlock?: DexNote;
   place: string;
   placeEn?: string;
   roamChapters?: string;
@@ -28,7 +31,7 @@ type LegendInfo = {
 };
 type TasteRec = { role: string; main: string; sub: string; hate: string };
 
-type DexEntry = {
+type DexEntry = Acquisition & {
   id: number;
   num: number;
   nameZh: string;
@@ -146,16 +149,44 @@ function matchesCat(p: DexEntry, cat: typeof catFilter.value): boolean {
   return p.cat === cat;
 }
 
-function openMonFromUrl() {
+// The modal is shared with other guides. Only the Pokédex owns these URL parameters.
+function currentDexUrl() {
   if (typeof window === 'undefined') return;
-  const raw = new URLSearchParams(window.location.search).get('id');
-  if (!raw) return;
-  const id = Number(raw);
-  if (!Number.isFinite(id)) return;
-  if (byIdMap.has(id)) {
-    openQuickDex(id);
-  }
+  const url = new URL(window.location.href);
+  return /\/reference\/pokedex(?:\.html|\/)?$/.test(url.pathname) ? url : undefined;
 }
+
+function openMonFromUrl() {
+  const url = currentDexUrl();
+  if (!url) return;
+  query.value = url.searchParams.get('q') ?? '';
+  const id = Number(url.searchParams.get('id'));
+  if (byIdMap.has(id)) openQuickDex(id);
+  else if (quickDexId.value !== null) closeQuickDex();
+}
+
+// Push only when opening a detail from the list. A direct link has no list entry to pop.
+watch([query, quickDexId], ([term, id]) => {
+  const url = currentDexUrl();
+  if (!url) return;
+  const history = window.history;
+  if (term) url.searchParams.set('q', term);
+  else url.searchParams.delete('q');
+
+  if (id !== null && !url.searchParams.has('id')) {
+    if (url.href !== window.location.href) history.replaceState(history.state, '', url.href);
+    url.searchParams.set('id', String(id));
+    history.pushState({ ...history.state, dexFromList: true }, '', url.href);
+    return;
+  }
+  if (id === null && url.searchParams.has('id') && history.state?.dexFromList) {
+    history.back();
+    return;
+  }
+  if (id !== null) url.searchParams.set('id', String(id));
+  else url.searchParams.delete('id');
+  if (url.href !== window.location.href) history.replaceState(history.state, '', url.href);
+});
 
 onMounted(() => {
   if (readDexStorage(VIEW_KEY) === 'cards') view.value = 'cards';
@@ -209,21 +240,20 @@ const filtersActive = computed(() => Boolean(searchTerm.value) || typeFilter.val
 const megaCount = allList.filter(p => p.cat === 'mega').length;
 const outsideKalos = allList.filter(p => p.cat === 'mega' && p.region !== 'kalos').length;
 
+const searchDex = buildDexSearch(allList, layout);
+const matches = computed(() => searchDex(searchTerm.value, matchesText));
+
 function matchesSearchAndType(p: DexEntry) {
-    if (typeFilter.value !== 'all' && !p.types.includes(typeFilter.value)) return false;
-    const q = searchTerm.value;
-    if (!q) return true;
-    const numTag = `#${p.num}`;
-    const dexNo = formatDexNum(p).toLowerCase();
+  return (typeFilter.value === 'all' || p.types.includes(typeFilter.value)) && matches.value.ids.has(p.id);
+}
+
+function matchesText(p: DexEntry, q: string) {
     const rZh = p.rarity ? rarityLabel(p.rarity, false).toLowerCase() : '';
     const rEn = p.rarity ? rarityLabel(p.rarity, true).toLowerCase() : '';
     return (
-      p.nameZh.toLowerCase().includes(q) ||
-      p.nameEn.toLowerCase().includes(q) ||
-      numTag.includes(q) ||
-      `#${dexNo}`.includes(q) ||
-      `no.${dexNo}`.includes(q) ||
-      String(p.num) === q ||
+      [p.acquisition, p.questSteps, p.tradeInfo, p.legendInfo?.shinyUnlock,
+        p.evoFrom?.itemSource?.first, ...p.evoTo.map(e => e.itemSource?.first)]
+        .some(note => note && (note.zh.includes(q) || note.en.toLowerCase().includes(q))) ||
       (rZh && rZh.includes(q)) ||
       (rEn && rEn.includes(q)) ||
       Boolean(
@@ -265,6 +295,10 @@ const filteredList = computed(() => {
   } else {
     sorted.sort((a, b) => a.num - b.num || a.id - b.id);
   }
+  if (matches.value.exact.size) {
+    const exact = matches.value.exact;
+    sorted.sort((a, b) => Number(exact.has(b.id)) - Number(exact.has(a.id)));
+  }
   return sorted;
 });
 
@@ -280,6 +314,8 @@ function getTypeColor(key: string) {
 }
 
 function catchLabel(p: DexEntry) {
+  if (p.num === 493 && p.id !== 493) return t('石板转换', 'Plate change');
+  if (p.megaInfo?.raid) return tf('团战捕获 {n}%', 'Raid catch {n}%', { n: p.catchPct });
   if (p.catchKind === 'mega') return t('超级进化', 'Mega Evo');
   if (p.catchKind === 'roaming') return tf('游走 {n}%', 'Roaming {n}%', { n: p.catchPct });
   if (p.catchKind === 'legend') return tf('传说 {n}%', 'Legendary {n}%', { n: p.catchPct });
@@ -288,7 +324,7 @@ function catchLabel(p: DexEntry) {
 }
 
 function catchBadgeClass(p: DexEntry) {
-  if (p.catchKind === 'mega') return 'pc-badge-neutral';
+  if (p.catchKind === 'mega' && !p.megaInfo?.raid) return 'pc-badge-neutral';
   if (p.catchPct <= 2) return 'pc-badge-warn';
   if (p.catchPct >= 30) return 'pc-badge-ok';
   return 'pc-badge-neutral';
@@ -299,6 +335,9 @@ function displayMonName(p: DexEntry): string {
 }
 
 function briefSummary(p: DexEntry) {
+  const note = p.questSteps ?? p.acquisition;
+  if (!p.legendInfo && note) return isEn.value ? note.en : note.zh;
+  if (p.num === 493 && p.id !== 493 && p.formNote) return isEn.value ? p.formNoteEn || p.formNote : p.formNote;
   if (p.legendInfo) {
     const place = isEn.value ? p.legendInfo.placeEn || p.legendInfo.place : p.legendInfo.place;
     const cond = isEn.value ? p.legendInfo.condEn || p.legendInfo.cond : p.legendInfo.cond;
@@ -420,11 +459,12 @@ function clearFilters() {
       :caught-filter="caughtFilter"
       :caught="caught"
       :matches="matchesGridEntry"
+      :exact-ids="matches.exact"
       @clear="clearFilters"
     />
     <template v-else>
       <div class="dex-status-bar" role="status">
-        <strong>{{ tf('匹配 {n} 条', '{n} matching entries', { n: filteredList.length }) }}</strong>
+        <strong>{{ tf('匹配 {n} 条', filteredList.length === 1 ? '{n} matching entry' : '{n} matching entries', { n: filteredList.length }) }}</strong>
         <span v-if="hasMore">{{ tf('已显示 {n} 条', 'Showing {n}', { n: visibleList.length }) }}</span>
       </div>
       <details v-if="catFilter === 'mega' || regionFilter === 'kalos'" class="dex-region-hint">
@@ -500,7 +540,11 @@ function clearFilters() {
           <span class="pc-meta">{{ t('攻', 'Atk/SpA') }} {{ Math.max(p.stats.atk, p.stats.spa) }} · {{ t('速', 'Spe') }} {{ p.stats.spe }}</span>
         </div>
 
-        <div class="dc-summary">{{ briefSummary(p) }}</div>
+        <template v-if="p.legendInfo?.shinyUnlock">
+          <div class="dc-unlock"><strong>{{ t('普通：', 'Regular: ') }}</strong>{{ briefSummary(p) }}</div>
+          <div class="dc-unlock"><strong>{{ t('异色：', 'Shiny: ') }}</strong>{{ isEn ? p.legendInfo.shinyUnlock.en : p.legendInfo.shinyUnlock.zh }}</div>
+        </template>
+        <div v-else :class="p.id === 42101 ? 'dc-unlock' : 'dc-summary'">{{ briefSummary(p) }}</div>
       </button>
     </div>
 
@@ -720,6 +764,7 @@ function clearFilters() {
   gap: 8px;
 }
 
+.dc-unlock { white-space: pre-line; overflow-wrap: anywhere; font-size: 13px; line-height: 1.6; color: var(--vp-c-text-2); }
 .dc-summary {
   overflow-wrap: anywhere;
   font-size: 13px;

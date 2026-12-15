@@ -23,11 +23,6 @@ export function backQuickDex() {
 export function closeQuickDex() {
   quickDexId.value = null;
   quickDexHistory.value = [];
-  if (typeof window !== 'undefined' && window.location.search.includes('id=')) {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('id');
-    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
-  }
 }
 
 export function handleQuickDexClick(e: MouseEvent, id: number) {

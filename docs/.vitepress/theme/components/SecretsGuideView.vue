@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useRoute, withBase } from 'vitepress';
+import pokemonIndex from '../../data/pokemon-index.json';
+import megaGuide from '../../data/mega-guide.json';
+import {
+  deoxysForms, deoxysSteps, genesectDrives, genesectSteps, patternRegions, patternWeights,
+  questTrades, questTradeSteps, raidOnly, specialNotes, tradeHistory, tradeHistorySteps, tradeSteps,
+  wantedPatterns, worldTrade, worldTradePatterns, zoneChangeDays
+} from '../../../../scripts/reference-special.mjs';
 import PokemonSlot from './PokemonSlot.vue';
 import { secretCategory, type SecretCategoryKey } from '../utils/pageContext';
 import { useLocale } from '../utils/i18n';
@@ -56,6 +64,79 @@ const BRAILLE_MAP: { ch: string; br: string }[] = [
   { ch: 'Y', br: '⠽' }, { ch: 'Z', br: '⠵' }
 ];
 
+type Pair = { zh: string; en: string };
+function localizedSteps(steps: Pair[]) {
+  return { method: steps.map(s => s.zh), methodEn: steps.map(s => s.en) };
+}
+
+function patternRows(language: 'zh' | 'en') {
+  const index = pokemonIndex as Record<string, { nameZh: string; nameEn: string }>;
+  return patternRegions.map(region => {
+    const groups = region.tiers.map((ids: number[], i: number) => {
+      const names = ids.map(id => {
+        const mon = index[String(id)];
+        const label = language === 'en' ? mon.nameEn : mon.nameZh;
+        return `${label} #${id}`;
+      });
+      const chance = patternWeights[i] * 100 / ids.length;
+      return names.map(name => `${name} ${chance}%`).join(' / ');
+    });
+    return `${region[language]}: ${groups.join(' · ')}`;
+  });
+}
+
+function versionTag(version: string): SecretItem['statusTag'] {
+  return { label: `v${version}`, labelEn: `v${version}`, tone: 'neutral' };
+}
+
+function megaSteps(): Pair[] {
+  const chapters = megaGuide.chapterRaids.filter(raid => raid.dropPolicy === 'perColor');
+  const { dropRate, pity, migration } = chapters[0];
+  const sources = megaGuide.stones.flatMap(stone => stone.sources);
+  const spots = sources.filter(source => source.channel === 'spot');
+  const spot = spots[0];
+  const heracross = sources.find(source => source.channel === 'wild' && source.stoneKey === 'heracronite')!;
+  const capture = megaGuide.mechanics.normalCapture;
+  const tiers = ['', 'I', 'II', 'III', 'IV', 'V'];
+  const percent = (rate: number) => Number((rate * 100).toFixed(2));
+  const colors = [
+    { zh: '普通石', en: 'Regular', curve: pity!.normal },
+    { zh: '异色石', en: 'Shiny', curve: pity!.shiny }
+  ];
+  const checks = spot.pity;
+  return [
+    { zh: `章节团体战：通关卡洛斯联盟后，旧地区的 ${chapters.length} 场天气团体战每小时判定是否开放。受天气影响的附加地点不一定有首领。天气结束后，剩余离线时间回到原章节。`,
+      en: `Chapter raids: after the Kalos League, ${chapters.length} weather raids in earlier regions check availability hourly. Extra locations with the same weather may not host the boss. Remaining offline time returns to the original chapter when the weather ends.` },
+    { zh: '每个首领按颜色分开计数。只计仍缺该色石时战胜同色首领的场次，战败不计，掉石只重置该色。使用中的石也算持有。获得普通石后首领必为异色，两色齐全后不再掉石。',
+      en: 'Each boss counts wins separately by color. Only wins against that color while missing its stone count. Losses do not count. A drop resets only that color. Stones in use count as owned. With the regular stone, the boss is always Shiny. Drops stop once you own both colors.' },
+    ...colors.map(({ zh, en, curve }) => ({
+      zh: `${zh}：从零开始，前 ${curve.after} 胜每胜掉率为 ${percent(dropRate)}%，从第 ${curve.after + 1} 胜起每胜加 ${percent(curve.step)} 个百分点。平均 ${curve.expectedWins.toFixed(2)} 胜，最迟第 ${curve.guarantee} 胜必掉。`,
+      en: `${en} stone: starting from zero, each of the first ${curve.after} wins has a ${percent(dropRate)}% drop chance. Add ${percent(curve.step)} percentage point per win from win ${curve.after + 1}. Average: ${curve.expectedWins.toFixed(2)} wins. Guaranteed by win ${curve.guarantee}.`
+    })),
+    { zh: `旧档仅在缺少该首领的分色记录时，用历史总胜场作为普通计数，异色计数取总胜场的 ${percent(migration!.shinyShare)}% 向下取整。已有记录即使为零也保留，下次按继承值加 1 判定。`,
+      en: `Only if an older save lacks color counts for that boss, regular starts at total wins and Shiny at ${percent(migration!.shinyShare)}% of those wins rounded down. Existing counts, including zero, stay unchanged. The next win uses the inherited count plus one.` },
+    { zh: '超级路卡利欧例外：Ch.90 精练之塔剧情给普通石。联盟后可尔妮战固定异色，胜利必得尚未持有的异色石，不受天气和保底影响。',
+      en: 'Mega Lucario is the exception. The Ch.90 Tower of Mastery story gives regular Lucarionite. After the League, Korrina always uses Shiny Mega Lucario. Victory guarantees the missing Shiny stone regardless of weather or pity.' },
+    { zh: `定点拾取：${spots.length} 颗石各自计数，同一颗石不分颜色。符合联盟、地点、队伍、时段和天气要求才做有效判定。首次无需等待，之后同一颗石至少间隔 ${spot.gap} 场战斗，等得更久也不补判。`,
+      en: `Fixed pickups: each of the ${spots.length} stones has one counter shared by both colors. Only checks that meet the League, location, party, time and weather requirements count. The first check needs no wait. Later checks for that stone require at least ${spot.gap} battles between them. Waiting longer does not bank extra checks.` },
+    ...(checks ? [{ zh: `从零开始，前 ${checks.after} 次有效判定每次有 ${percent(spot.rate!)}% 概率出现拾取点，从第 ${checks.after + 1} 次起每次加 ${percent(checks.step)} 个百分点。平均 ${checks.expectedChecks.toFixed(2)} 次有效判定，最迟第 ${checks.guarantee} 次必出现。`,
+      en: `From zero, each of the first ${checks.after} eligible checks has a ${percent(spot.rate!)}% chance to spawn a pickup. Add ${percent(checks.step)} percentage points per check from check ${checks.after + 1}. Average: ${checks.expectedChecks.toFixed(2)} eligible checks. Guaranteed by check ${checks.guarantee}.` }] : []),
+    { zh: '未出现时只增加该石的计数。拾取点出现时立即清零，拾取时不再判定。该石待拾取或两色齐全时暂停判定，不影响其他石。',
+      en: 'A miss increments only that stone’s counter. It resets when the pickup appears. Collecting it grants no extra check. Pending pickups and owning both colors block checks for that stone only.' },
+    { zh: '旧档保留该石已有的定点计数和待拾取颜色。缺少计数时，已获得任一颜色就从零开始；两色都没有才沿用该石的旧判定次数，缺失按零计，不用总战斗数。',
+      en: 'Older saves keep existing pickup counters and pending colors. If the counter is missing, owning either color starts it at zero. With neither color, use that stone’s old check count or zero if absent, never total battles.' },
+    { zh: `野生掉石：每次符合条件的击败独立判定，没有保底。通关卡洛斯联盟后，只有白天（含早晨）在城都 Ch.16 的 33 号道路或 Ch.21 的 42 号道路击败野生赫拉克罗斯，才有 ${percent(heracross.rate!)}% 概率掉石。朋友狩猎在虫系或格斗系轮换日的夜晚能遇到赫拉克罗斯，但不掉石。`,
+      en: `Wild drops: each eligible defeat rolls independently, without pity. After the Kalos League, defeating wild Heracross by day (including morning) has a ${percent(heracross.rate!)}% drop chance only on Johto Route 33 (Ch.16) or Route 42 (Ch.21). Night encounters in Friend Safari on Bug or Fighting days cannot drop the stone.` },
+    { zh: `传说超级团体战：通关卡洛斯联盟并持有对应基础种后，等该首领在巴黎时间周二轮到。${megaGuide.legendRaids.length} 周轮换为客户端预测。`,
+      en: `Legendary Mega Raids: clear the Kalos League and own the matching base species. Wait for its Tuesday slot (Paris time). The ${megaGuide.legendRaids.length}-week rotation is a client prediction.` },
+    ...(capture ? [{ zh: `每次击败精英 ${tiers[capture.tier]} 后可投 ${capture.ballsPerWin} 球，普通形态捕获率为 ${percent(capture.rate)}%。失败只记胜利，必须重新击败精英 ${tiers[capture.retryTier]} 才能再投，没有保底。捕获成功才获得普通形态并解锁精英 II，不发超级石。`,
+      en: `Each Elite ${tiers[capture.tier]} win gives ${capture.ballsPerWin} throw with a ${percent(capture.rate)}% chance to catch the regular form. A failed throw records only the win. Defeat Elite ${tiers[capture.retryTier]} again to retry. There is no guaranteed catch. Only a successful catch grants the form and unlocks Elite II. No Mega Stone is awarded.` }] : []),
+    { zh: '精英 II、IV 各给 1 枚主属性至尊宝石，III 给相框。V 给副属性至尊宝石并解锁独立的异色捕获战，仍需另行捕获。',
+      en: 'Elite II and IV each award a primary-type Supreme Gem. III awards a frame. V awards a secondary-type Supreme Gem and unlocks a separate Shiny capture battle. You still need to catch the Shiny form.' }
+  ];
+}
+
+const mega = localizedSteps(megaSteps());
 const SECRETS: SecretItem[] = [
   // 1. 石碑门扉谜题（6 处）
   {
@@ -231,7 +312,7 @@ const SECRETS: SecretItem[] = [
     pokemonIds: [645, 641, 642]
   },
 
-  // 2. 隐藏机关与遮蔽剧情（5 项）
+  // 2. 隐藏机关与遮蔽剧情
   {
     id: 'mech-black-market',
     category: 'mechanics',
@@ -271,15 +352,15 @@ const SECRETS: SecretItem[] = [
     prereqEn: 'Reach Ch.5 Pokémon Tower',
     method: [
       '初次进入 Ch.5 宝可梦塔时，幽灵系野生宝可梦与山顶的 Lv.45 嘎啦嘎啦处于隐蔽遮蔽状态。',
-      '前往 Ch.6 金黄市击败火箭队基地，自动取得关键道具「西尔佛检视镜」。',
-      '返回 Ch.5 宝可梦塔即可显形并捕获幽灵系与嘎啦嘎啦，完成后获赠 Lv.30 卡拉卡拉。'
+      '在 Ch.6 火箭队基地取得「西尔佛检视镜」。',
+      '返回 Ch.5 宝可梦塔，幽灵系宝可梦显形后可捕获。击败塔顶的剧情幽灵后获赠 Lv.30 卡拉卡拉。其他普通野生路线不需要检视镜。'
     ],
     methodEn: [
       'On your first visit to Ch.5 Pokémon Tower, wild Ghost-types and the summit Lv.45 Marowak are veiled.',
-      'Clear Ch.6 Team Rocket Hideout in Saffron City to obtain the Silph Scope.',
-      'Return to Pokémon Tower to unveil and catch Ghost-types and Marowak, receiving a Lv.30 Cubone afterward.'
+      'Get the Silph Scope at the Ch.6 Team Rocket Hideout.',
+      'Return to Ch.5 Pokémon Tower to reveal and catch Ghost types. Defeat the story ghost at the summit for a Lv.30 Cubone. Other regular wild routes do not require the Scope.'
     ],
-    pokemonIds: [105, 104]
+    pokemonIds: [92, 93, 105, 104]
   },
   {
     id: 'mech-devon-scope',
@@ -294,14 +375,15 @@ const SECRETS: SecretItem[] = [
     prereqEn: 'Reach Ch.38 (Feather Badge)',
     method: [
       '变隐龙（#352）在上述三条道路默认隐形，不会出现在常规遇敌中。',
-      '推进 Ch.38 剧情与大吾交互，触发“大吾给你看了他的得文侦测镜”。',
-      '解锁后即可在 119、120、123 号道路正常遇到并捕获变隐龙。'
+      '在 Ch.38 的 120号道路触发大吾展示得文侦测镜的剧情。',
+      '解锁后即可在 119、120、123 号道路遇到变隐龙。紫堇市游戏城兑换是另一条获取途径。'
     ],
     methodEn: [
       'Kecleon (#352) stays invisible on Routes 119, 120, and 123 and does not spawn normally.',
-      'Advance the Ch.38 story with Steven to receive/trigger the Devon Scope.',
-      'Once unlocked, Kecleon can be encountered and caught normally on those three routes.'
+      'Meet Steven on Ch.38 Route 120 to trigger the Devon Scope event.',
+      'Then look for Kecleon on Routes 119, 120 and 123. The Mauville Game Corner is a separate redemption option.'
     ],
+    link: '/reference/casino', linkLabel: '查看游戏城兑换', linkLabelEn: 'View Game Corner prizes',
     pokemonIds: [352]
   },
   {
@@ -341,7 +423,7 @@ const SECRETS: SecretItem[] = [
     method: [
       '卡比兽（#143）：关都 Ch.5 12号道路（与 16 号道路）触发静态对战后捕获。',
       '树才怪（#185）：城都 Ch.18 36号道路挡路的“奇怪的树”，触发战斗后捕获。',
-      '红色暴鲤龙（#130）：城都 Ch.21 愤怒之湖在暴雨天气下触发，必定为异色（Lv.58）。'
+      '红色暴鲤龙（#130）：城都 Ch.21 愤怒之湖在雷暴天气下触发，必定为异色（Lv.58）。'
     ],
     methodEn: [
       'Snorlax (#143): Static roadblock battle on Kanto Ch.5 Route 12 (and Route 16).',
@@ -351,7 +433,56 @@ const SECRETS: SecretItem[] = [
     pokemonIds: [143, 185, 130]
   },
 
-  // 3. 特殊条件收集与形态（9 项）
+  {
+    id: 'world-trade',
+    category: 'mechanics',
+    title: '世界训练家交换：报价、神秘异色和每日限额',
+    titleEn: 'World Trainer trades: offers, Mystery Shinies and daily limits',
+    region: '全地区', regionEn: 'All regions',
+    location: '世界交换板', locationEn: 'World Trade board',
+    prereq: '报价可见不代表可以成交，仍须满足物种、地区和任务条件。',
+    prereqEn: 'Visible offers still require species, region and quest eligibility.',
+    statusTag: versionTag(worldTrade.sourceVersion),
+    ...localizedSteps(tradeSteps),
+    pokemonIds: []
+  },
+  {
+    id: 'quest-trade',
+    category: 'mechanics',
+    title: '任务宝可梦：换入、送出和异色限制',
+    titleEn: 'Quest Pokémon: receiving, sending and Shiny restrictions',
+    region: '全地区', regionEn: 'All regions',
+    location: '世界交换板', locationEn: 'World Trade board',
+    prereq: '单人模式按具体形态检查普通图鉴登记。',
+    prereqEn: 'Solo mode checks the regular Pokédex entry for each form.',
+    ...localizedSteps(questTradeSteps),
+    pokemonIds: [442, 479, 636, 610, 17201, 132]
+  },
+  // 3. 特殊条件收集与形态
+  {
+    id: 'col-deoxys',
+    category: 'collection',
+    title: '代欧奇希斯（#386）普通形态分配与异色周轮换',
+    titleEn: 'Deoxys (#386): regular encounters and weekly Shiny forms',
+    region: '丰缘', regionEn: 'Hoenn',
+    location: '诞生之岛', locationEn: 'Birth Island',
+    prereq: '持有诞生之岛船票。异色轮换按 UTC 周一计算，不按巴黎周二计算。',
+    prereqEn: 'Obtain an Aurora Ticket. Shiny forms rotate on Monday UTC, not Tuesday in Paris.',
+    ...localizedSteps(deoxysSteps),
+    pokemonIds: deoxysForms.map(form => form.id)
+  },
+  {
+    id: 'col-genesect',
+    category: 'collection',
+    title: '盖诺赛克特（#649）卡带与异色捕获战',
+    titleEn: 'Genesect (#649): Drives and Shiny capture battles',
+    region: '合众', regionEn: 'Unova',
+    location: 'P2 实验室', locationEn: 'P2 Laboratory',
+    prereq: '先捕获本体，再挑战本体精英。',
+    prereqEn: 'Catch base Genesect before its Elite challenges.',
+    ...localizedSteps(genesectSteps),
+    pokemonIds: [649, ...genesectDrives.map(d => d.id)]
+  },
   {
     id: 'col-spiritomb',
     category: 'collection',
@@ -364,14 +495,14 @@ const SECRETS: SecretItem[] = [
     prereq: '捕齐全部 16 种幽灵宝可梦图鉴，推进至神奥 Ch.52，收集 108 个灵魂',
     prereqEn: 'Register all 16 Ghost-type species in Pokédex, reach Sinnoh Ch.52 & collect 108 Souls',
     method: [
-      '先集齐全部 16 种非神兽幽灵属性宝可梦图鉴（鬼斯、鬼斯通、耿鬼、梦妖、梦妖魔、勾魂眼、怨影娃娃、诅咒娃娃、夜巡灵、彷徨夜灵、黑夜魔灵、脱壳忍者、飘飘球、随风球、雪妖女、洛托姆）。',
-      '之后在神奥地区主线野生战斗击败野生「幽灵」属性宝可梦，每次有 20% 概率掉落 1 个「灵魂」（推荐夜晚挂 #50 森林徽章森之洋馆或 #52 铺石徽章迷失塔，在线效率最高）。',
-      '累计集齐 108 个灵魂后，在「夜晚」（20:00~07:59）前往 Ch.52 灵魂之塔触发 Lv.30 花岩怪；首次捕获后，209号道路解锁花岩怪野生池（夜晚 1%），同时培育屋开放孵蛋（v0.5.21）。'
+      '先捕获下列 16 种指定的幽灵系宝可梦（鬼斯、鬼斯通、耿鬼、梦妖、梦妖魔、勾魂眼、怨影娃娃、诅咒娃娃、夜巡灵、彷徨夜灵、黑夜魔灵、脱壳忍者、飘飘球、随风球、雪妖女、洛托姆）。',
+      '在神奥普通野战中战胜幽灵系宝可梦，每场有 20% 概率掉落 1 个灵魂。定点战、训练家战、传说区域不计。可在夜晚前往 Ch.50 森之洋馆或 Ch.52 迷失塔。',
+      '集齐 108 个灵魂后，夜晚前往 Ch.52 灵魂之塔挑战 Lv.30 花岩怪。完成任务后不再掉落灵魂。夜晚可在 209号道路遇到花岩怪，Ch.102 朋友狩猎则需轮到幽灵系或恶系。'
     ],
     methodEn: [
-      'First register all 16 non-Legendary Ghost-type Pokémon in your Pokédex (Gastly through Rotom).',
-      'Then defeat wild Ghost-type Pokémon on Sinnoh story routes for a 20% chance per KO to drop 1 Soul (fastest at #50 Forest Badge Night / #52 Cobble Badge Night).',
-      'With 108 Souls held at Night (20:00–07:59), visit Hallowed Tower on Ch.52 Route 209 to fight Lv.30 Spiritomb and unlock 1% night wild spawns + Day Care breeding (v0.5.21).'
+      'First register Gastly, Haunter, Gengar, Misdreavus, Mismagius, Sableye, Shuppet, Banette, Duskull, Dusclops, Dusknoir, Shedinja, Drifloon, Drifblim, Froslass and Rotom.',
+      'Win regular wild battles against Ghost types in Sinnoh for a 20% chance of one Soul per battle. Static battles, Trainers and Legendary zones do not count. Try Ch.50 Old Chateau or Ch.52 Lost Tower at night.',
+      'With 108 Souls, visit Ch.52 Hallowed Tower at night to fight Lv.30 Spiritomb. Souls stop dropping after the quest. Find Spiritomb on Route 209 at night or on Ghost or Dark days in Ch.102 Friend Safari.'
     ],
     note: '未集齐 16 种幽灵图鉴前不会掉灵魂；未满 108 颗灵魂或白天时段均无法触发灵魂之塔静态战。',
     noteEn: 'Souls do not drop before all 16 Ghost-types are registered; Tower battle requires Night and 108 Souls.',
@@ -393,23 +524,23 @@ const SECRETS: SecretItem[] = [
     prereqEn: 'Catch base Rotom in Old Chateau first',
     method: [
       '第 1 步（本体）：在「夜晚」前往 Ch.50 森之洋馆，触发电视机静态遭遇捕获 Lv.20 洛托姆（#479）。',
-      '第 2 步（5 形态）：持有 #479 后，按下列地点+天气/时段有 25% 概率触发对应电器形态：',
+      '先捕获 #479 后，在以下地点满足天气和时段条件时，有 25% 概率触发对应电器形态的定点战：',
       '• 旋转（风扇 #47904）：Ch.50 山谷发电厂 + 雷暴。',
       '• 清洗（洗衣机 #47902）：Ch.53 213号道路 + 下雨或雷暴。',
       '• 切割（割草机 #47905）：Ch.53 自豪的后院 + 白天。',
       '• 结冰（冰箱 #47903）：Ch.56 217号道路 + 夜晚 + 暴风雪。',
       '• 加热（微波炉 #47901）：Ch.66 227号道路 + 大晴天或火山灰。',
-      '完成对应任务后：在各自地点与天气/时段条件下野生遭遇率提升至约 5%（v0.5.21），且培育屋开放孵蛋（各电器形态孵出同形态）。'
+      '完成各自任务后才开放对应的野生遭遇。加热形态在 227号道路白天需大晴天或火山灰，夜晚仅限火山灰。电器形态可在培育屋孵出同形态。'
     ],
     methodEn: [
       'Step 1 (Base): Visit Ch.50 Old Chateau at Night to battle & catch Lv.20 Rotom (#479).',
-      'Step 2 (5 Forms): While owning #479, each location + condition gives a 25% chance to encounter its appliance form:',
+      'After catching #479, meet each location’s conditions for a 25% chance of its static appliance encounter:',
       '• Fan (#47904): Ch.50 Valley Windworks + Storm.',
       '• Wash (#47902): Ch.53 Route 213 + Rain or Storm.',
       '• Mow (#47905): Ch.53 Trophy Garden + Day.',
-      '• Frost (#47903): Ch.56 Route 217 + Night + Blizzard/Snow.',
+      '• Frost (#47903): Ch.56 Route 217 + Night + Blizzard.',
       '• Heat (#47901): Ch.66 Route 227 + Sunny or Volcanic Ash.',
-      'After completing each quest, wild encounter rate in its conditions rises to ~5% and Day Care breeding unlocks (each form hatches the same form, v0.5.21).'
+      'Each quest unlocks its own wild encounters. On Route 227, wild Heat Rotom requires Sun or Ash by day and Ash at night. Appliance forms hatch in their own form at the Day Care.'
     ],
     pokemonIds: [479, 47901, 47902, 47903, 47904, 47905]
   },
@@ -475,16 +606,16 @@ const SECRETS: SecretItem[] = [
     regionEn: 'Sinnoh',
     location: 'Ch.59 220号 / Ch.60 223号 / Ch.66 226号水路',
     locationEn: 'Ch.59 Route 220 / Ch.60 Route 223 / Ch.66 Route 226',
-    prereq: '通关神奥联盟 + 培育屋累计孵蛋 20 颗',
-    prereqEn: 'Clear Sinnoh League + hatch 20 Eggs in Daycare',
+    prereq: '通关神奥联盟后新孵化 20 颗蛋',
+    prereqEn: 'Hatch 20 new Eggs after clearing the Sinnoh League',
     method: [
-      '完成神奥联盟（获得神奥冠军徽章）并在培育屋累计孵化满 20 颗蛋。',
-      '前往 220号、223号或 226号水路，宝可梦巡护员会赠送一颗蓝色半透明的「玛纳霏的蛋」（100% 触发一次）。',
+      specialNotes(490)!.zh,
+      '每次经过 220号、223号或 226号水路，有 70% 概率触发道具事件。满足孵蛋条件后，首次触发该事件必得玛纳霏的蛋，送入培育屋孵化。',
       '将孵出的玛纳霏（或霏欧纳）放进培育屋与百变怪配对，下出的蛋必定为霏欧纳（#489）。'
     ],
     methodEn: [
-      'Clear the Sinnoh League and reach 20 total Eggs hatched in the Daycare.',
-      'Visit Route 220, 223, or 226 to receive a one-time Manaphy Egg (100% trigger).',
+      specialNotes(490)!.en,
+      'Each visit to Route 220, 223 or 226 has a 70% chance of an item event. The first event after meeting the hatch requirement guarantees a Manaphy Egg. Hatch it at Day Care.',
       'Breeding Manaphy (or Phione) with Ditto always produces Phione (#489) Eggs.'
     ],
     pokemonIds: [490, 489]
@@ -502,15 +633,15 @@ const SECRETS: SecretItem[] = [
     prereqEn: 'Clear Unova League',
     method: [
       '击败合众联盟冠军后，在「大晴天」天气下前往 Ch.70 荒野名胜区。',
-      '首次大晴天访问必定发现一颗炙热的燃烧虫蛋（自动送入培育屋或队列等待）。',
-      '此外，大晴天时荒野名胜区野生池也有 1% 概率直接遇到燃烧虫。'
+      '首次同时满足联盟和天气条件时，必得燃烧虫的蛋。此前不符合条件的到访不计。蛋送入培育屋，孵化器满时排队。',
+      '完成蛋任务后，白天大晴天可在荒野名胜区遇到燃烧虫。Ch.102 朋友狩猎需在火系或虫系日的白天前往。火神蛾（#637）也需要先完成这项任务。'
     ],
     methodEn: [
       'After beating the Unova League, visit Ch.70 Desert Resort during Harsh Sunlight.',
-      'Your first sunny visit guarantees a fiery Larvesta Egg (sent to Incubator or waiting queue).',
-      'Larvesta also has a 1% wild encounter rate in Desert Resort during Sunny weather.'
+      'The first visit meeting both the League and weather requirements guarantees a Larvesta Egg. Earlier visits do not count. The Egg queues if the Day Care incubator is full.',
+      'After the Egg quest, look for Larvesta by day in the sunny Desert Resort, or by day on Fire or Bug days in Ch.102 Friend Safari. Volcarona (#637) shares the quest requirement.'
     ],
-    pokemonIds: [636]
+    pokemonIds: [636, 637]
   },
   {
     id: 'col-axew',
@@ -524,14 +655,50 @@ const SECRETS: SecretItem[] = [
     prereq: '抵达合众 Ch.73 喷射徽章',
     prereqEn: 'Reach Unova Ch.73 (Jet Badge)',
     method: [
-      '在 Ch.73 吹寄洞穴刷图探险，每次前进有 10% 概率拾取 1 颗「断牙」。',
-      '累计拾取 10 颗断牙后，在洞穴深处触发牙牙（#610）巢穴静态遭遇战。'
+      '每次生成 Ch.73 吹寄洞穴路线时，有 10% 概率安排 1 次断牙拾取。每次拾取 1 颗，不按步数或战斗次数判定。',
+      '集齐 10 颗断牙后，在洞穴深处触发牙牙（#610）巢穴定点战。',
+      '完成巢穴任务后，Ch.102 朋友狩猎需同时满足龙系日、夜晚和下雨。斧牙龙（#611）与双斧战龙（#612）沿用巢穴前置。'
     ],
     methodEn: [
-      'Explore Ch.73 Mistralton Cave — each step has a 10% chance to drop 1 Broken Fang.',
-      'After collecting 10 Broken Fangs, trigger the static Axew (#610) lair battle.'
+      'Each time the Ch.73 Mistralton Cave route is generated, it has a 10% chance to include one Broken Fang pickup. This is not per step or battle.',
+      'Collect 10 Broken Fangs to trigger the static Axew (#610) encounter in the nest.',
+      'After the nest quest, visit Ch.102 Friend Safari on a Dragon day at night in Rain. Fraxure (#611) and Haxorus (#612) share the nest prerequisite.'
     ],
-    pokemonIds: [610]
+    pokemonIds: [610, 611, 612]
+  },
+  {
+    id: 'col-fossils',
+    category: 'collection',
+    title: '化石与秘密琥珀：选择和复活地点',
+    titleEn: 'Fossils and Old Amber: choices and revival locations',
+    region: '关都、丰缘、神奥、合众、卡洛斯', regionEn: 'Kanto, Hoenn, Sinnoh, Unova and Kalos',
+    location: '博物馆与研究所', locationEn: 'Museums and labs',
+    prereq: '取得对应化石或秘密琥珀。卡洛斯可当场选择。',
+    prereqEn: 'Obtain the matching fossil or Old Amber. Kalos offers an immediate choice.',
+    method: [
+      '关都：Ch.1 深灰博物馆取得秘密琥珀（化石翼龙）。Ch.2 月见山二选一：贝壳化石（菊石兽）或甲壳化石（化石盔）。都在 Ch.7 红莲岛研究所复活。',
+      '丰缘：Ch.37 幻影之塔选择根状化石（触手百合）或爪子化石（太古羽虫），在同章得文公司复活。',
+      '神奥：Ch.49 黑金炭坑博物馆选择头盖化石（头盖龙）或盾甲化石（盾甲龙），在馆内复活。',
+      '合众：Ch.70 荒野名胜区选择盖子化石（原盖海龟）或羽毛化石（始祖小鸟），返回 Ch.68 七宝博物馆复活。',
+      '卡洛斯：Ch.88 闪耀洞窟选择颚之化石（宝宝暴龙）或鳍之化石（冰雪龙），无需另找复活地点。'
+    ],
+    methodEn: [
+      'Kanto: pick up Old Amber (Aerodactyl) at Ch.1 Pewter Museum. Choose the Helix Fossil (Omanyte) or Dome Fossil (Kabuto) at Ch.2 Mt. Moon. Revive them at Ch.7 Cinnabar Lab.',
+      'Hoenn: choose the Root Fossil (Lileep) or Claw Fossil (Anorith) at Ch.37 Mirage Tower. Revive it at Devon Corporation in the same chapter.',
+      'Sinnoh: choose the Skull Fossil (Cranidos) or Armor Fossil (Shieldon) and revive it at Ch.49 Oreburgh Mining Museum.',
+      'Unova: choose the Cover Fossil (Tirtouga) or Plume Fossil (Archen) at Ch.70 Desert Resort. Return to Ch.68 Nacrene Museum for revival.',
+      'Kalos: choose the Jaw Fossil (Tyrunt) or Sail Fossil (Amaura) in Ch.88 Glittering Cave. No separate revival trip is needed.'
+    ],
+    pokemonIds: [138, 140, 142, 345, 347, 408, 410, 564, 566, 696, 698]
+  },
+  {
+    id: 'col-nincada', category: 'collection',
+    title: '土居忍士（#290）与美丽空壳', titleEn: 'Nincada (#290) and the Shed Shell',
+    region: '丰缘', regionEn: 'Hoenn', location: '进化', locationEn: 'Evolution',
+    prereq: '准备两只土居忍士。', prereqEn: 'Obtain two Nincada.',
+    method: ['让第一只土居忍士在 Lv.20 进化为铁面忍者，获得美丽空壳。', '对另一只土居忍士使用美丽空壳，获得脱壳忍者。一次进化不会同时得到两只。'],
+    methodEn: ['Evolve one Nincada into Ninjask at Lv.20 to get a Shed Shell.', 'Use the Shed Shell on another Nincada for Shedinja. A single evolution does not give both.'],
+    pokemonIds: [290, 291, 292]
   },
   {
     id: 'col-arceus',
@@ -546,16 +713,25 @@ const SECRETS: SecretItem[] = [
     prereqEn: 'Reach Sinnoh to unlock World Boss',
     method: [
       '阿尔宙斯作为限时「世界 Boss」于每周五 18:00（巴黎时间）开启：前 3 天由全服玩家共同击破 4 条血条护盾，破盾后开启 24 小时捕获窗口。',
-      '16 种属性石板仅在「地下通道」挖掘或击败守卫时随机掉落（已拥有的石板不会重复掉落）。',
-      '在阿尔宙斯的资料卡中点击「给予石板」，会消耗石板并将该阿尔宙斯永久变为对应属性形态（每种形态限拥有 1 只）。'
+      '世界首领捕获战获得的是本体。16 种石板可从地下通道挖掘墙壁或击败守卫获得。',
+      '在本体资料卡选择「给予石板」会消耗石板，永久变为对应属性形态，不能卸下。每种形态限拥有 1 只。',
+      '火球石板（火）、水滴石板（水）、碧绿石板（草）、雷电石板（电）。',
+      '冰柱石板（冰）、拳头石板（格斗）、剧毒石板（毒）、大地石板（地面）。',
+      '蓝天石板（飞行）、神奇石板（超能力）、玉虫石板（虫）、岩石石板（岩石）。',
+      '妖怪石板（幽灵）、龙之石板（龙）、恶颜石板（恶）、钢铁石板（钢）。'
     ],
     methodEn: [
       'Arceus appears as a timed World Boss starting Fridays 18:00 Paris time: 3 days server-wide 4-bar shield break, followed by a 24h catch window.',
-      'All 16 Type Plates drop exclusively in the Underground from mining or guardians (no duplicates once owned).',
-      'Giving a Plate to Arceus on its summary card consumes the Plate and permanently changes that Arceus to the Plate type (1 per form).'
+      'Catch base Arceus in the World Boss encounter. Find the 16 Plates by mining walls or defeating guardians in the Underground.',
+      'Give a Plate on the base form’s summary card. This consumes the Plate and permanently changes the type. You cannot unequip it. Limit one per form.',
+      'Flame Plate (Fire), Splash Plate (Water), Meadow Plate (Grass), Zap Plate (Electric).',
+      'Icicle Plate (Ice), Fist Plate (Fighting), Toxic Plate (Poison), Earth Plate (Ground).',
+      'Sky Plate (Flying), Mind Plate (Psychic), Insect Plate (Bug), Stone Plate (Rock).',
+      'Spooky Plate (Ghost), Draco Plate (Dragon), Dread Plate (Dark), Iron Plate (Steel).'
     ],
     note: '集齐全部 17 种形态可解锁隐藏成就边框（见到阿尔宙斯前该边框条目隐藏）。',
     noteEn: 'Collecting all 17 forms unlocks a hidden achievement border.',
+    link: '/guide/world-boss', linkLabel: '查看世界首领', linkLabelEn: 'View World Boss',
     pokemonIds: [493]
   },
   {
@@ -623,16 +799,17 @@ const SECRETS: SecretItem[] = [
     locationEn: 'Kalos Standard Routes → Terminus Cave',
     prereq: '同时拥有哲尔尼亚斯（#716）与伊裴尔塔尔（#717）',
     prereqEn: 'Own both Xerneas (#716) and Yveltal (#717)',
-    method: [
-      '通关卡洛斯联盟后，先完成哲尔尼亚斯（孵化 50 颗蛋）与伊裴尔塔尔（累计击败 30,000 只宝可梦）并捕获两者。',
-      '同时拥有两者后，在卡洛斯探索每战有 5% 概率掉落 1 个「基格尔德细胞」。',
-      '集齐 100 个基格尔德细胞即可解锁终结洞窟的基格尔德（#718）捕获战。'
-    ],
-    methodEn: [
-      'After clearing the Kalos League, unlock and catch both Xerneas (hatch 50 eggs) and Yveltal (defeat 30,000 Pokémon).',
-      'While owning both, every Kalos battle has a 5% chance to drop 1 Zygarde Cell.',
-      'Collect 100 Zygarde Cells to unlock the Zygarde (#718) encounter in Terminus Cave.'
-    ],
+    ...localizedSteps([
+      { zh: `哲尔尼亚斯（#716）：${specialNotes(716)!.zh}`, en: `Xerneas (#716): ${specialNotes(716)!.en}` },
+      { zh: `伊裴尔塔尔（#717）：${specialNotes(717)!.zh}`, en: `Yveltal (#717): ${specialNotes(717)!.en}` },
+      specialNotes(718)!,
+      { zh: '定点、训练家、道馆、活动、对战塔、精英、传说区域和游走战都不掉细胞。',
+        en: 'Static, Trainer, Gym, event, Battle Tower, Elite, Legendary zone and roaming battles do not drop Cells.' },
+      { zh: '只刷细胞，优先选 Ch.85。想兼刷黑鲁加进化石，可在通关卡洛斯联盟后选夜间的 Ch.89。各章每场有效野战的掉率相同，区别在于走同样的步数能打多少场。',
+        en: 'For Cells alone, try Ch.85. To also hunt Houndoominite after clearing the Kalos League, try Ch.89 at night. The chance per eligible win is the same. What varies is how many wild battles fit into the same number of steps.' },
+      { zh: '0.6.24 本地模拟：比较 12 个章节，白天满培养、夜间未升阶两组各跑每章 36 轮。两组都是 Ch.85 每千步预期收益最高，约 10.1 至 10.2 个细胞。按样本估算，集齐 100 个平均约需 154 轮，没有保底。',
+        en: 'Local simulation (0.6.24): 12 chapters, 36 runs each with a fully trained daytime party and another 36 at Rank 0 at night. Ch.85 led both samples at an expected 10.1 to 10.2 Cells per 1,000 steps. That works out to about 154 runs for 100 Cells on average, not a guarantee.' }
+    ]),
     pokemonIds: [716, 717, 718]
   },
   {
@@ -642,17 +819,17 @@ const SECRETS: SecretItem[] = [
     titleEn: 'Kalos Horde Encounters & Carbink (#703) → Diancie (#719)',
     region: '卡洛斯',
     regionEn: 'Kalos',
-    location: '卡洛斯全探索路线 / 映照洞窟',
-    locationEn: 'Kalos Routes / Reflection Cave',
+    location: 'Ch.89 镜穴',
+    locationEn: 'Ch.89 Reflection Cave',
     prereq: '进入卡洛斯地区',
     prereqEn: 'Reach Kalos',
     method: [
-      '卡洛斯专属群聚遭遇机制：每战有 2.5% 概率触发 5 只一组的群聚对战（当前群聚池仅含小碎钻 #703）。',
-      '捕获并拥有小碎钻（#703）即可直接解锁映照洞窟的蒂安希（#719）捕获战。'
+      '卡洛斯符合条件的普通野生遭遇有 2.5% 概率触发 5 只一组的群战。这不是小碎钻的遇见率，其他宝可梦也可能成群出现。',
+      '在 Ch.89 镜穴遇到小碎钻（#703）时必为群战。先捕获并持有小碎钻，才能挑战镜穴的蒂安希（#719）。'
     ],
     methodEn: [
-      'Kalos-exclusive Horde mechanic: each battle has a 2.5% chance to trigger a 5-Pokémon horde (pool currently contains only Carbink #703).',
-      'Owning Carbink (#703) directly unlocks the Diancie (#719) encounter in Reflection Cave.'
+      'Eligible regular wild encounters in Kalos have a 2.5% chance to trigger a horde of five. This is not the chance of finding Carbink. Other species can also form hordes.',
+      'Carbink (#703) appears only in hordes in Ch.89 Reflection Cave. Catch and keep one to unlock Diancie (#719) there.'
     ],
     pokemonIds: [703, 719]
   },
@@ -689,14 +866,22 @@ const SECRETS: SecretItem[] = [
     prereq: '进入卡洛斯地区',
     prereqEn: 'Reach Kalos',
     method: [
-      '彩粉蝶（#666）花纹按设备时区分组（中国大陆、东亚含港澳、美洲、东南亚大洋洲及台湾、其他时区）决定野生与粉蝶蛹 Lv.12 进化概率，另含普通团体战轮换限定花纹；其余地区花纹需通过交换获取。',
-      'Ch.102 朋友狩猎场已改为每日单属性轮换（18 属性按日轮换），野生彩粉蝶仅在虫系或飞行系当日出现；粉蝶蛹 Lv.12 进化不受每日轮换限制。',
+      `从 v0.6.22 起，首次触发花纹判定时按设备时区绑定分区。距上次绑定满 ${zoneChangeDays} 天且设备时区所属分区改变，下次判定才会更新。仅更改同一分区内的时区不会更新。`,
+      '本地野生和粉蝶蛹 Lv.12 进化按以下花纹权重分配。这些比例只表示抽到各花纹的概率，不是遇见率或交换报价比例。',
+      ...patternRows('zh'),
+      `世界训练家可提供全球 ${worldTradePatterns.length} 种常规花纹，包括本体（#666）和其他分区的花纹，不限于本地野生池。`,
+      `“想要的物种”按花纹筛选时保留 ${wantedPatterns.length} 种常规花纹。实际可选项还取决于物种、地区和任务资格。幻彩花纹（#${raidOnly[0]}）和球球花纹（#${raidOnly[1]}）仅限普通团体战轮换，不在这两个候选池内，登记后也不能点选。`,
+      'Ch.102 朋友狩猎每天轮换一种属性。直接遇到彩粉蝶需虫系或飞行系日的白天。虫系日夜晚雷暴还可能遇到野生进化型。粉蝶蛹 Lv.12 进化不受轮换影响。',
       '黏美儿（#705）需在「雨天、雷暴或雾天」天气下达到 Lv.50 才可进化为黏美龙（#706）。',
       '双剑鞘（#680）使用暗之石进化为盾牌形态（#681），使用觉醒之石进化为刀剑形态（#68101）；好啦鱿（#686）仅需 Lv.30 常规进化，无倒置操作彩蛋。'
     ],
     methodEn: [
-      'Vivillon (#666) patterns depend on your device time-zone group for wild Ch.102 Friend Safari encounters and Spewpa Lv.12 evolutions, plus raid-exclusive patterns; trade for other regions’ patterns.',
-      'Ch.102 Friend Safari rotates one type per day across all 18 types, so wild Vivillon only spawns on Bug or Flying days; evolving Spewpa at Lv.12 is unaffected by the daily rotation.',
+      `Since v0.6.22, the first pattern roll binds your region to your device time zone. A later roll updates it only after ${zoneChangeDays} days and only if the zone now maps to another region. Moving within a region does not reset it.`,
+      'Local wild Vivillon and Lv.12 Spewpa evolutions use these pattern weights. They are not encounter rates or World Trade offer rates.',
+      ...patternRows('en'),
+      `World Trainers can offer all ${worldTradePatterns.length} regular patterns worldwide, including the base form (#666) and patterns outside your local wild pool.`,
+      `The Wanted Species pattern filter keeps ${wantedPatterns.length} regular patterns. Actual choices still depend on species, region and quest eligibility. Fancy (#${raidOnly[0]}) and Poké Ball (#${raidOnly[1]}) rotate in normal raids only. Neither pool includes them, even after registration.`,
+      'Ch.102 Friend Safari rotates one type daily. Direct encounters require daytime on Bug or Flying days. Wild evolutions can also appear on Bug nights during a Storm. Lv.12 Spewpa evolution ignores the rotation.',
       'Sliggoo (#705) evolves into Goodra (#706) at Lv.50 only during Rain, Storm, or Fog weather.',
       'Doublade (#680) uses Dusk Stone for Shield Forme (#681) and Dawn Stone for Blade Forme (#68101); Inkay (#686) evolves normally at Lv.30 with no upside-down gimmick.'
     ],
@@ -713,25 +898,24 @@ const SECRETS: SecretItem[] = [
     locationEn: 'Ch.86 / Ch.87 / Ch.90 / Ch.96 Story + Post-League Chapters + Tuesday Raids',
     prereq: '推进卡洛斯剧情并通关卡洛斯联盟',
     prereqEn: 'Progress Kalos story and clear the Kalos League',
+    statusTag: versionTag(megaGuide.gameVersion),
     method: [
       '剧情必得超级石：Ch.86 获关都御三家对应超级石；Ch.87 串连地洞击败不可捕获的定点超级大嘴娃（#73031）获大嘴娃进化石；Ch.90 获路卡利欧进化石；Ch.96 冠军之路击败不可捕获的定点超级班基拉斯（#72481）获班基拉斯进化石。超级大嘴娃与超级班基拉斯均为必胜首领战，战败会团灭并阻塞章节推进。',
-      '带阶双向切换与取回超级石：非传说超级进化支持保留等阶双向切换——已升阶宝可梦可直接超级进化并保留等阶；在超级进化宝可梦资料卡点击「取回超级石」退回基础形态并返还超级石时，同样保留当前等阶（仅需不在培育屋、地下通道或交易中即可操作；8 只周二传说直获形态无超级石可取回）。',
-      '通关卡洛斯联盟后，旧地区 9 处章节天气超级团体战按 7.5% 逐小时哈希阈值开启（奇数连中窗口约 6.98%），胜 3% 掉落对应首领颜色的超级石（10% 异色首领，双缺时每胜普通 2.7% / 异色 0.3%，重复色作废）；v0.6.21 起支持离线推进，天气结束后剩余离线时间自动回到原章节继续。Ch.90 精练之塔可尔妮战固定异色，胜 100% 必掉异色路卡利欧进化石。',
-      '通关卡洛斯联盟并拥有对应基础传说后，每周二（巴黎时间）可参加传说超级团体战，击败 I 阶直接获得普通超级形态，击败 V 阶解锁 ✦ 异色捕获战。'
+      '超级进化要用对应颜色的超级石，并保留等阶。放生已用石的非传说超级进化个体，会失去该个体和培养结果，只返还对应颜色的石，不返还基础个体。8 种无石形态不适用。',
+      ...mega.method
     ],
     methodEn: [
       'Story Mega Stones: Kanto starter Mega Stone in Ch.86; Mawilite by defeating the uncatchable Mega Mawile (#73031) in Ch.87 Connecting Cave; Lucarionite in Ch.90; and Tyranitarite by defeating the uncatchable Mega Tyranitar (#72481) on Ch.96 Victory Road. Both Mega Mawile and Mega Tyranitar are mandatory chapter bosses — losing causes a defeat and blocks chapter progression.',
-      'Rank-preserving switching & Take back the Mega Stone: non-legendary Megas support two-way switching with rank preserved—ranked base Pokémon can Mega Evolve directly and keep their rank, and using "Take back the Mega Stone" on a Mega Pokémon’s card reverts it to base form while returning the stone and keeping its rank (available whenever not in Day Care, the Underground, or a trade; the 8 Tuesday Legendary raid forms have no stone to take back).',
-      'After clearing the Kalos League, 9 chapter weather Mega Raids open via a 7.5% hourly hash threshold (~6.98% odd-streak uptime) with a 3% boss-color stone drop (10% shiny boss; 2.7% normal / 0.3% shiny when missing both; duplicate color discarded). Since v0.6.21, they progress offline and resume your origin chapter with any remaining time once the weather ends. Korrina’s post-League Ch.90 raid is guaranteed shiny and drops Shiny Lucarionite at 100%.',
-      'After clearing the Kalos League and owning the base Legendary, join Tuesday (Paris time) Legendary Mega Raids: clear Elite I for the normal form and Elite V to unlock the ✦ shiny capture battle.'
+      'Mega Evolution requires a matching-color stone and preserves rank. Releasing a non-Legendary Mega that used a stone permanently loses the individual and its training. Only the matching stone returns, not the base Pokémon. The eight stone-free forms are excluded.',
+      ...mega.methodEn
     ],
     link: '/reference/mega',
-    linkLabel: '查看完整超级进化资料（84 槽超级石 / 团体战 / 至尊宝石） →',
-    linkLabelEn: 'View full Mega Evolution Reference (84 stones / Raids / Supreme Gems) →',
+    linkLabel: '查看超级进化、84 个颜色槽和团体战 →',
+    linkLabelEn: 'View Mega Evolution, 84 stone color slots and raids →',
     pokemonIds: [73031, 72481, 74481]
   },
 
-  // 4. 隐藏成就、机制与彩蛋（4 项）
+  // 4. 隐藏成就、机制与彩蛋
   {
     id: 'east-badge-polish',
     category: 'easter',
@@ -882,6 +1066,7 @@ const visibleGroups = computed(() => {
           item.location,
           item.locationEn,
           ...item.pokemonIds.map(id => `#${id}`),
+          ...(item.id === 'col-arceus' ? Array.from({ length: 16 }, (_, i) => `#${49301 + i}`) : []),
           item.cipherType || '',
           item.cipherTypeEn || '',
           item.cipherText || '',
@@ -908,6 +1093,35 @@ const visibleGroups = computed(() => {
 });
 
 const resultCount = computed(() => visibleGroups.value.reduce((sum, group) => sum + group.items.length, 0));
+
+const route = useRoute();
+const requestedId = ref<number>();
+function dexTarget(item: SecretItem) {
+  const id = requestedId.value;
+  if (id && (item.pokemonIds.includes(id) ||
+    (item.id === 'col-kalos-vivillon-goodra' && [...worldTradePatterns, ...raidOnly].includes(id)) ||
+    (item.id === 'col-kalos-mega-encounters' && megaGuide.forms.some(form => form.id === id)) ||
+    (item.id === 'col-arceus' && id >= 49301 && id <= 49316) ||
+    (item.id === 'quest-trade' && questTrades.some(q => q.id === id)))) return id;
+  return item.pokemonIds[0];
+}
+async function showLinkedEntry() {
+  const { hash, searchParams } = new URL(window.location.href);
+  const id = Number(searchParams.get('id'));
+  requestedId.value = Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  const item = SECRETS.find(entry => `#${entry.id}` === hash);
+  if (!item) return;
+  clearSearch();
+  revealed.value[item.id] = item.method.length;
+  await nextTick();
+  document.getElementById(item.id)?.scrollIntoView({ block: 'start' });
+}
+onMounted(() => {
+  showLinkedEntry();
+  window.addEventListener('hashchange', showLinkedEntry);
+});
+onUnmounted(() => window.removeEventListener('hashchange', showLinkedEntry));
+watch(() => [route.hash, route.path], showLinkedEntry);
 
 function clearSearch() {
   query.value = '';
@@ -991,6 +1205,15 @@ function clearSearch() {
           <ol v-if="item.shown" class="sc-steps">
             <li v-for="(step, index) in item.steps.slice(0, item.shown)" :key="index">{{ step }}</li>
           </ol>
+          <details v-if="item.id === 'world-trade' && item.shown" class="note">
+            <summary>{{ t('查看交换规则来源和历史版本', 'View trade sources and history') }}</summary>
+            <p>{{ worldTrade.sourceVersion }} · {{ worldTrade.build }} · SHA-256: {{ worldTrade.sha256 }}</p>
+            <strong>{{ t('历史版本', 'Previous versions') }}</strong>
+            <p v-for="(source, index) in tradeHistory" :key="source.build">
+              {{ isEn ? tradeHistorySteps[index].en : tradeHistorySteps[index].zh }}
+              <br />{{ source.build }} · SHA-256: {{ source.sha256 }}
+            </p>
+          </details>
           <div v-if="item.note && item.shown === item.steps.length" class="note">
             {{ isEn ? item.noteEn || item.note : item.note }}
           </div>
@@ -1016,7 +1239,13 @@ function clearSearch() {
           <button v-if="item.shown && item.shown < item.steps.length" type="button" @click="revealed[item.id] = 0">
             {{ t('收起步骤', 'Hide steps') }}
           </button>
-          <a v-if="item.link" :href="localePath(item.link)">
+          <a v-if="item.pokemonIds.length" :href="withBase(localePath(`/reference/pokedex?id=${dexTarget(item)}`))">
+            {{ tf('查看图鉴 #{id}', 'View Pokédex #{id}', { id: dexTarget(item) }) }}
+          </a>
+          <a v-if="item.id === 'col-arceus'" :href="withBase(localePath('/guide/underground'))">
+            {{ t('查看地下通道', 'View Underground') }}
+          </a>
+          <a v-if="item.link" :href="withBase(localePath(item.link))">
             {{ isEn ? item.linkLabelEn || item.linkLabel : item.linkLabel }}
           </a>
         </div>
@@ -1097,6 +1326,7 @@ function clearSearch() {
 .secret-card header { gap: 6px 12px; }
 .secret-card header > div:first-child { flex: 1 1 210px; }
 .secret-card .sc-title {
+  scroll-margin-top: calc(var(--vp-nav-height, 64px) + 64px);
   margin: 0 !important;
   font-size: var(--pc-fs-lg) !important;
   font-weight: 800 !important;
@@ -1133,7 +1363,7 @@ function clearSearch() {
 }
 .sc-steps li { max-width: 65ch; margin-block: 6px; }
 .sc-steps li::marker { color: var(--accent); font-weight: 800; }
-.note { padding: 4px 0 6px 10px; }
+.note { padding: 4px 0 6px 10px; overflow-wrap: anywhere; }
 .step-actions { margin-top: 8px; gap: 0 14px; }
 .step-actions .reveal { padding-inline: 12px; border-radius: 5px; background: var(--tint); box-shadow: inset 0 -2px var(--keyline); }
 .step-actions .reveal:hover { color: white; background: var(--ink); box-shadow: inset 0 -2px var(--stamp); text-decoration: none; }

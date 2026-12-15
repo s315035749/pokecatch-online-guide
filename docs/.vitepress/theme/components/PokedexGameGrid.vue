@@ -16,6 +16,7 @@ const props = defineProps<{
   caughtFilter: 'all' | 'uncaught' | 'caught';
   caught: ReadonlySet<number>;
   matches: (id: number) => boolean;
+  exactIds?: ReadonlySet<number>;
 }>();
 const emit = defineEmits<{ clear: [] }>();
 const { t, tf, isEn } = useLocale();
@@ -82,7 +83,13 @@ const matchCounts = computed(() => Object.fromEntries(groups.value.map(group => 
 ])));
 const matchOffset = ref(0);
 const batchSize = 4;
-const visibleMatches = computed(() => matchingSlots.value.slice(matchOffset.value, matchOffset.value + batchSize));
+// Rank the jump list only; every slot keeps its original region and index.
+const rankedMatches = computed(() => {
+  const exact = props.exactIds;
+  if (!exact?.size) return matchingSlots.value;
+  return [...matchingSlots.value].sort((a, b) => Number(exact.has(b.id)) - Number(exact.has(a.id)));
+});
+const visibleMatches = computed(() => rankedMatches.value.slice(matchOffset.value, matchOffset.value + batchSize));
 watch(matchingSlots, () => { matchOffset.value = 0; });
 const activePosition = computed(() => {
   const id = hoveredId.value ?? focusedId.value;
@@ -202,7 +209,7 @@ function dexNumber(id: number) {
           ? tf('匹配 {n} 格', 'Matching slots: {n}', { n: matchingIds.size })
           : tf('共 {n} 格', 'Total slots: {n}', { n: matchingIds.size }) }}</strong>
         <template v-if="matchingIds.size">
-          <button class="game-dex-action" type="button" @click="jumpToMatch(matchingSlots[0].id)">
+          <button class="game-dex-action" type="button" @click="jumpToMatch(rankedMatches[0].id)">
             {{ filtersActive ? t('定位首个结果', 'Go to first match') : t('定位首格', 'Go to first slot') }}
           </button>
           <div v-if="filtersActive && matchingIds.size > batchSize" class="game-dex-controls game-dex-pages">

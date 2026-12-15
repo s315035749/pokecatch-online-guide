@@ -4,7 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { buildMegaGuide } from './build-mega-guide.mjs';
 import { buildHoneyTree } from './build-honey-tree.mjs';
 import { createEngine } from '../../sim/core/engine.mjs';
-import { createWildDirectory } from './pokedex-habitats.mjs';
+import { buildHabitatQuests, createWildDirectory, staticEncounterWindows } from './pokedex-habitats.mjs';
+import { buildFriendSafari } from './build-friend-safari.mjs';
+import { enrichPokedex } from './pokedex-acquisition.mjs';
+import { buildCasinoMilestones } from './casino-milestones.mjs';
+import { validateTradeEngine } from './reference-special.mjs';
+
+const referenceOnly = process.argv.includes('--reference-only');
+const referenceFiles = new Set(['honey-tree.json', 'friend-safari.json', 'pokedex-full.json', 'casino.json', 'mega-guide.json']);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SITE_ROOT = path.resolve(__dirname, '..');
@@ -14,8 +21,10 @@ const OUT_REF_DIR = path.join(SITE_ROOT, 'docs', 'reference');
 const OUT_EN_REF_DIR = path.join(SITE_ROOT, 'docs', 'en', 'reference');
 
 fs.mkdirSync(OUT_DATA_DIR, { recursive: true });
-fs.mkdirSync(OUT_REF_DIR, { recursive: true });
-fs.mkdirSync(OUT_EN_REF_DIR, { recursive: true });
+if (!referenceOnly) {
+  fs.mkdirSync(OUT_REF_DIR, { recursive: true });
+  fs.mkdirSync(OUT_EN_REF_DIR, { recursive: true });
+}
 
 function readJson(relPath) {
   return JSON.parse(fs.readFileSync(path.join(DATA_ROOT, relPath), 'utf8'));
@@ -28,12 +37,16 @@ function displayNameReplacer(key, value) {
 }
 
 function writeJson(filename, data) {
+  if (referenceOnly && !referenceFiles.has(filename)) return;
   if (data && typeof data === 'object' && !Array.isArray(data) && typeof meta === 'object') {
     if ('gameVersion' in data && meta.gameVersion) data.gameVersion = meta.gameVersion;
     if ('build' in data && meta.build) data.build = meta.build;
   }
   const dest = path.join(OUT_DATA_DIR, filename);
-  fs.writeFileSync(dest, JSON.stringify(data, displayNameReplacer), 'utf8');
+  const json = filename === 'friend-safari.json'
+    ? JSON.stringify(data, displayNameReplacer, 2) + '\n'
+    : JSON.stringify(data, displayNameReplacer);
+  fs.writeFileSync(dest, json, 'utf8');
   const kb = (fs.statSync(dest).size / 1024).toFixed(1);
   console.log(`  ✓ ${filename} (${kb} KB)`);
 }
@@ -119,6 +132,10 @@ const TYPE_EN_MAP = {
 };
 
 const meta = readJson('meta.json');
+if (meta.build !== eng.manifest.build || meta.gameVersion !== g.CONFIG.VERSION) {
+  throw new Error(`Extracted data ${meta.gameVersion}/${meta.build} does not match cached engine ${g.CONFIG.VERSION}/${eng.manifest.build}`);
+}
+validateTradeEngine(g);
 const typesRaw = readJson('raw/types.json');
 const typeMap = {};
 for (const [k, v] of Object.entries(typesRaw.types || {})) {
@@ -232,7 +249,9 @@ writeJson('meta.json', {
 });
 
 writeJson('pokemon-index.json', pokemonIndex);
-writeJson('honey-tree.json', buildHoneyTree(g));
+const honeyTree = referenceOnly ? buildHoneyTree(g, new Date(meta.extractedAt).getUTCFullYear()) : buildHoneyTree(g);
+writeJson('honey-tree.json', honeyTree);
+writeJson('friend-safari.json', buildFriendSafari(g));
 
 const WHEN_COND_EN = {
   仅夜晚: 'Night only',
@@ -335,6 +354,7 @@ function translateSourceEn(src) {
     .join(' → ');
 }
 
+if (!referenceOnly) {
 // 栏目 1A：全六地区联盟不切队 Top 10
 const leaguesRaw = readJson('rankings/leagues_top10.json');
 const cleanLeagueEntry = (regData) => ({
@@ -739,6 +759,8 @@ writeJson('legends-lookup.json', {
   }
 });
 
+}
+
 // 基础参考手册：内置原始 JSON/法文转译为结构化中文 & 英文表格（支持地区分组与快捷筛选）
 const REGION_ORDER = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos'];
 const REGION_ZH_MAP = { kanto: '关都', johto: '城都', hoenn: '丰缘', sinnoh: '神奥', unova: '合众', kalos: '卡洛斯' };
@@ -840,118 +862,30 @@ const pokeNameEnById = (id) => pokemonIndex[id]?.nameEn || `#${id}`;
 
 const percent = (rate) => `${+(rate * 100).toFixed(4)}%`;
 const itemNameZh = (key) => g.I18N_DATA['zh-Hans'].items[key] || tZh(key);
-const formatPlace = (location, translate, regions) => {
-  const [region, place] = location.split(':');
-  return place ? `${regions[region]} · ${translate(place)}` : translate(region);
-};
 const formatWhen = (when, isEn) => {
   if (when === 'day') return isEn ? 'Daytime' : '白天';
   if (when === 'night') return isEn ? 'Nighttime' : '夜晚';
   return (isEn ? WEATHER_EN_MAP : WEATHER_ZH_MAP)[when];
 };
 
+// Use the same rules and localized descriptions for both views, without reading a previous dex.
+const megaGuide = await buildMegaGuide({ write: false, pokemon: Object.values(pokemonIndex), types: typeMap });
+if (referenceOnly) megaGuide.generatedAt = meta.extractedAt;
+
 function buildMegaInfo() {
   const info = new Map();
-  const addStone = (key, zh, en) => {
-    const row = info.get(g.Mega.byKey[key].mega);
-    row.sourcesZh.push(zh);
-    row.sourcesEn.push(en);
-  };
-  const postLeague = (zh, en) => [`通关卡洛斯联盟后，${zh}`, `After clearing the Kalos League, ${en}`];
-
-  for (const { key, mega } of g.MEGA_GEMS) {
-    info.set(mega, { stoneZh: itemNameZh(key), stoneEn: itemEnMap[key], sourcesZh: [], sourcesEn: [] });
-  }
-
-  for (const [ci, chapter] of ST.CHAPTERS.entries()) {
-    for (const step of chapter.steps) {
-      const placeZh = `Ch.${ci + 1} ${tZh(step.name)}`;
-      const placeEn = `Ch.${ci + 1} ${tEn(step.name)}`;
-      const gifts = [[null, step.gift], ...Object.entries(step.byStarter || {}).map(([starter, option]) => [+starter, option.gift])];
-      for (const [starter, gift] of gifts) {
-        for (const key of gift?.items || []) {
-          if (!g.Mega.byKey[key]) continue;
-          if (step.byStarter?.starter) {
-            const id = starter || 1; // The default lab gift is the Bulbasaur branch.
-            const choiceZh = gift.items.length > 1 ? '（X 或 Y 二选一）' : '';
-            const choiceEn = gift.items.length > 1 ? ' (choose X or Y)' : '';
-            addStone(key, `${placeZh}，选择${pokeNameById(id)}后领取${choiceZh}`,
-              `${placeEn}: choose ${pokeNameEnById(id)} as your Kanto starter to receive the stone${choiceEn}`);
-          } else if (key === 'lucarionite') {
-            addStone(key, `${placeZh}，击败可尔妮后获赠普通路卡利欧进化石`,
-              `${placeEn}: defeat Korrina to receive a normal Lucarionite`);
-          } else {
-            addStone(key, `${placeZh}剧情赠送`, `${placeEn} story gift`);
-          }
-        }
-      }
-      for (const key of step.reward?.items || []) {
-        if (g.Mega.byKey[key]) {
-          addStone(key, `${placeZh}，击败剧情首领${pokeNameById(step.id)}后获得`,
-            `${placeEn}: defeat the story boss ${pokeNameEnById(step.id)}`);
-        }
-      }
+  for (const stone of megaGuide.stones) {
+    const { key, megaId, stoneZh, stoneEn, sources } = stone;
+    // The guide renders wildLocations in its own table; the dex only displays the two source lists.
+    const sourcesZh = [...new Set([...stone.normalSourcesZh, ...stone.shinySourcesZh]), ...stone.wildLocations.map(l => l.zh)];
+    const sourcesEn = [...new Set([...stone.normalSourcesEn, ...stone.shinySourcesEn]), ...stone.wildLocations.map(l => l.en)];
+    if (!sources.length || !sourcesZh.length || sourcesZh.length !== sourcesEn.length) {
+      throw new Error(`Incomplete Mega Stone sources: ${key}`);
     }
+    info.set(megaId, { stoneKey: key, stoneZh, stoneEn, sources, sourcesZh, sourcesEn });
   }
 
-  for (const drop of g.Mega.DROPS) {
-    const placesZh = drop.at?.map((at) => formatPlace(at, tZh, REGION_ZH_MAP)).join('、');
-    const placesEn = drop.at?.map((at) => formatPlace(at, tEn, REGION_EN_MAP)).join(' or ');
-    const keys = [].concat(drop.gem);
-    for (const key of keys) {
-      addStone(key, ...postLeague(
-        `${placesZh ? `在${placesZh}` : ''}${drop.when ? `（${formatWhen(drop.when, false)}）` : ''}击败野生${drop.fam.map(pokeNameById).join('、')}，${percent(drop.rate)} 掉落${keys.length > 1 ? '（X / Y 共用判定，从可掉落的石头中选一种）' : ''}`,
-        `defeat wild ${drop.fam.map(pokeNameEnById).join(' / ')}${placesEn ? ` at ${placesEn}` : ''}${drop.when ? ` (${formatWhen(drop.when, true)})` : ''} for a ${percent(drop.rate)} drop${keys.length > 1 ? ' (one shared roll for X and Y, then one eligible stone is selected)' : ''}`
-      ));
-    }
-  }
-
-  for (const spot of g.Mega.SPOTS) {
-    const zh = formatPlace(spot.at, tZh, REGION_ZH_MAP);
-    const en = formatPlace(spot.at, tEn, REGION_EN_MAP);
-    addStone(spot.gem, ...postLeague(
-      `队伍携带${spot.team.map(pokeNameById).join('和')}前往${zh}${spot.when ? `（${formatWhen(spot.when, false)}）` : ''}，每隔至少 ${g.Mega.SPOT_GAP} 场战斗有 ${percent(g.Mega.SPOT_RATE)} 概率发现石头，可在当地拾取`,
-      `bring ${spot.team.map(pokeNameEnById).join(' and ')} to ${en}${spot.when ? ` (${formatWhen(spot.when, true)})` : ''}. The ${percent(g.Mega.SPOT_RATE)} discovery rolls are at least ${g.Mega.SPOT_GAP} battles apart. Pick up the stone at the site`
-    ));
-  }
-
-  for (const raid of g.MegaChapters.RAIDS) {
-    const chapter = g.MegaChapters.chapterOf(raid.key) + 1;
-    const rate = percent(raid.gem ?? g.CONFIG.MEGA_CHAPTER.GEM);
-    const targetZh = raid.trainer ? tZh(raid.trainer) : pokeNameById(raid.mega);
-    const targetEn = raid.trainer ? tEn(raid.trainer) : pokeNameEnById(raid.mega);
-    const battleAtZh = tZh(raid.at[0]);
-    const battleAtEn = tEn(raid.at[0]);
-    const extraAtZh = raid.at.slice(1).map(tZh);
-    const extraAtEn = raid.at.slice(1).map(tEn);
-    const extraNoteZh = extraAtZh.length ? `（${extraAtZh.join('、')}仅同步天气，不开战）` : '';
-    const extraNoteEn = extraAtEn.length ? ` (${extraAtEn.join(', ')} syncs weather only)` : '';
-    addStone(raid.key, ...postLeague(
-      `在 Ch.${chapter} ${battleAtZh}${raid.when ? `（${formatWhen(raid.when, false)}）` : ''}击败${targetZh}的超级团体战，${rate} 掉落${raid.shiny ? '闪光进化石（须尚未获得）' : '对应首领颜色进化石（10% 异色首领，重复色作废）'}${extraNoteZh}`,
-      `win the Mega Raid against ${targetEn} at Ch.${chapter} ${battleAtEn}${raid.when ? ` (${formatWhen(raid.when, true)})` : ''} for a ${rate} drop${raid.shiny ? ' of the shiny stone if you do not have it yet' : ' matching the boss color (10% shiny boss; duplicate color discarded)'}${extraNoteEn}`
-    ));
-  }
-
-  const underground = g.CONFIG.UNDERGROUND;
-  for (const [id, key] of Object.entries(g.Mega.RANK_GEMS)) {
-    addStone(key, ...postLeague(`在地下通道将${pokeNameById(id)}升至阶级 ${underground.RANK_MAX}`,
-      `raise ${pokeNameEnById(id)} to rank ${underground.RANK_MAX} in the Underground`));
-  }
-  const geodes = underground.MEGA_STONES;
-  for (const key of geodes.KEYS) {
-    addStone(key, ...postLeague(`在地下通道开启至尊晶洞，${percent(geodes.RATE)} 概率从可掉落的三种进化石中获得一种`,
-      `open a Supreme Geode in the Underground for a shared ${percent(geodes.RATE)} chance at one eligible Mega Stone from the three-stone pool`));
-  }
-  const tower = g.Mega.TOWER_GEM;
-  addStone(tower.key, ...postLeague(`对战塔达到第 ${tower.floor} 层获得普通进化石，第 ${tower.shiny} 层获得闪光进化石`,
-    `reach Battle Tower floor ${tower.floor} for the normal stone or floor ${tower.shiny} for the shiny stone`));
-  addStone('audinite', ...postLeague(`将${pokeNameById(g.Mega.NURSE)}留在培育屋（单独配百变怪正常产自己蛋；同屋有其他亲代且未获石时照看新生命），累计孵化 ${g.Mega.NURSE_EGGS} 颗蛋。普通与闪光差不多娃娃分别计数，领取对应版本的进化石`,
-    `keep ${pokeNameEnById(g.Mega.NURSE)} at Day Care (lays its own eggs when alone with Ditto; watches over births only when another parent is present until earned) while hatching ${g.Mega.NURSE_EGGS} eggs. Normal and shiny Audino count separately and award matching stones`));
-  addStone('kangaskhanite', ...postLeague('在培育屋孵化袋兽，或已拥有从蛋中孵化的袋兽，领取对应普通或闪光进化石',
-    'hatch a Kangaskhan at Day Care or own a previously hatched Kangaskhan to receive the matching normal or shiny stone'));
-  addStone('alakazite', ...postLeague('在游戏城推币机赢取进化石', 'win the stone from the Game Corner Coin Pusher'));
-
-  // Legendary raid icons are display items, while the raid rewards the Pokémon directly.
+  // Raid icons are not stones. A victory grants one throw, not a guaranteed Pokémon.
   const raidIcons = {
     71501: ['超梦进化石 X', 'Mewtwonite X'],
     71502: ['超梦进化石 Y', 'Mewtwonite Y'],
@@ -962,15 +896,18 @@ function buildMegaInfo() {
     73841: ['陨石', 'Meteorite'],
     77191: ['蒂安希进化石', 'Diancite']
   };
-  const captureTier = Object.keys(g.CONFIG.MEGA_RAID.REWARDS).find((tier) => g.CONFIG.MEGA_RAID.REWARDS[tier] === 'capture');
+  const capture = megaGuide.mechanics.normalCapture;
+  const tier = ROMAN_MAP[capture.tier];
+  const retry = ROMAN_MAP[capture.retryTier];
+  const rate = capture.rate * 100;
+  if (!tier || !retry || capture.ballsPerWin !== 1) throw new Error('Unexpected Legendary Mega Raid capture rules');
   for (const id of g.Mega.legendMegas()) {
     const zone = g.MegaRaid.zone(id);
     const [stoneZh, stoneEn] = raidIcons[id];
-    const tier = ROMAN_MAP[captureTier] || captureTier;
     info.set(id, {
-      stoneZh, stoneEn, raid: true,
-      sourcesZh: [`通关卡洛斯联盟并拥有${pokeNameById(zone.base)}。轮到该首领时，于巴黎时间周二参加传说超级团体战（${tZh(zone.zone)}）。击败精英 ${tier} 阶直接获得普通形态，击败精英 V 阶后解锁闪光捕获战`],
-      sourcesEn: [`Clear the Kalos League and own ${pokeNameEnById(zone.base)}. Join the Legendary Mega Raid at ${tEn(zone.zone)} on Tuesday (Paris time) when this boss is in rotation. Defeat Elite ${tier} to receive the normal form and Elite V to unlock the shiny capture battle`]
+      stoneZh, stoneEn, raid: true, normalCapture: capture,
+      sourcesZh: [`通关卡洛斯联盟并拥有${pokeNameById(zone.base)}。轮到该首领时，于巴黎时间周二参加传说超级团体战（${tZh(zone.zone)}）。击败精英 ${tier} 后投 1 球，普通形态捕获率为 ${rate}%。捕获失败须重新击败精英 ${retry}。击败精英 V 后解锁异色捕获战。`],
+      sourcesEn: [`Clear the Kalos League and own ${pokeNameEnById(zone.base)}. When this boss is in rotation, join the Legendary Mega Raid at ${tEn(zone.zone)} on Tuesday (Paris time). Defeat Elite ${tier} for one throw with a ${rate}% chance to catch the normal form. If it escapes, defeat Elite ${retry} again. Defeat Elite V to unlock the Shiny capture battle.`]
     });
   }
   return info;
@@ -1604,7 +1541,7 @@ const refTransforms = [
   ['guide/04-进化条件与特殊形态大全.md', 'evolutions.md', buildEvolutionsMd]
 ];
 
-for (const [srcRel, dstName, transform] of refTransforms) {
+for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
   const srcPath = path.join(DATA_ROOT, srcRel);
   const dstPath = path.join(OUT_REF_DIR, dstName);
   const dstEnPath = path.join(OUT_EN_REF_DIR, dstName);
@@ -1649,6 +1586,8 @@ for (const [srcRel, dstName, transform] of refTransforms) {
   });
 
   const wildLocations = createWildDirectory(g, typeMap);
+  const wildRows = [];
+  const windowsById = new Map();
   const FOSSIL_MON = {
     'helix-fossil': 138,
     'dome-fossil': 140,
@@ -1693,6 +1632,9 @@ for (const [srcRel, dstName, transform] of refTransforms) {
           for (const row of wildLocations(node, ci)) {
             const zh = 'Ch.' + chNo + ' ' + placeZh + (row.zh ? '（' + row.zh + '）' : '');
             const en = 'Ch.' + chNo + ' ' + placeEn + (row.en ? ' (' + row.en + ')' : '');
+            wildRows.push(row);
+            if (!windowsById.has(row.id)) windowsById.set(row.id, []);
+            windowsById.get(row.id).push(...row.encounterWindows);
             addHabitat(row.id, zh, en, row.zh ? 3 : 2);
           }
         }
@@ -1703,6 +1645,12 @@ for (const [srcRel, dstName, transform] of refTransforms) {
             'Ch.' + chNo + ' ' + placeEn + ' (Gift after defeating the ghost with the Silph Scope)', 1);
         }
       } else if (st.kind === 'static' && st.id && !st.nocatch) {
+        // Keep the one-time roll separate from wild encounters after quest completion.
+        const staticWindows = staticEncounterWindows(g, st, ci);
+        if (staticWindows.length) {
+          if (!windowsById.has(st.id)) windowsById.set(st.id, []);
+          windowsById.get(st.id).push(...staticWindows);
+        }
         const conds = [];
         const condsEn = [];
         if (st.night) {
@@ -2182,7 +2130,7 @@ for (const [srcRel, dstName, transform] of refTransforms) {
     let catchKind = 'wild';
     if (megaInfo) {
       catchKind = 'mega';
-      catchPct = 0;
+      catchPct = megaInfo.raid ? megaInfo.normalCapture.rate * 100 : 0;
     } else if (isRoam) {
       catchPct = Math.round(ROAM_CATCH * 10000) / 100;
       catchKind = 'roaming';
@@ -2365,6 +2313,7 @@ for (const [srcRel, dstName, transform] of refTransforms) {
       evoTo: evoToMap.get(p.id) || [],
       habitats,
       habitatsEn,
+      ...(windowsById.has(p.id) && { encounterWindows: windowsById.get(p.id) }),
       legendInfo: megaInfo ? null : legendInfoMap.get(p.id) || (p.num === 493 ? legendInfoMap.get(493) : null) || null,
       ...(megaInfo ? { megaInfo } : {}),
       formNote:
@@ -2407,10 +2356,9 @@ for (const [srcRel, dstName, transform] of refTransforms) {
     };
   });
 
-  writeJson('pokedex-full.json', {
-    total: fullList.length,
-    list: fullList
-  });
+  enrichPokedex(fullList, { g, honeyTree });
+  // Keep structured engine steps separate from each entry's localized questSteps.
+  const habitatQuests = buildHabitatQuests(g, wildRows);
 
   // The client Pokédex's ee() groups forms by base, then appends regional forms.
   // Its Ve() predicate is true while the region is locked.
@@ -2528,6 +2476,17 @@ for (const [srcRel, dstName, transform] of refTransforms) {
   const evPerSpin = sumPay / 8000;
   const sdPerSpin = Math.sqrt(sumSq / 8000 - evPerSpin * evPerSpin);
   const goldPerCoin = 2500 / evPerSpin;
+  const shinyPity = buildCasinoMilestones(g, fs.readFileSync(path.join(SITE_ROOT, '..', 'cache', 'app.js'), 'utf8'), goldPerCoin);
+  const dexById = new Map(fullList.map(entry => [entry.id, entry]));
+  for (const [index, milestone] of shinyPity.entries()) {
+    const { id, at, unlock, unlockEn } = milestone;
+    const mon = dexById.get(id);
+    if (!mon) throw new Error(`Unknown Pachinko reward: ${id}`);
+    const coins = at.toLocaleString('en-US');
+    mon.habitats.push(`游戏城弹珠机（异色）：${unlock}，第 ${index + 1} 档需在该档投入 ${coins} 枚代币，限领一次。`);
+    mon.habitatsEn.push(`Game Corner Pachinko (Shiny): ${unlockEn}. Spend ${coins} Coins in tier ${index + 1} for this one-time reward.`);
+  }
+  writeJson('pokedex-full.json', { total: fullList.length, list: fullList, habitatQuests });
 
   const symbolBreakdown = Object.entries(SLOT_LABELS)
     .map(([key, meta]) => {
@@ -2654,6 +2613,7 @@ for (const [srcRel, dstName, transform] of refTransforms) {
   const totalExclusiveCoins = allPrizes.filter((p) => p.tag === 'exclusive').reduce((a, b) => a + b.price, 0);
 
   writeJson('casino.json', {
+    coinPusher: megaGuide.mechanics.coinPusher,
     slots: {
       baseBet: 2500,
       lines: 5,
@@ -2691,12 +2651,7 @@ for (const [srcRel, dstName, transform] of refTransforms) {
       sidePocketGold: 750,
       centerPocketReward: '神奇糖果 ×1',
       centerPocketRewardEn: 'Rare Candy ×1',
-      shinyPity: [
-        { at: 25000, id: 137, nameZh: '多边兽', nameEn: 'Porygon', unlock: '关都联盟后即解锁', unlockEn: 'After Kanto League', estGold: Math.round(25000 * goldPerCoin) },
-        { at: 50000, id: 233, nameZh: '多边兽２型', nameEn: 'Porygon2', unlock: '关都联盟后即解锁', unlockEn: 'After Kanto League', estGold: Math.round(50000 * goldPerCoin) },
-        { at: 100000, id: 474, nameZh: '多边兽乙型', nameEn: 'Porygon-Z', unlock: '解锁神奥地区后开启', unlockEn: 'After reaching Sinnoh', estGold: Math.round(100000 * goldPerCoin) },
-        { at: 150000, id: 556, nameZh: '沙铃仙人掌', nameEn: 'Maractus', unlock: '解锁合众地区后开启', unlockEn: 'After reaching Unova', estGold: Math.round(150000 * goldPerCoin) }
-      ],
+      shinyPity,
       holeDrops: [
         {
           tier: '常见 (53.5%)',
@@ -2727,5 +2682,5 @@ for (const [srcRel, dstName, transform] of refTransforms) {
   });
 }
 
-await buildMegaGuide();
+writeJson('mega-guide.json', megaGuide);
 console.log('同步完成。');

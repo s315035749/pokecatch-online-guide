@@ -17,9 +17,12 @@ const closeButton = ref<HTMLButtonElement | null>(null);
 const sheet = ref<HTMLElement | null>(null);
 let opener: HTMLElement | null = null;
 
-type EvoLink = { id: number; nameZh: string; nameEn?: string; cond: string; condEn?: string };
+import type { Acquisition, DexNote, ItemSource } from '../utils/pokedexSearch';
+
+type EvoLink = { id: number; nameZh: string; nameEn?: string; cond: string; condEn?: string; itemSource?: ItemSource };
 type MoveBrief = { lv: number; nameZh: string; nameEn?: string; type: string; typeZh: string; typeEn?: string; power: number };
 type LegendInfo = {
+  shinyUnlock?: DexNote;
   place: string;
   placeEn?: string;
   roamChapters?: string;
@@ -33,7 +36,7 @@ type LegendInfo = {
 };
 type TasteRec = { role: string; main: string; sub: string; hate: string };
 
-type DexEntry = {
+type DexEntry = Acquisition & {
   id: number;
   num: number;
   nameZh: string;
@@ -176,6 +179,15 @@ const habitatGroups = computed(() => {
   });
 });
 
+const noteText = (note: DexNote) => isEn.value ? note.en : note.zh;
+const changesPlate = computed(() => selectedMon.value?.num === 493 && selectedMon.value.id !== 493);
+const guideLinks = computed(() => (selectedMon.value?.guideLinks || []).filter(path => path !== '/reference/honey-tree'));
+function guideLabel(path: string) {
+  if (path === '/guide/world-boss') return t('查看世界首领', 'View World Boss');
+  if (path === '/guide/underground') return t('查看地下通道', 'View Underground');
+  return t('查看解密方法', 'View puzzle and quest guide');
+}
+
 const showHoneyTreeGuide = computed(() =>
   !route.path.includes('/reference/honey-tree') &&
   habitatGroups.value.some(group => group.habitats.some(h => /甜甜蜜树|Honey Tree/.test(h)))
@@ -287,6 +299,11 @@ function switchInModal(id: number) {
   }
 }
 
+function closeForGuideLink() {
+  // On the dex, let the route watcher close the modal after the router saves the source URL.
+  if (!isOnPokedexPage.value) closeQuickDex();
+}
+
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape' && selectedMon.value) {
     closeQuickDex();
@@ -372,7 +389,7 @@ onUnmounted(() => {
                 v-if="hasChallengeGuide(selectedMon.id) && !selectedMon.legendInfo"
                 :href="challengeHref(selectedMon.id)"
                 class="pc-btn pc-btn-sm qd-challenge-btn"
-                @click="closeQuickDex"
+                @click="closeForGuideLink"
               >
                 {{ t('查看打法配队 →', 'Elite Guide →') }}
               </a>
@@ -381,7 +398,7 @@ onUnmounted(() => {
                 :href="fullDexHref(selectedMon.id)"
                 class="pc-btn pc-btn-sm"
                 :title="t('前往完整图鉴大全页面', 'Open Full Pokédex page')"
-                @click="closeQuickDex"
+                @click="closeForGuideLink"
               >
                 {{ t('完整图鉴 ↗', 'Full Pokédex ↗') }}
               </a>
@@ -415,8 +432,18 @@ onUnmounted(() => {
                 <strong v-if="selectedMon.id === 17201">{{ t('单存档限 1 只 · 不可交易', 'One per save · Untradeable') }}</strong>
                 <dl class="qd-figures">
                   <div>
-                    <dt>{{ selectedMon.catchKind === 'mega' ? t('获取方式', 'Acquisition') : t('单球基础捕获率', 'Base catch rate') }}</dt>
-                    <dd>{{ selectedMon.catchKind === 'mega' ? t('超级进化', 'Mega evolution') : selectedMon.catchPct + '%' }}</dd>
+                    <template v-if="selectedMon.megaInfo?.raid">
+                      <dt>{{ t('团战单球捕获率', 'Raid catch rate per Ball') }}</dt>
+                      <dd>{{ selectedMon.catchPct }}%</dd>
+                    </template>
+                    <template v-else-if="changesPlate || selectedMon.catchKind === 'mega'">
+                      <dt>{{ t('获取方式', 'Acquisition') }}</dt>
+                      <dd>{{ changesPlate ? t('石板转换', 'Plate change') : t('超级进化', 'Mega evolution') }}</dd>
+                    </template>
+                    <template v-else>
+                      <dt>{{ t('单球基础捕获率', 'Base catch rate') }}</dt>
+                      <dd>{{ selectedMon.catchPct }}%</dd>
+                    </template>
                   </div>
                   <div><dt>{{ t('原版捕获度', 'Capture value') }}</dt><dd>{{ selectedMon.captureRate }}</dd></div>
                   <div><dt>{{ t('基础经验', 'Base Exp') }}</dt><dd>{{ selectedMon.baseExp }}</dd></div>
@@ -473,9 +500,8 @@ onUnmounted(() => {
 
               <section v-if="evolutions.length" class="qd-section qd-evolution">
                 <h4 class="qd-sec-title">{{ t('进化链', 'Evolution') }}</h4>
+                <template v-for="{ link, previous } in evolutions" :key="`${selectedMon.id}:${link.id}`">
                 <button
-                  v-for="{ link, previous } in evolutions"
-                  :key="link.id"
                   type="button"
                   class="qd-evo-link"
                   @click="switchInModal(link.id)"
@@ -487,6 +513,13 @@ onUnmounted(() => {
                     <span class="qd-condition">{{ isEn ? link.condEn || link.cond : link.cond }}</span>
                   </span>
                 </button>
+                <details v-if="link.itemSource" class="qd-source" :open="evolutions.length <= 2">
+                  <summary>{{ t('道具来源', 'Item source') }} · {{ isEn ? link.condEn || link.cond : link.cond }}</summary>
+                  <div>{{ noteText(link.itemSource.first) }}</div>
+                  <div v-if="link.itemSource.repeat">{{ noteText(link.itemSource.repeat) }}</div>
+                  <a v-if="link.itemSource.underground" :href="withBase(localePath('/guide/underground'))" @click="closeForGuideLink">{{ guideLabel('/guide/underground') }}</a>
+                </details>
+                </template>
               </section>
             </div>
 
@@ -551,7 +584,8 @@ onUnmounted(() => {
                   <span class="pc-meta">{{ t('游走刷新章节：', 'Roaming Chapters: ') }}</span><strong>{{ isEn ? selectedMon.legendInfo.roamChaptersEn || selectedMon.legendInfo.roamChapters : selectedMon.legendInfo.roamChapters }}</strong>
                 </div>
                 <div><span class="pc-meta">{{ t('天气 / 时段：', 'Weather / Time: ') }}</span>{{ isEn ? selectedMon.legendInfo.envEn || selectedMon.legendInfo.env : selectedMon.legendInfo.env }}</div>
-                <div><span class="pc-meta">{{ t('解锁条件：', 'Unlock: ') }}</span>{{ isEn ? selectedMon.legendInfo.condEn || selectedMon.legendInfo.cond : selectedMon.legendInfo.cond }}</div>
+                <div><span class="pc-meta">{{ selectedMon.legendInfo.shinyUnlock ? t('普通：', 'Regular: ') : t('解锁条件：', 'Unlock: ') }}</span>{{ isEn ? selectedMon.legendInfo.condEn || selectedMon.legendInfo.cond : selectedMon.legendInfo.cond }}</div>
+                <div v-if="selectedMon.legendInfo.shinyUnlock"><span class="pc-meta">{{ t('异色：', 'Shiny: ') }}</span>{{ noteText(selectedMon.legendInfo.shinyUnlock) }}</div>
                 <div v-if="selectedMon.legendInfo.elite !== '-'"><span class="pc-meta">{{ t('精英强度系数：', 'Elite Mult: ') }}</span>{{ isEn ? selectedMon.legendInfo.eliteEn || selectedMon.legendInfo.elite : selectedMon.legendInfo.elite }}</div>
               </div>
               <div v-if="hasChallengeGuide(selectedMon.id)" class="qd-legend-cta">
@@ -578,6 +612,15 @@ onUnmounted(() => {
               </ul>
             </div>
 
+            <div v-if="selectedMon.questSteps || selectedMon.acquisition || selectedMon.tradeInfo || guideLinks.length" class="qd-section qd-source">
+              <div v-if="selectedMon.questSteps"><strong>{{ t('任务前置：', 'Quest: ') }}</strong>{{ noteText(selectedMon.questSteps) }}</div>
+              <div v-if="selectedMon.acquisition">{{ noteText(selectedMon.acquisition) }}</div>
+              <div v-if="selectedMon.tradeInfo">{{ noteText(selectedMon.tradeInfo) }}</div>
+              <div v-if="guideLinks.length" class="qd-chips">
+                <a v-for="path in guideLinks" :key="path" :href="withBase(localePath(path))" @click="closeForGuideLink">{{ guideLabel(path) }}</a>
+              </div>
+            </div>
+
             <div v-if="habitatGroups.length" class="qd-section">
               <div class="qd-sec-title">
                 {{ preEvolutionSources.length
@@ -588,7 +631,7 @@ onUnmounted(() => {
                 v-if="showHoneyTreeGuide"
                 :href="withBase(localePath('/reference/honey-tree'))"
                 class="pc-btn pc-btn-sm"
-                @click="closeQuickDex"
+                @click="closeForGuideLink"
               >{{ t('查看甜甜蜜树位置与轮换日期', 'View Honey Tree locations and dates') }}</a>
               <div v-if="preEvolutionSources.length" class="qd-chips">
                 <button
@@ -936,7 +979,11 @@ onUnmounted(() => {
   color: var(--accent);
   margin: 0;
 }
-.qd-form-note { color: var(--vp-c-text-2); }
+.qd-form-note { color: var(--vp-c-text-2); white-space: pre-line; overflow-wrap: anywhere; }
+.qd-source { min-width: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 1.65; }
+.qd-source summary { cursor: pointer; color: var(--vp-c-text-2); }
+.qd-source a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.qd-source > div + div { margin-top: 6px; }
 .qd-form-note strong { color: var(--vp-c-text-1); }
 .qd-section ul { margin: 0; padding-inline-start: 1.3em; list-style: square; }
 .qd-section li::marker { color: var(--accent); }
