@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   sync:
@@ -17,5 +18,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # Fails loudly on merge conflict so it can be resolved manually.
-          # The resulting push triggers Cloudflare Pages deployment.
+          # GITHUB_TOKEN pushes do not trigger Actions, so deploy is dispatched below.
           gh api --method POST "repos/${{ github.repository }}/merge-upstream" -f branch=main
+      - name: Trigger deploy
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run deploy.yml --repo "${{ github.repository }}" --ref main
