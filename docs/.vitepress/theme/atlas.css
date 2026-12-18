@@ -12,6 +12,7 @@
 :where([data-atlas='reference/pokedex'], #VPSidebarNav a[href$='/reference/pokedex']) { --entry: 8; }
 :where([data-atlas='reference/honey-tree'], #VPSidebarNav a[href$='/reference/honey-tree']) { --entry: 9; }
 :where([data-atlas='reference/mega'], #VPSidebarNav a[href$='/reference/mega']) { --entry: 10; }
+[data-atlas='reference/boss-aura'] .vp-doc h1::after { --entry: 2; }
 :where([data-atlas='reference/casino'], #VPSidebarNav a[href$='/reference/casino']) { --entry: 11; }
 :where([data-atlas='reference/secrets'], #VPSidebarNav a[href$='/reference/secrets']) { --entry: 12; }
 
@@ -93,6 +94,12 @@
 #VPSidebarNav .level-1 a.link[href$='/guide/core-growth']::before,
 [data-atlas='guide/core-growth'] .vp-doc h1::before {
   background: url('./core-growth.svg') center / contain no-repeat;
+}
+#VPSidebarNav .level-1 a.link[href$='/reference/boss-aura']::before,
+[data-atlas='reference/boss-aura'] .vp-doc h1::before {
+  background:
+    radial-gradient(ellipse 49% 21% at 50% 48%, transparent 66%, #ffdf73 68% 86%, #492952 88% 98%, transparent 100%),
+    radial-gradient(circle at 50% 50%, #fff3bd 12%, #bd8af6 14% 28%, #6939a7 30% 44%, #282442 46% 54%, transparent 56%);
 }
 #VPSidebarNav .level-1 > .item > a.link .text { font-weight: 600 !important; overflow-wrap: anywhere; }
 #VPSidebarNav .level-1 a.link:hover { background: var(--tint); }

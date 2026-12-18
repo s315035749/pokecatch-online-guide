@@ -1,14 +1,21 @@
 import { readFileSync } from 'node:fs';
+import { withDexRelease } from '../../../../shared/capture-dex-101.mjs';
+import { variantLineup } from '../../../../shared/challenge-recommendations.mjs';
 import modes from '../../data/core-modes-0232.json';
 import index from '../../data/pokemon-index.json';
 
 type Mode = 'underground' | 'boss' | 'factory';
 type Role = 'endgame' | 'battle' | 'gate';
+interface Opponent {
+  bossId: number;
+  tiers: number[];
+  shiny: boolean;
+}
 interface Form {
   id: number;
   name: string;
   modes: Mode[];
-  elite: { bossId: number; tiers: number[] }[];
+  elite: Opponent[];
 }
 interface Member {
   key: number;
@@ -34,12 +41,25 @@ interface EliteSquad {
   ids: number[];
   variants: { winRate: number }[];
 }
+// An encounter contributes one boss per participating form, across all tiers and Shiny.
+function opponentFor(form: Form, bossId: number): Opponent {
+  const existing = form.elite.find(row => row.bossId === bossId);
+  if (existing) return existing;
+  const row: Opponent = { bossId, tiers: [], shiny: false };
+  form.elite.push(row);
+  return row;
+}
+
+interface ShinyBucket {
+  captureUnion: boolean;
+  squads: { ids: number[]; variants: { winRate: number; orderIds?: number[] }[] }[];
+}
 type EliteBucket = { squads: EliteSquad[] };
 interface ChallengeArchive {
   buckets?: Record<string, EliteBucket>;
   bosses?: { foeId: number; elites?: Record<string, EliteBucket> }[];
 }
-function indexElite(file: string, forms: Map<number, Form>) {
+function indexElite(file: string, forms: Map<number, Form>, shiny: Record<string, ShinyBucket>) {
   const release: ChallengeArchive = JSON.parse(readFileSync(file, 'utf8'));
   // Older challenge pages store their Elite squads under each boss.
   const buckets: Record<string, EliteBucket> = release.buckets ?? {};
@@ -63,9 +83,21 @@ function indexElite(file: string, forms: Map<number, Form>) {
     for (const id of participants) {
       const form = forms.get(id);
       if (!form) continue;
-      const opponent = form.elite.find(row => row.bossId === bossId);
-      if (opponent) opponent.tiers.push(tier);
-      else form.elite.push({ bossId, tiers: [tier] });
+      opponentFor(form, bossId).tiers.push(tier);
+    }
+  }
+  // Match the challenge page's Shiny build eligibility, regardless of the party's own colors.
+  for (const [key, bucket] of Object.entries(shiny)) {
+    const bossId = Number(key);
+    if (!(bossId in index)) throw new Error('Invalid Shiny target: ' + key);
+    for (const squad of bucket.squads) {
+      const eligible = squad.variants.some(v => v.winRate >= 80 &&
+        (v.orderIds === undefined || variantLineup(squad.ids, v, bucket.captureUnion === true)));
+      if (!eligible) continue;
+      for (const id of squad.ids) {
+        const form = forms.get(id);
+        if (form) opponentFor(form, bossId).shiny = true;
+      }
     }
   }
   for (const form of forms.values()) {
@@ -75,7 +107,8 @@ function indexElite(file: string, forms: Map<number, Form>) {
 }
 
 export default {
-  watch: ['../../../guide/core-pokemon-pools.md', '../../data/legend-{challenges,elite-v1}.json'],
+  watch: ['../../../guide/core-pokemon-pools.md', '../../data/legend-{challenges,elite-v1}.json',
+    '../../data/capture-union-v1.json', '../../data/capture-dex-101.json'],
   load(files: string[]): CorePools {
     const file = files.find(f => f.endsWith('core-pokemon-pools.md'));
     const archive = files.find(f => f.endsWith('legend-elite-v1.json'))
@@ -114,7 +147,11 @@ export default {
         activities.some(mode => modes[mode].some(id => !forms.has(id)))) {
       throw new Error('Review the published core pool: expected 100 forms across 72 + 12 + 12 members.');
     }
-    indexElite(archive, forms);
+    const captures = files.find(f => f.endsWith('capture-union-v1.json'));
+    const dexPatch = files.find(f => f.endsWith('capture-dex-101.json'));
+    if (!captures || !dexPatch) throw new Error('Missing Shiny challenge data');
+    const capture = withDexRelease(JSON.parse(readFileSync(captures, 'utf8')), JSON.parse(readFileSync(dexPatch, 'utf8')));
+    indexElite(archive, forms, capture.shiny);
     return { version: modes.version, members };
   }
 };

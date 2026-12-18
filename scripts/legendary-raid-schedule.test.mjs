@@ -1,81 +1,139 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { parisDay } from '../docs/.vitepress/theme/utils/honeyTree.ts';
-import { legendaryRaidSchedule, raidCountdown } from '../docs/.vitepress/theme/utils/legendaryRaidSchedule.ts';
+import { createLegendaryRaidSync, officialBoss, raidCountdown, raidWindow } from '../docs/.vitepress/theme/utils/legendaryRaidSchedule.ts';
 
-const { legendRaids: bosses, mechanics: { firstRaidDate } } = JSON.parse(
-  readFileSync(new URL('../docs/.vitepress/data/mega-guide.json', import.meta.url), 'utf8')
-);
-const firstCycle = [
-  ['2026-12-15', 73821], ['2026-12-22', 77191], ['2026-12-29', 71502], ['2027-01-05', 73841],
-  ['2027-01-12', 73811], ['2027-01-19', 73831], ['2027-01-26', 71501], ['2027-02-02', 73801]
-];
-const at = instant => legendaryRaidSchedule(bosses, firstRaidDate, parisDay(new Date(instant)));
-const pairs = schedule => schedule.weeks.map(({ date, boss }) => [date, boss.foeId]);
+const load = name => JSON.parse(readFileSync(new URL('../docs/.vitepress/data/' + name + '.json', import.meta.url), 'utf8'));
+const { legendRaids: raids } = load('mega-guide');
+const windowAt = stamp => raidWindow(Date.parse(stamp));
+const fri = {
+  v: 1, day: '2026-12-18', mega: { week: '2026-12-15', boss: 73821 },
+  megaNext: { week: '2026-12-22', boss: 73801 }
+};
+const tue = {
+  v: 1, day: '2026-12-22', mega: { week: '2026-12-22', boss: 73831 },
+  megaNext: { week: '2026-12-29', boss: 71502 }
+};
+const ok = data => ({ ok: true, json: async () => data });
 
-test('the client anchor is not a playable Tuesday; the initial window matches the preview across New Year', () => {
-  assert.deepEqual(bosses.map(b => b.foeId), [71501, 73801, 73821, 77191, 71502, 73841, 73811, 73831]);
-  for (const instant of ['2026-11-20T12:00Z', '2026-12-01T12:00Z', '2026-12-08T12:00Z', '2026-12-14T22:59:59.999Z']) {
-    const next = at(instant);
-    assert.equal(next.active, false);
-    assert.equal(next.deadline, Date.parse('2026-12-14T23:00Z'));
-    assert.deepEqual(pairs(next), firstCycle);
+test('Wednesday through Monday: use only the next Paris Tuesday announcement, including across New Year', () => {
+  for (const date of ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04']) {
+    const period = windowAt(date + 'T12:00Z');
+    assert.equal(period.week, '2027-01-05');
+    assert.equal(period.active, false);
+    assert.equal(period.deadline, Date.parse('2027-01-04T23:00Z'));
+    const announced = { week: period.week, boss: '73841' };
+    assert.equal(officialBoss({ v: 1, day: date, megaNext: announced }, period, raids), 73841);
+    assert.equal(officialBoss({ v: 1, day: date, mega: announced }, period, raids), null);
+  }
+  const period = windowAt('2026-12-18T00:32Z');
+  assert.equal(officialBoss(fri, period, [...raids].reverse()), 73801);
+});
+
+test('Paris Tuesday uses only the current event and switches at both midnights', () => {
+  const open = Date.parse('2026-12-21T23:00Z');
+  const close = Date.parse('2026-12-22T23:00Z');
+  assert.equal(raidWindow(open - 1).active, false);
+  assert.equal(raidWindow(open - 1).deadline, open);
+  for (const instant of [open, close - 1]) {
+    const period = raidWindow(instant);
+    assert.equal(period.active, true);
+    assert.equal(period.deadline, close);
+    assert.equal(officialBoss(tue, period, raids), 73831);
+    assert.equal(officialBoss({ ...tue, mega: null, megaNext: tue.mega }, period, raids), null);
+    assert.equal(officialBoss({ ...tue, mega: { week: '2026-12-15', boss: 73801 } }, period, raids), null);
+  }
+  assert.equal(raidWindow(close).active, false);
+  assert.equal(raidWindow(close).week, '2026-12-29');
+  assert.equal(officialBoss(tue, raidWindow(close), raids), null);
+});
+
+test('no fallback when the calendar schema, date, week or boss is invalid', () => {
+  const period = windowAt('2026-12-18T00:32Z');
+  for (const file of [null, {}, { ...fri, v: 2 }, { ...fri, day: '2026-12-17' }, { ...fri, day: '2026-12-19' },
+    { ...fri, megaNext: null }, { ...fri, megaNext: fri.mega }, { ...fri, megaNext: { week: '2026-12-29', boss: 73801 } }]) {
+    assert.equal(officialBoss(file, period, raids), null);
+  }
+  for (const boss of [undefined, 0, -1, 1, 73801.1, 999999, true, null, [], [73801], ' 73801', '73801a', '73801.0', '0x12049']) {
+    assert.equal(officialBoss({ ...fri, megaNext: { week: period.week, boss } }, period, raids), null);
   }
 });
 
-test('Tuesday opens at Paris midnight, Wednesday switches immediately to the next boss', () => {
-  const open = Date.parse('2026-12-14T23:00Z');
-  const end = Date.parse('2026-12-15T23:00Z');
-  for (const instant of [open, open + 1, end - 1]) {
-    const current = at(instant);
-    assert.equal(current.active, true);
-    assert.equal(current.deadline, end);
-    assert.deepEqual(pairs(current), firstCycle);
-  }
-  const next = at(end);
-  assert.equal(next.active, false);
-  assert.equal(next.deadline, Date.parse('2026-12-21T23:00Z'));
-  assert.deepEqual(pairs(next), [...firstCycle.slice(1), ['2027-02-09', 73821]]);
-  assert.deepEqual(pairs(at(next.deadline)), pairs(next));
-  assert.equal(at(next.deadline).active, true);
-});
-
-test('all eight positions rotate without reordering over two cycles, including 2027-02-09', () => {
-  const ids = firstCycle.map(([, id]) => id);
-  for (let w = 0; w < 16; w++) {
-    const noon = Date.UTC(2026, 11, 15 + 7 * w, 12);
-    const current = at(noon);
-    assert.equal(current.active, true);
-    assert.deepEqual(pairs(current), ids.map((_, i) => [
-      new Date(noon + i * 7 * 86400000).toISOString().slice(0, 10), ids[(w + i) % 8]
-    ]));
-  }
-});
-
-test('spring and autumn weeks use the destination Paris offset for the countdown and both boundaries', () => {
-  for (const [previous, start, end, hours] of [
-    ['2027-03-22T23:00Z', '2027-03-29T22:00Z', '2027-03-30T22:00Z', 167],
-    ['2027-10-25T22:00Z', '2027-11-01T23:00Z', '2027-11-02T23:00Z', 169]
+test('spring and autumn use Paris calendar midnight and the matching Beijing start/end', () => {
+  for (const [before, open, end, hour, days, time] of [
+    ['2027-03-23T23:00Z', '2027-03-29T22:00Z', '2027-03-30T22:00Z', '06:00', 5, '23:00:00'],
+    ['2027-10-26T22:00Z', '2027-11-01T23:00Z', '2027-11-02T23:00Z', '07:00', 6, '01:00:00']
   ]) {
-    const open = Date.parse(start);
-    const close = Date.parse(end);
-    const previousEnd = at(previous).deadline;
-    assert.equal(open - Date.parse(previous), hours * 3600000);
-    assert.equal(at(previousEnd).deadline, open);
-    assert.equal(at(open - 1).active, false);
-    assert.equal(at(open).active, true);
-    assert.equal(at(open).deadline, close);
-    assert.equal(at(close - 1).active, true);
-    assert.equal(at(close).active, false);
-    assert.equal(at(close).weeks[0].boss.foeId, at(open).weeks[1].boss.foeId);
-    assert.deepEqual(raidCountdown(open, previousEnd), hours === 167
-      ? { days: 5, time: '23:00:00' } : { days: 6, time: '01:00:00' });
+    const period = windowAt(before);
+    assert.equal(period.deadline, Date.parse(open));
+    assert.deepEqual(raidCountdown(period.deadline, Date.parse(before)), { days, time });
+    assert.equal(period.beijingStart, hour);
+    assert.equal(period.beijingEnd, hour);
+    assert.equal(windowAt(open).active, true);
+    assert.equal(windowAt(open).deadline, Date.parse(end));
+    assert.equal(windowAt(end).active, false);
+    assert.deepEqual(raidCountdown(Date.parse(end), Date.parse(end) - 1), { days: 0, time: '00:00:01' });
   }
 });
 
-test('the timer rounds up the final fraction of a second and never goes negative', () => {
-  assert.deepEqual(raidCountdown(86400000, 0), { days: 1, time: '00:00:00' });
-  assert.deepEqual(raidCountdown(1000, 999), { days: 0, time: '00:00:01' });
-  assert.deepEqual(raidCountdown(1000, 1001), { days: 0, time: '00:00:00' });
+test('no credentials, only today’s public JSON; failures clear the announcement and later recover', async () => {
+  let now = Date.parse('2026-12-18T07:00Z');
+  const calls = [], published = [];
+  const results = [ok(fri), { ok: false }, new Error('network'), { ok: true, json() { throw Error('not JSON'); } }, ok(fri)];
+  const sync = createLegendaryRaidSync(raids, id => published.push(id), async (url, opts) => {
+    calls.push([url, opts]);
+    const response = results.shift();
+    if (response instanceof Error) throw response;
+    return response;
+  }, () => now);
+  await sync.check();
+  assert.equal(calls.length, 1);
+  assert.match(calls[0][0], /^https:\/\/qglircqqrtgdvxawisoz\.supabase\.co\/storage\/v1\/object\/public\/day\/2026-12-18\.json$/);
+  for (const [key, value] of Object.entries({ credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' })) {
+    assert.equal(calls[0][1][key], value);
+  }
+  assert.equal(published.at(-1), 73801);
+  await sync.check();
+  assert.equal(calls.length, 1);
+  now += 15 * 60_000;
+  for (const expected of [null, null, null, 73801]) {
+    await sync.check();
+    assert.equal(published.at(-1), expected);
+    now += 60_000;
+  }
+  sync.stop();
+});
+
+test('midnight invalidates an outstanding request even if the transport ignores cancellation', async () => {
+  let now = Date.parse('2026-12-21T22:59:59Z');
+  let resolveOld;
+  const events = [];
+  const sync = createLegendaryRaidSync(raids, (id, period) => events.push([id, period.day]),
+    url => url.endsWith('21.json') ? new Promise(resolve => { resolveOld = resolve; }) : Promise.resolve(ok(tue)), () => now);
+  const slow = sync.check();
+  now += 1000;
+  await sync.check();
+  resolveOld(ok({ ...fri, day: '2026-12-21' }));
+  await slow;
+  assert.deepEqual(events, [[null, '2026-12-21'], [null, '2026-12-22'], [73831, '2026-12-22']]);
+  now += 86400000;
+  await sync.check();
+  assert.deepEqual(events.at(-1), [null, '2026-12-23']);
+  sync.stop();
+});
+
+test('recommendations are separate from the schedule and contain twelve known Pokémon per boss', () => {
+  const { version, build, tips } = load('official-mega-raid-tips');
+  const dex = load('pokemon-index');
+  assert.equal(version, '0.6.26');
+  assert.equal(build, '289ea66b06');
+  assert.equal(Object.keys(tips).length, 8);
+  assert.equal(raids.length, 8);
+  for (const raid of raids) {
+    assert.ok(!('previewDate' in raid));
+    const picks = tips[raid.foeId];
+    assert.equal(picks.length, 12);
+    assert.equal(new Set(picks).size, 12);
+    assert.ok(picks.every(id => dex[id]?.nameZh && dex[id].nameEn));
+  }
 });

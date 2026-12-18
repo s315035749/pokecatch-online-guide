@@ -1,4 +1,5 @@
 import * as eliteHelpers from '../shared/elite-release.mjs';
+import * as dexHelpers from '../shared/capture-dex-101.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -29,6 +30,14 @@ function compile(source) {
 }
 const setupModule = compile(script.content);
 const renderModule = compile(ssr.code);
+
+const tipsFile = new URL('./OfficialMegaRaidTips.vue', file);
+const tipsSfc = parse(readFileSync(tipsFile, 'utf8'), { filename: 'OfficialMegaRaidTips.vue' });
+assert.deepEqual(tipsSfc.errors, []);
+const tipsModule = compile(compileScript(tipsSfc.descriptor, {
+  id: 'data-v-raid-tips-test', inlineTemplate: true, templateOptions: { ssr: true }
+}).content);
+const official = JSON.parse(readFileSync(new URL('../../data/official-mega-raid-tips.json', file), 'utf8'));
 
 test('compiles client template, SSR, script and scoped styles', () => {
   const client = compileTemplate(options);
@@ -97,12 +106,15 @@ function view(ctx, normal = sample(), elite = sample(), chroma = sample(), megaR
     '../../../../shared/challenge-recommendations.mjs': recommendations,
     '../../data/legend-challenges.json': { bosses: snapshot?.bosses ?? bosses },
     '../../../../shared/elite-release.mjs': eliteHelpers,
+    '../../../../shared/capture-dex-101.mjs': dexHelpers,
+    '../../data/capture-dex-101.json?raw': JSON.stringify(snapshot?.dexRelease ?? null),
     '../../data/capture-union-v1.json?raw': JSON.stringify(snapshot?.captureUnion ?? { normal: {}, shiny: {} }),
     '../../data/legend-elite-v1.json?raw': JSON.stringify(snapshot?.release ?? { version: '1.0.0', gameVersion: '0.6.232' }),
     '../../data/legend-capture-challenges.json': snapshot?.chroma ?? {
       bosses: { 720: chroma, ...Object.fromEntries(megaRaids.map(raid => [raid.foeId, chroma])) }, catchRate: 0.1
     },
     '../../data/league-challenges.json': { leagues: [] },
+    '../../data/official-mega-raid-tips.json': official,
     '../../data/mega-raid-challenges.json': { bosses: megaRaids },
     '../../data/chapter-mega-raids.json': { bosses: [{ foeId: 901 }] },
     '../../data/meta.json': { types: {} }, '../../data/pokedex-full.json': { list: [] },
@@ -128,6 +140,7 @@ function view(ctx, normal = sample(), elite = sample(), chroma = sample(), megaR
     });
     return module.exports;
   }
+  modules['./OfficialMegaRaidTips.vue'] = load(tipsModule).default;
   const scope = vue.effectScope();
   ctx.after(() => scope.stop());
   const state = scope.run(() => load(setupModule).default.setup({}, { expose() {} }));
@@ -188,6 +201,15 @@ test('every Tuesday raid defaults to capture and preserves explicit Elite and Sh
     assert.equal(location.searchParams.get('mode'), 'mega-raid');
     assert.equal(location.searchParams.get('boss'), String(raid.foeId));
     assert.equal(location.searchParams.get('diff'), 'capture');
+    const content = await html();
+    const start = content.indexOf('>官方推荐宝可梦</summary>');
+    const end = content.indexOf('</details>', start);
+    assert.ok(start >= 0 && end > start, 'Missing official picks section');
+    assert.ok(content.indexOf('>本站实测阵容</strong>', end) > end, 'Tested teams must follow the picks');
+    const picks = Array.from(content.slice(start, end).matchAll(/<img\b[^>]*\bsrc="(\d+)"/g), m => Number(m[1]));
+    assert.equal(picks.length, 12, 'Official picks for boss ' + raid.foeId);
+    assert.deepEqual(picks, official.tips[raid.foeId]);
+    assert.ok(!content.includes('周二轮换 #'));
     assert.deepEqual(vm.diffOptions.map(d => d.key), ['capture', '1', '2', '3', '4', '5', 'chroma']);
     for (const { key, bucket } of vm.diffOptions) {
       vm.selectDifficulty(key);
@@ -845,4 +867,41 @@ test('full release maps all 138 encounter links to the measured squads and visib
       if (type==='mega-raid') assert.equal(b.combatOnly,'raid');
     }
   }
+});
+
+test('Groudon v1.0.1 exposes only the minimum measured bonus across orders, ranks and tastes',async ctx=>{
+  const read=key=>JSON.parse(readFileSync(new URL('../docs/.vitepress/data/'+key+'.json',import.meta.url),'utf8'));
+  const captureUnion=read('capture-union-v1');
+  const row=JSON.parse(readFileSync(new URL('./fixtures/elite-dex-101-groudon.json',import.meta.url),'utf8'));
+  const compKey='80,226,279,365,382,70801';
+  const dexRelease={version:'1.0.1',selection:'minimum-per-roster-1',sizes:{"kanto":146,"johto":94,"hoenn":125,"sinnoh":91,"unova":138,"kalos":66},full:true,build:captureUnion.build,baseRevision:captureUnion.revision,
+    raidRevision:captureUnion.fixedRaids.revision,roamRevision:captureUnion.roaming.revision,
+    additions:[{key:'shiny-73831',compKey,rows:[row]}]};
+  const {vm,location,html}=view(ctx,sample(),sample(),sample(),raids,{captureUnion,dexRelease,bosses:read('legend-challenges').bosses});
+  location.search='?mode=mega-raid&boss=73831&diff=chroma';
+  vm.selectChallengeFromUrl();await vue.nextTick();
+  const current=()=>vm.resolvedSquads.find(v=>v.squad.compKey===compKey);
+  const active=()=>current().activeVariant;
+  assert.equal(current().eligibleVariants.length,1);
+  const second=vm.resolvedSquads.find(v=>v.squad.compKey==='80,226,272,279,365,70091');
+  assert.equal(second.eligibleVariants.length,1);
+  assert.equal(second.activeVariant.shinyDexReqs.kanto,50);
+  assert.equal(second.squad.maxWinRate,82);
+  assert.equal(active().winRate,85);
+  assert.equal(active().monBuilds[1].spct,4);
+  assert.equal(active().dexCheck.wins,836);
+  assert.equal(active().dexCheck.saved,28);
+  const low=await html();
+  assert.ok(low.includes('独立复测 836 胜 / 1000 场'), 'Missing independent battle count');
+  assert.match(low,/比原档少 28 种/);
+  assert.ok(low.includes('最低实测异色加成'));
+  vm.selectVariant(compKey,1);await vue.nextTick();
+  assert.equal(active().winRate,85);assert.equal(active().monBuilds[1].spct,4);
+  assert.equal(active().dexCheck.wins,836);
+  assert.equal(vm.currentBucket.squads.find(s=>s.compKey===compKey).maxWinRate,85);
+  vm.isEn=true;await vue.nextTick();
+  assert.ok((await html()).includes('Lowest tested shiny bonus'));
+  assert.equal(active().shinyDexReqs.johto,20);
+  assert.equal(active().shinyDexReqs.hoenn,50);
+  assert.deepEqual(current().squad.ids,row.orderIds);
 });

@@ -1,0 +1,115 @@
+{
+  "tierIdx": 7,
+  "tierKey": "shiny_R5",
+  "tierLabel": "R5",
+  "winRate": 85,
+  "avgKo": 3.87,
+  "avgTurns": 13.1,
+  "avgSteps": 74.58,
+  "bossHp": 34678,
+  "axisCode": "111",
+  "axisLabel": "三开全混合",
+  "costScore": 373737,
+  "costSummary": "1 Mega · 共 30 阶/90 颗宝石(含传说5阶) · 3 闪(城都闪图20%/丰缘闪图50%) · 6 口味(共96颗)",
+  "rankMaterials": {
+    "counts": [
+      0,
+      60,
+      15,
+      15,
+      0
+    ],
+    "fusedCommon": 315,
+    "counterValue": 30300
+  },
+  "shinyDexReqs": {
+    "johto": 20,
+    "hoenn": 50
+  },
+  "monBuilds": [
+    {
+      "s": 0,
+      "t": 17,
+      "k": 16,
+      "pct": 20,
+      "r": 5,
+      "lbl": "涩+20%·R5"
+    },
+    {
+      "s": 1,
+      "t": 17,
+      "k": 16,
+      "pct": 20,
+      "r": 5,
+      "lbl": "闪+4%·涩+20%·R5",
+      "sd": 2,
+      "spct": 4,
+      "sreg": "johto"
+    },
+    {
+      "s": 0,
+      "t": 17,
+      "k": 16,
+      "pct": 20,
+      "r": 5,
+      "lbl": "涩+20%·R5"
+    },
+    {
+      "s": 1,
+      "t": 17,
+      "k": 16,
+      "pct": 20,
+      "r": 5,
+      "lbl": "闪+10%·涩+20%·R5",
+      "sd": 5,
+      "spct": 10,
+      "sreg": "hoenn"
+    },
+    {
+      "s": 1,
+      "t": 17,
+      "k": 16,
+      "pct": 20,
+      "r": 5,
+      "lbl": "闪+10%·涩+20%·R5",
+      "sd": 5,
+      "spct": 10,
+      "sreg": "hoenn"
+    },
+    {
+      "s": 0,
+      "t": 17,
+      "k": 16,
+      "pct": 20,
+      "r": 5,
+      "lbl": "涩+20%·R5"
+    }
+  ],
+  "orderIds": [
+    382,
+    226,
+    70801,
+    279,
+    365,
+    80
+  ],
+  "isZeroShiny": false,
+  "isZeroTaste": false,
+  "isZeroRank": false,
+  "sources": [
+    "special"
+  ],
+  "dexCheck": {
+    "wins": 836,
+    "trials": 1000,
+    "need": 82,
+    "saved": 28,
+    "sourceIdx": 1,
+    "sourceCost": 396121
+  },
+  "capture": {
+    "expectedRuns": 117.6470588235294,
+    "expectedSteps": 8873.117647058822,
+    "expectedSeconds": 24844.7294117647
+  }
+}

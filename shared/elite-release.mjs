@@ -48,10 +48,11 @@ export function distinctCaptureVariants(ids, variants) {
       return [id, b.r, Boolean(b.s), b.sd ?? 0, b.t, b.k, b.pct, b.fixed ?? null];
     }).sort(([a],[b]) => a-b);
     const dex = Object.entries(v.shinyDexReqs ?? {}).sort(([a],[b]) => a.localeCompare(b));
-    const key = JSON.stringify([members, dex, v.costScore, v.winRate, v.avgKo, v.avgSteps, v.avgTurns, v.bossHp]);
+    const key = JSON.stringify([members, dex, v.costScore, v.winRate, v.avgKo, v.avgSteps, v.avgTurns, v.bossHp,
+      v.dexCheck ? [v.dexCheck.wins, v.dexCheck.trials] : null]);
     const previous = seen.get(key);
     if (!previous) seen.set(key, { ...v });
-    else previous.sources = ['regular','preferred','history'].filter(name =>
+    else previous.sources = ['regular','preferred','history','special'].filter(name =>
       previous.sources?.includes(name) || v.sources?.includes(name));
   }
   return [...seen.values()];

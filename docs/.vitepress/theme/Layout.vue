@@ -5,9 +5,11 @@ import DefaultTheme from 'vitepress/theme';
 import './atlas.css';
 import QuickDexModal from './components/QuickDexModal.vue';
 import SiteFooterLine from './components/SiteFooterLine.vue';
+import { useLocale } from './utils/i18n';
 
 const { Layout } = DefaultTheme;
 const { page } = useData();
+const { t, localePath } = useLocale();
 const atlas = computed(() => {
   const path = page.value.relativePath.replace(/^en\//, '').replace(/\.md$/, '');
   return /^(guide|reference)\//.test(path) ? path : undefined;
@@ -20,6 +22,18 @@ const artwork = {
 
 <template>
   <Layout :data-atlas="atlas" :style="artwork">
+    <template #doc-before>
+      <nav
+        v-if="atlas === 'guide/legendary-route' || atlas === 'reference/legendary-obtaining' || atlas === 'guide/legendary-challenges'"
+        class="aura-related"
+        :aria-label="t('相关战斗规则', 'Related battle rules')"
+      >
+        <a :href="withBase(localePath('/reference/boss-aura#scope'))">{{ t('首领光环适用范围', 'When Boss Aura applies') }}</a>
+        <a v-if="atlas === 'guide/legendary-challenges'" :href="withBase(localePath('/reference/boss-aura#elite'))">
+          {{ t('精英挑战的超阶衰减', 'Excess ranks in Elite battles') }}
+        </a>
+      </nav>
+    </template>
     <template #doc-after>
       <SiteFooterLine />
     </template>
@@ -28,3 +42,18 @@ const artwork = {
     </template>
   </Layout>
 </template>
+
+<style scoped>
+.aura-related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-bottom: 12px;
+  font-size: var(--pc-fs-sm);
+}
+.aura-related a {
+  color: var(--vp-c-brand-1);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+</style>

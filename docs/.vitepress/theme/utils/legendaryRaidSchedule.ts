@@ -1,3 +1,4 @@
+import { calendarBase } from '../../../../shared/daily-raid-calendar.mjs';
 import { parisDay } from './honeyTree.ts';
 
 const DAY = 86_400_000;
@@ -14,27 +15,83 @@ function parisMidnight(day: number) {
   return high;
 }
 
-export function legendaryRaidSchedule<T extends { previewDate: string }>(
-  raids: readonly T[], firstRaidDate: string, today: number
-) {
-  // build-mega-guide already applies the client's 2026-12-01 anchor to previewDate.
-  // The first playable Tuesday (2026-12-15) is not slot zero. Keep BOSSES order.
-  const initialSlot = raids.findIndex(raid => raid.previewDate === firstRaidDate);
-  if (initialSlot < 0) return null;
+const iso = (day: number) => new Date(day * DAY).toISOString().slice(0, 10);
+const beijing = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+});
 
-  const first = Date.parse(firstRaidDate) / DAY;
-  const week = Math.max(0, Math.ceil((today - first) / 7));
-  const opening = first + week * 7;
-  const active = today === opening;
-  const weeks = raids.map((_, i) => ({
-    boss: raids[(initialSlot + week + i) % raids.length],
-    date: new Date((opening + i * 7) * DAY).toISOString().slice(0, 10)
-  }));
+// The calendar determines only the time window. It never supplies a boss by position.
+export function raidWindow(now: number) {
+  const day = parisDay(new Date(now));
+  const daysUntilTuesday = (2 - new Date(day * DAY).getUTCDay() + 7) % 7;
+  const start = day + daysUntilTuesday;
+  const opens = parisMidnight(start);
+  const closes = parisMidnight(start + 1);
   return {
-    weeks,
-    active,
-    deadline: parisMidnight(active ? opening + 1 : opening)
+    day: iso(day), week: iso(start), starts: parisMidnight(day), active: daysUntilTuesday === 0,
+    expires: parisMidnight(day + 1), deadline: daysUntilTuesday === 0 ? closes : opens,
+    beijingStart: beijing.format(opens), beijingEnd: beijing.format(closes)
   };
+}
+
+type WindowInfo = ReturnType<typeof raidWindow>;
+type Announcement = { week?: unknown; boss?: unknown };
+type DayFile = { v?: unknown; day?: unknown; mega?: Announcement; megaNext?: Announcement };
+
+export function officialBoss(file: DayFile | null, period: WindowInfo, raids: readonly { foeId: number }[]) {
+  if (file?.v !== 1 || file.day !== period.day) return null;
+  const entry = period.active ? file.mega : file.megaNext;
+  if (entry?.week !== period.week) return null;
+  const raw = entry.boss;
+  const id = typeof raw === 'string' && /^[1-9]\d*$/.test(raw) ? Number(raw) : raw;
+  return typeof id === 'number' && Number.isSafeInteger(id) && raids.some(r => r.foeId === id) ? id : null;
+}
+
+// Keep only the validated ID. A response for another Paris day must never win a race.
+export function createLegendaryRaidSync(
+  raids: readonly { foeId: number }[], publish: (id: number | null, period: WindowInfo) => void,
+  fetchFile = fetch, now = Date.now
+) {
+  let period: WindowInfo | undefined;
+  let pending: AbortController | undefined;
+  let checkAt = 0;
+  function stop() {
+    pending?.abort();
+    pending = undefined;
+    period = undefined;
+    checkAt = 0;
+  }
+  async function check() {
+    const time = now();
+    if (!period || time >= period.expires || time < period.starts) {
+      stop();
+      period = raidWindow(time);
+      publish(null, period);
+    }
+    if (pending || time < checkAt) return;
+    const current = period;
+    const request = new AbortController();
+    pending = request;
+    const timer = setTimeout(() => request.abort(), 8000);
+    let boss: number | null = null;
+    try {
+      const response = await fetchFile(calendarBase + current.day + '.json', {
+        signal: request.signal, cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer'
+      });
+      if (response.ok) boss = officialBoss(await response.json(), current, raids);
+    } catch {
+      // Offline, timed out or malformed: keep the same unconfirmed state.
+    } finally {
+      clearTimeout(timer);
+    }
+    if (pending !== request) return;
+    pending = undefined;
+    const finished = now();
+    if (request.signal.aborted || finished >= current.expires || finished < current.starts) boss = null;
+    publish(boss, current);
+    checkAt = finished + (boss === null ? 60_000 : 15 * 60_000);
+  }
+  return { check, stop };
 }
 
 export function raidCountdown(deadline: number, now: number) {

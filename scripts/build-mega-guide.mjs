@@ -579,17 +579,8 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
   }
 
   // --- 2. 8 Legendary Mega Raids (Tuesday Paris time) ---
+  // Catalogue only. Official dates and bosses come from the public Paris day file.
   const legendRaidIds = [...g.MegaRaid.BOSSES];
-  // Keep initial dates for the shared schedule's slot lookup, never as live confirmations.
-  const previewDatesByOrder = new Map();
-  const baseTuesday = Date.UTC(2026, 11, 15, 12); // 2026-12-15
-  for (let offset = 0; offset < 8; offset++) {
-    const dt = new Date(baseTuesday + offset * 7 * 86400_000);
-    const iso = dt.toISOString().slice(0, 10);
-    const w = Math.round((Date.parse(iso) - Date.parse('2026-12-01')) / (7 * 86400_000));
-    const idx = ((w % 8) + 8) % 8;
-    previewDatesByOrder.set(idx + 1, iso);
-  }
 
   const calcLegendHp = (foeId, rank, shiny) => {
     const z = g.LegendZones.get(foeId);
@@ -609,7 +600,6 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
     const order = idx + 1;
     return {
       rotationOrder: order,
-      previewDate: previewDatesByOrder.get(order) || '',
       foeId,
       baseId: z.base,
       nameZh: monNameZh(foeId),
@@ -1198,7 +1188,6 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
       coinPusherCost: coinPusher.cost,
       coinPusherPity: coinPusher.eligibleThreshold,
       coinPusherCooldownMs: 1400,
-      firstRaidDate: '2026-12-15',
       shinyDexDenominators: { kanto: 146, johto: 94, hoenn: 125, sinnoh: 91, unova: 138, kalos: 66 }
     },
     stones: [...stoneEntries.values()],

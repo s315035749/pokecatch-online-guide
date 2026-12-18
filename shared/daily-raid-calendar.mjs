@@ -1,4 +1,4 @@
-const calendarBase = 'https://qglircqqrtgdvxawisoz.supabase.co/storage/v1/object/public/day/';
+export const calendarBase = 'https://qglircqqrtgdvxawisoz.supabase.co/storage/v1/object/public/day/';
 const paris = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' });
 export const parisDay = (now = new Date()) => paris.format(now);
 

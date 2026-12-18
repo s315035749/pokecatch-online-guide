@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { withBase } from 'vitepress';
-import { parisDay } from '../utils/honeyTree';
-import { legendaryRaidSchedule } from '../utils/legendaryRaidSchedule';
 import { isChapterRaidOpen } from '../utils/chapterRaidSchedule';
 import megaGuide from '../../data/mega-guide.json';
 import metaData from '../../data/meta.json';
@@ -108,9 +106,6 @@ const blocRuns = daily?.baseRuns ?? 1;
 const blocMaxRuns = blocRuns + (daily?.extraAfter.length ?? 1);
 const blocSize = daily?.partySize ?? 10;
 let clock: number | undefined;
-const prediction = computed(() => now.value == null ? null : legendaryRaidSchedule(
-  megaGuide.legendRaids, megaGuide.mechanics.firstRaidDate, parisDay(new Date(now.value))
-));
 const openKeys = computed(() => {
   if (now.value == null) return new Set<string>();
   const slot = Math.floor(now.value / 3_600_000);
@@ -758,13 +753,14 @@ function fmtDiff(v: number): string {
               <div>{{ t('通关卡洛斯联盟并持有对应基础种后，可在该首领出场的周二挑战。', 'Clear the Kalos League and own the base species to challenge the boss on its scheduled Tuesday.') }}</div>
               <div>{{ captureSummary }}</div>
             </div>
-            <button type="button" class="jump" @click="goTo('raids', 'sec-legend-raids')">{{ t('查周二轮换', 'Check rotation') }} →</button>
+            <button type="button" class="jump" @click="goTo('raids', 'sec-legend-raids')">{{ t('查周二首领', 'Tuesday bosses') }} →</button>
           </div>
         </template>
         <div class="jump-row">
           <button class="jump" type="button" @click="goTo('gems', 'sec-form-diffs')">{{ t('比较形态', 'Compare forms') }}</button>
           <button class="jump" type="button" @click="goTo('gems', 'sec-rank-table')">{{ t('查升阶消耗', 'Rank costs') }}</button>
           <a class="jump" :href="withBase(localePath('/guide/legendary-challenges?mode=mega-raid'))">{{ t('查看传说团体战配队', 'Legendary raid teams') }}</a>
+          <a class="jump" :href="withBase(localePath('/reference/boss-aura#scope'))">{{ t('查看首领光环适用范围', 'When Boss Aura applies') }}</a>
         </div>
       </section>
 
@@ -1240,6 +1236,10 @@ function fmtDiff(v: number): string {
 
         <p>{{ captureSummary }}</p>
         <p class="pc-meta">{{ t('投球失败只记战斗胜利，没有捕获保底。成功捕获才获得普通形态并解锁精英 II，不发超级石。II 至 V 阶仅首通发奖。', 'A failed throw counts only as a battle win. There is no guaranteed catch. Catching the normal form unlocks Elite II. No Mega Stone is awarded. Tiers II to V give first-clear rewards only.') }}</p>
+        <p>
+          {{ t('周二传说超级团体战的普通捕获和精英挑战都不启用首领光环。', 'Boss Aura is off for both normal captures and Elite battles in Tuesday Legendary Mega Raids.') }}
+          <a :href="withBase(localePath('/reference/boss-aura#elite'))">{{ t('查看超阶衰减规则', 'How excess ranks scale') }}</a>
+        </p>
         <div class="mega-tier-strip">
           <div v-for="tr in LEGEND_TIERS" :key="tr.tier" class="mega-tier-pill">
             <span class="pc-badge" :class="`pc-badge-${tr.tone}`">{{ tr.tier }}</span>
@@ -1251,19 +1251,16 @@ function fmtDiff(v: number): string {
           <table class="pc-table">
             <thead>
               <tr>
-                <th>{{ t('位次', '#') }}</th>
                 <th>{{ t('首领', 'Boss') }}</th>
                 <th>{{ t('场地与天气', 'Zone & Weather') }}</th>
                 <th>{{ t('满怒招式', 'Rage Move') }}</th>
                 <th>{{ t('至尊宝石 (II·IV→V)', 'Supreme Gems (II·IV→V)') }}</th>
                 <th>{{ t('I / V / ✦ 阶 HP', 'I / V / ✦ HP') }}</th>
-                <th>{{ t('预测日期*', 'Predicted date*') }}</th>
                 <th>{{ t('配队', 'Teams') }}</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="{ boss: b, date } in prediction?.weeks ?? []" :key="b.foeId" :id="`legend-${b.foeId}`">
-                <td class="pc-num"><strong>#{{ b.rotationOrder }}</strong></td>
+              <tr v-for="b in megaGuide.legendRaids" :key="b.foeId" :id="`legend-${b.foeId}`">
                 <td>
                   <PokemonSlot
                     :id="b.foeId"
@@ -1286,7 +1283,6 @@ function fmtDiff(v: number): string {
                 <td class="pc-num">
                   {{ fmtNum(b.hps[1]) }} / {{ fmtNum(b.hps[5]) }} / <strong>{{ fmtNum(b.hps.chroma) }}</strong>
                 </td>
-                <td class="pc-num mega-nowrap">{{ date }}</td>
                 <td class="mega-nowrap">
                   <a
                     class="mega-link"
@@ -1301,16 +1297,12 @@ function fmtDiff(v: number): string {
         </div>
 
         <p class="pc-meta" style="margin: 8px 0 0;">
-          {{ t('*客户端预测，以游戏当周公告为准。', '*Client prediction. Check this week’s in-game announcement for confirmation.') }}
+          {{ t('此表列出可挑战的首领，顺序不代表排期。请以游戏活动页为准。', 'This is a boss catalogue, not a schedule. Check the in-game event page for the current boss.') }}
         </p>
 
         <details class="pc-details">
-          <summary>{{ t('八周轮换与异色捕获战', 'Eight-week rotation and shiny capture') }}</summary>
+          <summary>{{ t('异色捕获战', 'Shiny capture') }}</summary>
           <ul class="mega-list" style="margin-top: 6px;">
-            <li>
-              <strong>{{ t('说明：', 'Note: ') }}</strong>
-              {{ t('客户端以巴黎时间 2026-12-01 为轮换起点，每八周循环一次。首次开放日 2026-12-15 对应第三位，预测首领为原始盖欧卡。', 'The client’s eight-week rotation starts on 2026-12-01 in Paris. The first playable Tuesday, 2026-12-15, falls in slot three, with Primal Kyogre as the predicted boss.') }}
-            </li>
             <li>
               {{ t('首通精英 V 后开放独立的异色捕获战。投球成功才获得异色形态。', 'Clearing Elite V unlocks a separate shiny capture battle. You must catch the shiny form there.') }}
             </li>
@@ -1331,8 +1323,9 @@ function fmtDiff(v: number): string {
             <span>{{ t('7.5% 是逐小时哈希阈值，并非每场战斗概率；当前小时向前连续命中为奇数次才开窗（实际开窗率约 6.98%）。v0.6.21 起支持离线推进；窗口或天气结束后团体战停止，剩余离线时间自动回到原章节继续。', '7.5% is an hourly hash threshold (not per-battle); the raid opens only when consecutive hits are odd (~6.98% uptime). Since v0.6.21, chapter Mega Raids progress while offline; when the window/weather ends, the raid stops and any remaining away time resumes on your origin chapter.') }}</span>
           </div>
           <div class="mega-alert ok">
-            <strong>{{ t('注意（带异色压低 Boss 数值）：', 'Tip (Bring Shinies to Lower Boss Scaling): ') }}</strong>
-            <span>{{ t('章节首领受队伍光环 rankAura 缩放（HP×A、伤害×A²）。普通满级 R5 队员贡献 2.011，会抬高首领血攻；异色队员贡献恒为 1，上异色主力可将首领压在 1 倍基准。', 'Chapter Mega bosses scale with party rankAura (HP×A, damage×A²). Normal R5 allies contribute 2.011 and inflate boss stats, while Shiny allies contribute 1—bring Shinies to keep boss stats at baseline.') }}</span>
+            <strong>{{ t('首领光环：', 'Boss Aura: ') }}</strong>
+            <span>{{ t('章节超级团体战中，普通队员的光环贡献值越高，首领的血量和伤害系数就越高。异色队员的光环贡献值始终为 1。', 'In Chapter Mega Raids, higher contributions from non-Shiny teammates raise boss HP and the damage multiplier. Each Shiny teammate always contributes 1.') }}</span>
+            <a :href="withBase(localePath('/reference/boss-aura#calculator'))">{{ t('计算队伍的首领光环倍率', 'Calculate your team’s Boss Aura') }}</a>
           </div>
         </div>
 

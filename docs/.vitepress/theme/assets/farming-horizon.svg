@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 180" preserveAspectRatio="none" shape-rendering="crispEdges">
+  <defs>
+    <path id="pine" d="M5 0h2v3h2v3h2v2H9v2h2v2h2v3H8v3H5v-3H0v-3h2v-2h2V8H2V6h1V3h2z"/>
+    <path id="cloud" d="M0 9h5V6h6V3h5V0h11v2h4v3h6v2h8v2h5v2H0z"/>
+  </defs>
+  <g fill="#fff" opacity=".66">
+    <use href="#cloud" x="289" y="34"/>
+    <use href="#cloud" transform="translate(408 59) scale(.7)"/>
+    <use href="#cloud" transform="translate(51 109) scale(.53)"/>
+  </g>
+  <g transform="translate(271 51)" fill="#6596a6" opacity=".65">
+    <path d="M0 1h3v1h1V1h3v1H5v2H3V3H2V2H0zM11 5h2v1h2V5h2V4h2v2h-2v1h-2v1h-2V7h-2z"/>
+  </g>
+  <path fill="#fbd782" opacity=".56" d="M329 121h13v2h4v3h4v5h2v10h-2v5h-4v3h-4v2h-13v-2h-5v-3h-3v-5h-2v-10h2v-5h3v-3h5z"/>
+  <path fill="#9bc6d6" opacity=".45" d="M0 163h30v-6h16v-3h25v4h25v6h40v-3h22v-5h13v-4h14v-4h8v-3h11v4h8v3h8v5h17v-3h10v-5h10v-6h9v-4h9v-6h6v-4h8v4h6v6h10v5h7v4h12v5h11v4h19v-3h11v-4h10v-4h11v-4h8v4h9v4h11v4h14v5h23v-4h15v-5h14v-3h17v48H0z"/>
+  <path fill="#fff" opacity=".76" d="M266 139h9v-6h6v-4h8v4h6v6h5v4h-8v-3h-6v-3h-3v5h-7v4h-4v-4h-6z"/>
+  <path fill="#70bfae" opacity=".47" d="M0 155h8v-4h9v4h12v4h15v4h19v4h34v-2h15v-3h22v4h28v4h58v-4h22v-4h17v-4h12v-3h15v4h15v4h14v2h32v-4h12v-4h13v-4h9v-3h13v3h12v4h12v5h18v4h19v-3h11v-4h14v24H0z"/>
+  <g fill="#49999a" opacity=".78">
+    <use href="#pine" x="3" y="151"/><use href="#pine" x="16" y="157"/>
+    <use href="#pine" x="25" y="159"/><use href="#pine" x="139" y="160"/>
+    <use href="#pine" x="150" y="162"/><use href="#pine" x="356" y="157"/>
+    <use href="#pine" x="369" y="153"/><use href="#pine" x="384" y="154"/>
+    <use href="#pine" x="459" y="155"/><use href="#pine" x="470" y="151"/>
+  </g>
+  <g transform="translate(239 142)">
+    <path fill="#e6c388" d="M-4 3h8v11h1v13H-5V14h1z"/>
+    <path fill="#fff7de" d="M-4 3h5v12h1v10h-6z"/>
+    <path fill="#bc5452" d="M-6 4V1h2v-3h2v-2h4v2h2v3h2v3z"/>
+    <path fill="#397789" d="M-2 19h3v7h-3zm0-10h2v3h-2z"/>
+    <g transform="rotate(24)" fill="#fffdf5" stroke="#6b9da5" stroke-width=".5" shape-rendering="geometricPrecision">
+      <path d="M0 0V-14h-3v9h3M0 0h14v-3H5v3M0 0v14h3V5H0M0 0h-14v3h9V0"/>
+      <circle r="1.8" fill="#764a42"/>
+    </g>
+  </g>
+  <path fill="#51a687" opacity=".86" d="M0 163h16v4h28v4h49v2h21v-3h36v3h60v-3h15v-4h27v3h13v2h24v3h37v-2h16v-3h33v-4h19v4h41v-2h23v-4h22v17H0z"/>
+  <path fill="#badf88" d="M0 172h19v2h20v2h48v2h31v-2h25v2h30v-1h38v-3h18v-2h20v2h13v3h54v-1h26v-2h33v-2h20v2h30v2h23v-3h32v7H0z"/>
+</svg>

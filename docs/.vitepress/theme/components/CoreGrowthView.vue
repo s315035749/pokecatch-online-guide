@@ -24,7 +24,15 @@ async function showElite(form: Form, role: Member['role']) {
   await nextTick();
   eliteDialog.value?.showModal();
 }
-function challengeLink(bossId: number, tier: number) {
+// Each row is a unique boss. Tiers are already deduplicated across recommended teams.
+function stageCount(form: Form): number {
+  return form.elite.reduce((total, row) => total + row.tiers.length + Number(row.shiny), 0);
+}
+function stageLabel(form: Form): string {
+  const n = stageCount(form);
+  return t(`精英挑战 · ${n} 关`, n === 1 ? 'Elite · 1 stage' : `Elite · ${n} stages`);
+}
+function challengeLink(bossId: number, tier: number | 'chroma') {
   return withBase(localePath('/guide/legendary-challenges?boss=' + bossId + '&diff=' + tier));
 }
 const query = ref('');
@@ -179,9 +187,9 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
               <span v-else class="purpose">{{ purpose(m) }}</span>
             </button>
             <button v-if="form.elite.length" type="button" class="battle-tag" aria-haspopup="dialog"
-              :aria-label="tf('查看{name}的精英作战记录，{n} 个首领', 'View Elite battles for {name}: {n} bosses', { name: name(form), n: form.elite.length })"
+              :aria-label="tf('查看{name}的{label}', 'View {name}: {label}', { name: name(form), label: stageLabel(form) })"
               @click="showElite(form, m.role)">
-              {{ tf('作战 · 精英首领 {n}', 'Elite battles · {n}', { n: form.elite.length }) }}
+              {{ stageLabel(form) }}
               <span class="vpi-arrow-right" aria-hidden="true" />
             </button>
           </div>
@@ -197,7 +205,11 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
           <button type="button" autofocus @click="eliteDialog?.close()">{{ t('关闭', 'Close') }}</button>
         </div>
         <p v-if="selected.role === 'gate'">{{ t('获取路线只要求持有或带队。以下精英阵容可选。', 'Only ownership or party presence is required for this route. These teams are optional.') }}</p>
-        <p>{{ t('列出这个形态在推荐阵容中出战的首领和阶级。同一首领只计一次。', 'Each boss counts once. Tiers link to challenges with a recommended team using this form.') }}</p>
+        <p class="elite-summary">{{ t(
+          `共 ${stageCount(selected.form)} 关，涉及 ${selected.form.elite.length} 个首领。`,
+          `Stages: ${stageCount(selected.form)} · Bosses: ${selected.form.elite.length}`
+        ) }}</p>
+        <p>{{ t('每个首领的精英 I–V 各阶和异色抓捕分别计关。同一关有多套推荐阵容，只计一次。', 'Each Elite tier and Shiny capture counts as one stage per boss, even if several teams use this form.') }}</p>
         <div class="elite-list">
           <div v-for="row in selected.form.elite" :key="row.bossId" class="elite-row">
             <span class="opponent"><img :src="pokemonSpriteUrl(row.bossId)" width="36" height="36" alt="" />{{ pokeName(row.bossId) }}</span>
@@ -205,6 +217,9 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
               <a v-for="tier in row.tiers" :key="tier" :href="challengeLink(row.bossId, tier)"
                 :aria-label="tf('查看{boss}精英 {tier} 阵容', 'View {boss} Elite {tier} teams', { boss: pokeName(row.bossId), tier: numerals[tier] })"
                 @click="eliteDialog?.close()">{{ numerals[tier] }}</a>
+              <a v-if="row.shiny" class="shiny-link" :href="challengeLink(row.bossId, 'chroma')"
+                :aria-label="tf('查看{boss}异色抓捕阵容', 'View Shiny {boss} capture teams', { boss: pokeName(row.bossId) })"
+                @click="eliteDialog?.close()">{{ t('异色抓捕', 'Shiny capture') }}</a>
             </span>
           </div>
         </div>
@@ -361,10 +376,12 @@ section + section { margin-top: 26px; }
 .elite-head button { margin-left: auto; flex: none; padding-inline: 8px; background: var(--pc-surface); }
 .elite-dialog img { flex: none; image-rendering: pixelated; }
 .elite-dialog p { margin: 8px 14px; color: var(--vp-c-text-2); font-size: 13px; line-height: 1.55; }
+.elite-dialog .elite-summary { margin-bottom: 0; color: var(--accent); font-weight: 700; }
 .elite-list { overflow-y: auto; overscroll-behavior: contain; padding-inline: 12px; }
 .elite-row { border-top: 1px solid var(--pc-border); padding: 6px 0; flex-wrap: wrap; }
 .opponent { font-weight: 650; }
-.tiers { margin-left: auto; gap: 4px; }
+.tiers { margin-left: auto; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.tiers .shiny-link { width: auto; padding-inline: 8px; white-space: nowrap; }
 .tiers a { width: 35px; min-height: 36px; }
 @media (max-width: 720px) {
   .battle-tag { min-height: 36px; margin-inline: 4px; }

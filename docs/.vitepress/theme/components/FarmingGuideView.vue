@@ -1,32 +1,31 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import farmingData from '../../data/farming.json';
+import farmingData from '../../data/farming-0.6.26.json';
 import { farmingTab, syncFarmingTabFromUrl } from '../utils/pageContext';
 import { useLocale } from '../utils/i18n';
+import { farmLabelColumn, farmingAxis, placeFarmLabels } from '../utils/farmingScatter';
+import { pokemonSpriteUrl } from '../utils/sprite';
 import PokemonSlot from './PokemonSlot.vue';
-
 const { t, tf, isEn, pokeName } = useLocale();
 const activeTab = farmingTab;
 const urlSynced = ref(false);
-
 function handlePopState() {
+  if (!window.location.hash && !new URL(window.location.href).searchParams.has('tab')) activeTab.value = 'exp';
   syncFarmingTabFromUrl();
 }
-
 onMounted(() => {
+  if (!window.location.hash && !new URL(window.location.href).searchParams.has('tab')) activeTab.value = 'exp';
   syncFarmingTabFromUrl();
   urlSynced.value = true;
   if (typeof window !== 'undefined') {
     window.addEventListener('popstate', handlePopState);
   }
 });
-
 onBeforeUnmount(() => {
   if (typeof window !== 'undefined') {
     window.removeEventListener('popstate', handlePopState);
   }
 });
-
 watch(activeTab, (tab) => {
   if (!urlSynced.value || typeof window === 'undefined') return;
   const url = new URL(window.location.href);
@@ -43,194 +42,680 @@ watch(activeTab, (tab) => {
     window.history.replaceState(window.history.state, '', next);
   }
 });
-
-const rates = farmingData.farmingBench;
-const spiritomb = rates.spiritomb;
-const spiritombGhosts = spiritomb.requiredGhostIds.map((id, idx) => ({
-  id,
-  nameZh: spiritomb.requiredGhostNamesZh[idx] ?? `#${id}`,
-}));
-const belueMapCount = computed(() => new Set(farmingData.belueBerryBench.map((row) => row.chapter)).size);
-const night = `${String(spiritomb.nightFromHour).padStart(2, '0')}:00–${String(spiritomb.nightEndHour - 1).padStart(2, '0')}:59`;
-
-const terms: Record<string, string> = {
-  '关都': 'Kanto', '城都': 'Johto', '丰缘': 'Hoenn', '神奥': 'Sinnoh', '合众': 'Unova', '卡洛斯': 'Kalos',
-  '巨人洞窟': 'Giant Chasm', '夜·黑色市': 'night, Black City', '昼·白森林': 'day, White Forest',
-  '传说徽章': 'Legend Badge', '双龙道馆': 'Opelucid Gym', '冠军之路': 'Victory Road', '联盟': ' League',
-  '连战': 'battles', '银河队基地': 'Galactic HQ', '白银山': 'Mt. Silver', '打败联盟后': 'Post-League',
-  '严酷山': 'Stark Mountain', '森林徽章': 'Forest Badge', '铺石徽章': 'Cobble Badge', '矿山徽章': 'Mine Badge',
-  '毁坏的世界': 'Distortion World', '遗迹徽章': 'Relic Badge', '冰河徽章': 'Icicle Badge',
-  '森之洋馆': 'Old Chateau', '百代森林': 'Eterna Forest', '山谷发电厂': 'Valley Windworks', '迷失塔': 'Lost Tower',
-  '含灵魂之塔': 'includes Hallowed Tower', '白天最高': 'best by day', '仅夜间出幽灵': ' has Ghosts only at night',
-  '夜间诅咒娃娃': 'Banette at night', '可兼刷靛莓果': 'also yields Belue Berries', '北': 'north',
-  '送行之泉': 'Sendoff Spring', '场野生': 'wild battles', '互动广场': 'Amity Square', '睿智湖畔': 'Acuity Lakefront',
-  '睿智湖': 'Lake Acuity', '昼': 'day', '夜': 'night', '综合收益': 'Mixed rewards', '兼顾刷金币': 'Extra gold',
-  '单带 5 只': 'One carry, five trainees', '联盟带练': 'League training', '离线带练': 'Offline training',
-  'V 阶满口味': 'Rank 5, max taste', '满口味': 'max taste', '离线': 'Offline', '直钱': 'gold',
+type Mode = 'standard' | 'fast' | 'offline';
+type Route = typeof farmingData.routes[number];
+type View = 'both' | 'resource' | 'money';
+type Range = { mean: number; min: number; max: number };
+const { source, rules, regions } = farmingData;
+const soul = rules.soul;
+const mode = ref<Mode>('standard');
+const view = ref<View>('both');
+const region = ref('');
+const pre = ref(false);
+const rank = ref('');
+// Batch training is the default. Selecting per-trainee XP can change the best team.
+const alt = ref(activeTab.value==='exp');
+const picked = ref('');
+const mapChoice = ref(0);
+const exp = computed(() => activeTab.value === 'exp');
+const gold = computed(() => activeTab.value === 'gold');
+const berry = computed(() => activeTab.value === 'belue');
+const ghosts = computed(() => activeTab.value === 'soul');
+const drops = computed(() => berry.value || ghosts.value);
+const loc = (names: string[]) => names[isEn.value ? 1 : 0];
+const area = (k: string) => loc(regions[k as keyof typeof regions]);
+const mon = (id: number) => id === 64602 ? t('焰白酋雷姆','White Kyurem') : pokeName(id);
+const tier = (r: Route) => r.tier === 'full' ? t('Rank 5 满口味','Rank 5, max taste') : 'Rank 0';
+const num = (v: number, digits = 0) => v.toLocaleString(isEn.value ? 'en-US' : 'zh-CN', {maximumFractionDigits:digits});
+const compact = (v: number, digits = 1) => {
+  if (v >= 10000 && !isEn.value) return num(v / 10000, digits) + '万';
+  if (v >= 1000000) return num(v / 1000000, digits) + 'M';
+  if (v >= 1000 && isEn.value) return num(v / 1000, digits) + 'k';
+  return num(v,2);
 };
-const termPattern = new RegExp(Object.keys(terms).sort((a, b) => b.length - a.length).join('|'), 'g');
-function local(value: string) {
-  if (!isEn.value) return value;
-  return value.replace(/([\d,]+) 万/g, (_, amount: string) => `${(Number(amount.replace(/,/g, '')) * 10000).toLocaleString('en-US')}`).replace(/ 颗/g, '').replace(/(\d+)号道路/g, 'Route $1')
-    .replace(termPattern, key => terms[key]).replace(/（/g, ' (').replace(/）/g, ')').replace(/·/g, ' · ');
+const slots = (r: Route) => r.trainees.length ? tf('{a}带{b}','{a} + {b} trainees',{a:r.ids.length,b:r.trainees.length}) : t('六人队','Full team');
+const dayName = (r: Route) => r.daytime === 'night' ? t('夜','Night') : t('昼','Day');
+const locationLabel = (r: Route) => [area(r.region),loc(r.label)].join(' ');
+const mapName = (r: Route) => {
+  const branch = r.chapter === 84 ? (r.daytime==='night' ? t('黑色市','Black City') : t('白森林','White Forest')) : '';
+  return [locationLabel(r),r.end===r.chapter ? dayName(r) : '',branch].filter(Boolean).join(' · ');
+};
+const name = (r: Route) => [mapName(r),r.ids.length===6 ? '' : r.ids.map(mon).join(' + '),slots(r),tier(r)].filter(Boolean).join(' · ');
+const money = computed(() => t('金币（含道具）','Gold incl. items'));
+const resource = computed(() => {
+  if (exp.value) return alt.value ? t('全队经验','Party XP') : t('单只经验','XP per trainee');
+  if (gold.value) return t('到账金币','Wallet gold');
+  return `${berry.value ? t('靛莓果','Belue') : t('灵魂','Souls')} · ${alt.value ? t('实掉','observed') : t('期望','expected')}`;
+});
+const views = computed((): {id:View;label:string}[] => {
+  const short = exp.value ? t('经验','XP') : gold.value ? t('到账','Wallet') : berry.value ? t('靛莓果','Belue') : t('灵魂','Souls');
+  const only = (x:string) => t(`只看${x}`,`${x} only`);
+  if (gold.value) return [
+    {id:'both',label:t('金币对比','Compare gold')},
+    {id:'money',label:t('含道具','With items')},
+    {id:'resource',label:t('只看到账','Wallet only')},
+  ];
+  return [{id:'both',label:short+' + '+t('金币','gold')},
+    {id:'resource',label:only(short)}, {id:'money',label:only(t('金币','Gold'))}];
+});
+const xMetric = (r: Route) => r[mode.value].total;
+function yMetric(r: Route): Range {
+  const m=r[mode.value];
+  if (exp.value) return alt.value ? m.partyXp : m.xp;
+  if (gold.value) return m.direct;
+  if (berry.value) return alt.value ? m.berry : m.berryExpected;
+  return alt.value ? m.souls : m.soulExpected!;
 }
-
-const expCards = computed(() => farmingData.endgameXCarryY.map(row => {
-  const hasDefeats = row.wipeRisk.some(({ defeats }) => defeats > 0) || row.offlineDefeats > 0;
-  const hasSkips = row.wipeRisk.some(({ skips }) => skips > 0);
-  return {
-    ...row,
-    stable: !hasDefeats && !hasSkips,
-    stabilityLabel: hasDefeats
-      ? (hasSkips ? t('有败退和跳过', 'Losses and skips') : t('有败退', 'Losses'))
-      : hasSkips ? t('有首领跳过', 'Boss skips') : t('稳定', 'Stable'),
-  };
+const x = (r:Route) => xMetric(r).mean;
+const y = (r:Route) => yMetric(r).mean;
+const byMoney = computed(() => view.value==='money' || (gold.value && view.value==='both'));
+const value = (r:Route) => byMoney.value ? x(r) : y(r);
+const routes = computed(() => farmingData.routes.filter(r => {
+  if (exp.value) return r.kind==='exp' && r.preClear===pre.value;
+  if (berry.value) return r.kind==='gold' && r[mode.value].odds>0 && r[mode.value].towns>0;
+  return r.kind===activeTab.value;
 }));
-
-const titles = computed(() => ({
-  exp: t('带练地图与每小时收益', 'Training rewards per hour'), gold: t('六人队每小时金币', 'Gold per hour with a full team'),
-  belue: t('靛莓果产出', 'Belue Berry yields'), soul: t('神奥花岩怪灵魂', 'Spiritomb souls in Sinnoh'),
-}));
-const columns = computed(() => {
-  if (activeTab.value === 'gold') return [t('在线直钱', 'Online, direct'), t('在线含卖', 'Online, incl. sales'), t('离线直钱', 'Offline, direct'), t('离线含卖', 'Offline, incl. sales')];
-  if (activeTab.value === 'belue') return [t('在线 /h', 'Online /h'), t('离线 /h', 'Offline /h'), t('离线 8 小时期望', 'Expected in 8h offline')];
-  return [t('在线 /h', 'Online /h'), tf('集齐 {n} 颗用时', 'Time to {n}', { n: spiritomb.need }), t('离线 /h', 'Offline /h'), t('离线 8 小时', 'Offline, 8h')];
+const choices = computed(() => Object.keys(regions).filter(k => routes.value.some(r=>r.region===k)));
+const matches = computed(() => routes.value.filter(r => (!region.value || region.value===r.region) && (!rank.value || r.tier===rank.value)));
+const first = computed(() => farmingData.first.filter(r => (!region.value || region.value===r.region) && (!rank.value || r.tier===rank.value)));
+const rankBy = (score:(r:Route)=>number) => (a:Route,b:Route) => score(b)-score(a) || a[mode.value].losses/a[mode.value].n-b[mode.value].losses/b[mode.value].n || a.chapter-b.chapter;
+const ranked = computed(() => [...matches.value].sort(rankBy(value)));
+// Only the paired-metric training view controls for the same carry. Single
+// metric rankings still choose the best measured team for each location.
+const sameTeam = computed(() => exp.value && !pre.value && view.value==='both');
+const whiteSolo = (r:Route) => r.ids.length===1 && r.ids[0]===64602 && r.level===100 && r.tier==='full';
+const leaders = computed(() => {
+  const best = new Map<number,Route>();
+  for (const row of ranked.value) {
+    const picked = best.get(row.chapter);
+    if (!picked || (sameTeam.value && whiteSolo(row) && !whiteSolo(picked))) best.set(row.chapter,row);
+  }
+  return [...best.values()].sort(rankBy(value));
 });
-const rows = computed(() => {
-  if (activeTab.value === 'gold') return farmingData.pureMoneyBench.map(row => ({
-    map: row.map, sub: local(row.tier), detail: '', values: [row.onlineDirect, row.onlineWithSell, row.offlineDirect, row.offlineWithSell],
-  }));
-  if (activeTab.value === 'belue') return farmingData.belueBerryBench.map(row => ({
-    map: row.map, sub: `${local(row.tier)} · ${row.towns} ${t('城镇', 'towns')}`,
-    detail: 'safariNote' in row && row.safariNote ? t(row.safariNote, 'Friend Safari: daily wild encounters are limited to one type. Estimate averaged across 18 types.') : '',
-    values: [row.onlineBelue, row.offlineBelue, row.offline8h],
-  }));
-  return farmingData.spiritombSoulsBench.map((row, index) => ({
-    map: row.map, sub: index === 0 ? t('首选', 'First choice') : index === 1 ? t('兼触发花岩怪', 'Also triggers Spiritomb') : '',
-    detail: `${local(row.ghostNote)} · ${row.steps} ${t('步/局', 'steps/run')} · ${local(row.soulsPerClear)} ${t('/局', 'souls/run')}`,
-    values: [row.onlineSouls, row.hoursTo108, row.offlineSouls, row.offline8h],
-  }));
+const selected = computed(()=>ranked.value.find(r=>r.id===picked.value)
+  ?? leaders.value.find(r=>r.chapter===mapChoice.value) ?? leaders.value[0]);
+function selectMap(r:Route){mapChoice.value=r.chapter;picked.value='';}
+function chooseView(next: View){
+  // A single-metric chart ranks each chapter by its best matching team.
+  // Keep the chapter in focus, without pinning a lower-yield team as its leader.
+  if(next!==view.value){picked.value='';view.value=next;}
+}
+function selectTeam(r:Route){mapChoice.value=r.chapter;picked.value=r.id;}
+function chooseChapter(event:Event){
+  const row=leaders.value.find(r=>r.chapter===Number((event.target as HTMLSelectElement).value));
+  if(row)selectMap(row);
+}
+function chooseAlternative(event:Event){
+  const row=alternatives.value.find(r=>r.id===(event.target as HTMLSelectElement).value);
+  if(row)selectTeam(row);
+}
+const alternatives = computed(()=>ranked.value.filter(r=>r.chapter===selected.value?.chapter));
+const league = computed(()=>exp.value && !!selected.value && selected.value.end>selected.value.chapter);
+const coreName = (r:Route)=>r.ids.length===6 ? slots(r) : r.ids.map(mon).join(' + ');
+const teamLabel = (r:Route)=>[r.end===r.chapter?dayName(r):'',coreName(r),r.trainees.length ? slots(r) : '',tier(r)].filter(Boolean).join(' · ');
+// Only compare the same chapter, time of day and investment. Safari hours
+// span a full rotation and are not League completions.
+const safari = computed(() => {
+  const m = selected.value?.[mode.value];
+  return exp.value && !!m && 'rotation' in m && !!m.rotation?.length;
 });
-const berryTips: Record<string, [string, string]> = {
-  '培育屋异色率翻倍': ['Breeding', 'Feed Ditto to double the next egg’s shiny chance: 1/16 to 1/8 with a shiny parent or 1/512 to 1/256 otherwise. Store up to 4. Each sells for 10,000 gold.'],
-  '为何卡 120 秒更快': ['Town cooldown', 'Town events are at least 120 seconds apart. Short runs may miss an event. At #84 at night (650 ms), Rank 0 averages 128.3 s/run and 1.89/h; max-taste Rank 5 averages 85.6 s/run and 1.69/h.'],
-  '对战塔商店兑换': ['Battle Tower', 'Unlock Unova and reach floor 75 to exchange 250 BP for one berry.'],
-  '游戏城弹珠台': ['Game Corner pinball', 'After unlocking Unova, the tier 4 ultra-rare hole includes Belue Berry with a weight of 2.5.'],
+const compare = computed(()=>{
+  const focus=selected.value;
+  if(!focus || !exp.value || focus.preClear)return [];
+  const same=alternatives.value.filter(r=>r.tier===focus.tier && r.daytime===focus.daytime && r.level===focus.level);
+  const show=same.filter(r=>r.ids.length<=2||r.id===focus.id);
+  return show.sort((a,b)=>a.ids.length-b.ids.length || b[mode.value].partyXp.mean-a[mode.value].partyXp.mean);
+});
+const sameHours=computed(()=>compare.value.every(r=>r[mode.value].n===selected.value?.[mode.value].n));
+// Use completed runs, never individual battles or the unfinished last run.
+function clearRate(r: Route) {
+  const { runClears, losses } = r[mode.value];
+  if (runClears == null || runClears + losses === 0) return null;
+  return 100 * runClears / (runClears + losses);
+}
+const rateText = (r: Route) => {
+  const rate = clearRate(r);
+  return rate == null ? '—' : num(rate, 2) + '%';
 };
-</script>
+const showRate = computed(() => compare.value.some(r => clearRate(r) != null));
+const rateLabel = computed(() => t('通关率','Clear rate'));
+const compareNote=computed(()=>{
+  if(!(league.value || safari.value) || view.value==='money')return '';
+  const solo=selected.value?.ids.length===1?selected.value:compare.value.find(r=>r.ids.length===1);
+  const pair=compare.value.find(r=>r.ids.length===2);
+  if(!solo||!pair||!sameHours.value||selected.value?.ids.length===3)return '';
+  const a=solo[mode.value],b=pair[mode.value];
+  if(a.n!==b.n || a.seeds.join()!==b.seeds.join())return '';
+  if(a.leagueClears===0)return t('这组单带样本未通关。','This solo team recorded no clears.');
+  if(!b.partyXp.mean||!a.xp.mean)return '';
+  const gain=(ratio:number)=>num(Math.abs(ratio-1)*100,1)+'%';
+  if(a.partyXp.mean<=0)return '';
+  const total=a.partyXp.mean/b.partyXp.mean,each=b.xp.mean/a.xp.mean;
+  if(total>1 && each>1)return tf('{lead}单带，全队经验多 {total}；双带，每只经验多 {each}。','Solo {lead}: {total} more party XP. Two carries: {each} more XP per trainee.',{lead:mon(solo.ids[0]),total:gain(total),each:gain(each)});
+  if(total<=1 && each>1)return tf('双带的单只经验多 {each}，全队经验多 {total}。','Two carries give {each} more XP per trainee and {total} more party XP.',{each:gain(each),total:gain(1/total)});
+  return '';
+});
+const stats = computed(() => selected.value?.[mode.value]);
+watch(activeTab,tab=>{reset();alt.value=tab==='exp';view.value='both';});
+watch([pre,region,rank],()=>{picked.value='';mapChoice.value=0;});
+watch(pre, v=>{if(v && rank.value==='full')rank.value='';});
+function reset(){rank.value='';region.value='';pre.value=false;picked.value='';mapChoice.value=0;}
+const chart = ref<HTMLElement>();
+const width = ref(780);
+const small = computed(()=>width.value<510);
+let resize: ResizeObserver | undefined;
+let resizeFrame = 0;
+onMounted(()=>{
+  if (!chart.value) return;
+  width.value=chart.value.clientWidth||780;
+  // A new plot width can also change its height. Commit only width changes,
+  // outside the observer delivery cycle, to avoid synchronous resize loops.
+  resize = new ResizeObserver(([entry]) => {
+    const next = Math.floor(entry.contentRect.width);
+    cancelAnimationFrame(resizeFrame);
+    if (next > 0 && next !== width.value) {
+      resizeFrame = requestAnimationFrame(() => { width.value = next; });
+    }
+  });
+  resize.observe(chart.value);
+});
+onBeforeUnmount(() => {
+  resize?.disconnect();
+  cancelAnimationFrame(resizeFrame);
+});
+const limit = 10;
+const expanded = ref(true);
+// Select by measured yields, without a fixed regional roster. Removing
+// duplicates before filling the last four places keeps the list at ten.
+const featured = computed(() => {
+  const pool = leaders.value;
+  const primary = pool.slice(0,6);
+  const other = [...pool].sort(rankBy(gold.value ? y : x));
+  const shortlist = [...new Set([...primary,...other])].slice(0,limit);
+  const focus = selected.value;
+  return shortlist.map(r => focus && r.chapter === focus.chapter ? focus : r);
+});
+const sorted = computed(() => leaders.value.slice(0,limit));
+const outsideChart = computed(() => view.value==='both' && selected.value && !featured.value.some(r => r.chapter===selected.value?.chapter));
+const left = computed(() => small.value ? 56 : 70);
+const tagWidth = computed(() => isEn.value ? (small.value ? 120 : 138) : (small.value ? 108 : 116));
+const tagHeight = 58;
 
+const bottom = 52;
+const inset = 24;
+const scales = computed(() => ({
+  x:farmingAxis(featured.value.map(x),small.value ? 2 : width.value<760 ? 4 : 7, expanded.value),
+  y:farmingAxis(featured.value.map(y),6,expanded.value),
+}));
+const uneven = computed(() => scales.value.x.expanded || scales.value.y.expanded);
+const layout = computed(() => {
+  const {x: horizontal, y: vertical} = scales.value;
+  const count = featured.value.length;
+  const height = count>7 ? 452 : 372;
+  const rightEdge = width.value-32;
+  const project = (h:number,right:number, start = left.value) => {
+    const xPos = (v:number) => start + (right-start)*horizontal.project(v);
+    const yPos = (v:number) => h-bottom - (h-bottom-inset)*vertical.project(v);
+    const raw = featured.value.map(r=>({r,rawX:xPos(x(r)),rawY:yPos(y(r))}));
+    return {raw,xPos,yPos,height:h,right,start};
+  };
+  if (width.value>=620 || count<=4) {
+    for (const h of [height,height+72]) {
+      const plot = project(h,rightEdge);
+      const labels = placeFarmLabels(plot.raw,{left:left.value+5,right:width.value-5,
+        top:3,bottom:h-bottom-4,width:tagWidth.value,height:tagHeight});
+      if (labels) return {...plot,points:labels};
+    }
+  }
+  // A dense group near zero needs room for short labels to the left of
+  // its dots. Move the whole horizontal scale, including the origin.
+  if (width.value>=740) {
+    for (const gap of [62,106,144]) {
+      const plot=project(height+32,rightEdge,left.value+gap);
+      const labels=placeFarmLabels(plot.raw,{left:left.value+5,right:width.value-5,
+        top:3,bottom:plot.height-bottom-4,width:tagWidth.value,height:tagHeight});
+      if(labels) return {...plot,points:labels};
+    }
+  }
+  const h = Math.max(height,count*(tagHeight+6)+bottom+inset);
+  const plot = project(h,Math.max(left.value+30,width.value-tagWidth.value-19));
+  const points = farmLabelColumn(plot.raw,width.value-tagWidth.value-3,inset,h-bottom,tagWidth.value);
+  return {...plot,points};
+});
+const chartHeight = computed(() => layout.value.height);
+// Keep measured centres fixed. Budget each dot half the nearest gap,
+// including the outside half of its stroke. Labels retain their full hit area.
+const points = computed(() => {
+  const anchors = layout.value.points;
+  return anchors.map(p => {
+    const nearest = Math.min(...anchors.filter(q => q !== p)
+      .map(q => Math.hypot(q.rawX-p.rawX, q.rawY-p.rawY)));
+    const edge = Math.max(0, (nearest - Math.min(1.5, nearest * 0.2)) / 2);
+    const stroke = Math.min(1.6, edge * 0.3);
+    const cap = edge - stroke/2;
+    const radius = Math.min(5,cap);
+    const selectedRadius = Math.min(6.5,cap);
+    const halo = Math.min(11, nearest - radius - stroke/2 - 0.5);
+    return { ...p, stroke, radius, selectedRadius, halo:Math.max(0,halo), hit:Math.min(9,nearest/2) };
+  });
+});
+// Position the text inside the 44px target using its intrinsic dimensions.
+// Align to the nearest edge of the target, not its centre, so short names stay
+// beside their point. A close pair still gets leaders to disambiguate it.
+type PlotPoint = (typeof points.value)[number];
+const hoverMap = ref('');
+const focusMap = ref('');
+const highlighted = (p: PlotPoint) => p.r.id === (hoverMap.value || focusMap.value);
+const hasLeader = (p: PlotPoint) =>
+  Math.hypot(p.endX - p.rawX, p.endY - p.rawY) > 15 ||
+  points.value.some(q => q !== p && Math.hypot(q.rawX - p.rawX, q.rawY - p.rawY) < 28);
+function markerStyle(p: PlotPoint) {
+  const align = (delta: number, margin: number) =>
+    Math.abs(delta) <= margin ? 'center' : delta < 0 ? 'flex-start' : 'flex-end';
+  return {
+    left: p.x + 'px', top: p.y + 'px', width: tagWidth.value + 'px', height: tagHeight + 'px',
+    justifyContent: align(p.endX - p.x, tagWidth.value / 5),
+    alignItems: align(p.endY - p.y, 7),
+  };
+}
+const xTicks = computed(() => scales.value.x.ticks);
+const narrowAxis = computed(() => layout.value.right-layout.value.start < (xTicks.value.length-1)*64);
+const showOtherTeam = (r:Route) => sameTeam.value && !whiteSolo(r);
+const allMatched = computed(() => sameTeam.value && featured.value.every(whiteSolo));
+const comparisonLabel = computed(() => {
+  if (!sameTeam.value) return exp.value ? t('联盟前','Pre-League') : t('每小时收益','Hourly yields');
+  if (!featured.value.some(whiteSolo)) return t('按各地点实测阵容比较','Teams shown by location');
+  if (!allMatched.value) return t('焰白酋雷姆 1 带 5，其他阵容单独标注','White Kyurem + 5 unless noted');
+  return t('满配焰白酋雷姆 1 带 5','Maxed White Kyurem + 5 trainees');
+});
+const markerTeam = (r:Route) => r.ids.map(mon).join(' + ');
+const teamHint = (r:Route) => [markerTeam(r),slots(r),tier(r)].join(' · ');
+const pointValue = (v:number) => compact(v, !isEn.value && v>=10000000 ? 0 : 1).replaceAll(',','');
+const xPos = (v:number) => layout.value.xPos(v);
+const yPos = (v:number) => layout.value.yPos(v);
+
+const showBoth=computed(()=>view.value==='both');
+const displayAmount=(r:Route)=>compact(value(r),2);
+const displayLeader=computed(()=>sorted.value[0]);
+const preOdds=computed(()=>farmingData.routes.find(r=>r.preClear && r.region==='kanto' && r[mode.value].odds>0)?.[mode.value].odds);
+const endOdds=computed(()=>farmingData.routes.find(r=>!r.preClear && r.region==='kanto' && r[mode.value].odds>0)?.[mode.value].odds);
+const modeLabel = computed(()=>mode.value==='offline'?t('离线','Offline'):`${t('在线','Online')} · ${rules.stepMs[mode.value]} ms`);
+const labelFor = (r:Route) => [name(r),view.value==='resource'?'':`${money.value} ${num(x(r))}`,view.value==='money'?'':`${resource.value} ${num(y(r),drops.value?2:0)}`].filter(Boolean).join(' · ');
+const extent = (v: Range) => `${num(v.min,2)}–${num(v.max,2)}`;
+const clockLabel=(n:number)=>`${String(n).padStart(2,'0')}:00`;
+const night=`${clockLabel(rules.phases[2])}–${clockLabel(rules.phases[0])}`;
+const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
+</script>
 <template>
   <div class="farm-wrap">
-    <div class="pc-section-title">{{ titles[activeTab] }}</div>
-    <div v-if="activeTab === 'soul'" class="condition">
-      <PokemonSlot :id="spiritomb.id" :name="pokeName(spiritomb.id, '花岩怪')" :caption="t('#52 夜', '#52 night')" variant="avatar" size="md" highlight />
-      <div>
-        <strong>{{ tf('先收服 {n} 种幽灵，再刷 #50 森林徽章。', 'Catch all {n} required Ghost types, then farm #50 Forest Badge.', { n: spiritombGhosts.length }) }}</strong>
-        {{ tf('集齐 {n} 颗后，夜间（{night}）经过 #52 灵魂之塔，触发 Lv.30 花岩怪。', 'With {n} souls, pass Hallowed Tower in #52 at night ({night}) to encounter Lv.30 Spiritomb.', { n: spiritomb.need, night }) }}
-        <details><summary>{{ t('前置图鉴', 'Required Pokédex entries') }}</summary>
-          <div class="lineup"><PokemonSlot v-for="g in spiritombGhosts" :key="g.id" :id="g.id" :name="pokeName(g.id, g.nameZh)" variant="avatar" size="sm" /></div>
-        </details>
+    <div class="farm-controls">
+      <div class="switch" role="group" :aria-label="t('展示指标','Displayed metrics')">
+        <button v-for="v in views" :key="v.id" type="button" :aria-pressed="view===v.id" @click="chooseView(v.id)">{{ v.label }}</button>
       </div>
+      <select v-model="mode" :aria-label="t('结算方式','Mode')">
+        <option value="standard">{{ t('在线','Online') }} · {{ rules.stepMs.standard }} ms</option>
+        <option value="fast">{{ t('在线','Online') }} · {{ rules.stepMs.fast }} ms</option>
+        <option value="offline">{{ t('离线','Offline') }}</option>
+      </select>
+      <details class="more-filters">
+        <summary>{{ t('筛选','Filters') }}{{ [region ? area(region) : '',pre?t('联盟前','Pre-League'):'',rank ? (rank==='full'?'R5':'R0'):''].filter(Boolean).map(v=>' · '+v).join('') }}</summary>
+        <div class="filter-row">
+          <label v-if="!gold && view!=='money'">{{ t('指标','Metric') }}
+            <select v-model="alt" :aria-label="t('统计口径','Measure')">
+        <option :value="false">{{ exp ? t('单只经验','XP per trainee') : t('期望产量','Expected drops') }}</option>
+        <option :value="true">{{ exp ? t('全队经验','Party XP') : t('实际掉落','Observed drops') }}</option>
+      </select>
+          </label>
+          <label v-if="exp">{{ t('进度','Progress') }}<select v-model="pre"><option :value="false">{{ t('全区通关','All Leagues cleared') }}</option><option :value="true">{{ t('本区联盟前','Pre-League') }}</option></select></label>
+          <label v-if="!ghosts">{{ t('地区','Region') }}<select v-model="region"><option value="">{{ t('全部','All') }}</option><option v-for="k in choices" :key="k" :value="k">{{ area(k) }}</option></select></label>
+          <label>{{ t('培养','Investment') }}<select v-model="rank"><option value="">{{ t('全部','All') }}</option><option value="r0">Rank 0</option><option v-if="!pre" value="full">{{ t('Rank 5 满口味','Rank 5, max taste') }}</option></select></label>
+          <button type="button" class="text-link" @click="reset">{{ t('清除筛选','Reset filters') }}</button>
+        </div>
+      </details>
     </div>
-    <div v-else-if="activeTab === 'belue'" class="condition">
-      <div>
-        <strong>{{ t('集齐本区 8 枚徽章并解锁雾莲果。', 'Earn all 8 regional badges and unlock Watmel Berry.') }}</strong>
-        {{ tf('这 {n} 张地图的城镇事件有约 {p}% 的概率掉落靛莓果。普通宝箱不掉落。', 'Town events on these {n} maps have about a {p}% chance to drop a Belue Berry. Regular chests do not.', { n: belueMapCount, p: (rates.belueChance * 100).toFixed(2) }) }}
-      </div>
-    </div>
-    <details v-else-if="activeTab === 'gold'" class="pc-details">
-      <summary>{{ t('队伍顺序与口味', 'Team order and taste') }}</summary>
-      <p>{{ t('超梦、阿尔宙斯、焰白酋雷姆、烈空坐、盖欧卡、固拉多。', 'Mewtwo, Arceus, White Kyurem, Rayquaza, Kyogre, Groudon.') }}</p>
-      {{ tf('满口味 {n} 点。烈空坐和固拉多加物攻、减特攻，其余主力相反。', 'Max taste: {n}. Raise Atk and lower Sp. Atk for Rayquaza and Groudon. Reverse this for the others.', { n: farmingData.mechanics.tasteMax }) }}
-    </details>
-    <div class="legend">{{ t('在线数据依次为开动画 / 关动画。', 'Online figures show animations on / off.') }}</div>
-
-    <template v-if="activeTab === 'exp'">
-      <article v-for="c in expCards" :key="c.id" class="training" :class="{ featured: c.featured }">
-        <div>
-          <strong>{{ local(c.map) }}</strong>
-          <div class="meta">{{ local(c.role) }} · {{ tf('带 {n} 只', '{n} trainees', { n: c.traineeCount }) }} · <span :class="c.stable ? 'stable' : 'risk'">{{ c.stabilityLabel }}</span></div>
-          <div v-if="c.id === 'giant-chasm'" class="risk">{{ t('先击败阿戴克。首次获胜前，战败会回到起点，不能跳过首领。', 'Defeat Alder first. Before your first win, a loss restarts the run instead of skipping the boss.') }}</div>
-          <div class="lineup">
-            <PokemonSlot v-for="(id, idx) in c.carryIds" :key="id" :id="id" :name="pokeName(id, c.carryNamesZh[idx].replace(/^酋雷姆[（(](焰白酋雷姆|暗黑酋雷姆)[）)]$/, '$1'))" :caption="local(c.carryCaption)" variant="avatar" size="md" />
+    <p v-if="berry" class="condition">{{ t('集齐本区 8 枚徽章后，刷城镇事件。','Farm town events after the eighth regional badge.') }}</p>
+    <p v-if="ghosts" class="condition">{{ tf('先收服指定的 {n} 种幽灵，再打神奥野生幽灵。','Catch the {n} required Ghost types, then defeat wild Ghosts in Sinnoh.',{n:soul.caught.length}) }}</p>
+    <div ref="chart" class="chart">
+      <template v-if="selected && stats">
+        <template v-if="showBoth">
+          <div class="yield-map">
+          <div class="scale-tools">
+            <span>{{ comparisonLabel }}</span>
+            <div class="scale-switch" role="group" :aria-label="t('坐标比例','Axis scale')">
+              <button type="button" :aria-pressed="expanded" @click="expanded=true">{{ t('放大密集区','Spread points') }}</button>
+              <button type="button" :aria-pressed="!expanded" @click="expanded=false">{{ t('等距','Linear') }}</button>
+            </div>
           </div>
+          <div class="axis-label"><b><svg class="axis-icon" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M8 1h4v4h3v3h4v4h-4v3h-3v4H8v-4H5v-3H1V8h4V5h3z"/><path fill="#fff" d="M9 5h2v4h4v2h-4v4H9v-4H5V9h4z"/></svg>{{ resource }} /h ↑</b><span class="scale-note">{{ uneven ? t('非等距刻度','Uneven scale') : t('从零等距','Linear from zero') }}</span></div>
+          <div class="plot" :style="{height:chartHeight+'px'}" role="group" :aria-label="`${resource} × ${money}`">
+            <svg :viewBox="`0 0 ${width} ${chartHeight}`" preserveAspectRatio="none" aria-hidden="true">
+              <path class="axis-base" :d="`M${layout.start} ${inset}V${chartHeight-bottom}H${layout.right}`" />
+              <g v-for="(v,i) in xTicks" :key="'x'+v">
+                <line :x1="xPos(v)" :x2="xPos(v)" :y1="inset" :y2="chartHeight-bottom" class="gridline vertical" />
+                <line class="axis-base" :x1="xPos(v)" :x2="xPos(v)" :y1="chartHeight-bottom" :y2="chartHeight-bottom+5" />
+                <text :x="xPos(v)" :y="chartHeight-bottom+20+(narrowAxis && i%2 ? 17 : 0)" text-anchor="middle">{{ compact(v) }}</text>
+              </g>
+              <g v-for="v in scales.y.ticks" :key="'y'+v">
+                <line :x1="left" :x2="layout.right" :y1="yPos(v)" :y2="yPos(v)" class="gridline" />
+                <line class="axis-base" :x1="left-5" :x2="left" :y1="yPos(v)" :y2="yPos(v)" />
+                <text :x="left-8" :y="yPos(v)+4" text-anchor="end">{{ compact(v) }}</text>
+              </g>
+              <g v-for="p in points" :key="p.r.id" class="trace" :class="{chosen:p.r.id===selected.id, lit:highlighted(p)}">
+                <line v-if="hasLeader(p)" :x1="p.rawX" :y1="p.rawY" :x2="p.endX" :y2="p.endY" />
+                <circle v-if="p.r.id===selected.id" :cx="p.rawX" :cy="p.rawY" :r="p.halo" class="halo" />
+              </g>
+              <g v-for="p in points" :key="'dot-'+p.r.id" class="trace" :class="{chosen:p.r.id===selected.id, lit:highlighted(p)}">
+                <circle :cx="p.rawX" :cy="p.rawY" :r="p.r.id===selected.id ? p.selectedRadius : p.radius" :stroke-width="p.stroke" class="pin" />
+                <circle :cx="p.rawX" :cy="p.rawY" :r="p.hit" class="target" @click="selectMap(p.r)"
+                  @mouseenter="hoverMap=p.r.id" @mouseleave="hoverMap=''" />
+              </g>
+            </svg>
+            <button v-for="p in points" :key="p.r.id" type="button" class="marker" :class="{lit:highlighted(p), 'lane-label':layout.right !== width-32}"
+              :aria-pressed="p.r.id===selected.id" :title="labelFor(p.r)" :aria-label="labelFor(p.r)"
+              :style="markerStyle(p)" @mouseenter="hoverMap=p.r.id" @mouseleave="hoverMap=''"
+              @focus="focusMap = p.r.id" @blur="focusMap=''"
+              @click="selectMap(p.r)">
+              <span class="marker-place">
+                <span class="map-title">{{ locationLabel(p.r) }}</span>
+                <small v-if="showOtherTeam(p.r)" class="map-alt" :title="teamHint(p.r)">{{ markerTeam(p.r) }}</small>
+                <small v-else class="map-numbers"><span>{{ pointValue(y(p.r)) }}</span><span>{{ pointValue(x(p.r)) }}</span></small>
+              </span>
+            </button>
+          </div>
+          <div class="axis-label bottom"><b><svg class="axis-icon" viewBox="0 0 20 20" aria-hidden="true"><path fill="#a5611d" d="M6 1h8v2h3v3h2v8h-2v3h-3v2H6v-2H3v-3H1V6h2V3h3z"/><path fill="#ffca4b" d="M6 3h8v2h2v2h1v6h-1v2h-2v2H6v-2H4v-2H3V7h1V5h2z"/><path fill="#fff3ad" d="M6 5h6v2H8v4H6z"/><path fill="#db8322" d="M10 8h3v6h-3z"/></svg>{{ money }} /h →</b></div>
+          </div>
+        </template>
+        <div v-else class="ranking">
+          <div class="axis-label"><b>{{ byMoney ? money : resource }} /h</b><span>{{ t('从高到低','Highest first') }}</span></div>
+          <button v-for="r in sorted" :key="r.id" type="button" :aria-pressed="r.chapter===selected.chapter" :aria-label="labelFor(r)" @click="selectMap(r)">
+            <span class="row-name">{{ mapName(r) }}<small>{{ r.ids.length === 1 ? mon(r.ids[0]) : slots(r) }} · {{ r.tier==='full' ? 'R5' : 'R0' }}</small></span>
+            <span class="track"><i :style="{width:(100*value(r)/(value(displayLeader)||1))+'%'}"></i></span><b>{{ displayAmount(r) }}</b>
+          </button>
         </div>
-        <div>
-          <div class="metric"><span>{{ t('单只经验', 'XP per trainee') }}</span><strong>{{ local(c.onlineXpPerY) }}</strong></div>
-          <div v-if="c.onlineXpWithCandy" class="metric meta"><span>{{ t('含均分糖果', 'With shared candy') }}</span>{{ local(c.onlineXpWithCandy) }}</div>
-          <div class="metric"><span>{{ t('金币含卖', 'Gold incl. sales') }}</span><b>{{ local(c.onlineMoney) }}</b></div>
-          <div class="metric meta"><span>{{ t('战斗直钱', 'Battle gold') }}</span>{{ local(c.onlineDirect) }}</div>
-          <div class="metric"><span>{{ t('靛莓果', 'Belue Berries') }}</span>{{ local(c.belueOnline) }}</div>
-          <div class="meta">{{ t('离线', 'Offline') }} {{ local(c.offlineSummary) }}<template v-if="c.belueOffline"> · {{ t('靛莓果', 'Belue') }} {{ local(c.belueOffline) }}</template></div>
-          <details v-if="!c.stable">
-            <summary>{{ t('败退与首领跳过记录', 'Losses and boss skips') }}</summary>
-            <div v-for="(risk, i) in c.wipeRisk" :key="i">{{ i === 0 ? t('开动画', 'On') : t('关动画', 'Off') }} · {{ tf('{attempts} 局，败退 {defeats}，跳过 {skips}', '{attempts} runs, {defeats} losses, {skips} skips', risk) }}</div>
-            {{ tf('离线败退 {n} 次', 'Offline losses: {n}', { n: c.offlineDefeats }) }}
-          </details>
+        <div class="selection" aria-live="polite">
+          <div class="choice">
+            <label class="map-picker">
+              <strong>{{ mapName(selected) }}<small v-if="outsideChart"> · {{ t('未入前十','Outside top 10') }}</small></strong>
+              <select :value="selected.chapter" :aria-label="t('切换地点','Choose map')" @change="chooseChapter">
+                <option v-for="r in leaders" :key="r.chapter" :value="r.chapter">{{ mapName(r) }}</option>
+              </select>
+            </label>
+            <span><template v-if="safari">{{ tf('{n} 种属性平均','Average over {n} types',{n:rules.safariTypes.length}) }} · </template>Lv.{{ selected.level }} · {{ tier(selected) }}</span>
+          </div>
+          <template v-if="compare.length>1">
+            <div class="team-grid" :class="[view, { 'no-rate': !showRate }]">
+              <div class="team-head">
+                <span>{{ t('主力','Carries') }}</span>
+                <span v-if="view!=='money'">{{ t('单只经验 /h','XP each /h') }}</span>
+                <span v-if="view!=='money'">{{ t('全队经验 /h','Party XP /h') }}</span>
+                <span v-if="view!=='resource'">{{ t('含道具金币 /h','Gold incl. items /h') }}</span>
+                <span v-if="showRate" class="clear-rate">{{ rateLabel }}</span>
+              </div>
+              <button v-for="r in compare" :key="r.id" type="button" :aria-pressed="selected.id===r.id" :title="name(r)" @click="selectTeam(r)">
+                <span class="team-name"><img v-for="id in r.ids" :key="id" :src="pokemonSpriteUrl(id)" :alt="mon(id)" width="32" height="32" />
+                  <span>{{ r.ids.length===1?mon(r.ids[0]):coreName(r) }}<small>{{ slots(r) }}</small></span>
+                </span>
+                <span v-if="view!=='money'" :class="{best:!alt && !byMoney}">{{ compact(r[mode].xp.mean) }}</span>
+                <span v-if="view!=='money'" :class="{best:alt && !byMoney}">{{ compact(r[mode].partyXp.mean) }}</span>
+                <span v-if="view!=='resource'" :class="{best:byMoney}">{{ compact(x(r),2) }}</span>
+                <span v-if="showRate" class="clear-rate" :data-caption="rateLabel+' '">{{ rateText(r) }}</span>
+              </button>
+            </div>
+            <p v-if="compareNote" class="tradeoff">{{ compareNote }}</p>
+          </template>
+          <template v-else>
+            <div class="lineup"><span v-for="id in selected.ids" :key="id"><img :src="pokemonSpriteUrl(id)" alt="" width="32" height="32" />{{ mon(id) }}</span><small v-if="selected.trainees.length">{{ slots(selected) }}</small></div>
+            <dl class="measures">
+              <div v-if="view!=='money'"><dt>{{ resource }} /h</dt><dd>{{ compact(y(selected),2) }}</dd></div>
+              <div v-if="view!=='resource'"><dt>{{ money }} /h</dt><dd>{{ compact(x(selected),2) }}</dd></div>
+              <div v-if="drops && view!=='money'"><dt>{{ alt?t('期望','Expected'):t('实掉','Observed') }} /h</dt><dd>{{ num(berry ? (alt?stats.berryExpected.mean:stats.berry.mean) : (alt?stats.soulExpected?.mean??0:stats.souls.mean),2) }}</dd></div>
+            </dl>
+            <p v-if="(league || safari) && clearRate(selected) != null" class="condition">{{ rateLabel }} {{ rateText(selected) }}</p>
+          </template>
         </div>
-      </article>
-    </template>
-    <table v-else :key="activeTab" class="pc-table yields">
-      <thead><tr><th scope="col">{{ t('地图与条件', 'Map and conditions') }}</th><th v-for="col in columns" :key="col" scope="col">{{ col }}</th></tr></thead>
-      <tbody>
-        <tr v-for="row in rows" :key="`${row.map}-${row.sub}`">
-          <td>
-            <strong>{{ local(row.map) }}</strong><div v-if="row.sub" class="meta">{{ row.sub }}</div>
-            <details v-if="row.detail"><summary>{{ activeTab === 'soul' ? t('幽灵分布与单局收益', 'Ghosts and yield per run') : t('狩猎场估算', 'Safari estimate') }}</summary>{{ row.detail }}</details>
-          </td>
-          <td v-for="(value, i) in row.values" :key="i" :data-label="columns[i]" :class="{ main: activeTab === 'gold' ? i % 2 === 1 : i === 0 || i === 1 && activeTab === 'soul' || i === 2 && activeTab === 'belue' }">{{ local(value) }}</td>
-        </tr>
-      </tbody>
-    </table>
-    <details v-if="activeTab === 'belue'" class="pc-details">
-      <summary>{{ t('城镇掉率、靛莓果用途与其他来源', 'Town drops, uses and other sources') }}</summary>
-      <p>{{ tf('#84 的 3 个城镇都触发时，至少掉 1 颗的概率约为 {p}%。', 'If all 3 towns trigger in #84, the chance of at least one berry is about {p}%.', { p: (rates.belueAnyChasm * 100).toFixed(2) }) }}</p>
-      <p v-for="tip in farmingData.belueBerryTips" :key="tip.title"><strong>{{ t(tip.title, berryTips[tip.title]?.[0] ?? tip.title) }}</strong> {{ t(tip.desc, berryTips[tip.title]?.[1] ?? tip.desc) }}</p>
+        <details class="pc-details notes">
+          <summary>{{ t('数据说明与其他方案','Details and alternatives') }}</summary>
+          <div class="filter-row">
+            <label v-if="alternatives.length>1">{{ t('队伍','Team') }}<select :value="selected.id" @change="chooseAlternative"><option v-for="r in alternatives" :key="r.id" :value="r.id">{{ teamLabel(r) }}</option></select></label>
+          </div>
+          <p>{{ labelFor(selected) }}</p>
+          <p v-if="showBoth">{{ t('先取主指标前 6 名，再按另一项收益从高到低补足 10 个地点。相近名次可能随样本波动。放大模式按非等距刻度显示，比较倍数请切换到等距。','The top six by the main metric qualify first. The other metric fills the remaining places up to ten. Close ranks may vary by sample. Switch to Linear to compare ratios.') }}</p>
+          <p v-if="(league || safari) && clearRate(selected) != null">{{ t('通关率按已结束的轮次计算，整轮通关次数除以通关与败退次数之和。','Clear rate counts completed runs divided by completed runs plus retreats. Unfinished runs are excluded.') }}</p>
+          <p v-if="exp">{{ t('带练位从 Lv.5 起步。单只取带练位平均实收，全队合计六只实收。','Trainees start at Lv.5. Per-trainee XP is their average; party XP totals all six.') }}</p>
+          <p v-if="view !== 'resource'">{{ tf('每小时到账 {cash}，新增可售道具按售价折算 {items}，合计 {total} 金币。道具需自行出售。','Per hour: {cash} wallet gold + {items} in new sellable items = {total} gold. Sell the items to receive that amount.',{cash:compact(stats.direct.mean,2),items:compact(stats.sales,2),total:compact(stats.total.mean,2)}) }}</p>
+          <p v-if="ghosts">{{ tf('每小时有效判定 {n} 次，每次掉率 {p}%。','{n} eligible rolls per hour, {p}% chance each.',{n:num(stats.rolls??0,1),p:soul.rate*100}) }} <template v-if="y(selected)>0">{{ tf('按当前时段估算，集齐 {n} 颗约需 {h} 小时。','At this pace, {n} souls take about {h} hours.',{n:soul.need,h:num(soul.need/y(selected),1)}) }}</template></p>
+          <p v-if="berry">{{ tf('每小时 {n} 次城镇事件，单次掉率约 {p}%。','{n} town events per hour, {p}% chance each.',{n:num(stats.towns,1),p:num(stats.odds*100,2)}) }}</p>
+        <details class="pc-details">
+          <summary>{{ t('样本范围与战斗记录','Sample range and battles') }}</summary>
+          <p>{{ modeLabel }} · {{ tf('{n} 组，每组 1 小时。','{n} one-hour samples.',{n:stats.n}) }} {{ t('区间为最低值至最高值。','Ranges show observed minima and maxima.') }}</p>
+          <p v-if="view!=='money'">{{ resource }}：{{ extent(yMetric(selected)) }}</p>
+          <p v-if="view!=='resource'">{{ money }}：{{ extent(xMetric(selected)) }}</p>
+          <p v-if="stats.winRate!=null">{{ tf('战斗胜率 {p}%。','Battle win rate: {p}%.',{p:num(stats.winRate*100,2)}) }} <template v-if="stats.skips!=null">{{ tf('共跳过首领 {n} 次。','Boss skips: {n}.',{n:stats.skips}) }}</template></p>
+          <p>{{ tf('每小时击败 {n} 只。','{n} KOs per hour.',{n:num(stats.ko)}) }} <template v-if="stats.turns!=null">{{ tf('每小时出手步数 {n}。','Attack steps per hour: {n}.',{n:num(stats.turns)}) }}</template></p>
+          <p v-if="exp && view!=='money'">{{ selected.trainees.map((id,i)=>`${mon(id)} ${num(stats.slotXp[i])}`).join(' · ') }}</p>
+          <p v-if="drops">{{ t('期望按有效次数乘掉率计算，实掉按背包净增统计。','Expected drops use eligible events × probability. Observed drops are net bag gains.') }}</p>
+        </details>
+    <details v-if="ghosts" class="pc-details">
+      <summary>{{ t('前置图鉴与夜间捕获','Required catches and the night encounter') }}</summary>
+      <p>{{ tf('集齐 {n} 颗后，夜间（{time}）到灵魂之塔遇见 Lv.{lv} 花岩怪。满额或已领到花岩怪后停止掉落。','With {n} souls, visit Hallowed Tower at night ({time}) for Lv.{lv} Spiritomb. Drops stop at the cap or after claiming Spiritomb.',{n:soul.need,time:night,lv:soul.level}) }}</p>
+      <div class="lineup"><PokemonSlot v-for="id in soul.caught" :key="id" :id="id" :name="mon(id)" variant="avatar" size="sm" /></div>
     </details>
-    <details v-if="activeTab === 'soul'" class="pc-details">
-      <summary>{{ t('灵魂掉率与幽灵分布', 'Soul drop rates and Ghost locations') }}</summary>
-      <p>{{ tf('只打神奥主线野生幽灵才掉灵魂，在线掉率 {p}%，离线 {q}%。集齐 {n} 颗或捕获花岩怪后停止掉落。', 'Only wild Ghosts in the Sinnoh story drop souls: {p}% online, {q}% offline. Drops stop at {n} souls or after catching Spiritomb.', { p: Math.round(spiritomb.rate * 100), q: Math.round(spiritomb.offlineRate * 100), n: spiritomb.need }) }}</p>
-      <p>{{ t('按设备时间判断昼夜。#50 昼夜都最快。#54、#66、#51 白天没有幽灵。神奥 #49、#53、#55、#57、#59、#60、#61 至 #65 全天没有野生幽灵。', 'Night follows device time. #50 is fastest day and night. #54, #66 and #51 have no daytime Ghosts. Sinnoh #49, #53, #55, #57, #59, #60 and #61 to #65 have no wild Ghosts at any time.') }}</p>
+    <details v-if="exp && pre" class="pc-details">
+      <summary>{{ t('首次挑战联盟：15 分钟内通关率','First League attempt: clear rate within 15 minutes') }}</summary>
+      <p>{{ t('在线每步 1,120 毫秒。首通只算一次，不计入挂机时薪。经验为成功样本单只平均值。','Online at 1,120 ms per step. First clears are one-time results, excluded from hourly rankings. XP is per trainee on successful attempts.') }}</p>
+      <p v-for="r in first" :key="r.id">{{ area(r.region) }} · {{ tier(r) }} · Lv.{{ r.level }} · {{ r.ids.map(mon).join(t('、',', ')) }}：{{ r.runs ? num(100*r.success/r.runs,2)+'%' : '—' }}<template v-if="r.ms != null && r.xp != null"> · {{ num(r.ms/60000,1) }} min · {{ num(r.xp) }} XP</template></p>
+    </details>
+    <details v-if="activeTab === 'belue'" class="pc-details">
+      <summary>{{ t('靛莓果的用途和其他来源','Using Belue Berries and other sources') }}</summary>
+      <p>{{ tf('城镇事件最短刷新间隔 {s} 秒。昼夜和天气影响通关速度，掉率随道具池变化。','Town events have a {s} s cooldown. Time and weather can affect speed. Odds depend on the item pool.',{s:rules.townCooldown}) }}</p>
+      <p v-if="preOdds && endOdds">{{ tf('关都联盟前单次掉率约 {a}%，全区通关后约 {b}%。','Kanto: {a}% before the League and {b}% after clearing all regions.',{a:num(preOdds*100,2),b:num(endOdds*100,2)}) }}</p>
+      <p>{{ t('培育屋每颗蛋消耗 1 颗，异色概率翻倍，最多预存 4 颗。解锁合众且对战塔纪录达到 75 层后，商店每颗 250 BP。弹珠台第 4 档也可获得，权重 2.5。','The Day Care uses one berry per egg to double shiny odds. Store up to four. After unlocking Unova and reaching Battle Tower floor 75, pay 250 BP per berry. Pinball also offers it in tier 4 at weight 2.5.') }}</p>
     </details>
     <details class="pc-details">
-      <summary>{{ t('挂机设置与离线上限', 'Farming settings and offline limits') }}</summary>
+      <summary>{{ t('队伍、时段和离线结算','Teams, timing and offline rewards') }}</summary>
       <ul>
-        <li>{{ t('开启 3× 速度，关闭特效动画。离线每次捕捉多用 4.5 秒，每次结算每只最多升 12 级。', 'Use 3× speed and disable effects. Offline catches take 4.5 seconds longer. Each Pokémon can gain up to 12 levels per offline session.') }}</li>
-        <li>{{ t('兰萨果使直钱 ×1.25，凰梨果使战斗经验 ×1.25。可同时生效，各最多 8 小时。', 'Lansat Berry multiplies battle gold by 1.25 and Pinap Berry multiplies battle XP by 1.25. Both can run together for up to 8 hours each.') }}</li>
-        <li>{{ t('把升级位设为伙伴，坐板凳也能获得 ×1.3 战斗经验。击败对手还可获得伙伴经验糖。', 'Set a trainee as your buddy for 1.3× battle XP even on the bench, plus buddy XP candy based on defeats.') }}</li>
-        <li>{{ t('糖果工厂每天最多掉落 25 颗神奇糖果。主线挂机时可同时派队远征地下通道。', 'The Candy Factory drops up to 25 Rare Candies daily. Underground expeditions can run alongside story farming.') }}</li>
+        <li>{{ tf('主力非异色，无伙伴或树果增益。满口味为 {n} 点，烈空坐和固拉多加物攻、减特攻，其余相反。','Non-shiny carries with no buddy or berry boosts. Max taste: {n}. Rayquaza and Groudon boost Atk at the cost of Sp. Atk. Others do the reverse.',{n:rules.taste}) }}</li>
+        <li>{{ tf('昼 {day}，夜 {night}，均按游戏当地时间。在线两档是固定步长模拟，实际速度受设备、页面和动画影响。','Day {day}, night {night}, in local game time. Online estimates use fixed step times. Actual speed depends on device, screen and animations.',{day,night}) }}</li>
+        <li>{{ tf('离线最多 {h} 小时，每步 {ms} 毫秒，每次捕捉事件多用 {s} 秒。经验和道具倍率均为 1。单次升级数不限，仍受地区和 Lv.100 上限约束。离线不会主动挑战首领。','Offline: up to {h} h, {ms} ms per step plus {s} s per capture event. XP and items both use 1×. No separate level-gain limit; regional caps and Lv.100 still apply. Offline play skips boss challenges.',{h:rules.offlineHours,ms:rules.stepMs.offline,s:rules.captureMs/1000}) }}</li>
+        <li>{{ tf('全区通关按卡洛斯进度。落后 1、2、3 个及以上地区的金币系数依次为 {rates}。朋友狩猎场取 {n} 种属性的等权均值。','Endgame uses Kalos progress. Gold multipliers for one, two or three or more regions behind: {rates}. Friend Safari averages all {n} types equally.',{rates:rules.behindMoney.join(' / '),n:rules.safariTypes.length}) }}</li>
+        <li>{{ t('胜率按胜场与败退合计计算，未结束的战斗不计。出手步数指至少出现一次攻击的步数。','Win rate uses victories and losses, excluding unfinished battles. Attack steps contain at least one attack.') }}</li>
       </ul>
     </details>
+    <p class="meta">{{ t('挂机模拟版本','Farming engine') }} {{ source.version }} · Build {{ source.build }}</p>
+        </details>
+      </template>
+      <p v-else>{{ t('没有匹配的实测方案。','No matching samples.') }} <button type="button" class="text-link" @click="reset">{{ t('清除筛选','Reset filters') }}</button></p>
+    </div>
   </div>
 </template>
-
 <style scoped>
-.farm-wrap { container-type: inline-size; font-size: 15px; line-height: 1.6; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.condition, .lineup, .metric { display: flex; gap: 8px 12px; align-items: center; }
-.condition { background: var(--tint); border-inline-start: 3px solid var(--accent); padding: 10px 12px; margin-block: 12px; }
-.condition > div { min-width: 0; }
-.lineup { flex-wrap: wrap; margin-top: 10px; }
-.legend, .meta, details { color: var(--pc-muted); font-size: 14px; }
-.legend { margin-block: 12px; }
-.farm-wrap summary { color: var(--accent); font-weight: 650; padding-block: 7px; cursor: pointer; }
-.farm-wrap .pc-details { margin: 12px 0; padding-block: 4px; }
-.training { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 10px 24px; border-top: 1px solid var(--keyline); padding: 16px 0; }
-.training.featured { background: var(--tint); }
-.metric { justify-content: space-between; flex-wrap: wrap; }
-.metric strong, .yields td.main { color: var(--accent); font-weight: 750; }
-.stable { color: var(--pc-ok); }
-.risk { color: var(--pc-warn); }
-.farm-wrap .yields { display: table; width: 100%; min-width: 0; table-layout: fixed; font-size: 14px; margin: 0; }
-.yields :is(th,td) { white-space: normal; text-align: right; padding: 10px 6px; border: 0; border-bottom: 1px solid var(--keyline); }
-.yields :is(th,td):first-child { text-align: left; width: 32%; }
-@container (max-width: 720px) {
-  .training { grid-template-columns: minmax(0, 1fr); }
-  .farm-wrap .yields, .yields tbody, .yields tr { display: block; }
-  .yields thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
-  .yields tr { padding-bottom: 10px; }
-  .yields td:first-child { display: block; width: auto; padding: 8px; background: var(--tint); margin-bottom: 4px; }
-  .yields td:not(:first-child) { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border: 0; }
-  .yields td[data-label]::before { content: attr(data-label); text-align: left; color: var(--pc-muted); font-weight: 500; }
+.farm-wrap { --ink: var(--vp-c-text-1); --muted: var(--vp-c-text-2); --paper: var(--vp-c-bg); --line: var(--vp-c-divider); --mark: var(--accent, var(--vp-c-brand-1)); --soft: color-mix(in srgb,var(--mark) 8%,var(--paper)); container-type: inline-size; min-width: 0; color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; line-height: 1.55; overflow-wrap: anywhere; }
+.farm-controls,.filter-row,.switch,.lineup,.lineup span,.choice,.axis-label { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; }
+.farm-controls { margin: 8px 0 6px; gap: 8px; }
+.farm-wrap :is(button,select,summary) { color:inherit; font:inherit; cursor:pointer; }
+.farm-wrap :is(button,select,summary):focus-visible { outline: 2px solid var(--mark); outline-offset: 3px; }
+.farm-wrap select { appearance:auto; min-width:0; max-width:100%; background:var(--paper); border:1px solid var(--line); border-radius:7px; min-height:38px; padding:5px 7px; text-overflow:ellipsis; }
+.switch { padding:3px; gap:2px; background:var(--vp-c-bg-soft); border-radius:9px; margin-right:auto; }
+.switch button { min-height:34px; padding:5px 12px; line-height:1.3; border-radius:6px; color:var(--muted); }
+.switch button[aria-pressed=true] { color:var(--mark); background:var(--paper); font-weight:650; box-shadow:0 1px 4px #0001; }
+.farm-wrap summary,.farm-wrap .text-link { color:var(--mark); font-weight:600; padding:8px 0; }
+.more-filters[open] { flex-basis:100%; }
+.filter-row { padding:8px 0; }
+.filter-row label { display:flex; align-items:center; gap:6px; }
+.context,.meta,.axis-label,.choice span,.farm-wrap dt,.farm-wrap .pc-details { color: var(--muted); }
+.context { margin-bottom:12px; }
+.chart { min-width:0; }
+.axis-label,.choice { justify-content:space-between; gap:4px 10px; }
+.axis-label.bottom { justify-content:flex-end; }
+.axis-label b { font-weight:600; color:var(--ink); }
+.axis-label.bottom { margin:0 0 10px; }
+.axis-label span,.row-name small { font-size:13px; }
+.yield-map {
+  --map-ink:#173853; --map-muted:#405e75; --map-pin:#0c7882; --map-ruby:#ad243b;
+  --sky:#dff4fe; --haze:#f5fcff; --glow:#fff2ce; --outline:#cadfe9;
+  position:relative; isolation:isolate; margin:10px 0 15px; border-radius:14px; overflow:hidden;
+  color:var(--map-ink); background:linear-gradient(170deg,var(--sky),var(--haze) 58%,var(--glow));
+  box-shadow:inset 0 0 0 1px var(--outline),0 3px 0 color-mix(in srgb,var(--outline) 45%,transparent);
 }
-@container (max-width: 360px) { .condition { flex-wrap: wrap; } }
+.yield-map::before {
+  content:''; position:absolute; inset:auto 0 0; height:17%; z-index:-1; pointer-events:none;
+  background:url('../assets/farming-horizon.svg') center bottom / 100% 290% no-repeat; opacity:.8;
+}
+:global(.dark .farm-wrap .yield-map) {
+  --map-ink:#ecf7ff; --map-muted:#bdcfde; --map-pin:#5ce1cf; --map-ruby:#b42c4a;
+  --sky:#152943; --haze:#1b344a; --glow:#3a3e46; --outline:#33556e;
+}
+:global(.dark .farm-wrap .yield-map::before) { opacity:.32; }
+.yield-map .axis-label { padding:12px 16px 0; margin:0; color:var(--map-muted); }
+.yield-map .axis-label b { display:inline-flex; align-items:center; gap:6px; color:var(--map-ink); font-size:14px; font-weight:700; }
+.yield-map .axis-icon { width:18px; height:18px; color:var(--map-pin); }
+.yield-map .axis-label.bottom { padding:0 12px 10px; }
+.yield-map .axis-label.bottom b { padding:3px 8px; font-size:13px; background:var(--haze); border-radius:6px; }
+.map-picker { position:relative; display:inline-flex; gap:9px; align-items:center; max-width:100%; }
+.map-picker::after { content:''; width:6px; height:6px; border:solid var(--mark); border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg); }
+.map-picker:focus-within { outline:2px solid var(--mark); outline-offset:4px; }
+.farm-wrap .map-picker select { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
+.plot {
+  position:relative; isolation:isolate; width:100%;
+  --pin:var(--map-pin);
+  --guide:color-mix(in srgb,var(--map-muted) 72%,var(--sky));
+}
+.plot svg { display:block; width:100%; height:100%; overflow:visible; }
+.plot text { font-size:13px; fill:var(--map-muted); font-variant-numeric:tabular-nums; stroke:var(--haze); stroke-width:3px; paint-order:stroke; }
+.gridline { stroke:var(--map-muted); stroke-width:1; opacity:.2; stroke-dasharray:3 4; }
+.axis-base { stroke:var(--map-ink); stroke-width:1.6; fill:none; }
+.scale-tools { display:flex; align-items:center; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; padding:12px 14px 0; font-size:13px; font-weight:600; }
+.scale-switch { display:inline-flex; padding:3px; border-radius:8px; background:color-mix(in srgb,var(--map-muted) 12%,transparent); }
+.scale-switch button { min-height:34px; padding:6px 10px; border-radius:6px; font-weight:600; color:var(--map-muted); }
+.scale-switch button[aria-pressed=true] { color:var(--map-ink); background:var(--haze); box-shadow:0 1px 4px #24334420; }
+.scale-switch button:focus-visible { outline:2px solid var(--mark); }
+.scale-note { font-weight:600; }
+.yield-map .axis-label b { color:var(--map-pin); }
+.yield-map .axis-label.bottom b { color:#89520d; }
+:global(.dark .farm-wrap .yield-map .axis-label.bottom b) { color:#ffcd72; }
+.map-title,.map-alt { display:block; }
+.map-title { word-break:keep-all; overflow-wrap:anywhere; }
+.map-numbers { display:flex; align-items:center; gap:4px; font-size:12px; font-weight:550; line-height:16px; white-space:nowrap; }
+.map-numbers span:first-child { color:var(--map-pin); }
+.map-numbers span:last-child { color:#89520d; }
+:global(.dark .farm-wrap .map-numbers span:last-child) { color:#ffcd72; }
+.marker[aria-pressed=true] .map-numbers span { color:#fff !important; }
+.map-alt { font-weight:500; font-size:12px; line-height:14px; }
+.map-numbers span + span { border-inline-start:1px solid color-mix(in srgb,currentColor 35%,transparent); padding-inline-start:4px; }
+.marker.lane-label .map-numbers { justify-content:flex-start; }
+.farm-wrap .marker { text-align:left; }
+.farm-wrap .marker .marker-place { background:color-mix(in srgb,var(--haze) 84%,transparent); border-radius:5px; line-height:16px; }
+.farm-wrap .marker.lane-label { justify-content:flex-start; }
+@container (max-width:620px) {
+  .scale-tools { padding:9px 8px 0; }
+  .scale-switch button { padding:6px; }
+  .map-numbers { font-size:12px; gap:4px; }
+}
+.trace { color:var(--pin); }
+.trace line { stroke:var(--guide); stroke-width:1; stroke-linecap:round; }
+.trace.lit { color:var(--ink); }
+.trace.chosen { color:var(--map-ruby); }
+.trace.chosen line,.trace.lit line { stroke:currentColor; stroke-width:1.5; }
+.trace .pin { fill:currentColor; stroke:var(--haze); }
+.trace.chosen .pin { stroke:white; }
+.trace .halo { fill:currentColor; opacity:.22; pointer-events:none; }
+.trace .target { fill:transparent; cursor:pointer; }
+.farm-wrap .marker {
+  position:absolute; display:flex; transform:translate(-50%,-50%);
+  box-sizing:border-box; padding:3px 4px; background:transparent; cursor:pointer;
+  color:var(--map-ink); font-size:13px; white-space:normal; line-height:17px;
+}
+.marker-place {
+  min-width:0; max-width:100%; font-weight:650; text-wrap:balance; padding:2px 3px;
+  text-shadow:0 1px 2px var(--haze),0 0 4px var(--haze),0 0 6px var(--haze);
+}
+.marker.lane-label .marker-place { text-align:left; }
+.farm-wrap .marker.lit .marker-place { text-decoration:underline; text-underline-offset:3px; }
+.farm-wrap .marker[aria-pressed=true] .marker-place {
+  background:var(--map-ruby); color:#fff; text-shadow:none; border-radius:6px; font-weight:700;
+  box-shadow:0 2px 0 #701a35,0 3px 7px #59233525;
+}
+.farm-wrap .marker:focus-visible { outline:2px solid var(--mark); outline-offset:1px; border-radius:4px; }
+@media (prefers-reduced-motion:no-preference) {
+  .marker,.trace { transition:color .14s ease; }
+}
+.selection { padding:4px 0 2px; }
+.farm-wrap .choice { align-items:center; }
+.choice strong { font-size:17px; }
+.lineup { gap:4px 16px; margin-top:6px; }
+.lineup span { gap:4px; }
+.farm-wrap .measures { display:flex; flex-wrap:wrap; gap:8px 32px; margin:8px 0; }
+.farm-wrap :is(dt,dd) { margin:0; padding:0; }
+.farm-wrap dd { font-size:18px; font-weight:650; }
+.farm-wrap .measures div:first-child dd { color:var(--mark); }
+.farm-wrap .pc-details { padding-block:3px; margin:6px 0; }
+.farm-wrap .pc-details p { margin:6px 0; line-height:1.6; }
+.farm-wrap .condition,.farm-wrap .tradeoff { font-size:14px; color:var(--muted); margin:6px 0 10px; line-height:1.5; }
+.team-grid { display:grid; grid-template-columns:minmax(165px,2fr) repeat(2,minmax(75px,1fr)) minmax(115px,1.35fr) minmax(76px,1fr); margin:10px 0 8px; }
+.team-grid.money { grid-template-columns:2fr 1.4fr 1fr; }
+.team-grid.resource { grid-template-columns:2fr 1fr 1fr 1fr; }
+.team-grid.both.no-rate { grid-template-columns:2fr 1fr 1fr 1.35fr; }
+.team-grid.money.no-rate { grid-template-columns:2fr 1.4fr; }
+.team-grid.resource.no-rate { grid-template-columns:2fr 1fr 1fr; }
+.team-grid > * { display:grid; grid-column:1/-1; grid-template-columns:subgrid; text-align:right; align-items:center; padding:6px 10px; gap:4px; border-bottom:1px solid var(--line); }
+.team-head { color:var(--muted); font-size:13px; }
+.team-grid > * > :first-child { text-align:left; }
+.team-grid button:is(:hover,[aria-pressed=true]) { background:var(--soft); }
+.team-grid button[aria-pressed=true] { box-shadow:inset 3px 0 var(--mark); }
+.team-grid button[aria-pressed=true] .best { color:var(--mark); font-weight:700; }
+.team-name { display:flex; align-items:center; gap:4px; }
+.team-name img { width:32px; height:32px; }
+.team-name img+img { margin-left:-9px; }
+.team-name small { display:block; color:var(--muted); font-size:13px; }
+.notes { border-top:1px solid var(--line); }
+.notes .filter-row label { max-width:100%; white-space:nowrap; }
+.notes .filter-row select { flex:1 1 auto; }
+.clear-rate { font-variant-numeric:tabular-nums; }
+.team-grid button .clear-rate { color:color-mix(in srgb,var(--ink) 55%,#0a9287); font-weight:650; }
+.team-grid .team-head { background:color-mix(in srgb,var(--vp-c-bg-soft) 65%,transparent); border-radius:6px 6px 0 0; }
+.team-grid button[aria-pressed=true] { background:linear-gradient(90deg,var(--soft),color-mix(in srgb,var(--soft) 52%,transparent)); }
+.ranking { margin-bottom:12px; }
+.ranking button { width:100%; display:grid; align-items:center; grid-template-columns:minmax(124px,26%) 1fr minmax(88px,auto); gap:12px; text-align:left; padding:8px; border-block-end:1px solid var(--line); }
+.ranking button:is(:hover,[aria-pressed=true]) { background: var(--soft); }
+.row-name small { display:block; color:var(--muted); }
+.ranking b { text-align:right; }
+.track,.track i { display:block; height:9px; border-radius:5px; background:var(--line); }
+.track i { background:var(--muted); }
+.ranking [aria-pressed=true] .track i { background:var(--mark); }
+@container (max-width:620px) {
+  .switch { flex-basis:100%; flex-wrap:nowrap; margin:0; }
+  .switch button { flex:1 1 auto; padding:5px 4px; min-height:39px; font-size:13px; }
+  .farm-controls select { font-size:13px; min-height:40px; }
+  .axis-label { font-size:13px; }
+  .farm-wrap .marker { letter-spacing:-.2px; padding:1px 2px; }
+  .marker-place { padding:2px 3px; }
+  .yield-map .axis-label { padding:10px 8px 0; }
+  .yield-map .axis-label b { font-size:13px; }
+  .yield-map .axis-label.bottom { padding:0 7px 8px; }
+  .yield-map::before { height:10%; background-size:190% 290%; background-position:55% bottom; }
+  .map-picker strong { font-size:16px; }
+  .selection { padding:10px 0; }
+  .team-grid.both,.team-grid.both.no-rate { grid-template-columns:minmax(75px,1.3fr) repeat(3,minmax(0,1fr)); }
+  .team-grid.resource,.team-grid.resource.no-rate { grid-template-columns:minmax(92px,1.4fr) 1fr 1fr; }
+  .team-grid.money,.team-grid.money.no-rate { grid-template-columns:minmax(96px,1.5fr) 1fr; }
+  .team-grid > * { padding:7px 4px; font-size:13px; gap:3px; }
+  .team-grid > * > .clear-rate { grid-column:1/-1; color:var(--muted); font-size:13px; line-height:1.2; }
+  .team-grid .team-head > .clear-rate { display:none; }
+  .team-name img { display:none; }
+  .team-grid button .team-name { font-size:13px; }
+  .team-grid button .team-name span { line-height:1.36; }
+  .team-grid button .team-name small { margin:2px 0; }
+  .team-name small { font-size:13px; }
+  .team-grid > button > .clear-rate::before { content:attr(data-caption); }
+  .team-grid > button > span:not(.team-name) { white-space:normal; }
+  .filter-row label { max-width:100%; }
+  .axis-label.bottom { margin-bottom:5px; }
+  .farm-wrap .measures { gap:8px 12px; }
+  .farm-wrap dd { font-size:16px; }
+  .ranking button { grid-template-columns:minmax(102px,36%) 1fr minmax(70px,auto); gap:8px; padding-inline:3px; }
+}
+@supports not (grid-template-columns:subgrid) {
+  .team-grid { display:block; }
+  .team-grid > * { width:100%; grid-template-columns:inherit; }
+}
 </style>

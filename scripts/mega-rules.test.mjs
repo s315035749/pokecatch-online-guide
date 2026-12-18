@@ -155,7 +155,7 @@ test('使用中的石头也算持有，旧档清理只补缺失的异色石', ()
   });
 });
 
-test('仅内存生成：42 石、84 色槽、50 形态、7 组同图、8 周传说', async () => {
+test('仅内存生成：42 石、84 色槽、50 形态、7 组同图、8 只传说首领', async () => {
   const data = await buildMegaGuide({ write: false });
   assert.equal(data.stones.length, 42);
   assert.equal(data.counts.stoneSlots, 84);
@@ -173,7 +173,8 @@ test('仅内存生成：42 石、84 色槽、50 形态、7 组同图、8 周传�
   const xy = data.multiStoneRoutes.find(r => r.chapter === 2).windows.find(w => w.stoneCount === 2);
   assert.ok(Math.abs(xy.stones.reduce((s, row) => s + row.expDropPct, 0) - xy.baseTotalDropPct) < .011);
   assert.deepEqual(plain(data.legendRaids.map(r => r.foeId)), plain(g.MegaRaid.BOSSES));
-  assert.equal(data.legendRaids[2].previewDate, '2026-12-15');
+  assert.ok(data.legendRaids.every(raid => !Object.hasOwn(raid, 'previewDate')));
+  assert.ok(!Object.hasOwn(data.mechanics, 'firstRaidDate'));
   assert.deepEqual(Object.values(data.mechanics.legendRewards), ['capture','gem','frame','gem','gem']);
   assert.deepEqual(data.mechanics.normalCapture, { tier: 1, ballsPerWin: 1, rate: .01, retryTier: 1 });
   assert.match(data.mechanics.normalCaptureZh, /精英 I 可投 1 球.*1%.*再胜精英 I.*成功捕获.*解锁精英 II/);

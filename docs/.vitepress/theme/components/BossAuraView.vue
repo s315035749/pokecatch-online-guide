@@ -1,0 +1,308 @@
+﻿<script setup lang="ts">
+import { computed } from 'vue';
+import { useLocale } from '../utils/i18n';
+import { evaluate, fixed, modes, preset, presets, rules } from '../utils/bossAura';
+import { modeCopy, presetName } from '../utils/bossAuraText';
+import BossAuraCalculator from './BossAuraCalculator.vue';
+
+const { isEn, t, tf } = useLocale();
+const { rankStat, levelCap, exponent, maxRank, over } = rules;
+const scopeRows = computed(() => modes.map(mode => ({
+  mode, active: evaluate([], mode).active, ...modeCopy(mode, isEn.value),
+})));
+
+const sample = { hp: 100000, damage: 1000 };
+const rankRows = Array.from({ length: maxRank + 1 }, (_, rank) => {
+  const { hp, damage } = evaluate(preset(0, 0, rank), 'legend');
+  return { rank, hp, damage };
+});
+const mixedRows = presets.map(team => evaluate(team, 'legend'));
+const empty = evaluate([], 'legend');
+const r5 = preset(0, 0, maxRank).slice(0, 1);
+const tiers = ['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'];
+const eliteRows = [0, ...tiers.map((_, i) => i + 1)].map(tier => {
+  const result = tier === 0 ? evaluate(r5, 'catch') : evaluate(r5, 'elite', tier);
+  const { effectiveRank, stat } = result.members[0];
+  return { tier, effectiveRank, stat, active: result.active };
+});
+const overPercent = fixed(over * 100, 0) + '%';
+const effectiveAtOne = 'R' + fixed(eliteRows[1].effectiveRank, 1);
+const gain = (n: number) => `+${fixed((n - 1) * 100, 1)}%`;
+const group = (n: number, digits = 0) => fixed(n, digits).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+const auraLabel = (active: boolean) => active ? t('有', 'Yes') : t('无', 'No');
+
+const advice = computed(() => [
+  [t('普通传说捕获', 'Standard Legendary capture'),
+    t('先试用属性克制的 R0 队伍。若输出不足，逐只换入高阶主力，比较击败率和耗时。', 'Start with R0 Pokémon that have a type advantage. If damage falls short, try one higher-rank attacker at a time and compare win rate and clear time.')],
+  [t('章节超级进化石获取', 'Farming Chapter Mega Stones'),
+    t('优先测试异色主力。普通队员升阶前后，比较同一首领每小时的击败次数。', 'Try Shiny attackers first. Compare wins per hour against the same boss before and after ranking up a regular Pokémon.')],
+  [t('周二传说超级团体战', 'Tuesday Legendary Mega Raids'),
+    t('独立普通捕获按精英Ⅰ配队。进入正式精英挑战后，按当前阶级重新比较队员。', 'Build for Elite I during Normal Capture. Recheck effective ranks at each subsequent Elite tier.')],
+  [t('精英挑战', 'Elite challenges'),
+    t('优先让主力达到目标阶级。继续升阶前，比较超阶收益与补强其他队员的收益。', 'Bring key attackers up to the target tier. Then compare the smaller gains above that tier with upgrades for teammates.')],
+  [t('糖果工厂', 'Candy Factory'),
+    t('比较换人前后到达关键楼层的概率和单次糖果期望收益，优先培养能稳定推进的队员。', 'Compare the chance of reaching key floors and expected candy per run. Train the Pokémon that improve consistency.')],
+  [t('宝可方块首领', 'Pokéblock Boss'),
+    t('按当天首领的弱点配队。单次奖励已达到上限时，可先把资源用于其他队伍。', 'Target the current boss’s weaknesses. If you already reach the reward cap per run, invest in another team first.')],
+  [t('挂机资源', 'Idle farming'),
+    t('固定地点和挂机时长，比较升阶前后的资源收益。若已能一击击败对手，先测试其他队员。', 'Compare yields over equal periods in the same area. If one hit already wins each battle, test another Pokémon before investing further.')],
+]);
+
+const questions = computed(() => [
+  [t('为什么升阶后反而感觉首领更难打？', 'Why does a boss feel harder after a rank upgrade?'),
+    t('在启用首领光环的战斗中，普通队员升阶可能同时提高首领血量和伤害系数。伤害系数按光环倍率的平方增长，队伍可能更难承受攻击。', 'With Boss Aura active, ranking up a regular Pokémon can raise boss HP and the damage coefficient. The coefficient scales with the square of the aura, so surviving attacks can get harder.')],
+  [t('异色宝可梦为什么适合挑战有光环的首领？', 'Why use Shiny Pokémon against a boss with an aura?'),
+    t('异色队员的光环贡献值始终为 1。升阶仍能按本场规则提高自身属性，不会额外增强首领光环。', 'A Shiny Pokémon always contributes 1. Its stats can still benefit from ranks under the battle rules without increasing the aura.')],
+  [t('一只普通 R5 会不会影响整支队伍？', 'Can one regular R5 affect the whole team?'),
+    tf('会。全员 {level} 级时，1 只普通 R5 和 5 只普通 R0 会使首领血量变为 {hp} 倍，伤害系数变为 {damage} 倍。', 'Yes. At Lv. {level}, one regular R5 and five regular R0 Pokémon give the boss ×{hp} HP and a ×{damage} damage coefficient.', { level: levelCap, hp: fixed(mixedRows[1].hp), damage: fixed(mixedRows[1].damage) })],
+  [t('低等级宝可梦能否降低光环？', 'Can a low-level Pokémon lower the aura?'),
+    t('可以拉低高于 1 的平均值，但不能让光环低于 1。同样贡献 1 时，低等级队员没有额外优势，空位也不计入平均值。', 'A contribution of 1 can lower an average above 1, but never below 1. Low levels give no extra reduction, and empty slots do not count.')],
+  [t('宝可方块培养是否会增强首领？', 'Does Pokéblock training make the boss stronger?'),
+    t('不会通过首领光环增强首领。口味不计入光环贡献值，可以按队员需要培养。', 'No. Pokéblock flavor does not enter the aura formula. Choose the flavor that benefits your Pokémon.')],
+  [t('携带传说宝可梦或超级进化宝可梦会不会额外增强光环？', 'Do Legendary or Mega-Evolved Pokémon increase the aura more?'),
+    t('不会。等级、阶级和异色状态相同时，光环贡献值相同，与传说或超级进化身份无关。', 'No. Pokémon with the same level, rank and Shiny status contribute equally, regardless of Legendary status or Mega Evolution.')],
+  [t('为什么精英Ⅰ使用 R5 的提升没有想象中明显？', 'Why does R5 give only a small advantage in Elite I?'),
+    tf('超出 R1 的 4 阶只保留 {over}，所以实际生效阶级是 {rank}。首领没有因队员升阶而获得光环。', 'Only {over} of the four ranks above R1 count, so the effective rank is {rank}. The boss gains no aura from your ranks.', { over: overPercent, rank: effectiveAtOne })],
+  [t('原始盖欧卡普通捕获是否需要刻意压低阶级？', 'Should I lower ranks for Primal Kyogre’s Normal Capture?'),
+    t('不需要。独立普通捕获采用精英Ⅰ参数，降低阶级不会削弱首领，反而可能降低队员的属性。', 'No. Normal Capture uses Elite I parameters. Lowering ranks can weaken your team without weakening the boss.')],
+  [t('为什么同样是超级团体战，有的存在光环，有的没有？', 'Why do only some Mega Raids use Boss Aura?'),
+    t('要看战斗类型和阶段。章节超级团体战启用首领光环；周二传说超级团体战的独立普通捕获、精英挑战和后续异色阶段都不启用。', 'It depends on the raid and stage. Chapter Mega Raids use Boss Aura. Tuesday Legendary Mega Raids skip it in Normal Capture, Elite battles and the later Shiny stages.')],
+  [t('普通宝可梦是否还值得升阶？', 'Are regular Pokémon still worth ranking up?'),
+    t('值得优先考虑常用于无光环战斗的主力。有光环时，比较同一阵容升阶前后的模拟胜率和战斗耗时，再决定是否投入。', 'Consider frequent attackers in battles without an aura first. Where the aura applies, simulate the same lineup before and after the upgrade and compare win rates and clear times.')],
+]);
+</script>
+
+<template>
+  <div class="ba">
+    <p>{{ t('只有部分首领战会按参战队员的等级、阶级和异色状态提高首领血量和伤害系数。普通队员升阶可能让首领变强，异色队员升阶不会额外增强首领光环。', 'In some battles, the boss’s HP and damage coefficient scale with your team’s levels, ranks and Shiny status. Ranking up a regular Pokémon can strengthen the boss. Ranking up a Shiny Pokémon never increases the aura.') }}</p>
+    <dl class="ba-examples">
+      <div>
+        <dt>{{ t('刷超级暴鲤龙进化石', 'Farming Gyaradosite from Mega Gyarados') }}</dt>
+        <dd><strong>{{ t('有首领光环', 'Aura active') }}</strong> · {{ t('章节超级团体战，包括异色首领', 'Chapter Mega Raid, including a Shiny boss') }}</dd>
+      </div>
+      <div>
+        <dt>{{ t('挑战原始盖欧卡', 'Challenging Primal Kyogre') }}</dt>
+        <dd><strong>{{ t('无首领光环', 'No aura') }}</strong> · {{ t('周二传说超级团体战，包括独立普通捕获', 'Tuesday Legendary Mega Raid, including Normal Capture') }}</dd>
+      </div>
+    </dl>
+    <p class="ba-meta ba-version">
+      <a href="#scope">{{ tf('查看 {count} 种玩法的光环规则', 'Check aura rules for {count} battle types', { count: modes.length }) }}</a>
+      <span>{{ tf('适用版本：v{version} · 构建号 {build}', 'Game version: v{version} · Build {build}', { version: rules.version, build: rules.build }) }}</span>
+    </p>
+
+    <h2 id="calculator">{{ t('首领光环计算器', 'Boss Aura calculator') }}</h2>
+    <BossAuraCalculator :en="isEn" />
+
+    <h2 id="scope">{{ t('哪些战斗会触发首领光环？', 'Which battles use Boss Aura?') }}</h2>
+    <p>{{ t('不启用首领光环时，光环倍率固定为 1。等级和阶级可能另有限制。未核实阶级规则的玩法不列出实际生效阶级和属性倍率。', 'Without Boss Aura, the multiplier stays at 1. Other level or rank limits may still apply. Effective ranks and stat multipliers are shown only where the rank rules are known.') }}</p>
+    <div class="pc-table-wrap ba-scope">
+      <table class="pc-table" aria-labelledby="scope">
+        <thead><tr>
+          <th scope="col">{{ t('玩法', 'Battle') }}</th>
+          <th scope="col">{{ t('首领光环', 'Aura') }}</th>
+          <th scope="col">{{ t('规则', 'Rules') }}</th>
+          <th scope="col">{{ t('培养建议', 'Training tip') }}</th>
+        </tr></thead>
+        <tbody>
+          <tr v-for="row in scopeRows" :key="row.mode">
+            <th scope="row">{{ row.name }}</th>
+            <td class="ba-status" :class="{ 'ba-on': row.active }"><span class="ba-label">{{ t('首领光环：', 'Aura: ') }}</span>{{ auraLabel(row.active) }}</td>
+            <td><span class="ba-label">{{ t('规则：', 'Rules: ') }}</span>{{ row.rule }}</td>
+            <td><span class="ba-label">{{ t('建议：', 'Tip: ') }}</span>{{ row.tip }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="ba-meta">{{ t('世界首领的破盾和捕获分开计算。活动条目只涵盖本版已核实的战斗，不代表所有限时活动。', 'Shield damage and capture are separate World Boss phases. The event entries cover only the battles verified in this build.') }}</p>
+
+    <h2 id="formula">{{ t('首领光环怎么算？', 'How is Boss Aura calculated?') }}</h2>
+    <p>{{ t('先对实际参战队员的光环贡献值取平均。当前版本中，平均值就是首领血量倍率，平均值的平方就是首领伤害系数倍率。', 'Average the aura contributions of the Pokémon actually in battle. In this version, the average multiplies boss HP and its square multiplies the boss’s damage coefficient.') }}</p>
+    <details class="ba-detail">
+      <summary>{{ t('查看光环公式、参数和参战规则', 'Show formulas, parameters and team rules') }}</summary>
+      <p>{{ tf('等级上限为 {levelCap}，每阶属性倍率为 {rankStat}，光环指数为 {exponent}。C 表示单只队员的光环贡献值，A 表示队伍光环倍率。', 'The level cap is {levelCap}, each rank multiplies stats by {rankStat}, and the aura exponent is {exponent}. C is one Pokémon’s contribution. A is the team aura multiplier.', { levelCap, rankStat, exponent }) }}</p>
+      <dl class="ba-math">
+        <div><dt>{{ t('普通队员', 'Regular Pokémon') }}</dt><dd>{{ tf('C = max(1, min(等级, {cap}) ÷ {cap} × {stat}^阶级)', 'C = max(1, min(level, {cap}) ÷ {cap} × {stat}^rank)', { cap: levelCap, stat: rankStat }) }}</dd></div>
+        <div><dt>{{ t('异色队员', 'Shiny Pokémon') }}</dt><dd>C = 1</dd></div>
+        <div><dt>{{ t('队伍光环倍率', 'Team aura') }}</dt><dd>{{ tf('A = (光环贡献值总和 ÷ 实际参战队员数)^{power}', 'A = (sum of contributions ÷ number of Pokémon in battle)^{power}', { power: exponent }) }}</dd></div>
+        <div><dt>{{ t('首领血量倍率', 'Boss HP multiplier') }}</dt><dd>A</dd></div>
+        <div><dt>{{ t('首领伤害系数倍率', 'Damage coefficient multiplier') }}</dt><dd>A²</dd></div>
+      </dl>
+      <ul>
+        <li>{{ tf('只计算实际参战的队员。3 只参战就除以 3，不固定除以 6。空队伍的光环倍率为 {aura}。', 'Count only participating Pokémon. For a team of three, divide by three, not six. An empty team gives an aura of {aura}.', { aura: empty.aura }) }}</li>
+        <li>{{ t('单只队员的光环贡献值最低为 1。异色队员也计入人数，仍按当前战斗规则享受自身培养收益。', 'Each contribution is at least 1. Shiny Pokémon count toward team size and keep the training benefits allowed in that battle.') }}</li>
+        <li>{{ t('种族值、属性克制、宝可方块口味、招式威力、传说身份和超级进化身份都不直接参与计算。', 'Base stats, type matchups, Pokéblock flavor, move power, Legendary status and Mega Evolution do not enter this formula.') }}</li>
+        <li>{{ t('首领自身的基础血量倍率、基础伤害系数、异色加成和狂暴效果分别计算，不计入 A。', 'The boss’s base HP multiplier, base damage coefficient, Shiny bonus and enrage effects are separate from A.') }}</li>
+      </ul>
+    </details>
+
+    <p>{{ t('按战斗开始时的出战名单计算。仍在名单中的队员即使体力为 0，也会计入平均值。空位和找不到的队员不计入。', 'The calculation uses the roster at battle start. A listed Pokémon with zero HP still counts. Empty slots and missing Pokémon do not.') }}</p>
+
+    <h2 id="ranks">{{ t('全队升阶后，首领会变强多少？', 'How much does ranking up the whole team change the boss?') }}</h2>
+    <p>{{ tf('假设全员都是 {level} 级、同阶的普通宝可梦。首领在无光环时有 {hp} 点血量，基础伤害参考值为 {damage}。百分比表示相对无光环时的增长。', 'All team members are regular Lv. {level} Pokémon of the same rank. The example starts at {hp} HP and a reference damage of {damage}. Percentages show the increase over the no-aura baseline.', { level: levelCap, hp: group(sample.hp), damage: group(sample.damage) }) }}</p>
+    <div class="pc-table-wrap ba-numbers ba-ranks">
+      <table class="pc-table" aria-labelledby="ranks">
+        <thead><tr>
+          <th scope="col">{{ t('阶级', 'Rank') }}</th>
+          <th scope="col">{{ t('首领血量倍率', 'Boss HP multiplier') }}</th>
+          <th scope="col">{{ t('伤害系数倍率', 'Damage coefficient multiplier') }}</th>
+          <th scope="col">{{ t('演示血量', 'Example HP') }}</th>
+          <th scope="col">{{ t('演示伤害参考值', 'Reference damage') }}</th>
+        </tr></thead>
+        <tbody>
+          <tr v-for="row in rankRows" :key="row.rank">
+            <th scope="row">R{{ row.rank }}</th>
+            <td>×{{ fixed(row.hp) }} <span class="ba-gain">{{ gain(row.hp) }}</span></td>
+            <td>×{{ fixed(row.damage) }} <span class="ba-gain">{{ gain(row.damage) }}</span></td>
+            <td><span class="ba-label">{{ t('演示血量', 'Example HP') }}</span>{{ group(sample.hp * row.hp) }}</td>
+            <td><span class="ba-label">{{ t('伤害参考值', 'Reference damage') }}</span>{{ group(sample.damage * row.damage, 1) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="ba-meta">{{ t('示例只演示光环倍率，不代表任何首领的实战数据。伤害参考值按未取整的倍率计算，实际受伤还取决于防御、属性克制等战斗机制。', 'These examples illustrate aura scaling only. They are not actual boss stats. Reference damage uses the unrounded multiplier. Defenses, type matchups and other effects determine damage taken.') }}</p>
+
+    <h2 id="mixed">{{ t('混合队伍与异色优势', 'Mixed teams and Shiny advantages') }}</h2>
+    <p>{{ tf('全员 {level} 级时，保留 1 只普通 R5，把另外 5 只普通 R0 换成异色 R5，首领的两项倍率都不变。两组队友的单只光环贡献值都是 1，异色 R5 还能获得自身升阶收益。', 'At Lv. {level}, keep one regular R5 and replace its five regular R0 teammates with five Shiny R5 Pokémon. Both boss multipliers stay the same. Each teammate contributes 1 in either case, but the Shiny R5 Pokémon keep their rank bonuses.', { level: levelCap }) }}</p>
+    <div class="pc-table-wrap ba-numbers ba-mixed">
+      <table class="pc-table" aria-labelledby="mixed">
+        <thead><tr>
+          <th scope="col">{{ t('队伍配置', 'Team') }}</th>
+          <th scope="col">{{ t('首领血量倍率', 'Boss HP multiplier') }}</th>
+          <th scope="col">{{ t('伤害系数倍率', 'Damage coefficient multiplier') }}</th>
+        </tr></thead>
+        <tbody>
+          <tr v-for="(row, i) in mixedRows" :key="i">
+            <th scope="row">{{ presetName(i, isEn) }}</th>
+            <td>×{{ fixed(row.hp) }}</td>
+            <td>×{{ fixed(row.damage) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>{{ t('一只普通高阶队员就可能提高整队面对的首领血量和伤害系数。队员自身也会变强，胜率是否下降要结合阵容和战斗模拟判断。', 'Even one high-rank regular Pokémon can increase boss HP and damage for the entire team. The attacker also gets stronger. Compare battle simulations for your lineup to see how the win rate changes.') }}</p>
+
+    <h2 id="elite">{{ t('精英挑战的超阶衰减', 'Reduced rank gains in Elite challenges') }}</h2>
+    <p>{{ tf('精英挑战不启用首领光环。超阶衰减只影响队员自身：未超过目标阶级时，按自身阶级计算；超过目标阶级的部分只保留 {over}。普通和异色队员都适用。', 'Elite battles have no Boss Aura. Regular and Shiny Pokémon get full credit up to the target tier. Only {over} of any extra ranks count toward their own stats.', { over: overPercent }) }}</p>
+    <p>{{ tf('以 R5 为例，独立普通捕获与精英Ⅰ的实际生效阶级都是 {rank}。独立普通捕获使用精英Ⅰ战斗参数，但不属于精英Ⅰ首通奖励阶段。', 'For an R5 Pokémon, both Normal Capture and Elite I give an effective rank of {rank}. The separate capture stage uses Elite I battle settings but does not award the Elite I first-clear reward.', { rank: effectiveAtOne }) }}</p>
+    <div class="pc-table-wrap ba-numbers ba-elite">
+      <table class="pc-table" aria-labelledby="elite">
+        <thead><tr>
+          <th scope="col">{{ t('挑战阶段', 'Stage') }}</th>
+          <th scope="col">{{ t('实际生效阶级', 'Effective rank') }}</th>
+          <th scope="col">{{ t('自身阶级属性倍率', 'Rank stat multiplier') }}</th>
+          <th scope="col">{{ t('首领光环', 'Aura') }}</th>
+        </tr></thead>
+        <tbody>
+          <tr v-for="row in eliteRows" :key="row.tier">
+            <th scope="row">{{ row.tier ? tf('精英{tier}', 'Elite {tier}', { tier: tiers[row.tier - 1] }) : t('独立普通捕获', 'Normal Capture') }}</th>
+            <td>R{{ fixed(row.effectiveRank, 1) }}</td>
+            <td>×{{ fixed(row.stat) }}</td>
+            <td>{{ auraLabel(row.active) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>{{ t('原始盖欧卡在独立普通捕获和精英Ⅰ的基础血量倍率为 4.5，基础伤害系数为 0.71。这两项是首领自身配置，降低队员阶级不会改变这两个数值。', 'In both Normal Capture and Elite I, Primal Kyogre has a base HP multiplier of 4.5 and a base damage coefficient of 0.71. Lowering team ranks does not change either boss setting.') }}</p>
+    <details class="ba-detail">
+      <summary>{{ t('查看实际生效阶级和属性倍率公式', 'Show effective rank and stat formulas') }}</summary>
+      <p>{{ tf('超过目标阶级时，实际生效阶级 = 目标阶级 + (自身阶级 − 目标阶级) × {over}。', 'Above the target tier, effective rank = target tier + (rank − target tier) × {over}.', { over }) }}</p>
+      <p>{{ tf('自身阶级属性倍率 = {stat}^实际生效阶级。精英Ⅰ使用 R5 时，1 + (5 − 1) × {over} = {rank}。超过目标阶级后继续升阶仍有收益，只是增幅较小。', 'Rank stat multiplier = {stat}^(effective rank). For R5 in Elite I, 1 + (5 − 1) × {over} = {rank}. Extra ranks still improve stats, but by less.', { stat: rankStat, over, rank: fixed(eliteRows[1].effectiveRank, 1) }) }}</p>
+    </details>
+
+    <h2 id="training">{{ t('不同玩法的培养建议', 'Training by battle type') }}</h2>
+    <dl class="ba-advice">
+      <div v-for="[name, tip] in advice" :key="name"><dt>{{ name }}</dt><dd>{{ tip }}</dd></div>
+    </dl>
+
+    <h2 id="faq">{{ t('常见问题与误区', 'Frequently asked questions') }}</h2>
+    <details v-for="[question, answer] in questions" :key="question" class="ba-detail">
+      <summary>{{ question }}</summary>
+      <p>{{ answer }}</p>
+    </details>
+  </div>
+</template>
+
+<style scoped>
+.ba {
+  container: aura / inline-size;
+  min-width: 0;
+  font-size: var(--pc-fs-md);
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ba > h2 { scroll-margin-top: 160px; }
+.ba p, .ba ul { margin: 8px 0 12px; font-size: inherit; line-height: inherit; }
+.ba p.ba-meta, .ba-label, .ba-gain { font-size: var(--pc-fs-sm); color: var(--pc-muted); }
+.ba-version { display: flex; flex-wrap: wrap; gap: 2px 18px; justify-content: space-between; }
+.ba dl { margin: 10px 0; }
+.ba dt { font-weight: 700; }
+.ba dd { margin: 0; }
+.ba-examples, .ba-math {
+  background: var(--tint, var(--vp-c-bg-soft));
+  border-left: 4px solid var(--accent, var(--vp-c-brand-1));
+  padding: 0 14px;
+}
+.ba-examples { display: grid; grid-template-columns: 1fr 1fr; }
+.ba-examples > div { min-width: 0; padding-block: 10px; }
+.ba-examples > div + div { padding-left: 14px; border-left: 1px solid var(--keyline, var(--pc-border)); }
+.ba-examples > div:first-child { padding-right: 14px; }
+.ba-examples strong, .ba-on, .ba-advice dt { color: var(--accent, var(--vp-c-brand-1)); }
+.ba-math > div, .ba-advice > div { display: grid; grid-template-columns: 26% 1fr; gap: 3px 16px; padding: 9px 0; }
+.ba-math > div + div, .ba-advice > div + div, .ba-detail { border-top: 1px solid var(--pc-border); }
+.ba-detail summary { padding: 10px 0; font-weight: 650; cursor: pointer; line-height: 1.6; }
+.ba-detail[open] summary, .ba-detail summary:hover { color: var(--accent, var(--vp-c-brand-1)); }
+.ba-detail p { margin-top: 0; }
+.ba .pc-table { table-layout: fixed; line-height: 1.5; }
+.ba .pc-table :is(th, td) { white-space: normal; padding: 9px 10px; border: 0; border-bottom: 1px solid var(--pc-border); }
+.ba .pc-table tbody th { background: transparent; color: var(--vp-c-text-1); font-size: inherit; }
+.ba .pc-table tbody tr:last-child > * { border-bottom: 0; }
+.ba-scope th:first-child { width: 24%; }
+.ba-scope th:nth-child(2) { width: 14%; }
+.ba-scope .ba-status { font-weight: 700; }
+.ba-label { display: none; }
+.ba-numbers .pc-table tr > :not(:first-child), .ba-scope .pc-table tr > :nth-child(2) { text-align: center; }
+.ba-numbers .pc-table td { white-space: nowrap; }
+.ba-gain { display: inline-block; }
+.ba-ranks th:first-child { width: 11%; }
+.ba-mixed th:first-child { width: 42%; }
+.ba-elite th:first-child { width: 30%; }
+.ba-elite th:last-child { width: 18%; }
+@container aura (max-width: 680px) {
+  .ba-scope.pc-table-wrap { border: 0; background: none; box-shadow: none; }
+  .ba-scope .pc-table, .ba-scope tbody { display: block !important; }
+  .ba-scope thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ba-scope tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--pc-border);
+    border-radius: var(--pc-r-md);
+    background: var(--pc-surface);
+  }
+  .ba-scope tbody tr + tr { margin-top: 8px; }
+  .ba-scope .pc-table tbody :is(th, td) { display: block; width: auto; border: 0; padding: 0; }
+  .ba-scope .pc-table tbody td:not(.ba-status) { grid-column: 1 / -1; }
+  .ba-scope .ba-label { display: inline; font-weight: 500; }
+}
+@container aura (max-width: 560px) {
+  .ba-examples, .ba-math > div, .ba-advice > div { grid-template-columns: 1fr; }
+  .ba-examples > div:first-child { padding-right: 0; }
+  .ba-examples > div + div { border-left: 0; border-top: 1px solid var(--keyline, var(--pc-border)); padding-left: 0; }
+  .ba-numbers .pc-table :is(th, td) { padding: 8px 4px; font-size: var(--pc-fs-sm); }
+  .ba-numbers .pc-table tbody th { font-size: var(--pc-fs-sm); }
+  .ba-ranks .pc-table, .ba-ranks thead, .ba-ranks tbody { display: block !important; }
+  .ba-ranks .pc-table tr { display: grid; grid-template-columns: 17% 1fr 1fr; align-items: center; }
+  .ba-ranks .pc-table tr > :first-child { width: auto; text-align: center; }
+  .ba-ranks .pc-table tr > :is(th, td) { border: 0; }
+  .ba-ranks thead tr { background: var(--tint, var(--vp-c-bg-soft)); }
+  .ba-ranks thead th:nth-child(n+4) { display: none; }
+  .ba-ranks tbody th { grid-row: span 2; }
+  .ba-ranks .pc-table tr > td:nth-child(n+4) { padding-top: 0; }
+  .ba-ranks .ba-label { display: block; white-space: normal; }
+  .ba-elite th:first-child { width: 27%; }
+  .ba-elite th:last-child { width: 16%; }
+}
+</style>

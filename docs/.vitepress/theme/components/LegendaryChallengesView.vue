@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OfficialMegaRaidTips from './OfficialMegaRaidTips.vue';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vitepress';
 import { QUOTA_LIMIT, matchesQuota, selectQuotaSquads, quotaKeyFor } from '../../../../shared/challenge-quotas.mjs';
@@ -6,6 +7,8 @@ import { compareRecommendation, variantLineup } from '../../../../shared/challen
 import challengesData from '../../data/legend-challenges.json';
 import eliteReleaseRaw from '../../data/legend-elite-v1.json?raw';
 import captureUnionRaw from '../../data/capture-union-v1.json?raw';
+import dexReleaseRaw from '../../data/capture-dex-101.json?raw';
+import { withDexRelease } from '../../../../shared/capture-dex-101.mjs';
 import { withEliteRelease, distinctCaptureVariants } from '../../../../shared/elite-release.mjs';
 import captureData from '../../data/legend-capture-challenges.json';
 import leagueChallengesData from '../../data/league-challenges.json';
@@ -119,6 +122,7 @@ interface ChallengeTeam extends QuotaBuild {
 }
 
 interface SquadVariant extends QuotaBuild {
+  dexCheck?: { wins: number; trials: number; need: number; saved: number; sourceIdx: number };
   orderIds?: number[];
   capture?: { expectedRuns: number; expectedSteps: number; expectedSeconds: number };
   variantIdx: number;
@@ -155,6 +159,7 @@ interface ChallengeSquad {
 
 interface DiffBucket {
   captureUnion?: boolean;
+  dexRelease?: string;
   combatOnly?: 'roam' | 'raid';
   union?: { history?: { tested: number } };
   gameVersion?: string;
@@ -190,7 +195,7 @@ interface DiffBucket {
 
 // Keep the large snapshots as strings during bundling, then parse only on the challenge page.
 const eliteRelease = JSON.parse(eliteReleaseRaw);
-const freshCapture = JSON.parse(captureUnionRaw) as {
+const freshCapture = withDexRelease(JSON.parse(captureUnionRaw), JSON.parse(dexReleaseRaw)) as {
   build?: string; normal: Record<string, DiffBucket>; shiny: Record<string, DiffBucket>; catchRate?: number;
 };
 // A versioned release owns the entire shiny list, including empty results.
@@ -626,6 +631,7 @@ const isCaptureRanked = computed(() => isNormalCapture.value || isChroma.value);
 const eliteFirstClear = computed(() => isBoss.value && !isNormalCapture.value && !isChroma.value && currentBucket.value?.release === '1.0.0');
 const isDualCapture = computed(() => isCaptureRanked.value && currentBucket.value?.captureUnion === true);
 function repeatSource(build: SquadVariant) {
+  if (build.dexCheck && isDualCapture.value) return t('最低实测异色加成', 'Lowest tested shiny bonus');
   if ((!repeatRaid.value && !eliteFirstClear.value && !isDualCapture.value) || !build.sources?.length) return '';
   const names = {
     regular: t('常规算法', 'Standard search'),
@@ -1305,7 +1311,6 @@ const UNIVERSAL_GROUPS = computed(() => [
               :aria-current="currentMegaRaid?.foeId === raid.foeId ? 'true' : undefined"
               @click="selectedMegaRaidId = raid.foeId"
             >
-              <span class="mega-raid-order">#{{ raid.rotationOrder }}</span>
               <img :src="spriteUrl(raid.foeId)" alt="" width="40" height="40" class="lc-boss-sprite" loading="lazy" />
               <span>{{ t(raid.nameZh, raid.nameEn) }}</span>
               <span class="mega-raid-cost">{{ compactBucketCost(getMegaBucket(raid, megaRaidDiff) ?? undefined) }}</span>
@@ -1404,7 +1409,7 @@ const UNIVERSAL_GROUPS = computed(() => [
               <strong class="bh-name">{{ challengeName }}</strong>
               <div v-if="currentMegaRaid" class="mega-raid-tags">
                 <span class="pc-badge pc-badge-purple">
-                  {{ tf('周二轮换 #{order} / {total}', 'Tuesday Rotation #{order} / {total}', { order: currentMegaRaid.rotationOrder, total: megaRaids.length }) }}
+                  {{ t('周二传说超级团体战', 'Tuesday Legendary Mega Raid') }}
                 </span>
                 <button type="button" class="pc-btn pc-btn-sm" @click="openQuickDex(currentMegaRaid.baseId)">
                   {{ tf('需持有 {name}', 'Requires {name}', { name: t(currentMegaRaid.baseNameZh, currentMegaRaid.baseNameEn) }) }} ↗
@@ -1482,6 +1487,11 @@ const UNIVERSAL_GROUPS = computed(() => [
             </p>
           </details>
 
+          <details v-if="currentMegaRaid" :key="currentMegaRaid.foeId" class="lc-rules">
+            <summary>{{ t('官方推荐宝可梦', 'Official Pokémon picks') }}</summary>
+            <OfficialMegaRaidTips :boss-id="currentMegaRaid.foeId" />
+          </details>
+          <strong v-if="currentMegaRaid" class="pc-meta">{{ t('本站实测阵容', 'Our tested teams') }}</strong>
           <div class="diff-tabs" :class="{ 'league-diffs': !isBoss }" role="group" :aria-label="t('切换挑战难度', 'Select Difficulty')">
             <button
               v-for="d in diffOptions"
@@ -1516,6 +1526,9 @@ const UNIVERSAL_GROUPS = computed(() => [
           </p>
           <p v-else-if="isDualCapture" class="normal-rules elite-note">
             {{ tf('游戏 v{version} · 常规算法与核心偏好算法的合并结果。每套终验 100 场，至少击败 80 次。击败率不等于捕获率。', 'Game v{version} · Standard search and core preference combined. Each build needs at least 80 wins in 100 battles. Win rate is not catch chance.', { version: currentBucket?.gameVersion }) }}
+          </p>
+          <p v-if="isDualCapture && currentBucket?.dexRelease" class="normal-rules elite-note">
+            {{ tf('精英挑战 v{version} · 同一队只列实测达标的最低异色图鉴加成。各地区要求须同时满足。', 'Elite Challenges v{version} · Each team shows only its lowest verified shiny dex bonus. Meet all regional requirements together.', { version: currentBucket.dexRelease }) }}
           </p>
           <p v-if="isDualCapture && currentBucket?.combatOnly === 'roam'" class="normal-rules elite-note">
             {{ t('从遭遇后开始模拟，不计寻找、等待和移动时间。', 'Battles are simulated from the encounter onward. Search, waiting and travel time are excluded.') }}
@@ -1844,6 +1857,10 @@ const UNIVERSAL_GROUPS = computed(() => [
                   <p v-if="(eliteFirstClear || isDualCapture) && row.activeVariant.sources?.length" class="lc-repeat-evidence">
                     {{ repeatSource(row.activeVariant) }} · {{ tf('{wins} 胜 / 100 场', '{wins} wins / 100 battles', { wins: row.activeVariant.winRate }) }}
                   </p>
+                  <p v-if="isDualCapture && row.activeVariant.dexCheck" class="lc-repeat-evidence">
+                    {{ tf('独立复测 {wins} 胜 / {trials} 场 · 闪图需 {need} 种', 'Independent check: {wins} wins / {trials} battles · {need} shiny species required', { wins: row.activeVariant.dexCheck.wins, trials: row.activeVariant.dexCheck.trials, need: row.activeVariant.dexCheck.need }) }}
+                    <span v-if="row.activeVariant.dexCheck.saved">{{ tf(' · 比原档少 {n} 种', ' · {n} fewer than the original build', { n: row.activeVariant.dexCheck.saved }) }}</span>
+                  </p>
                   <p v-if="repeatRaid && row.activeVariant.evidence" class="lc-repeat-evidence">
                     <span v-if="row.activeVariant.sources?.length">{{ repeatSource(row.activeVariant) }} · </span>{{ repeatEvidence(row.activeVariant) }}
                   </p>
@@ -1865,6 +1882,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                     >
                       <span class="vb-wr" :class="winClass(v.winRate)">{{ v.winRate }}%</span>
                       <span v-if="v === featuredBuild && v !== row.activeVariant" class="vb-cost">{{ isNormalCapture ? featuredLabel : t('已验证最低', 'Verified lowest') }}</span>
+                      <span v-if="v.dexCheck" class="vb-cost">{{ tf('独立复测 {rate}%', 'Independent check: {rate}%', { rate: (100 * v.dexCheck.wins / v.dexCheck.trials).toFixed(1) }) }}</span>
                       <span class="vb-cost">{{ compactBuildCost(v.monBuilds, v.costSummary) }}</span>
                     </button>
                     </div>
@@ -2008,7 +2026,6 @@ const UNIVERSAL_GROUPS = computed(() => [
   grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
 }
 
-.mega-raid-order,
 .mega-raid-cost {
   font-size: var(--pc-fs-xs);
   font-variant-numeric: tabular-nums;
