@@ -2,20 +2,22 @@
  * v0.6.21 精英挑战共享成本模型与 8 轴（进阶 × 口味 × 异色）配置工具
  *
  * 权重经全站 370 桶、#643/#644 和超级大比鸟实验标定。成本口径适配 v0.6.21（Build f4cf2d402b）。
- * 1. 升阶宝石成本为 r(r+1)/2 × 宝石单价 × 10。非传说 Mega 可切换形态并保留阶数，
- *    因此仍动态按 min(base, mega) 稀有度取普通 100、罕见 170 或稀有 340。
+ * 1. 升阶实耗为 r(r+1)/2 颗同稀有度、匹配自身属性的宝石。默认按柜台等价 × 10 评分，不另加合成费。
+ *    非传说 Mega 可切换形态并保留阶数，按 min(base, mega) 选择普通、少见或稀有宝石。
  *    v0.6.21 中 9 只非传说 Mega 的基础种已升档至对应 Mega 的稀有度，原有价差已消失。
- *    3 只 R5 里程碑 Mega 的解锁成本已含 R5 基础种。8 只传说 Mega（含原始形态）按至尊宝石参考价计。
- * 2. Mega 入手：10 类分途径分色 1.0× 实机标尺（固定剧情普通 0、Ch.86 选定御三家普通 0、野外 1%/3%/1.5%、R5 里程碑 51000、对战塔 10000/16500、推币机 12000/24000、Audinite 25 蛋 5000、章节 3% 3704/33333、至尊晶洞 10%×1/4 权重 39600/68400、周二传说 Mega 50000 等）；
+ *    3 只 R5 里程碑 Mega 的解锁成本已含 R5 基础种。8 只传说 Mega（含原始形态）按实验标定至尊宝石权重 15000 计。
+ * 2. Mega 入手：10 类分途径分色 1.0× 实机标尺（固定剧情普通 0、Ch.86 选定御三家普通 0、野外 1%/3%/1.5%、R5 里程碑 51000、对战塔 10000/16500、推币机 12000/24000、Audinite 25 蛋 5000、章节 3% 3704/33333、至尊晶洞 10%×1/3 权重 29700/51300、周二传说 Mega 50000 等）；
  * 3. 口味：20 × max(0, t - 1)（16 颗满口味 = 320/只，天然味 = 0）；
- * 4. 异色：槽位按底层稀有度 1500/3000/6000 + 地区闪图按凸函数 round((1000*sd + 1500*sd^2) * W / 336)；
+ * 4. 异色：槽位按底层稀有度 3000/6000/12000；各区共享二次成本，超过 50% 另计立方成本，超过 60% 的地区两两叠加；
  * 5. 同阵容 2^3 = 8 轴正交留档（进阶 × 口味 × 异色），边际成本联合剥离，不强求每队必达 80%。
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAX_VARIANTS_PER_SQUAD } from './elite-frontier.mjs';
+import { MAX_VARIANTS_PER_SQUAD, qualifiesForRecommendation, selectRecommendationPoints } from './elite-frontier.mjs';
+import { compareRecommendation } from '../shared/challenge-recommendations.mjs';
+import { matchesQuota, protectQuotaVariants, QUOTA_KEYS } from '../shared/challenge-quotas.mjs';
 import { REGION_ORDER, REGION_ZH, normalizeBuildsShiny } from './shiny-dex-helper.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -37,14 +39,18 @@ export const KANGASKHAN_MEGA_ID = 71151;
 export const AUDINO_MEGA_ID = 75311;
 export const GUARANTEED_MEGA_IDS = new Set([
   70031, 70061, 70062, 70091, 72481, 73031, 74481,
-  71151, 72821, 73731, 73761, 74451, 75311
+  71151, ...R5_MILESTONE_MEGA_IDS, 73761, 75311
 ]);
 
-export const GEM_UNIT_BY_TIER = [100, 170, 340, 1000, 1000, 5000];
-// v0.6.21 的 Underground.offer() 过滤 tier === 4，地下柜台暂撤至尊宝石。
-// 至尊宝石仅由地下 150F+ 至尊晶洞与周二传说超级团体战产出。
-// 5000 碎片取自 CONFIG.UNDERGROUND.GEM_PRICE[4]，用作成本参考价。
-export const SUPREME_GEM_UNIT_PRICE = 5000;
+// Game.tierIndex 是图鉴档位：特殊个体 (4) 用传说宝石，至尊 (5) 才用至尊宝石 (4)。
+const GEM_TIER_BY_DEX_TIER = [0, 1, 2, 3, 3, 4];
+const COUNTER_PRICES = megaGuide.mechanics.gemPrices.slice(0, 4);
+// v0.6.21 的 Underground.offer() 过滤 tier === 4，地下柜台暂撤至尊宝石（CONFIG.UNDERGROUND.GEM_PRICE[4] 仍留 5000）。
+// 至尊宝石仅由地下 150F+ 至尊晶洞（geode4 相对 geode3 权重差 8~24 倍）与周二传说超级团体战产出。
+// 经多档实跑敏感性实验标定取 15000（对齐普通传说 R5 的 150,000 锚点，位于 5000->10000 与 15000->20000 两处相变带之间）。
+export const SUPREME_GEM_UNIT_PRICE = 15000; // 保留原评分参数，不是柜台价。
+const RANK_UNITS = [...COUNTER_PRICES, SUPREME_GEM_UNIT_PRICE];
+export const GEM_UNIT_BY_TIER = GEM_TIER_BY_DEX_TIER.map(tier => RANK_UNITS[tier]);
 
 const WILD_RATE_BY_MEGA = {
   70031: 0.01, 70061: 0.01, 70062: 0.01, 70091: 0.01,
@@ -53,13 +59,14 @@ const WILD_RATE_BY_MEGA = {
   72541: 0.01, 72571: 0.01, 72601: 0.01, 73061: 0.01, 74281: 0.01
 };
 
+// v0.6.21 校准：按各区 Game.shinyDex 真实基础分母与 [普通:罕见:稀有=1:2:3] 加权，锚定关都 336 等比校准。
 export const REGION_SHINY_WEIGHT = {
   kanto: 336,
-  johto: 228,
-  hoenn: 286,
-  sinnoh: 234,
-  unova: 342,
-  kalos: 229
+  johto: 218,
+  hoenn: 284,
+  sinnoh: 222,
+  unova: 326,
+  kalos: 191
 };
 
 export const AXIS_DEFS = [
@@ -81,28 +88,36 @@ export function axisCodeOf(builds) {
   return `${hasR}${hasT}${hasS}`;
 }
 
+function rankGemSource(g, id) {
+  const tier = g.Game.tierIndex?.(id);
+  if (tier === 5 || LEGEND_MEGA_IDS.has(id)) return { id, tier: 4 };
+  if (g.FORMS?.isMega?.(id)) {
+    const baseId = g.FORMS.baseOf?.(id) ?? id;
+    const baseTier = g.Game.tierIndex?.(baseId);
+    if (Number.isInteger(baseTier) && baseTier >= 0 && baseTier < tier) {
+      return { id: baseId, tier: GEM_TIER_BY_DEX_TIER[baseTier] };
+    }
+  }
+  const gemTier = GEM_TIER_BY_DEX_TIER[tier];
+  if (gemTier != null) return { id, tier: gemTier };
+  const dex = g.Game.DEX?.[id];
+  const isLegend = g.Game.isLegend?.(id) ?? (dex?.legendary || dex?.mythical);
+  return { id, tier: isLegend ? 3 : 2 };
+}
+
 export function actualGemUnitOf(g, id) {
-  if (LEGEND_MEGA_IDS.has(id)) return SUPREME_GEM_UNIT_PRICE;
-  const ti = g.Game.tierIndex?.(id);
-  const isMega = Boolean(g.FORMS?.isMega?.(id));
-  if (isMega) {
-    const baseId = g.FORMS?.baseOf?.(id) ?? id;
-    const bti = g.Game.tierIndex?.(baseId);
-    const effTi =
-      Number.isInteger(ti) && Number.isInteger(bti)
-        ? Math.min(ti, bti)
-        : Number.isInteger(ti)
-          ? ti
-          : 2;
-    return GEM_UNIT_BY_TIER[Math.min(5, Math.max(0, effTi))] || 340;
-  }
-  if (Number.isInteger(ti) && ti >= 0 && ti < GEM_UNIT_BY_TIER.length) {
-    return GEM_UNIT_BY_TIER[ti];
-  }
-  const dex = g.Game.DEX[id] || {};
-  const isLegend = Boolean(g.Game.isLegend?.(id) ?? (dex.legendary || dex.mythical));
-  if (isLegend) return 1000;
-  return 340;
+  return RANK_UNITS[rankGemSource(g, id).tier];
+}
+
+function rankGemCount(r) {
+  return r > 0 ? (r * (r + 1)) / 2 : 0;
+}
+
+// 双属性可混用两种宝石，数量由两者共同满足，不按属性各收一份。
+export function rankGemRequirementOf(g, id, r) {
+  const source = rankGemSource(g, id);
+  const types = [...new Set(g.Game.DEX[source.id].types)];
+  return { types, tier: source.tier, count: rankGemCount(r) };
 }
 
 export function baseRarityTierOf(g, id) {
@@ -111,14 +126,15 @@ export function baseRarityTierOf(g, id) {
   return Math.max(0, Math.min(2, ti));
 }
 
+function rankUnit(meta) {
+  if (LEGEND_MEGA_IDS.has(meta.id)) return SUPREME_GEM_UNIT_PRICE;
+  if (meta.isLegend) return COUNTER_PRICES[3];
+  return meta.actualGemCost ?? meta.gemCost ?? COUNTER_PRICES[meta.baseRarityTier ?? 2];
+}
+
 export function rankCost(meta, r) {
-  const rr = r || 0;
-  if (rr <= 0) return 0;
-  if (R5_MILESTONE_MEGA_IDS.has(meta.id)) return 0; // v0.6.2: 解锁石前置即含 R5 本体，直接 Mega 保留阶数，不与 51000 重复计价
-  const gems = (rr * (rr + 1)) / 2;
-  const isLegendMega = LEGEND_MEGA_IDS.has(meta.id);
-  const unit = meta.actualGemCost ?? (isLegendMega ? SUPREME_GEM_UNIT_PRICE : meta.isLegend ? 1000 : meta.gemCost || 340);
-  return gems * unit * 10;
+  if (!r || r <= 0 || R5_MILESTONE_MEGA_IDS.has(meta.id)) return 0;
+  return rankGemCount(r) * rankUnit(meta) * 10;
 }
 
 export function marginalRankSave(meta, r) {
@@ -149,7 +165,7 @@ export function megaStoneCost(meta, isShiny, chosenStarter = 70031) {
   if (cat === 'casino') return isShiny ? 24000 : 12000;
   if (cat === 'spot') return isShiny ? 8550 : 4950;
   if (cat === 'chapter_raid') return isShiny ? 33333 : 3704;
-  if (cat === 'geode') return isShiny ? 68400 : 39600;
+  if (cat === 'geode') return isShiny ? 51300 : 29700;
   const p = WILD_RATE_BY_MEGA[id] || 0.01;
   return Math.round((30 * (isShiny ? 1.9 : 1.1)) / p);
 }
@@ -161,13 +177,14 @@ export function tasteCost(t) {
 export function shinySlotCost(meta, isShiny) {
   if (meta.isLegend || !isShiny) return 0;
   const tier = Math.max(0, Math.min(2, meta.baseRarityTier ?? 2));
-  return [1500, 3000, 6000][tier];
+  return [3000, 6000, 12000][tier];
 }
 
 export function shinyDexRegCost(reg, step) {
   if (!step || step <= 0) return 0;
   const w = REGION_SHINY_WEIGHT[reg] || 286;
-  return Math.round(((1000 * step + 1500 * step * step) * w) / 336);
+  const completion = 1000 * Math.max(0, step - 5) ** 3;
+  return Math.round(((1000 * step + 1500 * step * step + completion) * w) / 336);
 }
 
 export function evalTeamCostV2(metas, rawBuilds, chosenStarter = 70031) {
@@ -186,13 +203,28 @@ export function evalTeamCostV2(metas, rawBuilds, chosenStarter = 70031) {
       regStep[m.sreg] = Math.max(regStep[m.sreg] || 0, b.sd);
     }
   }
+  // Charge each pair of high-progress regions once; slots in the same region share progress.
+  let previousHighSteps = 0;
   for (const [reg, step] of Object.entries(regStep)) {
     sum += shinyDexRegCost(reg, step);
+    const highSteps = Math.max(0, step - 6);
+    sum += 2000 * previousHighSteps * highSteps;
+    previousHighSteps += highSteps;
   }
   return sum;
 }
 
-export function formatTeamCostSummaryV2(metas, rawBuilds) {
+// 旧调用方把返回值直接写入字符串字段。需要明细时传 { includeRankMaterials: true }，
+// 取回 { costSummary, rankMaterials }，两项可以分别保存。
+export function formatTeamCostSummaryV2(metas, rawBuilds, { includeRankMaterials = false } = {}) {
+  const counts = includeRankMaterials ? [0, 0, 0, 0, 0] : null;
+  function result(costSummary) {
+    if (!counts) return costSummary;
+    // 普通 → 少见 → 稀有每次只合同属性的 3 颗。折算量不是额外的升阶消耗。
+    const fusedCommon = counts[0] + 3 * counts[1] + 9 * counts[2];
+    const counterValue = COUNTER_PRICES.reduce((sum, price, tier) => sum + price * counts[tier], 0);
+    return { costSummary, rankMaterials: { counts, fusedCommon, counterValue } };
+  }
   const builds = normalizeBuildsShiny(metas, rawBuilds);
   let shinies = 0;
   let openedTastes = 0;
@@ -217,16 +249,24 @@ export function formatTeamCostSummaryV2(metas, rawBuilds) {
       openedTastes++;
       totalBlocs += Math.max(0, b.t - 1);
     }
-    if (b.r > 0) {
-      totalRanks += b.r;
-      totalGems += (b.r * (b.r + 1)) / 2;
+    // 里程碑 Mega 解锁时已把基础种升到 R5。低阶上场只影响战斗阶数，不减少解锁实耗。
+    const materialRank = R5_MILESTONE_MEGA_IDS.has(m.id) ? 5 : b.r;
+    if (materialRank > 0) {
+      totalRanks += b.r || 0;
+      const gems = rankGemCount(materialRank);
+      totalGems += gems;
+      if (counts) {
+        const tier = RANK_UNITS.indexOf(rankUnit(m));
+        if (tier < 0) throw new RangeError(`无法确定 #${m.id} 的升阶宝石档位`);
+        counts[tier] += gems;
+      }
       if (m.isLegend) legRanks += b.r;
     }
   }
-  if (naked === builds.length) return megas > 0 ? `${megas} Mega · 全员裸面板 R0` : '全员裸面板 R0';
+  if (!totalGems && naked === builds.length) return result(megas > 0 ? `${megas} Mega · 全员裸面板 R0` : '全员裸面板 R0');
   const segs = [];
   if (megas > 0) segs.push(`${megas} Mega`);
-  if (totalRanks > 0) {
+  if (totalGems > 0) {
     segs.push(
       legRanks > 0
         ? `共 ${totalRanks} 阶/${totalGems} 颗宝石(含传说${legRanks}阶)`
@@ -247,7 +287,7 @@ export function formatTeamCostSummaryV2(metas, rawBuilds) {
   else if (totalBlocs === 0) segs.push(`${openedTastes} 天然味(0颗)`);
   else segs.push(`${openedTastes} 口味(共${totalBlocs}颗)`);
   if (naked > 0) segs.push(`${naked} 裸R0`);
-  return segs.join(' · ');
+  return result(segs.join(' · '));
 }
 
 /**
@@ -370,13 +410,70 @@ export function jointPeelBuilds(metas, startBuilds, evalPassFn, opts = {}) {
   return cur;
 }
 
-/**
- * 同阵容 8 轴正交变体筛选与去冗余：
- * - 每条实际落入的轴（000..111）内按帕累托前沿保留最低成本 + 首个 ≥80%（若有）+ 明显更高胜率；
- * - 跨轴剔除被子集轴严格支配（更少超参数且成本更低、胜率不低于它）的冗余变体；
- * - 不强求每队必达 80%。
- */
-export function select8AxisVariants(entries, maxVariants = MAX_VARIANTS_PER_SQUAD) {
+function variantKey(entry) {
+  const slots = entry.monBuilds.map(b => `${b.s ? 1 : 0}:${b.s ? b.sd || 0 : 0}:${b.t || 0}:${b.r || 0}`);
+  return `${entry.ids.join(',')}|${slots.join(',')}`;
+}
+
+// 只筛选已终验的同站位配置。短测队列仍用原抽样规则，不能因新增档位而追加终验。
+export function select8AxisVariants(entries, maxVariants = MAX_VARIANTS_PER_SQUAD, { normal = false, priority = [] } = {}) {
+  if (entries.length && entries.every(entry => entry.finalist)) return selectProbeVariants(entries, maxVariants);
+  const sorted = entries.filter(entry => !entry.finalist && qualifiesForRecommendation(entry, normal))
+    .sort((a, b) => compareRecommendation(a, b, 'cost'));
+  if (!sorted.length || maxVariants <= 0) return [];
+
+  const unique = new Map();
+  for (const entry of sorted) {
+    const key = variantKey(entry);
+    if (!unique.has(key)) unique.set(key, entry);
+  }
+  const variants = [...unique.values()];
+  const available = new Set(variants);
+  // 从完整终验池取六组最低成本代表。全桶优先项必须来自这一站位，不能移植其他队的战绩。
+  const keep = new Set(protectQuotaVariants(variants, maxVariants));
+  function reserve(points) {
+    for (const point of points) {
+      if (keep.size >= maxVariants) break;
+      if (available.has(point)) keep.add(point);
+    }
+  }
+  reserve(priority);
+  reserve(selectRecommendationPoints(variants, { normal }));
+
+  // 同一配置可同时满足几组。按真实槽位匹配，不能用两个单零配置拼出双零。
+  // 先比较每组的最低成本、峰值和各档，再补齐各轴上其他有效代表。
+  const groups = QUOTA_KEYS.map(key => variants.filter(entry => matchesQuota(key, entry)));
+  const groupPoints = groups.map(group => selectRecommendationPoints(group, { normal }));
+  for (let i = 1; keep.size < maxVariants && groupPoints.some(points => i < points.length); i++) {
+    reserve(groupPoints.map(points => points[i]));
+  }
+  if (keep.size < maxVariants) {
+    const extras = selectProbeVariants(variants, Infinity);
+    reserve(extras.map(entry => unique.get(variantKey(entry))));
+  }
+
+  // 原代表优先。按成本升序、同价胜率降序，只用空位补六组和不限组的胜率新高。
+  if (keep.size < maxVariants) {
+    for (const group of [...groups, variants]) {
+      let peak = -1;
+      for (const entry of group) {
+        if (keep.size >= maxVariants) break;
+        if (entry.winRate <= peak) continue;
+        peak = entry.winRate;
+        keep.add(entry);
+      }
+    }
+  }
+
+  return variants.filter(entry => keep.has(entry)).map(entry => {
+    if (entry.axisCode) return entry;
+    const axisCode = axisCodeOf(entry.monBuilds);
+    return { ...entry, axisCode, axisLabel: AXIS_LABEL_BY_CODE[axisCode] };
+  });
+}
+
+// 短测沿用原来的八轴抽样，保持终验候选与预算不变。
+function selectProbeVariants(entries, maxVariants) {
   const valid = entries.filter((e) => (e._wins ?? (e.winRate >= 2 ? 2 : 0)) >= 2);
   if (!valid.length) return [];
 
@@ -390,7 +487,6 @@ export function select8AxisVariants(entries, maxVariants = MAX_VARIANTS_PER_SQUA
 
   const kept = [];
   const seenSig = new Set();
-  const sigOf = (e) => `${e.ids.join(',')}|${e.monBuilds.map((b) => `${b.s ? 1 : 0}:${b.s ? b.sd || 0 : 0}:${b.t || 0}:${b.r || 0}`).join(',')}`;
 
   for (const ax of AXIS_DEFS) {
     const list = byAxis.get(ax.code);
@@ -406,7 +502,7 @@ export function select8AxisVariants(entries, maxVariants = MAX_VARIANTS_PER_SQUA
     const peak = front.at(-1);
     if (peak && peak !== picks.at(-1) && peak.winRate >= picks.at(-1).winRate + 5) picks.push(peak);
     for (const p of picks) {
-      const k = sigOf(p);
+      const k = variantKey(p);
       if (!seenSig.has(k)) { seenSig.add(k); kept.push(p); }
     }
   }

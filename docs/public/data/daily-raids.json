@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15T00:13:31.789Z",
-  "source": "maintainer-sync",
-  "latestDate": "2026-12-15",
+  "updatedAt": "2026-12-18T00:16:30.678Z",
+  "source": "dayfile",
+  "latestDate": "2026-12-18",
   "days": {
+    "2026-12-18": {
+      "kanto": 18,
+      "johto": 189,
+      "hoenn": 284,
+      "sinnoh": 469,
+      "unova": 528,
+      "kalos": 663
+    },
+    "2026-12-17": {
+      "kanto": 52,
+      "johto": 190,
+      "hoenn": 293,
+      "sinnoh": 440,
+      "unova": 506,
+      "kalos": 694
+    },
+    "2026-12-16": {
+      "kanto": 11,
+      "johto": 166,
+      "hoenn": 269,
+      "sinnoh": 402,
+      "unova": 617,
+      "kalos": 666
+    },
     "2026-12-15": {
       "kanto": 41,
       "johto": 177,

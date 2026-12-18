@@ -1,16 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { getDailyBosses, parisDay } from './daily-raid-calendar.mjs';
 
 const regions = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos'];
 const indexPath = new URL('../docs/.vitepress/data/pokemon-index.json', import.meta.url);
 const archivePath = new URL('../docs/public/data/daily-raids.json', import.meta.url);
-const parisCalendar = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Europe/Paris',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit'
-});
 
 function parseJson(raw, label) {
   try {
@@ -113,11 +108,12 @@ function normalizeDays(days, pokedex, names, { allowOptional = [] } = {}) {
   }));
 }
 
-function main() {
+async function main() {
   const stringOptions = ['json', 'file', 'ids', 'date', 'source', ...regions];
   const { values } = parseArgs({
     options: {
       ...Object.fromEntries(stringOptions.map((key) => [key, { type: 'string' }])),
+      auto: { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       check: { type: 'boolean' }
     }
@@ -129,29 +125,42 @@ function main() {
   const list = input('ids');
   const byRegion = regions.map(input);
   const date = input('date');
-  if ([json, file, list, byRegion.some(Boolean)].filter(Boolean).length !== 1) {
-    throw new Error('Choose one input: --json / RAID_JSON, --file, --ids / RAID_IDS, or all six region options.');
+  if ([values.auto, json, file, list, byRegion.some(Boolean)].filter(Boolean).length !== 1) {
+    throw new Error('Choose one input: --auto, --json / RAID_JSON, --file, --ids / RAID_IDS, or all six region options.');
   }
-  if ((json || file) && date) {
-    throw new Error('Use --date or RAID_DATE with single-day input. JSON already contains dates.');
+  if ((values.auto || json || file) && date) {
+    throw new Error('Use --date or RAID_DATE with single-day input. Automatic and JSON inputs supply their own dates.');
   }
 
   const pokedex = parseJson(readFileSync(indexPath, 'utf8'), 'pokemon-index.json');
   const names = buildNameIndex(pokedex);
+  const current = parseJson(readFileSync(archivePath, 'utf8'), 'daily-raids.json');
+  const before = normalizeDays(current.days, pokedex, names, { allowOptional: ['kalos'] });
   let incoming;
-  if (json || file) {
+  if (values.auto) {
+    const today = parisDay();
+    if (before[today] && process.env.GITHUB_EVENT_NAME === 'schedule') {
+      console.log('Already published: ' + today + '. Skipping scheduled retry.');
+      return;
+    }
+    const bosses = await getDailyBosses(today, regions, pokedex);
+    if (today !== parisDay()) throw new Error('Paris date changed while fetching the calendar.');
+    if (before[today] && regions.some(key => before[today][key] !== bosses[key])) {
+      throw new Error('Conflicting records for ' + today + '. Use manual inputs to correct the archive.');
+    }
+    console.log('Verified ' + today + ': ' + regions.map(key => key + '=' + bosses[key]).join(' '));
+    incoming = { [today]: bosses };
+  } else if (json || file) {
     const payload = parseJson(file ? readFileSync(file, 'utf8') : json, file ? '--file' : 'Raid input');
     incoming = isRecord(payload) && Object.hasOwn(payload, 'days') ? payload.days : payload;
   } else {
     const bosses = list ? splitList(list, names) : byRegion;
     incoming = {
-      [date || parisCalendar.format()]: Object.fromEntries(regions.map((region, index) => [region, bosses[index]]))
+      [date || parisDay()]: Object.fromEntries(regions.map((region, index) => [region, bosses[index]]))
     };
   }
 
   const updates = normalizeDays(incoming, pokedex, names);
-  const current = parseJson(readFileSync(archivePath, 'utf8'), 'daily-raids.json');
-  const before = normalizeDays(current.days, pokedex, names, { allowOptional: ['kalos'] });
   const merged = { ...before, ...updates };
   const dates = Object.keys(merged).sort().reverse();
   const days = Object.fromEntries(dates.map((key) => [key, merged[key]]));
@@ -176,7 +185,7 @@ function main() {
   const archive = {
     schemaVersion: 1,
     updatedAt: new Date().toISOString(),
-    source: input('source') || 'maintainer-sync',
+    source: input('source') || (values.auto ? 'dayfile' : 'maintainer-sync'),
     latestDate,
     days
   };
@@ -191,7 +200,7 @@ function main() {
 }
 
 try {
-  main();
+  await main();
 } catch (error) {
   console.error(`Raid update failed: ${error.message}`);
   process.exitCode = 1;

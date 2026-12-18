@@ -83,7 +83,8 @@ export default defineConfig({
           {
             text: '优先养成',
             items: [
-              { text: '养成路线', link: '/guide/growth-route' }
+              { text: '养成路线', link: '/guide/growth-route' },
+              { text: '核心养成', link: '/guide/core-growth' }
               // 暂隐藏待校准栏目：异色推荐 / 口味优先 / 进阶优先 / 属性强度
               // { text: '异色推荐', link: '/guide/shiny-priority' },
               // { text: '口味优先', link: '/guide/taste-priority' },
@@ -155,7 +156,8 @@ export default defineConfig({
           {
             text: 'Priority & Tiers',
             items: [
-              { text: 'Growth Route', link: '/en/guide/growth-route' }
+              { text: 'Growth Route', link: '/en/guide/growth-route' },
+              { text: 'Core Training', link: '/en/guide/core-growth' }
               // Temporarily hidden pending calibration: Shiny Priority / Taste Priority / Rank Priority / Type Tier List
               // { text: 'Shiny Priority', link: '/en/guide/shiny-priority' },
               // { text: 'Taste Priority', link: '/en/guide/taste-priority' },

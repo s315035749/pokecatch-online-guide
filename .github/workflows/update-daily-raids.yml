@@ -1,10 +1,16 @@
 name: Update Daily Shiny Raids
 
 on:
+  # UTC: 00:17 in Paris in summer (22:17) or winter (23:17).
+  # Catch up if the calendar was late. Already published days skip fetching.
+  schedule:
+    - cron: '17 22,23 * * *'
+    - cron: '47 23 * * *'
+    - cron: '17 2 * * *'
   workflow_dispatch:
     inputs:
       raid_json:
-        description: "raid_today JSON or a date-to-raids JSON map"
+        description: "Leave all inputs blank for today in Paris, or provide raid_today JSON / a date map"
         type: string
       date:
         description: "Single-day date (YYYY-MM-DD). Defaults to today in Paris"
@@ -38,6 +44,7 @@ concurrency:
 jobs:
   update-data:
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     permissions:
       contents: write
     outputs:
@@ -65,7 +72,12 @@ jobs:
           RAID_SINNOH: ${{ inputs.sinnoh }}
           RAID_UNOVA: ${{ inputs.unova }}
           RAID_KALOS: ${{ inputs.kalos }}
-        run: node scripts/update-daily-raids.mjs
+        run: |
+          if [[ -z "$RAID_JSON$RAID_DATE$RAID_IDS$RAID_KANTO$RAID_JOHTO$RAID_HOENN$RAID_SINNOH$RAID_UNOVA$RAID_KALOS" ]]; then
+            node scripts/update-daily-raids.mjs --auto
+          else
+            node scripts/update-daily-raids.mjs
+          fi
 
       - name: Commit and push updated raid records
         id: commit

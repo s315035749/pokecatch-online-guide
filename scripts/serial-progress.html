@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>配队计算进度</title>
+<style>
+:root{--bg:#f2f5f8;--ink:#142e40;--text:#51667a;--line:#dce4ea;--paper:#fff;--blue:#135fbe;--green:#087258;--gold:#955006;--danger:#a72f29;--track:#e8eef4}
+*{box-sizing:border-box}body{margin:0;font:15px/1.55 'Segoe UI','Microsoft YaHei',sans-serif;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums}main{max-width:1200px;margin:auto;padding:22px 30px 36px}header,.flex,.line,summary{display:flex;align-items:center;justify-content:space-between;gap:12px}header{margin-bottom:18px;flex-wrap:wrap}h1,h2,p{margin:0}h1{font-size:26px;letter-spacing:-.5px;display:flex;gap:12px;align-items:center}h1 svg{color:var(--blue);width:32px;height:32px}h2{font-size:18px;letter-spacing:-.3px;font-weight:650}small,.note,footer,summary,.meta{font-size:13px;color:var(--text)}.meta{display:flex;gap:16px;align-items:center;flex-wrap:wrap}#live{font-weight:600}section{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:18px 22px;min-width:0}section.active{border-color:var(--blue);box-shadow:inset 0 3px 0 var(--blue)}.stats{display:grid;grid-template-columns:1.34fr .95fr 1fr 1fr;background:#12364e;color:#fff;border-radius:12px;overflow:hidden;padding:18px 0;margin-bottom:16px}.stats>div{padding:0 22px;min-width:0}.stats>div+div{border-left:1px solid #426076}.stats strong,.stats small{display:block}.stats small{color:#c2d6e6}.stats strong{font-size:23px;font-weight:640;line-height:1.55;overflow-wrap:anywhere}.stats strong span{font-size:15px;font-weight:500;color:#c4e6fd}.stats strong i{font-style:normal;font-size:18px}.stats .note{color:#d4e3ed}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}.order{font-weight:600;color:var(--text);font-size:15px;margin-right:10px}.active .order,.blue{color:var(--blue)}.gold{color:var(--gold)}.green{color:var(--green)}.red{color:var(--danger)}.muted{color:var(--text)}.state{font-size:13px;font-weight:650;white-space:nowrap}.total{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-top:12px}.total strong{font-size:23px;letter-spacing:-.4px}.total span{color:var(--text);font-size:15px;font-weight:500}.track{height:8px;background:var(--track);border-radius:4px;display:flex;overflow:hidden;margin:6px 0 12px}.track i{background:#7896af}.active .track i{background:var(--blue)}.track .held{background:repeating-linear-gradient(125deg,#e5a954 0 3px,#ffe3b8 3px 6px);margin-left:auto}.finished .track i{background:var(--green)}.line{font-size:15px;flex-wrap:wrap;gap:2px 10px;padding:5px 0}.line b{font-weight:600}.line small,.line .right{margin-left:auto;text-align:right}.line .right{font-weight:600}.line small{font-weight:400}.under{margin-top:8px;border-top:1px solid var(--line);padding-top:10px}summary{cursor:pointer;list-style:none;font-weight:600;margin:0 -2px;padding:8px 2px;min-height:38px}summary::-webkit-details-marker{display:none}summary::after{content:'';width:7px;height:7px;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(45deg);margin-right:5px}details[open]>summary::after{transform:rotate(225deg)}summary:hover{color:var(--blue)}summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}details{border-top:1px solid var(--line);margin-top:9px}details:last-child{margin-bottom:-6px}details>div{padding-bottom:7px}.pids{display:flex;align-items:center;gap:3px;max-width:178px;margin:8px 0 7px}.pids i{height:8px;background:#526f83;flex:1;border-radius:2px}.pids .on{background:#72dac3}.row{display:grid;grid-template-columns:minmax(125px,1fr) 1fr 1fr;gap:5px;padding:5px 0;font-size:13px;align-items:center}.row>b{font-weight:600}.row span{text-align:right}.row+.row{border-top:1px solid var(--line)}.row.now{color:var(--blue);font-weight:650}.blocklist{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;font-size:13px}.blocklist b{font-weight:600}.help{padding:10px 0 0}.help p{margin:5px 0}.warn{color:#813e00;background:#fff1d8;border-left:4px solid #c27915;padding:10px 14px;margin:0 0 15px;overflow-wrap:anywhere}footer{margin-top:16px}.gauge{font-weight:600}#issue:empty{display:none}.stats strong#rate{white-space:normal}.mainhead{flex-wrap:wrap;gap:4px 10px}#current{color:#f7fbff}.vis{height:1px;position:absolute;overflow:hidden;clip-path:inset(50%);width:1px}p{overflow-wrap:anywhere}.subhead{font-weight:600;margin:10px 0 4px}
+@media(max-width:970px){main{padding:18px 16px}.stats>div{padding:0 16px}.grid{gap:12px}section{padding:16px}.row{grid-template-columns:120px 1fr 1fr}.stats strong{font-size:20px}.line,.total span{font-size:13px}}
+@media(max-width:780px){main{max-width:640px;padding:18px 12px 26px}.grid{display:flex;flex-direction:column;gap:12px}.grid section{width:100%}.grid .active{order:-1}.stats{grid-template-columns:1fr 1fr;padding:0;margin-bottom:12px}.stats>div{padding:11px 14px}.stats>div:nth-child(3){border-left:none}.stats>div:nth-child(n+3){border-top:1px solid #426076}.stats strong{font-size:18px}header{gap:4px;margin-bottom:12px}h1{font-size:23px}h1 svg{width:27px;height:27px}.meta{gap:4px 14px}.row{grid-template-columns:minmax(112px,1fr) 1fr 1fr}.line{font-size:15px}.line small{display:block}.blocklist{gap:4px}.total strong{font-size:20px}}
+@media(max-width:365px){section{padding:13px}.stats>div{padding:10px}.row{grid-template-columns:110px 1fr 1fr;gap:2px}.line{font-size:13px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M2 8h19M2 16h27M2 24h15" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="27" cy="8" r="2" fill="currentColor"/><circle cx="23" cy="24" r="2" fill="currentColor"/></svg>配队计算进度</h1><div class="meta"><span id="live" role="status"></span><span id="stamp"></span></div></header>
+<div id="issue" role="alert" class="warn"></div>
+<div class="stats">
+<div><small id="stage"></small><strong id="current"></strong><div class="note" id="elapsed"></div></div>
+<div><small>计算进程</small><strong id="workers"></strong><div class="pids" id="pids" aria-hidden="true"></div></div>
+<div><small id="sample"></small><strong id="rate"></strong><div class="note" id="added"></div></div>
+<div><small id="scope"></small><strong id="eta"></strong><div class="note" id="remaining"></div></div>
+</div>
+<div class="grid" id="cards">
+<section id="history"></section><section id="capture"></section><section id="kyogre"></section><section id="rotation"></section>
+</div>
+<footer><div id="foot"></div><details id="explain"><summary>统计方式和更新时间</summary><div class="help"><p>看板按北京时间显示。每次保存完整结果后更新，每 30 秒核对一次调度器和已登记的计算进程。进程数表示存活数量，任务收尾时可能有空闲进程。</p><p>速度按最近 15 分钟内本阶段新增的结果计算。运行不足 15 分钟时，从本阶段开始计时。至少观察 30 秒才显示速度；满 90 秒且有 3 批新结果后，才按当前速度估算剩余时间。只估算当前可测部分。</p><p>每关有常规、核心偏好两个搜索分支。两路齐全后还要合并旧阵容并验收。斜纹表示受阻，暂时不能开战的关卡不计败局。等待中的项目显示此前保存的结果。</p><p>计算与网页发布分开。受阻项补齐并通过验收后，才能完整导出。</p></div></details></footer>
+</main>
+<script>
+'use strict';
+const boot=/*BOOT*/null;
+const $=id=>document.getElementById(id),num=n=>n.toLocaleString('zh-CN');
+const escape=s=>String(s).replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';');
+const fmt=new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZone:'Asia/Shanghai'});
+const names=['旧阵容复测','抓捕配队','原始盖欧卡','其余七只首领'];
+const phaseKeys=['history','capture','kyogre','rotation'];
+const roaming={243:'雷公',244:'炎帝',245:'水君',380:'拉帝亚斯',381:'拉帝欧斯',481:'艾姆利多',641:'龙卷云',642:'雷电云',73801:'超级拉帝亚斯',73811:'超级拉帝欧斯'};
+const text=(id,value)=>{$(id).textContent=value};
+const duration=seconds=>{const m=Math.floor(seconds/60),h=Math.floor(m/60);return h?h+' 小时 '+m%60+' 分':m?m+' 分 '+Math.floor(seconds%60)+' 秒':Math.max(0,Math.floor(seconds))+' 秒'};
+function estimate(t){if(!t)return '待测算';const m=Math.ceil(t/60);return m>=60?'约 '+Math.floor(m/60)+' 小时 '+(m%60?m%60+' 分':''):'约 '+m+' 分钟'}
+const ratio=(a,b,u='')=>`${num(a)} / ${num(b)} ${u}`;
+const line=(name,value,side='')=>`<div class="line"><span>${name}</span><span class="right">${value}${side?' <small>'+side+'</small>':''}</span></div>`;
+const details=(id,title,html,tone='')=>`<details id="${id}"><summary class="${tone}">${title}</summary><div>${html}</div></details>`;
+function total(label,a,b,unit,held=0){return `<div class="total"><strong>${num(a)} <span>/ ${num(b)} ${unit}</span></strong><span>${label} <b>${(100*a/b).toFixed(1)}%</b></span></div><div class="track" aria-hidden="true"><i style="width:${100*a/b}%"></i><span class="held" style="width:${100*held/b}%"></span></div>`}
+function blocks(items){return '<div class="blocklist">'+items.map(b=>{const [mode,id]=(b.key||b).split('-');return `<div>${mode==='shiny'?'异色':'普通'} · <b>${escape(roaming[id]||id)}</b>${b.count?' '+b.count+' 套':''}</div>`}).join('')+'</div>'}
+function card(s,i,html){
+  const el=$(phaseKeys[i]),state=s.states[i],active=state==='进行中';
+  const color=active?'blue':state==='已完成'?'green':state==='部分受阻'?'gold':state==='等待中'?'muted':'red';
+  const head=`<div class="flex mainhead"><h2><span class="order">${i+1}</span>${names[i]}</h2><span class="state ${color}">${state}</span></div>`;
+  if(el.raw===head+html)return;
+  const open=[...el.querySelectorAll('details[open]')].map(d=>d.id);
+  const focus=el.contains(document.activeElement)?document.activeElement.parentElement.id:null;
+  el.className=active?'active':state==='已完成'?'finished':'';
+  el.raw=head+html;el.innerHTML=el.raw;
+  open.forEach(id=>{if($(id))$(id).open=true});if(focus)$(focus)?.querySelector('summary')?.focus({preventScroll:true});
+}
+function trials(b){return b.trials.map((t,i)=>line(['增量探测','普通捕获 · 每套万场','精英 I · 每套百场'][i],t?(t.all?ratio(t.done/t.n,t.all/t.n,'套'):'无候选'):'待排期',t?.all?num(t.done)+' 场':'')).join('')+line('证据审核',b.audit?'已验收':b.evidence?'待审核':'等待结果')}
+function search(b){return line('普通捕获搜索',ratio(b.regular,2,'路'))+line('精英 I 搜索',ratio(b.elite,2,'路'))+line('专项搜索',ratio(b.special,12,'项'))}
+let last,connected=false,client;
+function render(s){
+  if(!s.states||s.problem){text('issue',s.problem||'暂时没有进度记录');return}
+  last=s;const h=s.hist,c=s.cap,b=s.bosses[0],m=s.metric,run=s.state==='running';
+  const state={computed:'计算已结束','computed-with-blocked-encounters':'计算结束，部分受阻',interrupted:'调度器已退出',failed:'计算失败'}[s.state];
+  text('live',run?(connected?'已连接':'正在连接'):state);$('live').className=run?'green':'gold';
+  text('stamp','最近保存 '+fmt.format(s.updated));text('issue',s.error||c.warnings.join('；')||(s.state==='interrupted'?'调度器已退出。以下为最后保存的进度。':''));
+  text('stage',run&&s.index>=0?`正在计算 · 第 ${s.index+1} 项，共 4 项`:'四项串行计算');
+  text('current',run?s.step||'阶段切换中':state);text('elapsed','本轮用时 '+duration((s.now-s.run)/1000));
+  $('workers').innerHTML=s.workers+` <span>/ ${s.capacity} 个存活</span>`;
+  $('pids').innerHTML=Array.from({length:s.capacity},(_,j)=>'<i class="'+(j<s.workers?'on':'')+'"></i>').join('');
+  text('sample',m?'近 '+duration(m.seconds)+' 平均速度':'当前速度');
+  $('rate').innerHTML=m?.rate?`${m.rate.toFixed(2)} <span>${m.unit}</span>`:run?'待测算':'已停止';
+  text('added',m?'本段新增 '+num(m.added)+' '+m.kind:run?s.scope||'正在整理结果':'已保留进度');
+  text('scope',(s.scope||'当前步骤')+'预计剩余');text('eta',run?estimate(m?.eta):'已停止');
+  text('remaining',m?'还剩 '+num(m.left)+' '+m.kind:run?'等待进度更新':'以已保存结果为准');
+  card(s,0,total('已复测',h.done,h.all,'套',h.held)+h.groups.map((g,i)=>line(i?'异色':'普通',ratio(g.tested,g.all,'套'),'达标 '+num(g.qualified))).join('')+
+    `<div class="flex under note"><span>已核对 ${ratio(h.completed,130,'关')}</span><span>共 ${num(h.battles)} 场</span></div>`+
+    (h.held?details('held-history',`离线模拟未找到游走地点 · ${h.blocked.length} 关 ${h.held} 套待测`,blocks(h.blocked),'gold'):''));
+  card(s,1,total('已保存',c.done,c.all,'分支',2*c.blocked.length)+c.groups.map((g,i)=>line(['普通','异色','异色团体战'][i],ratio(g.done,g.all),`常规 ${g.regular} · 核心偏好 ${g.preferred}`)).join('')+
+    `<div class="line under note"><span>双路齐全 ${c.pairs} / 138 关</span><span>合并验收 ${c.verified===null?'待开始':ratio(c.verified,138,'关')}</span></div>`+
+    `<div class="note">复用 ${c.old} 条，本轮新增 ${c.done-c.old} 条，可测 ${c.all-2*c.blocked.length} 条。</div>`+
+    details('raids','8 只异色团体战的分支进度','<div class="blocklist">'+c.rows.map(r=>`<div>${r.name} <b class="${r.stop?'gold':''}">${r.stop?'受阻':r.hits+'/2'}</b></div>`).join('')+'</div>')+
+    (c.blocked.length?details('held-capture',`离线模拟未找到游走地点 · ${c.blocked.length} 关受阻`,blocks(c.blocked),'gold'):''));
+  card(s,2,total('搜索与专项',b.regular+b.elite+b.special,16,'项')+
+    (b.prior?line('历史复测',ratio(b.prior.candidates,208,'套'),'达标 '+num(b.prior.qualified)):'')+search(b)+'<div class="under">'+trials(b)+'</div>');
+  const active=s.bosses.slice(1).find(v=>v.id===s.current&&!s.doneIds.includes(v.id));
+  card(s,3,total('已验收',s.doneIds.length,7,'只')+'<div class="row muted"><b>轮换顺序</b><span>搜索 / 专项</span><span>状态</span></div>'+s.bosses.slice(1).map(v=>{
+    const now=v===active&&run;
+    return `<div class="row ${now?'now':''}"><b>${v.name}</b><span>${v.regular+v.elite}/4 · ${v.special}/12</span><span>${s.doneIds.includes(v.id)?'已验收':now?s.scope||'进行中':v===active?'已停止':'等待中'}</span></div>`
+  }).join('')+(active?'<div class="under"><b>'+active.name+'</b>'+trials(active)+'</div>':''));
+  text('foot',`调度器 ${s.pid} · ${fmt.format(s.now)} 核对 · ${c.blocked.length||h.held?'受阻项待补测，暂不能完整导出。':'仅显示计算进度。'}`);
+  if(!run)client?.close();
+}
+if(boot){
+  render(boot);
+  if(!boot.offline&&boot.state==='running'){
+    client=new EventSource('/events');
+    client.onopen=()=>{connected=true};
+    client.onmessage=e=>render(JSON.parse(e.data));
+    client.onerror=()=>{connected=false;if(last?.state==='running'){text('live','连接中断');$('live').className='gold';text('issue','正在重新连接。以下为上次核对的进度。')}};
+  }
+}else text('issue','请从本机监控服务打开看板。');
+</script>
+</body>
+</html>

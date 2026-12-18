@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import meta from '../../data/meta.json';
 import pokemonIndex from '../../data/pokemon-index.json';
 import { useLocale } from '../utils/i18n';
+import { createRaidSync } from '../utils/dailyRaids.mjs';
 import { openQuickDex } from '../utils/quickDex';
 
 const regions = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos'] as const;
@@ -51,48 +52,28 @@ function dexLabel(region: Region, id: number) {
   });
 }
 
-const parisCalendar = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit'
+const sync = createRaidSync({
+  archiveUrl: import.meta.env.BASE_URL + 'data/daily-raids.json',
+  regions, pokedex,
+  onDate(date: string) { parisToday.value = date; },
+  onRecords(data: RaidArchive | null) {
+    archive.value = data;
+    loadFailed.value = !data;
+  }
 });
 let timer: number;
-let request: AbortController | undefined;
-async function loadRaidArchive() {
-  request?.abort();
-  const controller = new AbortController();
-  request = controller;
-  try {
-    const response = await fetch(`${import.meta.env.BASE_URL}data/daily-raids.json`, {
-      cache: 'no-cache', signal: controller.signal
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data: RaidArchive = await response.json();
-    if (controller.signal.aborted) return;
-    if (data.schemaVersion !== 1 || !data.days) throw new Error('Invalid raid archive');
-    archive.value = data;
-    loadFailed.value = false;
-  } catch {
-    if (!controller.signal.aborted) loadFailed.value = true;
-  }
-}
-function checkDate() {
-  const date = parisCalendar.format(Date.now());
-  if (date !== parisToday.value) {
-    parisToday.value = date;
-    void loadRaidArchive();
-  }
-}
 function refreshWhenVisible() {
-  if (document.visibilityState === 'visible') checkDate();
+  if (document.visibilityState === 'visible') void sync.check();
 }
 onMounted(() => {
-  checkDate();
-  timer = window.setInterval(checkDate, 1000);
+  refreshWhenVisible();
+  timer = window.setInterval(refreshWhenVisible, 1000);
   document.addEventListener('visibilitychange', refreshWhenVisible);
 });
 onUnmounted(() => {
   window.clearInterval(timer);
   document.removeEventListener('visibilitychange', refreshWhenVisible);
-  request?.abort();
+  sync.cancel();
 });
 </script>
 
@@ -110,11 +91,11 @@ onUnmounted(() => {
         {{ t('历史记录', 'History') }}<span class="vpi-chevron-down" aria-hidden="true" />
       </button>
     </div>
-    <p v-if="loadFailed" role="status">{{ t('团体战记录加载失败。请刷新页面重试。', 'Could not load raid records. Refresh the page to try again.') }}</p>
+    <p v-if="loadFailed" role="status">{{ t('暂时无法加载团体战记录，1 分钟后自动重试。', 'Could not load raid records. Retrying in 1 minute.') }}</p>
     <p v-else-if="!archive" class="loading" role="status">{{ t('正在加载首领…', 'Loading bosses…') }}</p>
     <template v-if="mainDay">
       <p v-if="recordDate !== parisToday && recordDate" role="status">
-        {{ tf('今日记录尚未同步，以下为 {date} 的首领。', 'Today’s raids are pending. Showing bosses for {date}.', { date: recordDate }) }}
+        {{ tf('今日名单暂未更新，1 分钟后自动重试。以下是 {date} 的首领。', 'Today’s raids are pending. Retrying in 1 minute. Showing bosses for {date}.', { date: recordDate }) }}
       </p>
       <div class="raid-bosses" :style="{ '--meadow': meadow }">
         <button v-for="{ key, id } in activeRegions(mainDay)" :key="key" type="button" class="raid-boss"
@@ -133,7 +114,6 @@ onUnmounted(() => {
         </button>
       </div>
     </template>
-    <p v-else-if="archive">{{ t('暂无记录。同步后会显示六区首领。', 'Regional bosses will appear after the next sync.') }}</p>
     <div v-if="archive && historyOpen" id="daily-raids-history">
       <div v-for="date in visibleDates" :key="date" class="history-row">
         <div class="history-date">

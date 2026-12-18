@@ -1,8 +1,8 @@
 ---
 aside: false
-description: Recommended teams, minimum first-clear builds, and win rates for 67 Legendary Bosses, 6 regional leagues, and 8 Legendary Mega Raids. Includes Elite I–V builds for 60 bosses.
+description: Teams and training costs for 67 Legendary bosses, 6 regional leagues and 8 Legendary Mega Raids. Normal Capture targets an 80% win rate. Elite I–V prioritize low-cost first clears.
 ---
 
-# Elite Challenges
+# Elite Challenges v1.0.0
 
 <LegendaryChallengesView />

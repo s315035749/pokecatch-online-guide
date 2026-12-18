@@ -248,6 +248,12 @@ export function useDomainI18n() {
       .replace(/裸\s*R0/g, 'Bare R0')
       .replace(/闪\+满口味\s*/g, 'Shiny+Taste ')
       .replace(/闪\+(\d+)%/g, 'Shiny +$1%')
+      .replace(/共\s*(\d+)\s*阶\s*\/\s*(\d+)\s*颗宝石\((?:含传说(\d+)阶|0传说阶)\)/g,
+        (_, ranks: string, gems: string, legendary?: string) => {
+          const total = ranks + (ranks === '1' ? ' rank' : ' ranks');
+          const materials = gems + (gems === '1' ? ' gem' : ' gems');
+          return total + ' / ' + materials + ' (' + (legendary ?? '0') + ' Legendary ' + (legendary === '1' ? 'rank' : 'ranks') + ')';
+        })
       .replace(/共\s*(\d+)\s*阶宝石\(0传说阶\)/g, '$1 Gems (0 Leg)')
       .replace(/共\s*(\d+)\s*阶宝石\(含传说(\d+)\)/g, '$1 Gems ($2 Leg)')
       .replace(/(\d+)\s*宝石/g, '$1 Gems')

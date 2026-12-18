@@ -7,6 +7,7 @@
 :where([data-atlas='guide/underground'], #VPSidebarNav a[href$='/guide/underground']) { --entry: 4; }
 :where([data-atlas='guide/candy-factory'], #VPSidebarNav a[href$='/guide/candy-factory']) { --entry: 5; }
 :where([data-atlas='guide/world-boss'], #VPSidebarNav a[href$='/guide/world-boss']) { --entry: 6; }
+[data-atlas='guide/core-growth'] .vp-doc h1::after { --entry: 7; }
 :where([data-atlas='guide/growth-route'], #VPSidebarNav a[href$='/guide/growth-route']) { --entry: 7; }
 :where([data-atlas='reference/pokedex'], #VPSidebarNav a[href$='/reference/pokedex']) { --entry: 8; }
 :where([data-atlas='reference/honey-tree'], #VPSidebarNav a[href$='/reference/honey-tree']) { --entry: 9; }
@@ -20,6 +21,7 @@
   --trim: #ff916f;
   --night-ink: #ffa183;
 }
+[data-atlas='guide/core-growth'] .VPDoc,
 [data-atlas='guide/growth-route'] .VPDoc,
 #VPSidebarNav .level-0:has(a[href$='/guide/growth-route']) {
   --ink: #086353;
@@ -86,6 +88,11 @@
   background-repeat: no-repeat;
   background-position: 0 calc(var(--entry, 0) * 100% / 12);
   image-rendering: pixelated;
+}
+/* Core Training shares the growth landscape, but has its own emblem. */
+#VPSidebarNav .level-1 a.link[href$='/guide/core-growth']::before,
+[data-atlas='guide/core-growth'] .vp-doc h1::before {
+  background: url('./core-growth.svg') center / contain no-repeat;
 }
 #VPSidebarNav .level-1 > .item > a.link .text { font-weight: 600 !important; overflow-wrap: anywhere; }
 #VPSidebarNav .level-1 a.link:hover { background: var(--tint); }

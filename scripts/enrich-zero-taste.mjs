@@ -1,12 +1,6 @@
 /**
- * 22 核增量补齐「全队 0 口味（无宝可方块）」与「0 阶（R0）」实测变体脚本
- *
- * 在现有 265 档 1,902 套差异化 squads 基础上，针对每套阵容快速探测：
- * 1. 全队 0 异色 + 0 口味阶梯（R0..R5）：寻找「0闪·0味最低首通」与「0闪·0味 ≥80% 稳过」；
- * 2. 若 0 闪 + 0 口味无解或未达 80% 稳过，再探「非传说闪 + 0 口味阶梯（R0..R5）」；
- * 3. 若已有含口味的 R0 变体不达 80% 或尚未探测「0 阶纯靠闪+口味」路径，顺手补探「0 阶满口味（0闪/含闪）」；
- * 4. 所有新增变体均经与 prune-worker.mjs 完全一致的 100 局固定种子终验（trialSeed(foeId, elite, 1, i)）；
- * 5. 为全部变体与阵容补齐 isZeroTaste / isZeroRank / hasZeroTaste / hasZeroRank 字段，并同步更新全局帕累托 top10。
+ * 在已有阵容上探测 0 异色、0 进阶、0 口味及其两两组合，另保留 0 口味稳过路径。
+ * 新配置均用固定种子终验 100 局。分组与全局帕累托榜分别计算。
  */
 
 import fs from 'node:fs';
@@ -14,21 +8,107 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
-import { createEngine } from '../../sim/core/engine.mjs';
-import { getGlobalLegendBossSpecs } from '../../sim/core/pools.mjs';
-import { ELITE_RULE, FINAL_EVAL_RUNS, MAX_VARIANTS_PER_SQUAD, tasteSteps } from './elite-frontier.mjs';
-import { validateElites } from './validate-legend-challenges.mjs';
+import { createEngine, prepareZoneTrial, zoneStepOutcome } from '../../sim/core/engine.mjs';
+import { canUseLegendLineup, getChallengeLegendPool } from './legend-lineup-rules.mjs';
+import { challengePool, getGlobalLegendBossSpecs } from '../../sim/core/pools.mjs';
+import { AXIS_DEFS, actualGemUnitOf, baseRarityTierOf, evalTeamCostV2, formatTeamCostSummaryV2, jointPeelBuilds } from './elite-cost-model.mjs';
+import { MAX_SHINY_DEX_STEP, buildShinyDexReqs, createShinyDexApplier, normalizeBuildsShiny, shinyDexRegionOf, toMonBuildRecords } from './shiny-dex-helper.mjs';
+import { QUOTA_KEYS, matchesQuota, quotaGroups, quotaKeyFor, searchQuotaKeys } from '../shared/challenge-quotas.mjs';
+import { ELITE_RULE, FINAL_EVAL_RUNS, tasteSteps } from './elite-frontier.mjs';
+import { buildVerifiedSquad, selectVerifiedFrontier } from './verified-frontier.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SITE_DIR = path.resolve(__dirname, '..');
 const DATA_PATH = path.join(SITE_DIR, 'docs', '.vitepress', 'data', 'legend-challenges.json');
 const POKEDEX_PATH = path.join(SITE_DIR, 'docs', '.vitepress', 'data', 'pokedex-full.json');
 
-const GEM_COST_BY_TIER = [100, 170, 340, 1000, 1000];
-const signature = (ids, builds) => `${ids.join(',')}|${builds.map((b) => `${+Boolean(b.s)}:${b.t}:${b.r}`).join(',')}`;
+const signature = (ids, builds) => `${ids.join(',')}|${builds.map((b) => `${+Boolean(b.s)}:${b.s ? b.sd : 0}:${b.t}:${b.r}`).join(',')}`;
 const trialSeed = (foeId, elite, phase, trial) => (foeId * 5 + elite) * 1024 + phase * 256 + trial + 12000000;
 
-if (isMainThread) {
+const compareCost = (a, b) => a.costScore - b.costScore || b.winRate - a.winRate || a.avgKo - b.avgKo;
+const quotaAxes = QUOTA_KEYS.map((key) => {
+  const axis = AXIS_DEFS.find((a) => quotaKeyFor({
+    zeroShiny: !a.allowShiny, zeroRank: !a.allowRank, zeroTaste: !a.allowTaste
+  }) === key);
+  const parents = QUOTA_KEYS.slice(0, 3).filter((k) => k !== key && matchesQuota(k, { axisCode: axis.code }));
+  return { key, axis, parents };
+});
+
+// 两个增量脚本共用：先搜单项，再从两个单项分别去掉另一项，按实际配置去重。
+export function searchQuotaVariants({ ids, metas, elite, mode = 'legend', chroma = false, maxTaste, entries, probe, verify }) {
+  const searchKeys = searchQuotaKeys({ elite, mode, chroma });
+  const known = new Map(entries.map((e) => [signature(ids, e.monBuilds), e]));
+  const check = (builds) => {
+    const sig = signature(ids, builds);
+    if (!known.has(sig)) {
+      const result = verify(builds);
+      known.set(sig, result?.winRate >= 2 ? result : null);
+    }
+    return known.get(sig);
+  };
+  if (searchKeys.includes('zeroRank')) {
+    const raw = metas.map(() => ({ s: false, sd: 0, t: 0, r: 0 }));
+    if (probe(raw)) check(raw);
+  }
+  for (const { key, axis, parents } of quotaAxes) {
+    if (!searchKeys.includes(key)) continue;
+    const valid = [...known.values()].filter(Boolean).sort(compareCost);
+    const current = valid.find((v) => matchesQuota(key, v));
+    const seeds = new Map();
+    const addSeed = (source) => {
+      const builds = normalizeBuildsShiny(metas, source.map((b) => ({
+        s: axis.allowShiny && Boolean(b.s), sd: axis.allowShiny ? b.sd : 0,
+        t: axis.allowTaste ? b.t : 0, r: axis.allowRank ? b.r : 0
+      })));
+      seeds.set(signature(ids, builds), builds);
+    };
+    for (const parent of parents.length ? parents : [null]) {
+      const sources = parent ? valid.filter((v) => matchesQuota(parent, v)) : valid;
+      if (!sources.length) continue;
+      addSeed(sources[0].monBuilds);
+      addSeed(sources.reduce((best, v) => v.winRate > best.winRate ? v : best).monBuilds);
+    }
+    // 单项没有通过的种子时，双项仍从自身允许的最高配置独立探测。
+    addSeed(metas.map((m) => ({ s: !m.isLegend, sd: MAX_SHINY_DEX_STEP, t: maxTaste, r: 5 })));
+    let bestCost = current?.costScore ?? Infinity;
+    for (const [sig, builds] of seeds) {
+      if (known.has(sig) || !probe(builds)) continue;
+      const peeled = jointPeelBuilds(metas, builds, probe, { ...axis, eliteCap: elite, maxSteps: 12 });
+      if (evalTeamCostV2(metas, peeled) > bestCost) continue;
+      const hit = check(peeled) || (evalTeamCostV2(metas, builds) <= bestCost && check(builds));
+      if (hit) bestCost = Math.min(bestCost, hit.costScore);
+    }
+  }
+}
+
+// 补搜结束后再合并旧榜与各队的全部终验配置，避免提前裁剪，也不改变探测种子。
+export function selectEnrichedRecommendations(squads, previousTop10) {
+  const pool = new Map(previousTop10.map(entry => [signature(entry.ids, entry.monBuilds), entry]));
+  for (const { ids, namesZh, isZeroLegend, variants } of squads) {
+    for (const { variantIdx, isZeroShiny, isZeroTaste, isZeroRank, ...entry } of variants) {
+      const key = signature(ids, entry.monBuilds);
+      if (!pool.has(key)) pool.set(key, { ids, namesZh, isZeroLegend, ...entry });
+    }
+  }
+  const byOrder = new Map();
+  for (const entry of pool.values()) {
+    const order = entry.ids.join(',');
+    if (!byOrder.has(order)) byOrder.set(order, []);
+    byOrder.get(order).push(entry);
+  }
+  const { top10, priority } = selectVerifiedFrontier([...pool.values()]);
+  const updated = squads.map(sq => {
+    const entries = byOrder.get(sq.ids.join(','));
+    const selected = buildVerifiedSquad('legend', sq.compKey, entries, priority);
+    return { ...sq, ...selected, rank: sq.rank };
+  });
+  return { top10, squads: updated };
+}
+
+// 被异色优化 Worker 导入时，不启动本脚本的调度器或注册第二个消息处理器。
+const isEntry = process.argv[1] && path.relative(process.argv[1], fileURLToPath(import.meta.url)) === '';
+if (isEntry && isMainThread) {
+  const { validateElites } = await import('./validate-legend-challenges.mjs');
   const t0 = Date.now();
   const data = JSON.parse(fs.readFileSync(DATA_PATH, 'utf8'));
   const eng = await createEngine({ autoUpdate: false });
@@ -60,7 +140,7 @@ if (isMainThread) {
 
   tasks.sort((a, b) => b.elite - a.elite);
   const numWorkers = Math.min(22, Math.max(4, os.cpus().length - 2), tasks.length);
-  console.log(`启动 ${numWorkers} 核增量补齐 ${tasks.length} 档「0 口味 / 0 阶」三维度实测变体（100 局固定种子）${sampleIds ? ' [抽样演练]' : ''}...`);
+  console.log(`启动 ${numWorkers} 核增量补齐 ${tasks.length} 档六组实测变体（100 局固定种子）${sampleIds ? ' [抽样演练]' : ''}...`);
 
   const workers = [];
   const queue = [];
@@ -112,12 +192,9 @@ if (isMainThread) {
         addedVariantsTotal += res.addedCount;
         done++;
         if (sampleIds || done === 1 || done % 15 === 0 || done === tasks.length) {
-          const sqs = res.bucket.squads || [];
-          const nt = sqs.filter((s) => s.hasZeroTaste).length;
-          const ns = sqs.filter((s) => s.hasZeroShiny).length;
-          const nr = sqs.filter((s) => s.hasZeroRank).length;
+          const counts = QUOTA_KEYS.map((key) => `${key}:${res.bucket.quotaGroups[key].length}`).join(' ');
           console.log(
-            `  进度 ${done}/${tasks.length} · ${item.boss.nameZh} E${item.elite} => +${res.addedCount}变体 | 0闪:${ns}/${sqs.length} 0味:${nt}/${sqs.length} 0阶:${nr}/${sqs.length} [${((Date.now() - t0) / 1000).toFixed(1)}s]`
+            `  进度 ${done}/${tasks.length} · ${item.boss.nameZh} E${item.elite} => +${res.addedCount}变体 | ${counts} [${((Date.now() - t0) / 1000).toFixed(1)}s]`
           );
         }
       })
@@ -138,8 +215,8 @@ if (isMainThread) {
 
   fs.writeFileSync(DATA_PATH, JSON.stringify(data), 'utf8');
   const kb = (fs.statSync(DATA_PATH).size / 1024).toFixed(1);
-  console.log(`\n✓ 已回写三维度增强配置 ${DATA_PATH} (${kb} KB，新增 ${addedVariantsTotal} 个 100 局实测变体，总耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s)`);
-} else {
+  console.log(`\n✓ 已回写六组配置 ${DATA_PATH} (${kb} KB，新增 ${addedVariantsTotal} 个 100 局实测变体，总耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s)`);
+} else if (isEntry) {
   const pokedexTasteMap = new Map();
   {
     const pd = JSON.parse(fs.readFileSync(POKEDEX_PATH, 'utf8'));
@@ -206,51 +283,11 @@ if (isMainThread) {
     }
     const dump = mainOff === 'atk' ? 'spa' : 'atk';
     const flavorZh = mainOff === 'atk' ? '辣' : '涩';
-    const tierIdx = g.Game.tierIndex?.(g.Game.candyFamily?.(id) ?? id) ?? (isLegend ? 3 : 2);
-    const gemCost = isLegend ? 1000 : GEM_COST_BY_TIER[Math.min(4, Math.max(0, tierIdx))] || 340;
-    return { isLegend, mainOff, dump, flavorZh, gemCost };
+    const gemCost = actualGemUnitOf(g, id);
+    return { id, isLegend, isMega: g.FORMS.isMega(id), mainOff, dump, flavorZh, gemCost,
+      actualGemCost: gemCost, baseRarityTier: baseRarityTierOf(g, id), sreg: shinyDexRegionOf(g, id) };
   }
-
-  function monUnitCost(meta, b) {
-    return b.r * meta.gemCost * 10 + (b.s ? 1200 : 0) + (b.t <= 0 ? 0 : 20 + (b.t - 1) * 6);
-  }
-  function teamTotalCost(metas, builds) {
-    let sum = 0;
-    for (let i = 0; i < builds.length; i++) sum += monUnitCost(metas[i], builds[i]);
-    return sum;
-  }
-  function formatPct(pct) {
-    return Number.isInteger(pct) ? `${pct}%` : `${pct.toFixed(1)}%`;
-  }
-  function formatMonBuildLabel(meta, b) {
-    if (!b.s && b.t === 0 && b.r === 0) return '裸R0';
-    const parts = [];
-    if (b.s) parts.push('闪');
-    if (b.t > 0) parts.push(`${meta.flavorZh}+${formatPct(TASTE_STEPS[Math.min(MAX_TASTE_IDX, b.t)].pct)}`);
-    if (b.r > 0) parts.push(`R${b.r}`);
-    else if (parts.length > 0) parts.push('R0');
-    return parts.join('·');
-  }
-  function formatTeamCostSummary(metas, builds) {
-    let shinies = 0, openedTastes = 0, totalBlocs = 0, totalRanks = 0, legRanks = 0, naked = 0;
-    for (let i = 0; i < builds.length; i++) {
-      const b = builds[i], m = metas[i];
-      if (!b.s && b.t === 0 && b.r === 0) naked++;
-      if (b.s) shinies++;
-      if (b.t > 0) { openedTastes++; totalBlocs += Math.max(0, b.t - 1); }
-      if (b.r > 0) { totalRanks += b.r; if (m.isLegend) legRanks += b.r; }
-    }
-    if (naked === builds.length) return '全员裸面板 R0';
-    const segs = [];
-    if (totalRanks > 0) segs.push(legRanks > 0 ? `共 ${totalRanks} 阶宝石(含传说${legRanks})` : `共 ${totalRanks} 阶宝石(0传说阶)`);
-    else segs.push('0 宝石');
-    segs.push(shinies > 0 ? `${shinies} 闪` : '0 闪');
-    if (openedTastes === 0) segs.push('0 口味');
-    else if (totalBlocs === 0) segs.push(`${openedTastes} 天然味(0颗)`);
-    else segs.push(`${openedTastes} 口味(共${totalBlocs}颗)`);
-    if (naked > 0) segs.push(`${naked} 裸R0`);
-    return segs.join(' · ');
-  }
+  const applyShinyDex = createShinyDexApplier(g);
   function deriveTierMeta(builds) {
     const maxR = Math.max(...builds.map((b) => b.r || 0));
     if (maxR > 0) return { idx: 2 + maxR, key: `shiny_R${maxR}`, label: `R${maxR}` };
@@ -264,6 +301,7 @@ if (isMainThread) {
     return { h: meta.dump, up: { [meta.mainOff]: step.n }, sw: {}, n: Math.max(0, step.k) };
   }
   function applyTeamToState(ids, metas, builds, region, zoneId) {
+    applyShinyDex(metas, builds);
     const G = g.Game, S = G.S;
     S.mons = [];
     S.team = [];
@@ -284,16 +322,9 @@ if (isMainThread) {
     S.zoneTeams[zoneId] = [...S.team];
   }
   function runFastSingleBattle(zone, foeId, elite, teamLen) {
-    const G = g.Game, Adv = g.Adventure, adv = Adv.state;
-    adv.event = null; adv.tower = null; adv.league = null;
-    adv.zone = { id: zone.id, foe: foeId, level: g.CONFIG.MAX_LEVEL, back: 0, elite };
-    adv.nodes = [{
-      name: zone.zone, bg: zone.bg, fallback: zone.fallback, scene: zone.scene, sky: zone.sky, habitat: zone.habitat, ch: 0,
-      ...('weather' in zone ? { weather: zone.weather } : {}),
-      type: 'static', id: foeId, level: g.CONFIG.MAX_LEVEL, zone: zone.id, elite, text: 'boss'
-    }];
-    adv.node = 0; adv.battle = null; adv.pending = null;
-    G.healTeam();
+    const { Game: G, Adventure: Adv } = g;
+    prepareZoneTrial(g, zone, foeId, { elite });
+    const adv = Adv.state;
     let cleared = false, totalTurns = 0, lastMeter = null;
     for (let steps = 0; steps < 4000; steps++) {
       if (adv.pending) { adv.pending = null; adv.node++; continue; }
@@ -303,13 +334,10 @@ if (isMainThread) {
       const afterTurn = Adv.state.battle?.turn || 0;
       if (afterTurn > prevTurn) totalTurns += afterTurn - prevTurn;
       else if (hadBattle && !Adv.state.battle && evs.some((e) => e.type === 'attack' || e.type === 'victory' || e.type === 'defeat')) totalTurns += 1;
-      let finished = false;
-      for (const ev of evs) {
-        if (ev.type === 'meter') lastMeter = ev;
-        if (ev.type === 'zoneDone' || ev.type === 'eliteDone' || ev.type === 'eliteWin' || ev.type === 'zoneLoop') { cleared = true; finished = true; break; }
-        if (ev.type === 'defeat' || ev.type === 'noTeam' || ev.type === 'fled' || (ev.type === 'meter' && ev.won === false)) { cleared = false; finished = true; break; }
-      }
-      if (finished) break;
+      for (const ev of evs) if (ev.type === 'meter') lastMeter = ev;
+      const outcome = zoneStepOutcome(evs);
+      if (outcome) cleared = outcome.cleared;
+      if (outcome || !adv.zone) break;
     }
     let ko = 0, bossHp = 0;
     if (lastMeter?.rows?.length) {
@@ -325,10 +353,10 @@ if (isMainThread) {
   function evalPassFast(zone, spec, elite, ids, metas, builds, runs, minWins) {
     const key = `${signature(ids, builds)}|${runs}:${minWins}`;
     if (probeCache.has(key)) return probeCache.get(key);
-    applyTeamToState(ids, metas, builds, spec.region, zone.id);
     const maxLosses = runs - minWins;
     let wins = 0, losses = 0;
     for (let i = 0; i < runs; i++) {
+      applyTeamToState(ids, metas, builds, spec.region, zone.id);
       eng.setSeed(trialSeed(spec.foeId, elite, 0, i));
       const r = runFastSingleBattle(zone, spec.foeId, elite, ids.length);
       if (r.cleared) { if (++wins >= minWins) break; }
@@ -339,9 +367,9 @@ if (isMainThread) {
   }
 
   function evalFullFast(zone, spec, elite, ids, metas, builds) {
-    applyTeamToState(ids, metas, builds, spec.region, zone.id);
     let wins = 0, totalTurns = 0, totalKo = 0, bossHp = 0;
     for (let i = 0; i < FINAL_EVAL_RUNS; i++) {
+      applyTeamToState(ids, metas, builds, spec.region, zone.id);
       eng.setSeed(trialSeed(spec.foeId, elite, 1, i));
       const r = runFastSingleBattle(zone, spec.foeId, elite, ids.length);
       if (r.cleared) wins++;
@@ -396,33 +424,8 @@ if (isMainThread) {
     return builds;
   }
 
-  function buildFrontier(list) {
-    const sorted = list
-      .filter((v) => v.winRate > 0)
-      .sort((a, b) => a.costScore - b.costScore || b.winRate - a.winRate || a.avgKo - b.avgKo || a.avgTurns - b.avgTurns);
-    const out = [];
-    for (const item of sorted) {
-      if (item.winRate > (out.at(-1)?.winRate ?? 0)) out.push(item);
-    }
-    return out;
-  }
-
-  function sampleFrontier(frontier, maxCount) {
-    if (frontier.length <= maxCount) return frontier;
-    const pickIdx = new Set([0, frontier.length - 1]);
-    const steadyIdx = frontier.findIndex((x) => x.winRate >= 80);
-    if (steadyIdx > 0 && steadyIdx < frontier.length - 1) pickIdx.add(steadyIdx);
-    for (let step = 1; pickIdx.size < maxCount && step < maxCount; step++) {
-      pickIdx.add(Math.round((step * (frontier.length - 1)) / (maxCount - 1)));
-    }
-    return [...pickIdx].sort((a, b) => a - b).slice(0, maxCount).map((i) => frontier[i]);
-  }
-
   function toVariant(ids, metas, builds, vr) {
-    const monBuilds = builds.map((b, i) => {
-      const step = TASTE_STEPS[Math.min(MAX_TASTE_IDX, b.t)];
-      return { s: b.s ? 1 : 0, t: b.t, k: step.k, pct: step.pct, r: b.r, lbl: formatMonBuildLabel(metas[i], b) };
-    });
+    const monBuilds = toMonBuildRecords(metas, builds, TASTE_STEPS);
     const tierMeta = deriveTierMeta(builds);
     return {
       variantIdx: 1,
@@ -433,8 +436,9 @@ if (isMainThread) {
       avgKo: vr.avgKo,
       avgTurns: vr.avgTurns,
       bossHp: vr.bossHp || 0,
-      costScore: teamTotalCost(metas, builds),
-      costSummary: formatTeamCostSummary(metas, builds),
+      costScore: evalTeamCostV2(metas, builds),
+      ...formatTeamCostSummaryV2(metas, builds, { includeRankMaterials: true }),
+      shinyDexReqs: buildShinyDexReqs(metas, builds),
       isZeroShiny: monBuilds.every((b) => b.s === 0),
       isZeroTaste: monBuilds.every((b) => b.t === 0),
       isZeroRank: monBuilds.every((b) => b.r === 0),
@@ -448,7 +452,13 @@ if (isMainThread) {
   async function enrichBucket(task) {
     const { spec, elite, bucket } = task;
     probeCache.clear();
-    const zone = g.LegendZones.ZONES.find((z) => z.id === spec.zoneId);
+    const zone = g.LegendZones.get(spec.zoneId);
+    const available = new Set(getChallengeLegendPool(g, challengePool(g, { representatives: false }), { ...spec, elite }));
+    for (const { ids } of [...bucket.squads, ...bucket.top10]) {
+      if (ids.length !== 6 || !ids.every(id => available.has(id)) || !canUseLegendLineup(g, ids)) {
+        throw new Error('Incompatible lineup, regenerate this bucket before enrichment: ' + ids.join(','));
+      }
+    }
     const foeTypes = g.Game.DEX[spec.foeId]?.types || [];
     const metasFor = (ids) => ids.map((id) => getMonMetaForBoss(id, foeTypes));
 
@@ -460,7 +470,7 @@ if (isMainThread) {
     );
 
     const makeBuildsFromStep = (metas, step) =>
-      metas.map((m) => ({ s: m.isLegend ? false : step.s, t: step.t, r: step.r }));
+      metas.map(m => ({ s: !m.isLegend && step.s, sd: !m.isLegend && step.s ? 10 : 0, t: step.t, r: step.r }));
 
     const bsearch = (ids, metas, ladder, loInit, hiInit, runs, minWins) => {
       if (!evalPassFast(zone, spec, elite, ids, metas, makeBuildsFromStep(metas, ladder[hiInit]), runs, minWins)) return -1;
@@ -474,13 +484,7 @@ if (isMainThread) {
     };
 
     let addedCount = 0;
-    const allTopCandidates = new Map();
-    for (const tm of bucket.top10 || []) {
-      const key = signature(tm.ids, tm.monBuilds);
-      allTopCandidates.set(key, tm);
-    }
-
-    const updatedSquads = [];
+    const candidateSquads = [];
     for (const sq of bucket.squads) {
       const ids = sq.ids;
       const metas = metasFor(ids);
@@ -495,32 +499,19 @@ if (isMainThread) {
         varMap.set(signature(ids, nv.monBuilds), nv);
       }
 
+      const failed = new Set();
       const evalAndAdd = (builds) => {
         const key = signature(ids, builds);
         if (varMap.has(key)) return varMap.get(key);
+        if (failed.has(key)) return null;
         const vr = evalFullFast(zone, spec, elite, ids, metas, builds);
-        if (vr.wins < 2) return null;
+        if (vr.wins < 2) {
+          failed.add(key);
+          return null;
+        }
         const v = toVariant(ids, metas, builds, vr);
         varMap.set(key, v);
         addedCount++;
-        if (!allTopCandidates.has(key)) {
-          allTopCandidates.set(key, {
-            rank: 1,
-            ids,
-            namesZh: sq.namesZh,
-            tierIdx: v.tierIdx,
-            tierKey: v.tierKey,
-            tierLabel: v.tierLabel,
-            winRate: v.winRate,
-            avgKo: v.avgKo,
-            avgTurns: v.avgTurns,
-            bossHp: v.bossHp,
-            isZeroLegend: sq.isZeroLegend,
-            costScore: v.costScore,
-            costSummary: v.costSummary,
-            monBuilds: v.monBuilds
-          });
-        }
         return v;
       };
 
@@ -582,68 +573,17 @@ if (isMainThread) {
         }
       }
 
-      // 3. 若尚无 0 阶（R0）变体，快速顺手检查「0 阶满口味（0闪/含闪）」是否可通（每次仅 1 次 8 局快筛）
-      if (![...varMap.values()].some((v) => v.isZeroRank)) {
-        const r0Ns = metas.map(() => ({ s: false, t: MAX_TASTE_IDX, r: 0 }));
-        if (evalPassFast(zone, spec, elite, ids, metas, r0Ns, 8, 1)) {
-          evalAndAdd(r0Ns);
-        } else if (hasNonLeg) {
-          const r0Sh = metas.map((m) => ({ s: !m.isLegend, t: MAX_TASTE_IDX, r: 0 }));
-          if (evalPassFast(zone, spec, elite, ids, metas, r0Sh, 8, 1)) {
-            evalAndAdd(r0Sh);
-          }
-        }
-      }
-
-      // 4. 融合四视角前沿（0 闪前沿 + 0 口味前沿 + 0 阶前沿 + 全配置前沿），上限 MAX_VARIANTS_PER_SQUAD = 6
-      const allVars = [...varMap.values()];
-      const fAll = sampleFrontier(buildFrontier(allVars), 3);
-      const fNs = sampleFrontier(buildFrontier(allVars.filter((v) => v.isZeroShiny)), 3);
-      const fNt = sampleFrontier(buildFrontier(allVars.filter((v) => v.isZeroTaste)), 2);
-      const fNr = sampleFrontier(buildFrontier(allVars.filter((v) => v.isZeroRank)), 1);
-
-      const pickedMap = new Map();
-      const pushV = (v) => {
-        if (!v) return;
-        const k = signature(ids, v.monBuilds);
-        if (!pickedMap.has(k)) pickedMap.set(k, v);
-      };
-      // 优先保底三维度关键档：全局最低 + 0闪最低 + 0味最低 + 0阶最低 + 全局最高稳过 + 0味稳过
-      pushV(fAll[0]);
-      pushV(fNs[0]);
-      pushV(fNt[0]);
-      pushV(fNr[0]);
-      pushV(fAll.at(-1));
-      pushV(fNt.at(-1));
-      for (const v of [...fNs, ...fAll, ...fNt]) {
-        if (pickedMap.size >= MAX_VARIANTS_PER_SQUAD) break;
-        pushV(v);
-      }
-
-      const finalVariants = [...pickedMap.values()]
-        .sort((a, b) => a.costScore - b.costScore || b.winRate - a.winRate || a.avgKo - b.avgKo)
-        .slice(0, MAX_VARIANTS_PER_SQUAD)
-        .map((v, idx) => ({ ...v, variantIdx: idx + 1 }));
-
-      const nsVars = finalVariants.filter((v) => v.isZeroShiny);
-      const ntVars = finalVariants.filter((v) => v.isZeroTaste);
-      const nrVars = finalVariants.filter((v) => v.isZeroRank);
-
-      updatedSquads.push({
-        ...sq,
-        hasZeroShiny: nsVars.length > 0,
-        hasZeroTaste: ntVars.length > 0,
-        hasZeroRank: nrVars.length > 0,
-        maxWinRate: Math.max(...finalVariants.map((v) => v.winRate)),
-        minCostScore: finalVariants[0].costScore,
-        minCostSummary: finalVariants[0].costSummary,
-        ...(nsVars.length ? { minNoShinyCostScore: nsVars[0].costScore } : {}),
-        variants: finalVariants
+      searchQuotaVariants({
+        ids, metas, elite: Number(spec.effectiveElite ?? elite), chroma: Number(spec.chroma ?? 0) > 0,
+        maxTaste: MAX_TASTE_IDX, entries: [...varMap.values()],
+        probe: (builds) => evalPassFast(zone, spec, elite, ids, metas, builds, 8, 1),
+        verify: evalAndAdd
       });
+
+      candidateSquads.push({ ...sq, variants: [...varMap.values()] });
     }
 
-    // 同步更新全局帕累托 top10（确保新发现的更省/更稳 0 口味或 0 阶配置也能晋级总榜）
-    const newTop10 = sampleFrontier(buildFrontier([...allTopCandidates.values()]), 10).map((t, idx) => ({ ...t, rank: idx + 1 }));
+    const { top10: newTop10, squads: updatedSquads } = selectEnrichedRecommendations(candidateSquads, bucket.top10);
     const best = newTop10[0];
 
     return {
@@ -656,7 +596,8 @@ if (isMainThread) {
         minCostScore: best.costScore,
         bossHp: best.bossHp || bucket.bossHp,
         top10: newTop10,
-        squads: updatedSquads
+        squads: updatedSquads,
+        quotaGroups: quotaGroups(updatedSquads)
       }
     };
   }

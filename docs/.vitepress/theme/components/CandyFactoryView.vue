@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import data from '../../data/candy-core.json';
+import data from '../../data/candy-guide.json';
 import { candyTier } from '../utils/pageContext';
 import { useLocale } from '../utils/i18n';
 import { useDomainI18n } from '../utils/domainI18n';
@@ -13,6 +13,7 @@ const selected = ref('grass');
 const current = computed(() => data.types.find(row => row.type === selected.value) ?? data.types[0]);
 const tier = computed(() => candyTier.value === 'r5' ? 'r5' : 'r0');
 const team = computed(() => current.value[tier.value]);
+const sample = computed(() => 'sample' in team.value ? team.value.sample : undefined);
 const fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const checkpoints = [50, 70, 90, 110] as const;
 const periods = computed(() => [
@@ -109,7 +110,10 @@ async function copyTeam() {
     <div class="cf-note">
       <div>{{ t('第 10、20、30 层各得 5 颗神奇糖果，之后每 20 层再得 5 颗，每日不限。两次都通关 100 层共得 60 颗。',
         'Earn 5 Rare Candy at floors 10, 20 and 30, then 5 every 20 floors. No daily cap. Two 100-floor clears give 60 in total.') }}</div>
-      <div>{{ tf('沿用 v{sample} 核心池阵容，每队 {n} 场。层数和达成率来自旧样本，按每 5 层的通关分布和 v{reward} 规则估算收益，未重新排名。',
+      <div v-if="sample">{{ tf('v{version} 独立验证 {n} 场，按每场通关层数计算收益。',
+        'Based on {n} independent runs in v{version}. Rewards use the floors cleared in each run.',
+        { version: sample.version, n: sample.trials }) }} · {{ sample.build }}</div>
+      <div v-else>{{ tf('沿用 v{sample} 核心池阵容，每队 {n} 场。层数和达成率来自旧样本，按每 5 层的通关分布和 v{reward} 规则估算收益，未重新排名。',
         'Original v{sample} teams, {n} runs each. Floors and clear rates are historical. Rewards use the v{reward} rules and the reconstructed 5-floor distribution. Teams were not reranked.',
         { sample: data.sampleVersion, n: data.trials, reward: data.rewardVersion }) }} · {{ data.rewardBuild }}</div>
     </div>
