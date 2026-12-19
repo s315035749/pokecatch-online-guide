@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { referenceFeatures, verifyReferenceBuild } from './reference-build.mjs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { evaluate, fixed, modes, preset, presets, rules } from '../docs/.vitepress/theme/utils/bossAura.ts';
@@ -37,6 +37,7 @@ test('Only actual party members count; top slots retain original positions and t
 
 test('Separate World Boss phases, event rules and Elite rank scaling', () => {
   const team = preset(3, 3);
+  assert.equal(new Set(modes).size, 18);
   for (const mode of modes) {
     const result = evaluate(team, mode, 3);
     if (['legend', 'chapter', 'chapterShiny', 'worldCapture'].includes(mode)) {
@@ -56,19 +57,28 @@ test('Separate World Boss phases, event rules and Elite rank scaling', () => {
 const root = process.env.BOSS_AURA_ENGINE;
 test('Official build: cross-check Adventure.rankAura, Game.rankOf, Game.teamMons and Game.fightRank',
   { skip: root ? false : 'Set BOSS_AURA_ENGINE to the isolated build root' }, async t => {
-    const src = readFileSync(resolve(root, 'cache/app.js'));
-    const sha = createHash('sha256').update(src).digest('hex');
-    assert.equal(sha, 'a81aa0cb634356f4add01c70aa1139d6d1aab2d91e9c1815d44a2a0dcea20dca');
+    const files = await Promise.allSettled(['app.js', 'manifest.json'].map(name => readFile(resolve(root, 'cache', name))));
+    const failures = files.filter(file => file.status === 'rejected');
+    if (failures.length) throw new AggregateError(failures.map(file => file.reason), 'Cannot read isolated engine');
+    const [src, metadata] = files.map(file => file.value);
+    const reference = verifyReferenceBuild(src, JSON.parse(metadata));
+    assert.ok([rules.build, 'b1a1792659'].includes(reference.build), 'Unexpected Boss Aura build: ' + reference.build);
+    assert.equal(referenceFeatures(reference).separateNormalCapture, true);
+    if (reference.build === rules.build) assert.equal(reference.version, rules.version);
     const { createEngine } = await import(pathToFileURL(resolve(root, 'sim/core/engine.mjs')).href);
     const { g, manifest } = await createEngine({ autoUpdate: false });
     const { Game: G, Adventure: A, CONFIG: c } = g;
     G.load();
-    assert.equal(manifest.build, rules.build);
-    assert.ok(manifest.appUrl.endsWith('/app.' + sha.slice(0, 10) + '.js'));
+    assert.equal(manifest.build, reference.build);
+    assert.ok(manifest.appUrl.endsWith('/app.' + reference.sha256.slice(0, 10) + '.js'));
     assert.deepEqual([c.VERSION, c.MAX_LEVEL, c.UNDERGROUND.RANK_MAX, c.UNDERGROUND.RANK_STAT, c.LEGEND_ZONE.AURA, c.ELITE.OVER],
-      [rules.version, rules.levelCap, rules.maxRank, rules.rankStat, rules.exponent, rules.over]);
+      [reference.version, rules.levelCap, rules.maxRank, rules.rankStat, rules.exponent, rules.over]);
     // The independent capture is not a new set of boss stats. Compare the
     // official coefficients separately from the multipliers shown by the UI.
+    assert.equal(g.MegaRaid.nextStep(73821), 7);
+    assert.match(String(A.startZone), /([\w$]+)=([\w$]+)===7;if\(\1&&\(\2=1\).*?elite:\2,.*?\1\?\{mcap:!0\}/);
+    assert.match(src.toString(), /\.zone\?\.mcap\)\{const [\w$]+=[\w$]+\([\w$]+,!0,\{prob:[\w$]+\.ELITE\.CHROMA\.CATCH,ball:"ultra-ball"\}\)/);
+    assert.equal(c.ELITE.CHROMA.CATCH, rules.normalCaptureChance);
     const kyogre = g.LegendZones.eliteKnobs(73821, 73821, 1, false);
     assert.deepEqual([kyogre.hp, kyogre.power], [4.5, .71]);
     const r5 = preset(6, 0);
@@ -84,6 +94,33 @@ test('Official build: cross-check Adventure.rankAura, Game.rankOf, Game.teamMons
     for (const mode of ['chapter', 'chapterShiny']) {
       const battle = evaluate(r5, mode);
       assert.deepEqual([battle.hp * knobs.hp, battle.damage * knobs.power], [knobs.hp * actualAura, knobs.power * actualAura ** 2]);
+    }
+    // Feed individual nodes into the original battle initializer. The entry
+    // above maps Normal Capture to the same Elite I node as the first tier.
+    for (const input of [r5, preset(0, 6), preset(3, 3)]) {
+      const state = G.freshState();
+      state.mons = input.map((m, i) => ({ ...G.makeMon(i + 1, 100), ...m, uid: 'slot-' + i }));
+      state.team = state.mons.map(m => m.uid);
+      G.sandbox(state, () => {
+        const check = (mode, id, elite = 0) => {
+          const node = { type: 'static', id, zone: id, level: c.MAX_LEVEL, elite };
+          Object.assign(A.state, { nodes: [node], node: 0, battle: null });
+          assert.ok(A.step().some(e => e.type === 'battleStart'), mode);
+          const { enemies, hpPower, power } = A.state.battle;
+          const base = elite ? g.LegendZones.eliteKnobs(id, id, elite, false) : g.LegendZones.knobs(id, id);
+          const result = evaluate(input, mode, elite);
+          assert.equal(enemies[0].aura ?? 1, result.aura, mode);
+          assert.equal(hpPower, base.hp * result.hp, mode);
+          assert.equal(power, base.power * result.damage, mode);
+        };
+        check('legend', 382);
+        check('worldCapture', 493);
+        check('catch', 73821, 1);
+        for (const tier of c.ELITE.TIERS) {
+          check('elite', 382, tier);
+          check('megaElite', 73821, tier);
+        }
+      });
     }
     const team = preset(3, 3).map((m, i) => ({ ...G.makeMon(i + 1, 100), ...m, uid: 'member-' + i }));
     const save = G.freshState();
@@ -129,5 +166,5 @@ test('Official build: cross-check Adventure.rankAura, Game.rankOf, Game.teamMons
         }
       }
     });
-    t.diagnostic('Engine ' + manifest.build + ', SHA-256 ' + sha + ', aura comparisons: ' + count);
+    t.diagnostic('Engine ' + manifest.build + ', SHA-256 ' + reference.sha256 + ', aura comparisons: ' + count);
   });

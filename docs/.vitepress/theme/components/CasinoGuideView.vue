@@ -2,16 +2,16 @@
 import { computed, nextTick, ref } from 'vue';
 import { withBase } from 'vitepress';
 import casinoData from '../../data/casino.json';
-import { mechanics } from '../../data/mega-guide.json';
-
-const pusher = (mechanics as { coinPusher?: { cost: number; skyEvery: number; eligibleThreshold: number } }).coinPusher;
 import { casinoTab } from '../utils/pageContext';
 import { useLocale } from '../utils/i18n';
 import PokemonSlot from './PokemonSlot.vue';
 
 const { t, tf, isEn, localePath } = useLocale();
 const activeTab = casinoTab;
-const { slots, prizesSummary: totals, pachinko } = casinoData;
+const { slots, prizesSummary: totals, pachinko, coinPusher: pusher } = casinoData;
+// 旧版生成数据没有槽宽。普通天降占用一次投币，但不推进胡地进化石计数。
+const { binWidths, cooldownMs = 1400 } = pusher as typeof pusher & { binWidths?: number[]; cooldownMs?: number };
+const firstDisplay = pusher.eligibleThreshold + Math.floor((pusher.eligibleThreshold - 1) / (pusher.skyEvery - 1));
 const regularPrizes = casinoData.casinos.flatMap(c => c.prizes);
 const milestones = pachinko.shinyPity.map(s => ({
   ...s,
@@ -443,15 +443,23 @@ const goldenRules = computed(() => [
         <h2 class="pc-section-title">{{ t('卡洛斯推币机', 'Kalos coin pusher') }}</h2>
         <div class="pusher">
           <PokemonSlot :id="70651" :sub-text="t('胡地进化石 · 普通 / 异色', 'Alakazite · Normal / Shiny')" variant="inline" />
-          <strong>{{ tf('通关卡洛斯联盟后解锁，每枚 {cost} 代币。', 'Unlocks after the Kalos League. Each drop costs {cost} Coins.', { cost: pusher?.cost ?? 10 }) }}</strong>
+          <strong>{{ tf('通关卡洛斯联盟后解锁。每次投币消耗 {cost} 枚代币。', 'Clear the Kalos League to unlock. Each drop costs {cost} Coins.', { cost: pusher.cost }) }}</strong>
           <a :href="withBase(localePath('/reference/mega?tab=raids#sec-coin-pusher'))">{{ t('查看超级进化资料', 'Mega Evolution reference') }}</a>
         </div>
+        <p class="pity-info">{{ tf(
+          '第 {n} 枚有效币让胡地进化石从中央出盘，计数随即归零。只有把石头推入底部从左数第 2 或第 4 槽，才能获奖。',
+          'Eligible drop {n} releases Alakazite from the center and resets the counter. To win it, push the stone into the second or fourth bottom slot from the left.',
+          { n: pusher.eligibleThreshold.toLocaleString('en-US') }
+        ) }}</p>
         <details class="pc-details">
-          <summary>{{ t('查看胡地进化石出盘和落槽规则', 'Alakazite spawn and payout rules') }}</summary>
+          <summary>{{ t('查看投币次数、槽宽和颜色规则', 'Drop counts, slot widths and colors') }}</summary>
           <ul>
-            <li>{{ tf('第 {n} 枚有效币让胡地进化石进入中央展示位，计数归零。出盘不代表获奖。', 'Eligible drop {n} queues Alakazite at center and resets the counter. This is not a payout.', { n: (pusher?.eligibleThreshold ?? 3300).toLocaleString('en-US') }) }}</li>
-            <li>{{ tf('每 {n} 枚优先触发普通天降，该枚不计数。盘面、空中或队列已有石头，或正在发奖时，也不计数。', 'Every {n}th drop triggers a regular sky prize first and does not count. Counting also pauses while a stone is on the tray, airborne, queued or being awarded.', { n: pusher?.skyEvery ?? 100 }) }}</li>
-            <li>{{ t('推入有效奖槽才发放。两色都缺时，普通占 90%，异色占 10%。已有一色时，必得另一色。', 'Only a prize slot awards the stone. If both colors are missing, the odds are 90% normal and 10% shiny. If you have one color, you get the other.') }}</li>
+            <li>{{ tf('每投 {n} 枚币触发一次普通天降，这一枚不计入有效币。两项进度都从零开始且没有其他暂停时，第 {drops} 次投币出盘，共消耗 {cost} 枚代币。', 'Every {n}th drop triggers a regular sky prize and does not count toward Alakazite. With both counters at zero and no other pauses, the stone appears on drop {drops}, after spending {cost} Coins.', {
+              n: pusher.skyEvery, drops: firstDisplay.toLocaleString('en-US'), cost: (firstDisplay * pusher.cost).toLocaleString('en-US')
+            }) }}</li>
+            <li v-if="binWidths">{{ tf('底槽从左到右的宽度为 {widths}。中央是空槽。', 'Bottom slot widths from left to right: {widths}. The center slot pays nothing.', { widths: binWidths.join(' / ') }) }}</li>
+            <li>{{ tf('石头在队列、空中或盘面时暂停计数。石头落入空槽或从侧边掉出时不发奖，暂停 {s} 秒后重新累计有效币。', 'Counting pauses while the stone is queued, airborne or on the tray. If it falls into an empty slot or off the side, you win nothing. Counting restarts after {s} seconds.', { s: cooldownMs / 1000 }) }}</li>
+            <li>{{ t('获奖时才决定颜色。两色都缺时，普通占 90%，异色占 10%。已有一色时，必得另一色。', 'Color is decided at payout. If both colors are missing, the odds are 90% normal and 10% shiny. If you have one color, you get the other.') }}</li>
             <li>{{ t('使用中的石头也算持有。两色齐全后停止计数。推币机与兑换、弹珠机分别计数。', 'Stones in use count as owned. Counting stops once you own both colors. Redemptions and Pachinko do not advance this counter.') }}</li>
           </ul>
         </details>

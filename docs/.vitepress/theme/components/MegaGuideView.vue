@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { withBase } from 'vitepress';
+import { megaPityCost } from '../../../../scripts/mega-pity.mjs';
 import { isChapterRaidOpen } from '../utils/chapterRaidSchedule';
 import megaGuide from '../../data/mega-guide.json';
 import metaData from '../../data/meta.json';
@@ -32,6 +33,7 @@ const currentToc = computed<TocItem[]>(() => {
     case 'stones':
       return [
         { id: 'sec-stone-finder', zh: '搜索与筛选', en: 'Search & Filter' },
+      { id: 'sec-stone-cost', zh: '保底与剩余次数', en: 'Remaining attempts' },
         { id: 'sec-multi-farm', zh: '多石同图连刷', en: 'Multi-Stone Routes', badge: megaGuide.multiStoneRoutes.length },
         { id: 'sec-stone-list', zh: '超级石清单', en: 'Stone Directory', badge: `${filteredStones.value.length}/${megaGuide.counts.regularMegas}` }
       ];
@@ -177,8 +179,8 @@ const UNLOCK_STEPS = [
     step: 4,
     titleZh: '通关卡洛斯联盟',
     titleEn: 'Clear the Kalos League',
-    descZh: '解除跨区限制，开放其余 80 个超级石收集槽和周二传说超级团体战。至尊晶洞有 10% 的概率掉落超级石。',
-    descEn: 'Lifts region separation and unlocks the remaining 80 stone slots, 10% Supreme Geode stone drops, and Tuesday Legendary Mega Raids.'
+    descZh: '解除跨区限制，开放其余 80 个超级石收集槽和周二传说超级团体战。至尊晶洞可额外掉落超级石。',
+    descEn: 'Lifts region separation and unlocks the remaining 80 stone slots, bonus stones from Supreme Geodes and Tuesday Legendary Mega Raids.'
   }
 ];
 
@@ -210,9 +212,9 @@ type SpotRule = {
   pity?: { after: number; step: number; guarantee: number; expectedChecks: number;
     rows?: { check?: number; rate: number; cumulative: number }[] };
 };
-// The six stones use the same curve, but each stone has its own counter.
-const standardSpot = computed(() => megaGuide.stones.flatMap(s => s.sources ?? [])
-  .find(source => source.channel === 'spot') as SpotRule | undefined);
+// New source records carry summaries. The full check table is shared by all six stones.
+const standardSpot = { rate: megaGuide.mechanics.spotRate, gap: megaGuide.mechanics.spotGap,
+  pity: megaGuide.mechanics.spotPity } as SpotRule;
 const colors = ['normal', 'shiny'] as const;
 const pusher = (megaGuide.mechanics as { coinPusher?: { cost: number; skyEvery: number; eligibleThreshold: number } }).coinPusher;
 function pct(n: number) {
@@ -224,6 +226,55 @@ function cumulativePct(value: number, attempt: number, guarantee: number) {
   return attempt < guarantee && value > 0.9999 ? '>99.99%' : pct(value);
 }
 
+type NormalCapture = { ballsPerWin: number; rate: number } & (
+  { tier: number; retryTier: number } | { stage: 7; battleTier: number; unlocksTier: number }
+);
+const normalCapture = megaGuide.mechanics.normalCapture as NormalCapture;
+const separateCapture = normalCapture && 'stage' in normalCapture && normalCapture.stage === 7;
+type DropCurve = {
+  base: number; firstBoost: number; after: number; step: number; guarantee: number;
+  expectedDefeats?: number; expectedOpens?: number;
+  rows: { rate: number; cumulative: number }[];
+};
+type Tip = { id: number; nameZh: string; nameEn: string };
+const mechanics = megaGuide.mechanics as typeof megaGuide.mechanics & {
+  wildPity?: Record<string, DropCurve> | null; geodePity?: DropCurve | null;
+  sharedCandyFamily?: boolean;
+  official?: { perBoss: number; version: string; build: string };
+};
+const official = mechanics.official?.version === megaGuide.gameVersion && mechanics.official.build === megaGuide.build
+  ? mechanics.official : null;
+const bosses: (typeof megaGuide.legendRaids[number] & { officialTips?: Tip[] })[] = megaGuide.legendRaids;
+const sharedCandyFamily = mechanics.sharedCandyFamily ?? separateCapture;
+const wildCurves = Object.values(mechanics.wildPity ?? {}).sort((a, b) => b.base - a.base);
+const geodeCurve = mechanics.geodePity ?? null;
+const drops = [...wildCurves, ...(geodeCurve ? [geodeCurve] : [])];
+function dropLabel(curve: DropCurve) {
+  return curve === geodeCurve ? t('至尊晶洞 · 开启', 'Supreme Geode · openings')
+    : tf('野生 {rate} · 有效击败', 'Wild {rate} · eligible defeats', { rate: pct(curve.base) });
+}
+// Older snapshots have no base or gap inside the curve itself.
+const costOptions = computed(() => [
+  ...(standardRaid?.pity ? colors.map(color => ({
+    label: color === 'normal' ? t('章节普通 · 同色胜场', 'Chapter · normal wins') : t('章节异色 · 同色胜场', 'Chapter · shiny wins'),
+    curve: { ...standardRaid.pity![color], base: standardRaid.dropRate }
+  })) : []),
+  ...(standardSpot.pity ? [{ label: t('定点 · 有效判定', 'Spot · eligible checks'),
+    curve: { ...standardSpot.pity, base: standardSpot.rate, gap: standardSpot.gap } }] : []),
+  ...drops.map(curve => ({ label: dropLabel(curve), curve }))
+]);
+const costIndex = ref(0);
+const failures = ref<number | ''>(0);
+const attempts = ref<number | ''>(10);
+const remainingCost = computed(() => {
+  const option = costOptions.value[costIndex.value];
+  const dry = failures.value, count = attempts.value;
+  if (!option || dry === '' || count === '' || !Number.isSafeInteger(dry) || dry < 0 ||
+      !Number.isSafeInteger(count) || count < 1) return null;
+  const cost = megaPityCost(option.curve, dry, count);
+  return { ...cost, chance: cumulativePct(cost.cumulative, count, cost.guarantee) };
+});
+const displayDrops = pusher && pusher.eligibleThreshold + Math.floor((pusher.eligibleThreshold - 1) / (pusher.skyEvery - 1));
 const MODE_RULES: ModeRule[] = [
   {
     modeZh: '主线冒险',
@@ -391,8 +442,12 @@ const MODE_RULES: ModeRule[] = [
     tone: 'warn',
     optZh: '—',
     optEn: '—',
-    noteZh: '全部 50 只不可产蛋；每 5 分钟产糖并练级，糖果家族与基础种分离。',
-    noteEn: 'None of the 50 forms lay eggs; generates candy & XP every 5 min (separate candy family from base).'
+    noteZh: sharedCandyFamily
+      ? '每 5 分钟产糖，异色产量为普通的 10 倍。超级形态按本体归入家族。只有与寄存宝可梦同侧、同家族且未满级的成员平分糖果份额，各自按每颗糖果的经验值换算。'
+      : '全部 50 只不可产蛋；每 5 分钟产糖并练级，糖果家族与基础种分离。',
+    noteEn: sharedCandyFamily
+      ? 'Deposits produce candy every 5 minutes, 10× as much for Shinies. Megas share their base form’s family. Only family members below their level cap on the same side as the deposited Pokémon split the candy equally. XP per candy varies by Pokémon.'
+      : 'None of the 50 forms lay eggs; generates candy & XP every 5 min (separate candy family from base).'
   },
   {
     modeZh: '玩家交换 / 放生',
@@ -555,11 +610,10 @@ const filteredChapterRaids = computed(() => {
   return chapterRules.filter((r) => r.weather === chapterWeatherFilter.value);
 });
 
-type NormalCapture = { tier: number; ballsPerWin: number; rate: number; retryTier: number };
-const normalCapture = (megaGuide.mechanics as typeof megaGuide.mechanics & { normalCapture?: NormalCapture }).normalCapture;
 const tierNames = ['I', 'II', 'III', 'IV', 'V'];
 const captureSummary = computed(() => {
   if (!normalCapture) return t('击败精英 I 后投球捕获普通形态。未捕获须重新击败精英 I。', 'Beat Elite I for a chance to catch the normal form. If the catch fails, beat Elite I again.');
+  if ('stage' in normalCapture) return t(megaGuide.mechanics.normalCaptureZh, megaGuide.mechanics.normalCaptureEn);
   const { tier, ballsPerWin, rate, retryTier } = normalCapture;
   return tf('每次击败精英 {tier} 后可投 {balls} 球，每球捕获普通形态的概率为 {rate}。未捕获须重新击败精英 {retry}。',
     'Each Elite {tier} win gives you {balls} throw with a {rate} chance to catch the normal form. If it fails, beat Elite {retry} again.', {
@@ -567,7 +621,9 @@ const captureSummary = computed(() => {
     });
 });
 const LEGEND_TIERS = [
-  { tier: 'I', zh: '投球捕获普通形态', en: 'Normal form catch attempt', tone: 'brand' },
+  separateCapture
+    ? { tier: 'I', zh: '主属性至尊宝石 ×1', en: 'Primary Supreme Gem ×1', tone: 'neutral' }
+    : { tier: 'I', zh: '投球捕获普通形态', en: 'Normal form catch attempt', tone: 'brand' },
   { tier: 'II', zh: '主属性至尊宝石 ×1', en: 'Primary Supreme Gem ×1', tone: 'neutral' },
   { tier: 'III', zh: '专属动态相框', en: 'Animated Frame', tone: 'purple' },
   { tier: 'IV', zh: '主属性至尊宝石 ×1', en: 'Primary Supreme Gem ×1', tone: 'neutral' },
@@ -753,7 +809,7 @@ function fmtDiff(v: number): string {
               <div>{{ t('通关卡洛斯联盟并持有对应基础种后，可在该首领出场的周二挑战。', 'Clear the Kalos League and own the base species to challenge the boss on its scheduled Tuesday.') }}</div>
               <div>{{ captureSummary }}</div>
             </div>
-            <button type="button" class="jump" @click="goTo('raids', 'sec-legend-raids')">{{ t('查周二首领', 'Tuesday bosses') }} →</button>
+            <button type="button" class="jump" @click="goTo('raids', 'sec-legend-raids')">{{ t('查看周二首领', 'View Tuesday bosses') }} →</button>
           </div>
         </template>
         <div class="jump-row">
@@ -761,6 +817,7 @@ function fmtDiff(v: number): string {
           <button class="jump" type="button" @click="goTo('gems', 'sec-rank-table')">{{ t('查升阶消耗', 'Rank costs') }}</button>
           <a class="jump" :href="withBase(localePath('/guide/legendary-challenges?mode=mega-raid'))">{{ t('查看传说团体战配队', 'Legendary raid teams') }}</a>
           <a class="jump" :href="withBase(localePath('/reference/boss-aura#scope'))">{{ t('查看首领光环适用范围', 'When Boss Aura applies') }}</a>
+          <a v-if="megaGuide.gameVersion === '0.6.27'" class="jump" :href="withBase(localePath('/reference/secrets#day-care-prices'))">{{ t('培育屋栏位价格', 'Day Care slot prices') }}</a>
         </div>
       </section>
 
@@ -914,7 +971,10 @@ function fmtDiff(v: number): string {
             </li>
             <li>
               <span class="pc-badge pc-badge-ok">v{{ megaGuide.gameVersion }}</span>
-              {{ t('章节天气团体战按首领和颜色分别累计胜场，定点拾取按石种累计有效判定。周二团体战须捕获普通形态才能进入精英 II。', 'Weather raids track wins by boss and color. Team spots track eligible checks per stone. Catch the normal form in a Tuesday raid to unlock Elite II.') }}
+              {{ separateCapture
+            ? t('章节天气团体战按首领和颜色分别计数，定点拾取按石种计数。周二传说团体战先捕获普通形态，再挑战精英 I。', 'Weather raids count wins by boss and color. Team spots count checks per stone. In Tuesday raids, catch the normal form before challenging Elite I.')
+            : t('章节天气团体战按首领和颜色分别累计胜场，定点拾取按石种累计有效判定。周二团体战须捕获普通形态才能进入精英 II。', 'Weather raids track wins by boss and color. Team spots track eligible checks per stone. Catch the normal form in a Tuesday raid to unlock Elite II.') }}
+              <span v-if="wildCurves.length && geodeCurve">{{ t('野生掉落和至尊晶洞也有保底。', 'Wild drops and Supreme Geodes now have guarantees too.') }}</span>
             </li>
             <li>
               <span class="pc-badge pc-badge-neutral">v0.6.21</span>
@@ -983,7 +1043,8 @@ function fmtDiff(v: number): string {
               {{ t('持有普通石后，首领必为异色。只在缺少对应颜色的石头时计算同色胜场，普通和异色分别保底。', 'Once you own the normal stone, the boss is always shiny. Only matching wins for a missing color count toward that color’s guarantee.') }}
             </li>
             <li>
-              {{ t('野生掉落按每次符合条件的击败独立判定，没有保底。定点拾取按石种累计有效判定，不分颜色。', 'Each eligible wild defeat rolls independently, with no pity. Team spots count eligible checks per stone across both colors.') }}
+              {{ wildCurves.length ? t('野生只计符合条件的击败，定点只计有效判定。两种来源分别计数，普通与异色共用各自的计数。', 'Wild drops count eligible defeats. Spots count eligible checks. Each source tracks both colors together.')
+                : t('每次符合条件的野生击败独立判定，没有保底。定点拾取按石种累计有效判定，不分颜色。', 'Each eligible wild defeat rolls independently, with no pity. Team spots count eligible checks per stone across both colors.') }}
             </li>
             <li>
               <strong>{{ t('精确分色（剧情、可尔妮、R5 升阶、对战塔、培育屋）：', 'Exact Color Split (Story, Korrina, Rank 5, Tower, Day Care): ') }}</strong>
@@ -991,6 +1052,56 @@ function fmtDiff(v: number): string {
             </li>
           </ul>
         </details>
+      </section>
+
+      <section id="sec-stone-cost" class="pc-panel mega-sec">
+        <div class="pc-section-title">{{ t('还要尝试多少次？', 'How many more attempts?') }}</div>
+        <p>{{ t('填入上次出石或出现拾取点后，连续未命中的有效次数。章节只计缺石时的同色胜场，战败不计。', 'Count eligible misses since the last drop or pickup spawn. For chapter raids, count only matching wins while missing that color. Losses do not count.') }}</p>
+        <div class="mega-cost-fields">
+          <label>{{ t('来源与计数单位', 'Source and unit') }}
+            <select v-model.number="costIndex" class="pc-input">
+              <option v-for="(opt, i) in costOptions" :key="i" :value="i">{{ opt.label }}</option>
+            </select>
+          </label>
+          <label>{{ t('已连续失败', 'Past misses') }}<input v-model.number="failures" class="pc-input" type="number" min="0" step="1" /></label>
+          <label>{{ t('计划再试', 'Planned attempts') }}<input v-model.number="attempts" class="pc-input" type="number" min="1" step="1" /></label>
+        </div>
+        <div aria-live="polite">
+          <template v-if="remainingCost">
+            <dl class="mega-cost-results">
+              <div><dt>{{ t('下次概率', 'Next attempt') }}</dt><dd>{{ pct(remainingCost.rate) }}</dd></div>
+              <div><dt>{{ tf('再试 {n} 次内命中', 'Within {n} more attempts', { n: attempts }) }}</dt><dd>{{ remainingCost.chance }}</dd></div>
+              <div><dt>{{ t('平均还需', 'Mean remaining') }}</dt><dd>{{ remainingCost.expected.toFixed(2) }}</dd></div>
+              <div><dt>{{ t('最多还需', 'Maximum remaining') }}</dt><dd>{{ remainingCost.guarantee }}</dd></div>
+            </dl>
+            <p v-if="remainingCost.expectedAdditionalBattles != null" class="pc-meta">{{ tf('从下次有效判定算起，若每次间隔都为 {gap} 场，平均还要打 {avg} 场，最多 {max} 场。不含等到下次判定的战斗。', 'After the next eligible check, checking every {gap} battles takes another {avg} battles on average, at most {max}. This excludes the wait for that first check.', { gap: standardSpot.gap, avg: remainingCost.expectedAdditionalBattles.toFixed(2), max: remainingCost.guaranteedAdditionalBattles }) }}</p>
+          </template>
+          <p v-else>{{ t('请输入整数。已连续失败至少为 0，计划再试至少为 1。', 'Enter whole numbers: at least 0 past misses and 1 planned attempt.') }}</p>
+        </div>
+        <template v-if="drops.length">
+          <h3>{{ t('野生掉落与至尊晶洞', 'Wild drops and Supreme Geodes') }}</h3>
+          <p>{{ t('从零开始，每次未出石就累计一次，出石后清零。野生掉落按掉落组分别计数，同档概率不共用计数。喷火龙 X、Y 共用一次判定和计数。至尊晶洞的三种石头共用另一个计数。保底只保证下一颗石头，不能指定石种或颜色。', 'From zero, each miss adds one and a drop resets the count. Wild groups track misses separately even at the same rate. Charizard X and Y share one roll and counter. The three Supreme Geode stones share a separate counter. A guarantee covers the next stone, not a specific stone or color.') }}</p>
+          <div class="pc-table-wrap">
+            <table class="pc-table">
+              <thead><tr><th>{{ t('来源', 'Source') }}</th><th>{{ t('基础概率', 'Base') }}</th><th>{{ t('首次加成序号', 'First boost') }}</th><th>{{ t('每次增加（百分点）', 'Gain per attempt (pp)') }}</th><th>{{ t('平均次数', 'Mean') }}</th><th>{{ t('最迟次数', 'Guaranteed by') }}</th></tr></thead>
+              <tbody><tr v-for="c in drops" :key="c.base">
+                <td>{{ dropLabel(c) }}</td><td>{{ pct(c.base) }}</td><td>{{ c.firstBoost }}</td><td>{{ c.step * 100 }}</td>
+                <td>{{ (c.expectedDefeats ?? c.expectedOpens)?.toFixed(2) }}</td><td>{{ c.guarantee }}</td>
+              </tr></tbody>
+            </table>
+          </div>
+          <details v-for="c in drops" :key="c.base" class="pc-details">
+            <summary>{{ dropLabel(c) }} · {{ t('逐次概率', 'Chances by attempt') }}</summary>
+            <div class="pc-table-wrap mega-curve"><table class="pc-table">
+              <thead><tr><th>{{ t('第几次', 'Attempt') }}</th><th>{{ t('本次', 'This attempt') }}</th><th>{{ t('累计', 'Cumulative') }}</th></tr></thead>
+              <tbody><tr v-for="(row, i) in c.rows" :key="i"><td>{{ i + 1 }}</td><td>{{ pct(row.rate) }}</td><td>{{ cumulativePct(row.cumulative, i + 1, c.guarantee) }}</td></tr></tbody>
+            </table></div>
+          </details>
+          <details class="pc-details">
+            <summary>{{ t('旧档如何继承野生和晶洞计数？', 'How do older saves carry over misses?') }}</summary>
+            <p>{{ t('已有失败次数原样保留，包括 0。缺少记录时，若已持有同组任一石的任一颜色（含使用中），从 0 开始。否则野生沿用该组历史判定次数，晶洞沿用此前开启的至尊晶洞数，不含本次。通关卡洛斯联盟前开启至尊晶洞会清零晶洞计数。', 'Existing miss counts, including zero, carry over. If a count is absent and you own any color in that pool, including stones in use, start at zero. Otherwise use past wild rolls for that group or previous Supreme Geode openings, excluding the current one. Opening a Supreme Geode before clearing the Kalos League resets its counter.') }}</p>
+          </details>
+        </template>
       </section>
 
       <section v-if="standardSpot?.pity && (stoneCategory === 'all' || stoneCategory === 'spot')" class="pc-panel mega-sec">
@@ -1062,10 +1173,10 @@ function fmtDiff(v: number): string {
                           {{ isEn ? st.nodeEn : st.nodeZh }} ·
                           <template v-if="st.kind === 'wild'">
                             <template v-if="st.berryExpDropPct != null && st.berryExpDropPct !== st.expDropPct">
-                              {{ st.expDropPct ?? 0 }}% → <strong :class="st.berryExpDropPct > (st.expDropPct ?? 0) ? 'mega-berry-lift' : ''">{{ st.berryExpDropPct }}%</strong>{{ t('/轮', '/loop') }}
+                              {{ st.expDropPct ?? 0 }} → <strong :class="st.berryExpDropPct > (st.expDropPct ?? 0) ? 'mega-berry-lift' : ''">{{ st.berryExpDropPct }}</strong>{{ t(' 颗/100 轮', ' stones/100 loops') }}
                             </template>
                             <template v-else>
-                              {{ tf('{p}%/轮', '{p}%/loop', { p: st.expDropPct ?? 0 }) }}
+                              {{ tf('{p} 颗/100 轮', '{p} stones/100 loops', { p: st.expDropPct ?? 0 }) }}
                             </template><template v-if="st.shared">{{ t('（X/Y 共享）', ' (X/Y shared)') }}</template>
                           </template>
                           <template v-else>
@@ -1113,7 +1224,9 @@ function fmtDiff(v: number): string {
         <ul class="mega-list" style="margin-top: 10px;">
           <li>
             <strong>{{ t('树果生效边界：', 'Berry scope: ') }}</strong>
-            {{ t('表中野生掉落率按每 100 轮的预期掉落数折算，假设候选石都未集齐。喷火龙 X 和 Y 平分一次判定。树果只改变遇敌权重，不提高掉石率或异色石概率。群战只在最后一次击败时判定。', 'Wild drops are shown as expected drops per 100 loops assuming all candidates are incomplete. X and Y split one shared roll. Berries change encounters, not stone rates or color odds. Hordes roll only on the final defeat.') }}
+            <template v-if="wildCurves.length">{{ t('表中按每 100 轮的有效击败数，除以含保底的平均出石所需击败数，估算长期平均产量。', 'For each 100 loops, divide the expected eligible defeats by the average defeats per drop, including pity. This estimates long-run yields.') }}</template>
+            <template v-else>{{ t('表中按基础掉率估算每 100 轮的平均产量。', 'Yields per 100 loops use the base drop rates.') }}</template>
+            {{ t('假设候选石都还缺至少一种颜色。喷火龙 X 和 Y 平分一次判定。树果只改变遇敌权重，不提高掉石率或异色石概率。群战只在最后一次击败时判定。', 'These estimates assume every candidate still lacks at least one color. X and Y split one shared roll. Berries change encounters, not stone rates or color odds. Hordes roll only on the final defeat.') }}
           </li>
           <li>
             <strong>{{ t('注意（Ch.102 朋友狩猎不能多石同刷）：', 'Caution (Ch.102 Friend Safari cannot multi-farm): ') }}</strong>
@@ -1234,8 +1347,12 @@ function fmtDiff(v: number): string {
           <span><strong>{{ t('跨周进度：', 'Progress: ') }}</strong>{{ t('按首领跨周永久保留，无每日次数上限，满 8 怒释放专属招式', 'Saved per boss across weeks; unlimited retries; 8-rage burst') }}</span>
         </div>
 
+        <p>{{ t('当周首领以游戏内活动页为准。下表列出所有首领，顺序不代表出场日期。', 'Check the in-game event page for this week’s boss. The roster does not indicate event dates.') }}</p>
         <p>{{ captureSummary }}</p>
-        <p class="pc-meta">{{ t('投球失败只记战斗胜利，没有捕获保底。成功捕获才获得普通形态并解锁精英 II，不发超级石。II 至 V 阶仅首通发奖。', 'A failed throw counts only as a battle win. There is no guaranteed catch. Catching the normal form unlocks Elite II. No Mega Stone is awarded. Tiers II to V give first-clear rewards only.') }}</p>
+        <p v-if="separateCapture">{{ t('普通形态捕获战不发超级石，也不算精英 I 首通。旧档已领精英 I 捕获奖励的首领保留进度，可继续挑战精英 II。', 'The normal capture battle gives no stone and does not clear Elite I. If an older save already claimed the Elite I catch reward for that boss, continue to Elite II.') }}</p>
+        <p class="pc-meta">{{ separateCapture
+              ? t('普通形态和异色形态各有独立捕获战，均无捕获保底。精英 I 至 V 的奖励仅限各阶首通。', 'Normal and Shiny forms have separate capture battles. Neither has a guaranteed catch. Each Elite tier awards its prize only on the first clear.')
+              : t('投球失败只记战斗胜利，没有捕获保底。成功捕获才获得普通形态并解锁精英 II，不发超级石。II 至 V 阶仅首通发奖。', 'A failed throw counts only as a battle win. There is no guaranteed catch. Catching the normal form unlocks Elite II. No Mega Stone is awarded. Tiers II to V give first-clear rewards only.') }}</p>
         <p>
           {{ t('周二传说超级团体战的普通捕获和精英挑战都不启用首领光环。', 'Boss Aura is off for both normal captures and Elite battles in Tuesday Legendary Mega Raids.') }}
           <a :href="withBase(localePath('/reference/boss-aura#elite'))">{{ t('查看超阶衰减规则', 'How excess ranks scale') }}</a>
@@ -1243,7 +1360,7 @@ function fmtDiff(v: number): string {
         <div class="mega-tier-strip">
           <div v-for="tr in LEGEND_TIERS" :key="tr.tier" class="mega-tier-pill">
             <span class="pc-badge" :class="`pc-badge-${tr.tone}`">{{ tr.tier }}</span>
-            <span>{{ t(tr.zh, tr.en) }}<template v-if="tr.tier === 'I' && normalCapture"> · {{ pct(normalCapture.rate) }}</template></span>
+            <span>{{ t(tr.zh, tr.en) }}<template v-if="tr.tier === 'I' && normalCapture && !separateCapture"> · {{ pct(normalCapture.rate) }}</template></span>
           </div>
         </div>
 
@@ -1254,13 +1371,13 @@ function fmtDiff(v: number): string {
                 <th>{{ t('首领', 'Boss') }}</th>
                 <th>{{ t('场地与天气', 'Zone & Weather') }}</th>
                 <th>{{ t('满怒招式', 'Rage Move') }}</th>
-                <th>{{ t('至尊宝石 (II·IV→V)', 'Supreme Gems (II·IV→V)') }}</th>
+                <th>{{ separateCapture ? t('至尊宝石 (I·II·IV→V)', 'Supreme Gems (I·II·IV→V)') : t('至尊宝石 (II·IV→V)', 'Supreme Gems (II·IV→V)') }}</th>
                 <th>{{ t('I / V / ✦ 阶 HP', 'I / V / ✦ HP') }}</th>
-                <th>{{ t('配队', 'Teams') }}</th>
+              <th>{{ t('求解配队', 'Solver teams') }}</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="b in megaGuide.legendRaids" :key="b.foeId" :id="`legend-${b.foeId}`">
+            <tr v-for="b in bosses" :key="b.foeId" :id="`legend-${b.foeId}`">
                 <td>
                   <PokemonSlot
                     :id="b.foeId"
@@ -1296,18 +1413,17 @@ function fmtDiff(v: number): string {
           </table>
         </div>
 
-        <p class="pc-meta" style="margin: 8px 0 0;">
-          {{ t('此表列出可挑战的首领，顺序不代表排期。请以游戏活动页为准。', 'This is a boss catalogue, not a schedule. Check the in-game event page for the current boss.') }}
-        </p>
-
-        <details class="pc-details">
-          <summary>{{ t('异色捕获战', 'Shiny capture') }}</summary>
-          <ul class="mega-list" style="margin-top: 6px;">
-            <li>
-              {{ t('首通精英 V 后开放独立的异色捕获战。投球成功才获得异色形态。', 'Clearing Elite V unlocks a separate shiny capture battle. You must catch the shiny form there.') }}
-            </li>
-          </ul>
-        </details>
+        <p>{{ t('首通精英 V 后开放独立的异色捕获战。投球成功才获得异色形态。', 'Clearing Elite V unlocks a separate shiny capture battle. You must catch the shiny form there.') }}</p>
+        <template v-if="official">
+          <h3>{{ t('官方推荐宝可梦', 'Official Pokémon suggestions') }}</h3>
+          <p>{{ tf('每位首领列出精英通关队伍中常见的 {n} 只宝可梦，按游戏内顺序排列。名单不是一支完整队伍，也不是求解排名。每队最多带 1 只传说或幻兽，不能带与首领同种的宝可梦。', 'Each list shows {n} Pokémon commonly seen on successful Elite teams, in game order. These are suggestions, not a team or solver ranking. Bring at most one Legendary or Mythical and exclude the boss’s base species.', { n: official.perBoss }) }}</p>
+          <details v-for="boss in bosses" :key="boss.foeId" class="pc-details">
+            <summary>{{ t(boss.nameZh, boss.nameEn) }}</summary>
+            <div class="mega-official-list">
+              <PokemonSlot v-for="mon in boss.officialTips" :key="mon.id" :id="mon.id" :name="t(mon.nameZh, mon.nameEn)" variant="inline" />
+            </div>
+          </details>
+        </template>
       </section>
 
       <!-- 3.2 旧地区章节天气超级团体战 + 可尔妮 -->
@@ -1465,7 +1581,9 @@ function fmtDiff(v: number): string {
           </div>
           <ul class="mega-list">
             <li>{{ t('每次开启至尊晶洞必得 1 枚至尊宝石，从 9 种属性中随机选择。', 'Each Supreme Geode awards one Supreme Gem of a random type from the nine-type pool.') }}</li>
-            <li>{{ t('通关卡洛斯联盟后，每次开洞额外有 10% 概率掉超级石。从化石翼龙、大钢蛇和勾魂眼中等概率选一种尚未集齐的石头，再判定颜色。', 'After the Kalos League, each opened geode has an extra 10% chance to award a stone. Choose uniformly among incomplete Aerodactylite, Steelixite and Sablenite, then roll the color.') }}</li>
+          <li>{{ t('通关卡洛斯联盟后，额外出石时从化石翼龙、大钢蛇和勾魂眼的石头中等概率选一种未集齐的，再判定颜色。', 'After the Kalos League, a bonus stone is chosen evenly among incomplete Aerodactylite, Steelixite and Sablenite, then its color is rolled.') }}</li>
+          <li v-if="geodeCurve">{{ tf('基础概率 {base}，从第 {start} 个起每次增加 {step} 个百分点。平均开启 {avg} 个，最迟第 {last} 个出石。三种石头共用计数，出石清零，低阶晶洞不计。', 'Base chance: {base}. Add {step} percentage points per opening from geode {start}. Average: {avg} openings. Guaranteed by geode {last}. Any stone resets the shared counter. Lower tiers do not count.', { base: pct(geodeCurve.base), start: geodeCurve.firstBoost, step: geodeCurve.step * 100, avg: geodeCurve.expectedOpens?.toFixed(2), last: geodeCurve.guarantee }) }}</li>
+          <li v-else>{{ tf('每个至尊晶洞的额外出石概率为 {rate}，没有保底。', 'Each Supreme Geode has a {rate} bonus stone chance, without pity.', { rate: pct(mechanics.geodeStoneRate) }) }}</li>
             <li>{{ t('地下柜台目前不出售至尊宝石。', 'The Underground Counter does not currently sell Supreme Gems.') }}</li>
           </ul>
         </section>
@@ -1483,7 +1601,8 @@ function fmtDiff(v: number): string {
           <ul class="mega-list" style="margin-top: 10px;">
             <li>{{ t('解锁条件：通关卡洛斯联盟后开启推币机。', 'Unlock: Available after clearing the Kalos League.') }}</li>
             <li>{{ tf('每枚 {cost} 代币。每 {sky} 枚优先触发普通天降，该枚不计数。', 'Each drop costs {cost} Coins. Every {sky}th drop triggers a regular sky prize instead and does not count.', { cost: pusher?.cost ?? 10, sky: pusher?.skyEvery ?? 100 }) }}</li>
-            <li>{{ tf('两色未齐，且盘面、空中、队列都没有石头，也没有正在发放的石头时才计数。第 {n} 枚有效币使石头进入中央展示位，计数归零。', 'Drops count only while a color is missing and no stone is on the tray, airborne, queued or being awarded. Eligible drop {n} queues the stone at center and resets the counter.', { n: (pusher?.eligibleThreshold ?? 3300).toLocaleString('en-US') }) }}</li>
+            <li>{{ tf('两色未齐，盘面、空中和队列都没有石头，且不在发奖或冷却期间，投币才计数。第 {n} 枚有效币使石头进入中央展示位，计数归零。', 'Drops count only while a color is missing and no stone is on the tray, airborne, queued or being awarded. Cooldown drops do not count. Eligible drop {n} queues the stone at center and resets the counter.', { n: (pusher?.eligibleThreshold ?? 3300).toLocaleString('en-US') }) }}</li>
+          <li v-if="pusher && displayDrops">{{ tf('两项计数从零开始且没有其他暂停时，第 {n} 次投币首次出盘，共花 {total} 枚代币。只有从左数第 2、4 槽发奖。落空或从侧面掉出后暂停 {delay} 秒。', 'Starting both counters at zero with no other pauses, the stone first appears on drop {n} for {total} Coins. Only slots 2 and 4 from the left pay out. An empty slot or side exit pauses counting for {delay} seconds.', { n: fmtNum(displayDrops), total: fmtNum(displayDrops * pusher.cost), delay: mechanics.coinPusherCooldownMs / 1000 }) }}</li>
             <li>{{ t('推入有效奖槽才发奖。两色都缺时普通占 90%、异色占 10%。只缺一色时补缺色，使用中也算持有。', 'Only a prize slot awards the stone. With both missing, the split is 90% normal and 10% shiny. Otherwise you get the missing color. Stones in use count as owned.') }}</li>
           </ul>
         </section>
@@ -1518,8 +1637,8 @@ function fmtDiff(v: number): string {
                 </tr>
                 <tr>
                   <td><strong>{{ t('周二传说超级团体战', 'Tuesday Legend Raid') }}</strong></td>
-                  <td>{{ t('首通 II / IV / V 阶各固定 1 枚', '1 each at Elite II, IV, and V') }}</td>
-                  <td>{{ t('II·IV 主属性 / V 副属性', 'II·IV primary / V secondary') }}</td>
+                  <td>{{ separateCapture ? t('首通 I / II / IV / V 阶各固定 1 枚', '1 each at Elite I, II, IV, and V') : t('首通 II / IV / V 阶各固定 1 枚', '1 each at Elite II, IV, and V') }}</td>
+                  <td>{{ separateCapture ? t('I·II·IV 主属性 / V 副属性', 'I·II·IV primary / V secondary') : t('II·IV 主属性 / V 副属性', 'II·IV primary / V secondary') }}</td>
                 </tr>
               </tbody>
             </table>
@@ -1539,6 +1658,14 @@ function fmtDiff(v: number): string {
           <p class="pc-meta" style="margin: 8px 0 0;">
             {{ t('至尊宝石来自地下 150 层起的至尊晶洞和周二传说超级团体战，不能用传说宝石合成。普通和罕见宝石仍能按 3 合 1 升到下一档，最高合成稀有宝石。', 'Supreme Gems come from Supreme Geodes starting at floor 150 and Tuesday Legendary Mega Raids. Legendary Gems cannot fuse into Supreme Gems. Common and Uncommon Gems still fuse three to one, up to Rare.') }}
           </p>
+          <details v-if="separateCapture" class="pc-details">
+            <summary>{{ t('原始盖欧卡：旧存档的宝石数量为什么会变？', 'Primal Kyogre: Why did the gem count change in older saves?') }}</summary>
+            <ul class="mega-list">
+              <li>{{ t('误发追回：旧版最多发放 15 枚水属性至尊宝石，按资格应得 0 或 1 枚。读档时只追回多发部分，不超过当前持有量，并将追回数计回消耗记录。', 'Excess gems: Older saves could get up to 15 Water Supreme Gems instead of 0 or 1. Loading a save reclaims only the excess, up to the current balance, and adds that amount back to the gems spent.') }}</li>
+              <li>{{ t('升阶返还：仓库和培育屋中与有效捕获记录相符的原始盖欧卡会保留。不符的个体会被移除，并返还升阶时消耗的宝石，例如 III 阶返还 6 枚。', 'Rank refunds: In storage and Day Care, only Primal Kyogre with a matching catch record stay. Each removed Pokémon refunds the gems spent on its rank, such as 6 gems at Rank III.') }}</li>
+            </ul>
+            <p class="pc-meta">{{ t('再次读档不会重复扣除或返还。', 'Reloading the save won’t repeat either adjustment.') }}</p>
+          </details>
         </section>
 
         <!-- 4.2 R1-R5 升阶消耗与倍率 -->
@@ -1763,6 +1890,12 @@ function fmtDiff(v: number): string {
 </template>
 
 <style scoped>
+.mega-cost-fields, .mega-cost-results { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.mega-cost-fields label { display: grid; gap: 4px; min-width: 0; }
+.mega-cost-fields .pc-input { width: 100%; }
+.mega-cost-results { margin: 1rem 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.mega-cost-results dd { margin: 4px 0 0; font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mega-official-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 8px; margin-block: 12px; }
 .mega-pity { margin-block: 16px; }
 .mega-pity-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 16px; margin-block: 12px; }
 .mega-pity-grid > div { min-width: 0; }

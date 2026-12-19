@@ -4,6 +4,7 @@
  */
 
 import { buildMegaRules, matchesAt, readMegaApp } from './mega-rules.mjs';
+import { extractMegaOfficial } from './mega-official.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -167,6 +168,15 @@ function extractChapterIntroCutscenes(appSrc) {
   return set;
 }
 
+// Probe a boss outside its current raid. Before the fix its frame stayed hidden
+// even with an Elite III clear, unless it had already been claimed that day.
+function canClaimRaidFrameLater({ Game, MegaRaid, LegendZones, EliteFrames }) {
+  const id = MegaRaid.BOSSES.find(boss => !LegendZones.eliteShown(LegendZones.get(boss)));
+  const lock = EliteFrames.locks[`el-${id}-3`];
+  if (!lock || lock.elite !== id || lock.tier !== 3) throw new Error('Mega guide: missing Elite III frame');
+  return Game.sandbox({ ...Game.S, elite: { [id]: { t: 3 } } }, () => !lock.hidden());
+}
+
 export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
   const appSrc = readMegaApp();
   const eng = await createEngine({ autoUpdate: false });
@@ -174,6 +184,10 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
   g.Game.load();
 
   const metaRaw = JSON.parse(fs.readFileSync(path.join(DATA_ROOT, 'meta.json'), 'utf8'));
+  const { idsByBoss, pokemonById, ...official } = extractMegaOfficial(g, { appSrc, manifest: eng.manifest });
+  if (metaRaw.gameVersion !== official.version || metaRaw.build !== official.build) {
+    throw new Error('Mega guide: extracted data and verified engine build do not match');
+  }
   const movesRaw = JSON.parse(fs.readFileSync(path.join(DATA_ROOT, 'raw', 'moves.json'), 'utf8'));
   // Sync already has the current names and types. Standalone runs use the published index.
   const list = pokemon ?? JSON.parse(fs.readFileSync(POKEDEX_PATH, 'utf8')).list;
@@ -206,7 +220,7 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
     return base;
   };
   const rules = buildMegaRules(g, { appSrc, types: typeLabels });
-  const { coinPusher, stonePolicy, partyRules, spotPity, normalCapture } = rules;
+  const { coinPusher, stonePolicy, partyRules, spotPity, wildPity, geodePity, normalCapture } = rules;
   const sources = Object.values(rules.sourcesByKey).flat();
 
   const chapterRoutes = g.STORY.CHAPTERS.flatMap((ch, ci) => {
@@ -371,8 +385,13 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
     const sharedZh = shared ? '（X / Y 共享判定，命中后从未集齐候选中均分）' : '';
     const sharedEn = shared ? ' (shared roll for X & Y; picks evenly among incomplete stones)' : '';
 
-    const zhText = `通关卡洛斯联盟后，在下列路线每击败一只符合条件的野生${famZh}，有 ${rateTxt} 概率掉落${sharedZh}。`;
-    const enText = `After the Kalos League, each eligible wild ${famEn} defeated on these routes has a ${rateTxt} drop chance${sharedEn}.`;
+    const p = source.pity;
+    const zhText = p
+      ? `通关卡洛斯联盟后，在下列路线击败符合条件的野生${famZh}。基础掉率 ${rateTxt}${sharedZh}。第 ${p.firstBoost} 次起每次增加 ${p.step * 100} 个百分点。平均 ${p.expectedDefeats.toFixed(2)} 次，最迟第 ${p.guarantee} 次出石，出石后清零。`
+      : `通关卡洛斯联盟后，在下列路线每击败一只符合条件的野生${famZh}，有 ${rateTxt} 概率掉落${sharedZh}。`;
+    const enText = p
+      ? `After the Kalos League, defeat eligible wild ${famEn} on these routes. Base chance: ${rateTxt}${sharedEn}. Add ${p.step * 100} percentage points per defeat from defeat ${p.firstBoost}. A stone drops after ${p.expectedDefeats.toFixed(2)} defeats on average, by defeat ${p.guarantee} at the latest. A drop resets the counter.`
+      : `After the Kalos League, each eligible wild ${famEn} defeated on these routes has a ${rateTxt} drop chance${sharedEn}.`;
 
     for (const key of keys) {
       const row = stoneEntries.get(key);
@@ -545,8 +564,12 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
     const row = stoneEntries.get(key);
     if (!row) continue;
     pushUnique(row.categories, 'geode');
-    const zhText = `联盟后开启地下至尊晶洞（150F 起掉落），在必得 1 枚至尊宝石（9 属性池）外追加 ${fmtPct(geodeCfg.RATE)} 从未齐 3 石中均分抽 1 颗`;
-    const enText = `Post-League: open an Underground Supreme Geode (from 150F+) for 1 guaranteed Supreme Gem (9-type pool) plus a ${fmtPct(geodeCfg.RATE)} bonus roll shared evenly across incomplete stones in the 3-stone pool`;
+    const zhText = `通关卡洛斯联盟后，开启地下 150 层起掉落的至尊晶洞。必得 1 枚至尊宝石，另有机会掉落超级石，三种候选中只抽未集齐的石头，概率均分。${geodePity
+      ? `基础概率 ${fmtPct(geodePity.base)}，第 ${geodePity.firstBoost} 个起每个增加 ${geodePity.step * 100} 个百分点。三石共用计数，平均开 ${geodePity.expectedOpens.toFixed(2)} 个，最迟第 ${geodePity.guarantee} 个出石。`
+      : `出石概率 ${fmtPct(geodeCfg.RATE)}。`}`;
+    const enText = `After the Kalos League, open Supreme Geodes from floor 150+ for a guaranteed Supreme Gem and a bonus roll split evenly among incomplete stones in the three-stone pool. ${geodePity
+      ? `Base chance: ${fmtPct(geodePity.base)}. Add ${geodePity.step * 100} percentage points per opening from geode ${geodePity.firstBoost}. All three share a counter: ${geodePity.expectedOpens.toFixed(2)} openings on average, guaranteed by geode ${geodePity.guarantee}.`
+      : `Stone chance: ${fmtPct(geodeCfg.RATE)}.`}`;
     row.normalSourcesZh.push(zhText);
     row.normalSourcesEn.push(enText);
     row.shinySourcesZh.push(zhText);
@@ -579,8 +602,8 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
   }
 
   // --- 2. 8 Legendary Mega Raids (Tuesday Paris time) ---
-  // Catalogue only. Official dates and bosses come from the public Paris day file.
   const legendRaidIds = [...g.MegaRaid.BOSSES];
+  // BOSSES is a directory. Neither its order nor local preview dates identify a live boss.
 
   const calcLegendHp = (foeId, rank, shiny) => {
     const z = g.LegendZones.get(foeId);
@@ -590,16 +613,15 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
     return Math.floor(statHp * 2.5 * 4.5 * z.hp);
   };
 
-  const legendRaids = legendRaidIds.map((foeId, idx) => {
+  const legendRaids = legendRaidIds.map((foeId) => {
     const z = g.LegendZones.get(foeId);
     const mDex = g.Game.DEX[foeId];
     const bDex = g.Game.DEX[z.base];
     const zLabel = ZONE_LABELS[z.zone] || { zh: tZh(z.zone), en: tEn(z.zone) };
     const burstMove = moveMap.get(z.burst);
     const icon = RAID_ICONS[foeId] || { zh: '', en: '' };
-    const order = idx + 1;
     return {
-      rotationOrder: order,
+      officialTips: idsByBoss[foeId].map(id => pokemonById[id]),
       foeId,
       baseId: z.base,
       nameZh: monNameZh(foeId),
@@ -721,6 +743,7 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
   });
 
   // --- 4. Collection rewards ---
+  const claimFrameLater = canClaimRaidFrameLater(g);
   const collection = {
     frames: [
       {
@@ -747,8 +770,12 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
         nameEn: 'Tuesday Legendary Mega Raid Frames (8)',
         kindZh: '动态特效相框',
         kindEn: 'Animated Frame',
-        condZh: '每只传说超级团体战首领首通精英 III 阶解锁对应动态相框',
-        condEn: 'Clear Elite III for each of the 8 Legendary Mega Raid bosses to unlock its animated frame'
+        condZh: claimFrameLater
+          ? '首次通关某位首领的精英 III 即可获得对应动态相框，无需在团体战当天打开相框页。'
+          : '每只传说超级团体战首领首通精英 III 阶解锁对应动态相框',
+        condEn: claimFrameLater
+          ? 'Clear Elite III for a boss to earn its animated frame. You don’t need to open the Frames page on raid day.'
+          : 'Clear Elite III for each of the 8 Legendary Mega Raid bosses to unlock its animated frame'
       }
     ],
     looks: [
@@ -839,8 +866,8 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
       en: 'The only 24/7 no-time, no-weather dual-stone wild farm in the game: Granite Cave drops both Mawilite (3%) and Aggronite (1%) on the same node.'
     },
     18: {
-      zh: '白天无天气限制，自然公园同节点双 3% 掉率同步刷凯罗斯与巨钳螳螂（注意关都狩猎地带不掉巨钳螳螂石）。',
-      en: 'Daytime with any weather: National Park farms both Pinsirite (3%) and Scizorite (3%) on the same node (Kanto Safari Zone does not drop Scizorite).'
+      zh: '白天无天气限制，自然公园同节点可刷凯罗斯和巨钳螳螂，基础掉率均为 3%（注意关都狩猎地带不掉巨钳螳螂石）。',
+      en: 'Daytime with any weather: National Park farms both Pinsirite and Scizorite (3% base rate each) on the same node (Kanto Safari Zone does not drop Scizorite).'
     },
     5: {
       zh: '白天队伍携带耿鬼，一轮同步推宝可梦塔拾取点与狩猎地带凯罗斯（3%）；雨天开窗时可顺手切 12-13 号道路呆壳兽团体战。',
@@ -932,7 +959,10 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
           const encP = effRows.filter((row) => drop.fam.includes(row.id)).reduce((sum, r) => sum + r.ep, 0);
           if (encP <= 0) continue;
           const keys = [].concat(drop.gem);
-          const expDrop = encP * wild * drop.rate;
+          // Compare equal sets of eligible encounters. One renewal of a shared
+          // counter yields one stone, even when more than one stone is eligible.
+          const yieldPerDefeat = wildPity ? 1 / wildPity[drop.rate].expectedDefeats : drop.rate;
+          const expDrop = encP * wild * yieldPerDefeat;
           const tag = drop.tag || drop.gem;
           wildByTag.set(tag, (wildByTag.get(tag) || 0) + expDrop);
           for (const key of keys) {
@@ -1177,17 +1207,24 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
       chapterShinyRate: g.CONFIG.MEGA_CHAPTER.SHINY,
       spotGap: g.Mega.SPOT_GAP,
       spotRate: g.Mega.SPOT_RATE,
-      spotPity,
+      spotPity, wildPity, geodePity, official,
+      sharedCandyFamily: forms.every(({ id, baseId }) => g.Game.candyFamily(id) === g.Game.candyFamily(baseId)),
       migrationZh: `旧档保留已有计数。若首领没有分色记录，普通石沿用该首领的历史总胜场，异色石取总胜场的 ${fmtPct(g.CONFIG.MEGA_CHAPTER.SHINY)}，向下取整。若定点石没有未出现次数，两色都没拿到才沿用该石的历史判定次数，缺记录按 0 次算。已有任一色（含使用中）则从 0 开始。待拾取的石头保留原色。`,
       migrationEn: `Old saves keep existing counters. If a boss has no color counters, normal starts at all past wins against that boss and shiny at ${fmtPct(g.CONFIG.MEGA_CHAPTER.SHINY)} of those wins, rounded down. A missing spot counter starts at the stone's past check count (or zero if absent) only if neither color is owned. Owning either color, including one in use, starts it at zero. Pending pickups keep their color.`,
       normalCapture,
-      normalCaptureZh: `每次战胜精英 I 可投 ${normalCapture.ballsPerWin} 球，捕获率为 ${fmtPct(normalCapture.rate)}。失败只记胜场，须再胜精英 I 才能重试。成功捕获才获得普通形态并解锁精英 II，不发超级石。`,
-      normalCaptureEn: `Each Elite I win gives ${normalCapture.ballsPerWin} throw at a ${fmtPct(normalCapture.rate)} catch rate. A miss counts as a win, but you must beat Elite I again to retry. Only a successful catch awards the normal form and unlocks Elite II. No Mega Stone is awarded.`,
+      normalCaptureZh: normalCapture.stage === 7
+        ? `普通形态有独立捕获战，使用精英 I 的战斗参数。每次获胜可投 ${normalCapture.ballsPerWin} 球，捕获率为 ${fmtPct(normalCapture.rate)}。捕获失败须重打独立捕获战，成功捕获后才开放精英 I。`
+        : `每次战胜精英 I 可投 ${normalCapture.ballsPerWin} 球，捕获率为 ${fmtPct(normalCapture.rate)}。失败只记胜场，须再胜精英 I 才能重试。成功捕获才获得普通形态并解锁精英 II，不发超级石。`,
+      normalCaptureEn: normalCapture.stage === 7
+        ? `The separate capture battle for the normal form uses Elite I stats. Each win gives ${normalCapture.ballsPerWin} throw at a ${fmtPct(normalCapture.rate)} catch rate. After a miss, win the capture battle again. Only a successful catch unlocks Elite I.`
+        : `Each Elite I win gives ${normalCapture.ballsPerWin} throw at a ${fmtPct(normalCapture.rate)} catch rate. A miss counts as a win, but you must beat Elite I again to retry. Only a successful catch awards the normal form and unlocks Elite II. No Mega Stone is awarded.`,
       coinPusher, stonePolicy, partyRules,
       legendRewards: { ...g.CONFIG.MEGA_RAID.REWARDS },
       coinPusherCost: coinPusher.cost,
       coinPusherPity: coinPusher.eligibleThreshold,
-      coinPusherCooldownMs: 1400,
+      coinPusherCooldownMs: coinPusher.cooldownMs,
+      // An empty sentinel keeps legacy readers from matching two undefined dates.
+      firstRaidDate: '',
       shinyDexDenominators: { kanto: 146, johto: 94, hoenn: 125, sinnoh: 91, unova: 138, kalos: 66 }
     },
     stones: [...stoneEntries.values()],

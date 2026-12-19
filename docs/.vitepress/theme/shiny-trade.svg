@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" shape-rendering="crispEdges">
+  <g id="arrow">
+    <path fill="#282442" d="M13 1h3v2h2v2h2v2h2v3h-2v2h-2v2h-2v2h-3v-5H3V9H1V6h2V5h10z"/>
+    <path fill="#f59932" d="M15 4h1v2h2v2h2v1h-2v2h-2v2h-1V9H3V7h12z"/>
+    <path fill="#ffe577" d="M15 4h1v2h2v2H3V7h12z"/>
+  </g>
+  <g transform="rotate(180 12 12)">
+    <path fill="#282442" d="M13 1h3v2h2v2h2v2h2v3h-2v2h-2v2h-2v2h-3v-5H3V9H1V6h2V5h10z"/>
+    <path fill="#079876" d="M15 4h1v2h2v2h2v1h-2v2h-2v2h-1V9H3V7h12z"/>
+    <path fill="#72f8cc" d="M3 8h15v1h-2v2h-1V9H3z"/>
+  </g>
+</svg>

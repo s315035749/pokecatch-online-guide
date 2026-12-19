@@ -1,4 +1,7 @@
 // Browser-safe reference data shared by the guide and the Pokédex generator.
+import { playerOfferRules, shinyPlayerSteps } from './reference-trade.mjs';
+export { shinySystemRate, shinyAskPool, shinyPlayerEstimate } from './reference-trade.mjs';
+
 const text = (zh, en) => ({ zh, en });
 const pct = value => `${Number((value * 100).toFixed(2))}%`;
 
@@ -25,12 +28,37 @@ export const worldTrade = {
   ...tradeLimits, sourceVersion: '0.6.245', build: '293b5bb7e4',
   sha256: 'c9ec8e40412167bd6f3612986f3a731c07fc3675cab1ab9c7845dbc0a9d51258',
   offerWeights: { perSpecies: 2, max: 8 }, lifetime: { minutes: 30, max: 90 },
-  heldPreference: 0.1, mystery: 0.02, wishRate: 0.032
+  heldPreference: 0.1, mystery: 0.02, wishRate: 0.032,
+  wishLimitScope: 'total', reserveShinyOnPost: false, showIneligibleWishes: false
+};
+
+// WISH_MAX stays at 5. The builds differ in how they count wishes and pending offers.
+const trade247 = {
+  ...worldTrade, sourceVersion: '0.6.247', build: 'c3fc96bd86',
+  sha256: 'f62bce8f3018c1f487ab814b31eec93289ce42dfe7df10678ab6a69c46b8dcaf',
+  wishLimitScope: 'perColor', reserveShinyOnPost: true, showIneligibleWishes: true
+};
+
+const trade026 = {
+  ...trade247, sourceVersion: '0.6.26', build: '289ea66b06',
+  sha256: 'c2ff35abc47c852f00fb3233e79e9e4648ee45a4e54d2f880c50e55350f5a1b8',
+  shinyAccept: [0.03, 0.01], shinyLack: 0.67, shinyNet: 0.33,
+  formWishes: true, separateBoards: true
+};
+
+const trade026b = {
+  ...trade026, build: 'b1a1792659',
+  sha256: 'a81aa0cb634356f4add01c70aa1139d6d1aab2d91e9c1815d44a2a0dcea20dca'
+};
+const trade027 = {
+  ...trade026b, ...playerOfferRules, sourceVersion: '0.6.27', build: '725f2cd2bb',
+  sha256: '2c1dc664ea5a03eb7875d83550df07f863f7fe07e615b18d72360868198d68d8'
 };
 
 export function checkTradeSource(source) {
-  if (!source || source.sourceVersion !== worldTrade.sourceVersion || source.build !== worldTrade.build || source.sha256 !== worldTrade.sha256) {
-    throw new Error(`世界训练家交换：来源指纹不符，请重新核验 ${worldTrade.sourceVersion} / ${worldTrade.build}。`);
+  const expected = tradeByBuild.get(source?.build)?.worldTrade;
+  if (!expected || source.sourceVersion !== expected.sourceVersion || source.sha256 !== expected.sha256) {
+    throw new Error('世界训练家交换：来源指纹不符，请重新核验版本、构建和 SHA-256。');
   }
 }
 
@@ -41,6 +69,12 @@ export function mysteryRate({ shiny, wish, anyShiny, formSwap }, rules = worldTr
 function tradeComparison(rules) {
   const { sourceVersion: v, offerWeights: w, lifetime: l, heldPreference, shiny } = rules;
   const eligible = pct(mysteryRate({ shiny: true }, rules));
+  if (rules.shinyAccept) {
+    return text(
+      `${v}：每种报价的权重参数为 ${w.perSpecies}，上限为 ${w.max}；时长参数为 ${l.minutes} 分钟，最长 ${l.max} 分钟。初选时如有合适候选，按 ${pct(heldPreference)} 的概率优先索要已持有物种。非愿望报价的基础异色概率为 ${pct(shiny)}，符合条件的异色报价中有 ${eligible} 为神秘异色。`,
+      `${v}: offer weight per species ${w.perSpecies}, cap ${w.max}; lifetime parameter ${l.minutes} minutes, maximum ${l.max}. The initial request favors an owned species ${pct(heldPreference)} of the time when eligible candidates exist. Non-wish offers have a base ${pct(shiny)} Shiny roll. Of eligible Shiny offers, ${eligible} are Mystery Shinies.`
+    );
+  }
   return text(
     `${v}：每种报价的权重参数为 ${w.perSpecies}，上限为 ${w.max}；时长参数为 ${l.minutes} 分钟，最长 ${l.max} 分钟。有合适候选时，优先索要已持有物种的概率为 ${pct(heldPreference)}。非愿望报价的基础异色概率为 ${pct(shiny)}，符合条件的异色报价中有 ${eligible} 为神秘异色。`,
     `${v}: offer weight per species ${w.perSpecies}, cap ${w.max}; lifetime parameter ${l.minutes} minutes, maximum ${l.max}. With suitable candidates, requests favor a species you own ${pct(heldPreference)} of the time. Non-wish offers have a base ${pct(shiny)} Shiny roll. Of eligible Shiny offers, ${eligible} are Mystery Shinies.`
@@ -48,20 +82,71 @@ function tradeComparison(rules) {
 }
 export const tradeHistorySteps = tradeHistory.map(tradeComparison);
 const oldWishRate = 0.25;
-const [first, second, third] = worldTrade.dailyCaps;
-export const tradeSteps = [
-  text(`最多同时发布 ${worldTrade.offers} 条报价，心愿单最多 ${worldTrade.wishes} 项。系统按供需评分生成报价，显示条数不固定。保留时间随机，优先索要的概率不是成交率。`,
-    `Post up to ${worldTrade.offers} offers at once and list ${worldTrade.wishes} wishes. Supply and demand affect how many offers appear. Lifetimes vary. A preference for owned species is not a trade success rate.`),
-  text(`额外愿望报价的尝试门槛从 ${pct(oldWishRate)} 降至 ${pct(worldTrade.wishRate)}。异色愿望还要乘以 ${worldTrade.shiny}。只有符合条件的愿望才参与判定，通过后也可能无法生成有效报价。`,
-    `The threshold for attempting an extra wish offer fell from ${pct(oldWishRate)} to ${pct(worldTrade.wishRate)}. Multiply it by ${worldTrade.shiny} for a Shiny wish. Only eligible wishes get a roll, and a successful roll may still yield no valid offer.`),
-  text('普通报价也可能包含目标物种。愿望门槛不能用来推算目标物种的出现率或成交率。',
-    'Regular offers can also include the requested species. The wish threshold does not predict the chance of seeing it or completing a trade.'),
-  tradeComparison(worldTrade),
-  text('只有已判为异色的报价才可能是神秘异色。愿望报价、索要任意异色、同种换形态均不参与。愿望可指定颜色，不能按全部可见报价计算神秘异色比例。',
-    'Only offers already rolled Shiny qualify for a Mystery roll. Wishes, requests for any Shiny and same-species form swaps are excluded. Wishes can specify color, so the rate does not apply to all visible offers.'),
-  text(`异色交换按巴黎日期重置。三个稀有度档位每天分别限 ${first}、${second}、${third} 次。城都、神奥、卡洛斯联盟每通关一个，第一档增加 1 次，最多 ${first + worldTrade.bonusLeagues.length} 次。`,
-    `Shiny trade limits reset at midnight in Paris. The three rarity tiers allow ${first}, ${second} and ${third} daily. Each Johto, Sinnoh or Kalos League clear adds one to the first tier, up to ${first + worldTrade.bonusLeagues.length}.`)
-];
+function shinyOfferSteps(rules) {
+  const [empty, full] = rules.shinyAccept;
+  return [
+    text(`系统生成异色报价时，先看当前交换板同档候选物种的异色登记比例。若有可索要的已持有异色，或已选中“任意异色”，保留这类请求的概率随登记比例从 ${pct(empty)} 线性降至 ${pct(full)}，登记一半时为 ${pct((empty + full) / 2)}。`,
+      `For a Shiny offer, the board checks your Shiny registrations among eligible species in that tier. If a tradable Shiny you own can be requested or the offer rolled “any Shiny”, the chance to use that request falls linearly from ${pct(empty)} to ${pct(full)} as coverage rises, reaching ${pct((empty + full) / 2)} halfway.`),
+    text('其余情况会取消“任意异色”，优先索要你缺少的同档异色。同种换形态时先找你缺少的其他形态。候选不足时，可能保留原请求或不生成报价。',
+      'Otherwise, the board cancels “any Shiny” and favors a missing Shiny in the same tier. Form swaps check other missing forms first. With too few candidates, the original request may stand or the offer may be dropped.'),
+    text(`若同档还有未登记的异色，系统还会尝试把对方提供的宝可梦换成你缺少的异色。优先索要缺失异色的分支按 ${pct(rules.shinyLack)} 尝试，保留可满足请求的分支按 ${pct(rules.shinyNet)} 尝试。愿望报价、同种换形态和神秘异色不参与。这些条件概率不是最终出现率或成交率。`,
+      `If that tier still has missing Shinies, the board may switch what the trainer gives you to a missing Shiny. The chance to try is ${pct(rules.shinyLack)} on the branch that favors asking for a missing Shiny and ${pct(rules.shinyNet)} on the other branch. Wish offers, form swaps and Mystery Shinies are excluded. These conditional rolls are not final offer or trade success rates.`)
+  ];
+}
+
+function buildTradeSteps(rules, systemOfferSteps, playerOfferSteps) {
+  const { offers, wishes, wishRate, shiny, bonusLeagues, dailyCaps: [first, second, third] } = rules;
+  const steps = [
+    text(`最多同时发布 ${offers} 条报价。系统按供需评分生成报价，显示条数不固定。保留时间随机，优先索要的概率不是成交率。`,
+      `Post up to ${offers} offers at once. Supply and demand affect how many offers appear. Lifetimes vary. A preference for owned species is not a trade success rate.`),
+    rules.formWishes
+      ? text(`愿望单最多可加普通 ${wishes} 个、异色 ${wishes} 个。同一形态每种颜色可加一次。同一物种的不同形态分别占用名额。一种颜色已满，仍可添加另一种颜色的愿望。`,
+        `Your wish list holds up to ${wishes} regular wishes and ${wishes} Shiny wishes. Add each form once per color. Different forms of the same species take separate slots. Filling one color does not use slots in the other.`)
+      : rules.wishLimitScope === 'perColor'
+      ? text(`愿望单最多可加普通 ${wishes} 个、异色 ${wishes} 个。同一物种的普通和异色可各加一次。一种颜色已满，仍可添加另一种颜色的愿望。`,
+        `Your wish list holds up to ${wishes} regular wishes and ${wishes} Shiny wishes. You can add the same species once in each color. Filling one color does not use slots in the other.`)
+      : text(`愿望单中普通和异色合计最多 ${wishes} 个。同一物种的普通和异色可各加一次，分别占用一个名额。`,
+        `Your wish list holds up to ${wishes} wishes in total across both colors. Regular and Shiny wishes for the same species each take one slot.`),
+    rules.formWishes
+      ? text('愿望单可按形态和颜色分别添加。异色愿望须先登记该形态或本体的普通个体，并符合异色交换条件。选择本体时，报价也可能给出其他形态。',
+        'Add wishes by form and color. A Shiny wish requires a regular registration for that form or its base species and Shiny trade eligibility. A base-species wish can also match other forms.')
+      : text(`愿望单按物种选择，不能指定彩粉蝶的花纹。发布报价时，“想要的物种”可选 ${wantedPatterns.length} 种常规花纹，不含幻彩和球球花纹。仍须满足地区和任务等交换条件。`,
+        `Wishes are for a species, not a specific Vivillon pattern. When posting an offer, Wanted Species allows ${wantedPatterns.length} regular patterns, excluding Fancy and Poké Ball. Region, quest and other trade requirements still apply.`)
+  ];
+  if (rules.formWishes) steps.push(patternWishStep);
+  if (rules.separateBoards) {
+    steps.push(text('地区尚未联通时，两侧各自生成报价，只从当前侧符合条件的候选中选择。切换地区不会重置每日异色额度。联通后共用交换板。',
+      'Before the regions are linked, each side generates its own offers from eligible candidates on that side. Switching sides does not reset daily Shiny limits. Linked regions share one board.'));
+  }
+  if (rules.showIneligibleWishes) {
+    steps.push(text('不再符合条件的旧愿望仍可显示，方便移除。移除后，须重新符合条件才能添加。',
+      'Old wishes that no longer qualify can still appear so you can remove them. You can only add them again if they qualify.'));
+  }
+  steps.push(
+    text(`额外愿望报价的尝试门槛从 ${pct(oldWishRate)} 降至 ${pct(wishRate)}。异色愿望还要乘以 ${shiny}。只有符合条件的愿望才参与判定，通过后也可能无法生成有效报价。`,
+      `The threshold for attempting an extra wish offer fell from ${pct(oldWishRate)} to ${pct(wishRate)}. Multiply it by ${shiny} for a Shiny wish. Only eligible wishes get a roll, and a successful roll may still yield no valid offer.`),
+    text('普通报价也可能包含目标物种。愿望门槛不能用来推算目标物种的出现率或成交率。',
+      'Regular offers can also include the requested species. The wish threshold does not predict the chance of seeing it or completing a trade.'),
+    tradeComparison(rules),
+    ...systemOfferSteps,
+    text('只有已判为异色的报价才可能是神秘异色。愿望报价、索要任意异色、同种换形态均不参与。不能按全部可见报价计算神秘异色比例。',
+      'Only offers already rolled Shiny qualify for a Mystery roll. Wishes, requests for any Shiny and same-species form swaps are excluded. The rate does not apply to all visible offers.'),
+    text(`异色交换按巴黎日期重置。三个稀有度档位每天分别限 ${first}、${second}、${third} 次。城都、神奥、卡洛斯联盟每通关一个，第一档增加 1 次，最多 ${first + bonusLeagues.length} 次。`,
+      `Shiny trade limits reset at midnight in Paris. The three rarity tiers allow ${first}, ${second} and ${third} daily. Each Johto, Sinnoh or Kalos League clear adds one to the first tier, up to ${first + bonusLeagues.length}.`)
+  );
+  if (rules.reserveShinyOnPost) {
+    steps.push(
+      text('每条有效异色挂单立即占用同一稀有度档的 1 次当日额度，不影响其他档。该档只剩 1 次时，挂单后可用次数为 0，不能再挂单或接单交换该档异色宝可梦。',
+        'Each active Shiny offer immediately reserves one daily trade in its rarity tier. Other tiers are unaffected. If only one trade remains, posting leaves zero available to post or accept another Shiny offer in that tier.')
+    );
+    if (rules.shinyAsk) steps.push(...playerOfferSteps);
+    else steps.push(
+      text('成交时才计入完成次数，不会重复扣减额度。旧挂单到期时，若该档当日额度已用完，交换不会成交，原宝可梦会退回。',
+        'Only completed trades count toward the daily limit. Completion does not use a second slot. If the tier’s daily limit has been reached when an old offer comes due, the trade is canceled and your original Pokémon is returned.')
+    );
+  }
+  return steps;
+}
 
 // ONLINE_TRADE.QUEST includes evolved forms whose HABITATS key is on the parent.
 const quests = [
@@ -109,19 +194,69 @@ export const raidOnly = [66604, 66613];
 export const wantedPatterns = [666, ...Array.from({ length: 19 }, (_, i) => 66601 + i)]
   .filter(id => worldTradePatterns.includes(id));
 
-export function validateTradeEngine(g) {
-  if (g.CONFIG?.VERSION !== worldTrade.sourceVersion) {
-    throw new Error(`世界训练家交换：请核对游戏版本，预期 ${worldTrade.sourceVersion}。`);
+export const patternWishStep = text(
+  `愿望单和“想要的物种”可选 ${wantedPatterns.length} 种常规花纹，不含幻彩和球球花纹。想指定花纹，可添加具体形态（如 #66603）。本体 #666 的愿望报价会从 ${wantedPatterns.length} 种常规花纹中随机选一种。`,
+  `Wishes and Wanted Species allow ${wantedPatterns.length} regular patterns, excluding Fancy and Poké Ball. Wish for a specific alternate form such as #66603 to target its pattern. A wish offer for base #666 rolls one of the ${wantedPatterns.length} regular patterns at random.`
+);
+
+const tradeByBuild = new Map([worldTrade, trade247, trade026, trade026b, trade027].map(rules => {
+  const systemOfferSteps = rules.shinyAccept ? shinyOfferSteps(rules) : [];
+  const playerOfferSteps = rules.shinyAsk ? shinyPlayerSteps(rules) : [];
+  const tradeSteps = buildTradeSteps(rules, systemOfferSteps, playerOfferSteps);
+  return [rules.build, { worldTrade: rules, tradeSteps, systemOfferSteps, playerOfferSteps }];
+}));
+
+export function tradeInfoFor(version, build) {
+  // Version-only callers keep the first verified snapshot (026a for 0.6.26).
+  const info = [...tradeByBuild.values()].find(entry => entry.worldTrade.sourceVersion === version);
+  if (!info) throw new Error(`世界训练家交换：请核对游戏版本 ${version}。`);
+  if (build === undefined) return info;
+  const exact = tradeByBuild.get(build);
+  if (exact?.worldTrade.sourceVersion !== version) {
+    throw new Error(`世界训练家交换：版本 ${version} 与构建 ${build} 不匹配。`);
   }
+  return exact;
+}
+
+// Keep the original named exports paired with the published 0.6.245 snapshot.
+export const tradeSteps = tradeInfoFor(worldTrade.sourceVersion).tradeSteps;
+
+export function validateTradeEngine(g, build) {
+  const { worldTrade } = tradeInfoFor(g.CONFIG?.VERSION, build);
+  const wait = worldTrade.playerWait ?? playerOfferRules.playerWait;
   const expected = {
+    ON: true, BASE: wait.base, K: wait.exponent, MIN: wait.min, MAX: wait.max, JITTER: wait.jitter,
     PER_SPECIES: worldTrade.offerWeights.perSpecies, PER_MAX: worldTrade.offerWeights.max,
     LIFE: worldTrade.lifetime.minutes, LIFE_MAX: worldTrade.lifetime.max,
     HELD: worldTrade.heldPreference, BOARD_SHINY: worldTrade.shiny, MYSTERY_SHARE: worldTrade.mystery,
+    SHINY_ONLINE: true, ANY_SHARE: 0.3, FORM_SWAP: 0.5,
     OFFERS: worldTrade.offers, WISH_MAX: worldTrade.wishes, WISH_RATE: worldTrade.wishRate
   };
+  if (worldTrade.shinyAccept) {
+    expected.SHINY_ACCEPT = worldTrade.shinyAccept;
+    expected.SHINY_LACK = worldTrade.shinyLack;
+    expected.SHINY_NET = worldTrade.shinyNet;
+  }
+  if (worldTrade.shinyAsk) {
+    const fee = worldTrade.playerFee;
+    Object.assign(expected, {
+      SHINY_ASK: worldTrade.shinyAsk, SHINY_SLOW: worldTrade.shinySlow, SHINY_MIN: worldTrade.shinyMin
+    });
+    const online = g.CONFIG.ONLINE_TRADE;
+    if (online?.SHINY_FEE !== fee.shiny || !Array.isArray(online.FEE) ||
+        online.FEE.length !== fee.byTier.length || fee.byTier.some((n, i) => n !== online.FEE[i])) {
+      throw new Error('ONLINE_TRADE.FEE / SHINY_FEE：请核对交换手续费。');
+    }
+  }
   for (const [key, value] of Object.entries(expected)) {
     const actual = g.CONFIG.WORLD_TRADE?.[key];
-    if (actual !== value) throw new Error(`WORLD_TRADE.${key}：预期 ${value}，实际 ${actual}。`);
+    const matches = Array.isArray(value)
+      ? Array.isArray(actual) && actual.length === value.length && value.every((n, i) => n === actual[i])
+      : actual === value;
+    if (!matches) throw new Error(`WORLD_TRADE.${key}：预期 ${value}，实际 ${actual}。`);
+  }
+  for (const key of Object.keys(g.CONFIG.WORLD_TRADE)) {
+    if (!Object.hasOwn(expected, key)) throw new Error(`WORLD_TRADE.${key}：当前版本没有此配置。`);
   }
   const patterns = g.FORMS.vivillonAll();
   const raids = g.Raids.RAID_FORMS[666];

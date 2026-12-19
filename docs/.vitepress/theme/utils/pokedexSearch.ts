@@ -32,6 +32,11 @@ export function buildDexSearch<T extends Named>(list: T[], layout: Layout) {
       }
       return { ids, exact: ids };
     }
+    // A category query must not expand to the families of every Mega.
+    if (q === 'mega' || q === '超级' || q === '超级进化') {
+      for (const p of list) if (p.cat === 'mega') ids.add(p.id);
+      return { ids, exact };
+    }
     const family = new Set<number>();
     for (const { p, zh, en } of names) {
       const full = zh === q || en === q;

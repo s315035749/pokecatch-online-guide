@@ -448,7 +448,7 @@ onBeforeUnmount(() => {
 
     <!-- 解密方法：顶栏按解密类型筛选 -->
     <template v-else-if="pageKind === 'secrets'">
-      <div class="ctx-group" role="tablist" :aria-label="t('按解密类型筛选', 'Filter Secret Category')">
+      <div class="ctx-group secret-tabs" role="tablist" :aria-label="t('按解密类型筛选', 'Filter Secret Category')">
         <button
           v-for="c in ([
             { key: 'all', zh: '全部', en: 'All' },
@@ -551,6 +551,8 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
+  .secret-tabs { min-width: 0; flex-wrap: wrap; }
+  .secret-tabs .ctx-btn { flex: 1 0 auto; justify-content: center; }
   .ctx-btn {
     padding: 0 9px;
   }

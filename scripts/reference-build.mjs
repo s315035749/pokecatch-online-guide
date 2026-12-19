@@ -1,0 +1,65 @@
+import { createHash } from 'node:crypto';
+
+// Configuration observed in the offline engines. Never order dotted versions:
+// 0.6.26 has two builds, and 0.6.247 predates both of them.
+const features245 = {
+  separateNormalCapture: false, pusherSkyEvery: 100,
+  shinySystemOffers: false, shinyPlayerOffers: false
+};
+const features247 = { ...features245, separateNormalCapture: true };
+const features26 = { ...features247, pusherSkyEvery: 50, shinySystemOffers: true };
+
+const references = [
+  {
+    version: '0.6.245', build: '293b5bb7e4',
+    sha256: 'c9ec8e40412167bd6f3612986f3a731c07fc3675cab1ab9c7845dbc0a9d51258',
+    features: features245
+  },
+  {
+    version: '0.6.247', build: 'c3fc96bd86',
+    sha256: 'f62bce8f3018c1f487ab814b31eec93289ce42dfe7df10678ab6a69c46b8dcaf',
+    features: features247
+  },
+  {
+    version: '0.6.26', build: '289ea66b06',
+    sha256: 'c2ff35abc47c852f00fb3233e79e9e4648ee45a4e54d2f880c50e55350f5a1b8',
+    features: features26
+  },
+  {
+    version: '0.6.26', build: 'b1a1792659',
+    sha256: 'a81aa0cb634356f4add01c70aa1139d6d1aab2d91e9c1815d44a2a0dcea20dca',
+    features: features26
+  },
+  {
+    version: '0.6.27', build: '725f2cd2bb',
+    sha256: '2c1dc664ea5a03eb7875d83550df07f863f7fe07e615b18d72360868198d68d8',
+    features: { ...features26, shinyPlayerOffers: true }
+  }
+];
+
+// Pass the full result of verifyReferenceBuild, not a version or a manifest.
+export function referenceFeatures(reference) {
+  const ref = references.find(entry => entry.sha256 === reference?.sha256 &&
+    entry.build === reference.build && entry.version === reference.version);
+  if (!ref) throw new Error('Unknown reference build for feature lookup');
+  return { ...ref.features };
+}
+
+export function verifyReferenceBuild(appSrc, { version, build, appUrl, sha256: expectedSha256 } = {}) {
+  const sha256 = createHash('sha256').update(appSrc).digest('hex');
+  const ref = references.find(entry => entry.sha256 === sha256);
+  if (!ref) throw new Error(`Unknown reference build: SHA-256 ${sha256}`);
+  if (version !== undefined && version !== ref.version) {
+    throw new Error(`Reference version mismatch: expected ${ref.version}, got ${version}`);
+  }
+  if (build !== undefined && build !== ref.build) {
+    throw new Error(`Reference build mismatch: expected ${ref.build}, got ${build}`);
+  }
+  if (expectedSha256 !== undefined && expectedSha256 !== sha256) {
+    throw new Error('Reference SHA-256 mismatch');
+  }
+  if (appUrl !== undefined && appUrl !== `https://pokecatch-online.app/bundle/app.${sha256.slice(0, 10)}.js`) {
+    throw new Error('Reference manifest appUrl mismatch');
+  }
+  return { version: ref.version, build: ref.build, sha256 };
+}

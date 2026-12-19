@@ -1,23 +1,28 @@
-import { createHash } from 'node:crypto';
+import { verifyReferenceBuild } from './reference-build.mjs';
 
 // 同一版本有不同构建。档位、地区标记和结算逻辑都在闭包里，不能只校验版本号。
-const APP_SHA256 = 'c9ec8e40412167bd6f3612986f3a731c07fc3675cab1ab9c7845dbc0a9d51258';
-
 export function buildCasinoMilestones(g, appSrc, goldPerCoin) {
-  if (g.CONFIG.VERSION !== '0.6.245' || createHash('sha256').update(appSrc).digest('hex') !== APP_SHA256) {
-    throw new Error('Pachinko: expected 0.6.245 / 293b5bb7e4. Verify the milestone rules before updating.');
-  }
+  if (!g.CONFIG?.VERSION) throw new Error('Pachinko: missing engine version');
+  verifyReferenceBuild(appSrc, { version: g.CONFIG.VERSION, build: g.BUILD });
+  if (!g.BUILD) throw new Error('Pachinko: missing engine build');
   if (!Number.isFinite(goldPerCoin) || goldPerCoin <= 0) throw new RangeError('Invalid goldPerCoin');
 
   // 只解析数值字面量。zFrom、mFrom、kFrom 分别把可用档数增至 3、4、5。
   const gate = appSrc.indexOf('.kFrom!=null?5:');
   const start = appSrc.lastIndexOf('[{at:', gate);
+  if (gate < 0 || start < 0 || appSrc.indexOf('.kFrom!=null?5:', gate + 1) !== -1) {
+    throw new Error('Missing or ambiguous Pachinko tiers');
+  }
   const literal = appSrc.slice(start, appSrc.indexOf(']', start) + 1);
   const tiers = JSON.parse(literal.replace(/\b(at|id):/g, '"$1":'));
   const leagueGate = appSrc.slice(appSrc.lastIndexOf('.regionDone(', start), start);
   const league = leagueGate.match(/^\.regionDone\("(\w+)"\)/)?.[1];
   const reach = appSrc.slice(appSrc.indexOf('.STORY.firstChapterOf(', gate), appSrc.indexOf('.regionDone(', gate));
-  const regions = Array.from(reach.matchAll(/=\(\)=>\w+\("(\w+)"\)/g), m => m[1]);
+  // 同一存档的三个标记按 5、4、3 档判断。压缩标识符可以包含 $。
+  const gates = appSrc.slice(start + literal.length, appSrc.indexOf('.STORY.firstChapterOf(', gate));
+  const chapterFn = gates.match(/^,[\w$]+=([\w$]+)=>\1\.kFrom!=null\?5:\1\.mFrom!=null\?4:\1\.zFrom!=null\?3:2,([\w$]+)=[\w$]+=>\{const [\w$]+=[\w$]+$/)?.[2];
+  const regions = Array.from(reach.matchAll(/=\(\)=>([\w$]+)\("(\w+)"\)/g))
+    .filter(([, fn]) => fn === chapterFn).map(([, , region]) => region);
   if (tiers.length !== 5 || league !== 'kanto' || regions.join(',') !== 'sinnoh,unova,kalos') {
     throw new Error('Unexpected Pachinko tiers or region gates');
   }

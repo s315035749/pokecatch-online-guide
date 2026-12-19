@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createTradeDex, bonusProgress, tiers } from '../docs/.vitepress/theme/utils/shinyTrade.mjs';
+
+const data = name => JSON.parse(readFileSync(new URL(`../docs/.vitepress/data/${name}.json`, import.meta.url)));
+const { regions, byId, readShinies, rank } = createTradeDex(data('pokedex-full').list, data('pokedex-grid'));
+const target = (id, area, known = []) => rank(area, byId.get(id).rarity, new Set(known)).find(p => p.id === id);
+
+test('regional denominators, thresholds, eligibility and full Dex', () => {
+  assert.deepEqual(regions.map(r => r.total), [146, 94, 125, 91, 138, 66]);
+  assert.deepEqual(bonusProgress(14,146), { bonus: 0, next: 15 });
+  assert.deepEqual(bonusProgress(15,146), { bonus: 2, next: 30 });
+  assert.deepEqual(bonusProgress(66,66), { bonus: 20, next: null });
+  assert.ok(regions[0].ids.includes(132));
+  for (const { key, ids } of regions) {
+    for (const tier of tiers) {
+      const choices = rank(key, tier, new Set());
+      assert.ok(choices.length);
+      assert.equal(rank(key, tier, new Set(ids)).length, 0);
+      assert.equal(new Set(choices.map(p => p.id)).size, choices.length);
+      for (const pick of choices) {
+        const mon = byId.get(pick.id);
+        assert.equal(mon.id, mon.num);
+        assert.equal(mon.rarity, tier);
+        assert.ok(!mon.tradeInfo && mon.id !== 132);
+        assert.ok(pick.added.every(id => ids.includes(id)));
+      }
+    }
+  }
+});
+
+test('prefer low levels, then rerank by missing entries and stop when done', () => {
+  const first = rank('kanto', 'common', new Set())[0];
+  assert.deepEqual(first.added, [10,11,12]);
+  assert.deepEqual(rank('kanto', 'common', new Set([11]))[0].added, [13,14,15]);
+  assert.deepEqual(target(10,'kanto',[12]).steps.map(s => s.id), [10,11]);
+  assert.deepEqual(target(11,'kanto').added, [11,12]);
+});
+
+test('one branch, no other-region credit, timed items and forms', () => {
+  assert.deepEqual(target(265,'hoenn',[266]).added, [265,268,269]);
+  assert.deepEqual(target(133,'kanto').added, [133,134]);
+  assert.deepEqual(target(133,'johto',[196]).added, [197]);
+  assert.equal(target(133,'johto',[196]).steps[1].via.en, 'Soothe Bell · Night');
+  assert.deepEqual(target(664,'kalos').added, [664,665,666]);
+  assert.deepEqual(readShinies('[66603,66615,666,20101,70031,610,442,151,999999]'), new Set([666,201,3]));
+  assert.equal(readShinies('{').size,0);
+});
+
+test('arrival trade evolution is distinct from using an item later or bringing a partner', () => {
+  assert.deepEqual(target(64,'kanto').added, [65]);
+  assert.ok(target(64,'kanto').steps[1].arrival);
+  assert.equal(target(64,'kanto',[65]), undefined);
+  assert.equal(target(63,'kanto').steps[2].via.en, 'Link Cable');
+  assert.match(target(588,'unova').steps[1].via.en, /Shelmet/);
+});

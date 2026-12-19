@@ -3,15 +3,20 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildMegaGuide } from './build-mega-guide.mjs';
 import { buildHoneyTree } from './build-honey-tree.mjs';
-import { createEngine } from '../../sim/core/engine.mjs';
+import { createEngine, getCacheManifest } from '../../sim/core/engine.mjs';
 import { buildHabitatQuests, createWildDirectory, staticEncounterWindows } from './pokedex-habitats.mjs';
 import { buildFriendSafari } from './build-friend-safari.mjs';
-import { enrichPokedex } from './pokedex-acquisition.mjs';
+import { enrichPokedex, plateName } from './pokedex-acquisition.mjs';
 import { buildCasinoMilestones } from './casino-milestones.mjs';
-import { validateTradeEngine } from './reference-special.mjs';
+import { checkTradeSource, tradeInfoFor, validateTradeEngine } from './reference-special.mjs';
+import { buildDexRules, dexLearnset, validateBasculin } from './pokedex-rules.mjs';
+import { verifyReferenceBuild } from './reference-build.mjs';
 
 const referenceOnly = process.argv.includes('--reference-only');
-const referenceFiles = new Set(['honey-tree.json', 'friend-safari.json', 'pokedex-full.json', 'casino.json', 'mega-guide.json']);
+const referenceFiles = new Set([
+  'pokemon-index.json', 'pokedex-grid.json', 'pokedex-full.json',
+  'honey-tree.json', 'friend-safari.json', 'casino.json', 'mega-guide.json'
+]);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SITE_ROOT = path.resolve(__dirname, '..');
@@ -38,9 +43,12 @@ function displayNameReplacer(key, value) {
 
 function writeJson(filename, data) {
   if (referenceOnly && !referenceFiles.has(filename)) return;
-  if (data && typeof data === 'object' && !Array.isArray(data) && typeof meta === 'object') {
-    if ('gameVersion' in data && meta.gameVersion) data.gameVersion = meta.gameVersion;
-    if ('build' in data && meta.build) data.build = meta.build;
+  // Keep simulation provenance intact. A mixed reference must fail, not be relabeled.
+  if (referenceFiles.has(filename) && data && typeof data === 'object' && !Array.isArray(data)) {
+    if (('gameVersion' in data && data.gameVersion !== meta.gameVersion) ||
+        ('build' in data && data.build !== meta.build)) {
+      throw new Error(`Reference version mismatch in ${filename}: ${data.gameVersion}/${data.build}`);
+    }
   }
   const dest = path.join(OUT_DATA_DIR, filename);
   const json = filename === 'friend-safari.json'
@@ -53,6 +61,11 @@ function writeJson(filename, data) {
 
 console.log('同步攻略数据到 VitePress...');
 
+// Verify the entire bundle and its manifest before loading it or writing any data.
+const referenceApp = fs.readFileSync(path.join(SITE_ROOT, '..', 'cache', 'app.js'), 'utf8');
+const manifest = getCacheManifest();
+if (!manifest?.build || !manifest.appUrl) throw new Error('Incomplete reference manifest');
+const dexReference = verifyReferenceBuild(referenceApp, manifest);
 const eng = await createEngine({ autoUpdate: false });
 const g = eng.g;
 g.Game.load();
@@ -132,10 +145,14 @@ const TYPE_EN_MAP = {
 };
 
 const meta = readJson('meta.json');
-if (meta.build !== eng.manifest.build || meta.gameVersion !== g.CONFIG.VERSION) {
-  throw new Error(`Extracted data ${meta.gameVersion}/${meta.build} does not match cached engine ${g.CONFIG.VERSION}/${eng.manifest.build}`);
+if (meta.build !== dexReference.build || meta.gameVersion !== dexReference.version ||
+    eng.manifest.build !== dexReference.build || g.CONFIG.VERSION !== dexReference.version ||
+    meta.sources?.appUrl !== manifest.appUrl) {
+  throw new Error(`Extracted data ${meta.gameVersion}/${meta.build} does not match cached engine ${g.CONFIG.VERSION}/${eng.manifest.build} or its appUrl`);
 }
-validateTradeEngine(g);
+checkTradeSource({ ...dexReference, sourceVersion: dexReference.version });
+validateTradeEngine(g, dexReference.build);
+const { worldTrade } = tradeInfoFor(dexReference.version, dexReference.build);
 const typesRaw = readJson('raw/types.json');
 const typeMap = {};
 for (const [k, v] of Object.entries(typesRaw.types || {})) {
@@ -157,6 +174,7 @@ function cleanFormNameEn(name) {
 }
 
 const pokedexRaw = readJson('raw/pokedex.json');
+const dexRules = buildDexRules(g, dexReference, pokedexRaw);
 const basePokemon = new Map(pokedexRaw.filter((p) => p.id === p.num).map((p) => [p.id, p]));
 const unownLabels = new Map(g.UNOWN.ids.map((id) => [id, g.UI.dexNo(id).slice(4)]));
 const itemsRaw = readJson('raw/items.json');
@@ -223,6 +241,7 @@ for (const p of pokedexRaw) {
   fullNameEn = cleanFormNameEn(fullNameEn).replace(/^Kyurem \((Black Kyurem|White Kyurem)\)$/, '$1');
   if (p.nameZh && fullNameEn) zhToEnDict[cleanFormName(fullName)] = fullNameEn;
 
+  const plateType = g.FORMS.plateOf(p.id);
   pokemonIndex[p.id] = {
     id: p.id,
     num: p.num,
@@ -232,11 +251,21 @@ for (const p of pokedexRaw) {
     baseNameEn: enBase,
     formZh: formZh || null,
     formEn: formEn || null,
+    ...(plateType ? { plate: plateName(g, plateType) } : {}),
     types: p.types || [],
     typesZh: p.typesZh || [],
     bst: p.bst || 0,
     legendary: Boolean(p.legendary),
     mythical: Boolean(p.mythical)
+  };
+}
+
+function plateCondition(type) {
+  const plate = pokemonIndex[g.FORMS.plateForm(type)].plate;
+  const label = typeMap[type];
+  return {
+    zh: `消耗${plate.zh}后，阿尔宙斯永久改变形态，制裁光砾变为${label.zh}属性`,
+    en: `Using the ${plate.en} consumes it and permanently changes Arceus’s form. Judgment becomes ${label.en}-type.`
   };
 }
 
@@ -871,6 +900,11 @@ const formatWhen = (when, isEn) => {
 // Use the same rules and localized descriptions for both views, without reading a previous dex.
 const megaGuide = await buildMegaGuide({ write: false, pokemon: Object.values(pokemonIndex), types: typeMap });
 if (referenceOnly) megaGuide.generatedAt = meta.extractedAt;
+const { official } = megaGuide.mechanics;
+if (megaGuide.gameVersion !== dexReference.version || megaGuide.build !== dexReference.build ||
+    official?.version !== dexReference.version || official?.build !== dexReference.build) {
+  throw new Error('Mega guide, official tips and Pokédex must use the same reference build');
+}
 
 function buildMegaInfo() {
   const info = new Map();
@@ -897,17 +931,27 @@ function buildMegaInfo() {
     77191: ['蒂安希进化石', 'Diancite']
   };
   const capture = megaGuide.mechanics.normalCapture;
-  const tier = ROMAN_MAP[capture.tier];
+  const separate = capture.stage === 7;
+  const tier = ROMAN_MAP[separate ? capture.battleTier : capture.tier];
   const retry = ROMAN_MAP[capture.retryTier];
   const rate = capture.rate * 100;
-  if (!tier || !retry || capture.ballsPerWin !== 1) throw new Error('Unexpected Legendary Mega Raid capture rules');
+  if (!tier || separate !== (g.CONFIG.MEGA_RAID.REWARDS[1] === 'gem') || capture.ballsPerWin !== 1 ||
+      capture.rate !== g.CONFIG.ELITE.CHROMA.CATCH || (separate ? capture.unlocksTier !== 1 : !retry)) {
+    throw new Error('Unexpected Legendary Mega Raid capture rules');
+  }
+  const captureZh = separate
+    ? `先打普通形态捕获战（使用精英 ${tier} 的战斗参数）。胜利后投 1 球，捕获率为 ${rate}%。失败须重打捕获战，成功后才开放正式精英 I。`
+    : `击败精英 ${tier} 后投 1 球，普通形态捕获率为 ${rate}%。捕获失败须重新击败精英 ${retry}。`;
+  const captureEn = separate
+    ? `Win the separate normal-form capture battle (Elite ${tier} battle stats) for one throw with a ${rate}% catch rate. Retry the capture battle after a miss. Only a successful catch unlocks Elite I.`
+    : `Defeat Elite ${tier} for one throw with a ${rate}% chance to catch the normal form. If it escapes, defeat Elite ${retry} again.`;
   for (const id of g.Mega.legendMegas()) {
     const zone = g.MegaRaid.zone(id);
     const [stoneZh, stoneEn] = raidIcons[id];
     info.set(id, {
       stoneZh, stoneEn, raid: true, normalCapture: capture,
-      sourcesZh: [`通关卡洛斯联盟并拥有${pokeNameById(zone.base)}。轮到该首领时，于巴黎时间周二参加传说超级团体战（${tZh(zone.zone)}）。击败精英 ${tier} 后投 1 球，普通形态捕获率为 ${rate}%。捕获失败须重新击败精英 ${retry}。击败精英 V 后解锁异色捕获战。`],
-      sourcesEn: [`Clear the Kalos League and own ${pokeNameEnById(zone.base)}. When this boss is in rotation, join the Legendary Mega Raid at ${tEn(zone.zone)} on Tuesday (Paris time). Defeat Elite ${tier} for one throw with a ${rate}% chance to catch the normal form. If it escapes, defeat Elite ${retry} again. Defeat Elite V to unlock the Shiny capture battle.`]
+      sourcesZh: [`通关卡洛斯联盟并拥有${pokeNameById(zone.base)}。巴黎时间周二，若活动页显示该首领，可在${tZh(zone.zone)}参加传说超级团体战。${captureZh}击败精英 V 后解锁异色捕获战。`],
+      sourcesEn: [`Clear the Kalos League and own ${pokeNameEnById(zone.base)}. On Tuesday (Paris time), check the event page for this boss before joining the Legendary Mega Raid at ${tEn(zone.zone)}. ${captureEn} Defeat Elite V to unlock the Shiny capture battle.`]
     });
   }
   return info;
@@ -925,7 +969,9 @@ const formNotes = new Map([
   ]],
   [42101, ['Ch.84 12号道路大晴天野生出现。樱花儿蛋在培育屋大晴天孵化时也会获得此形态。', 'Wild at Ch.84 Route 12 in sunny weather. Cherrim eggs also hatch in this form in sunny weather at Day Care.']],
   [52101, ['高傲雉鸡的雌性形态：野生遭遇、培育屋孵蛋与咕咕鸽 Lv.32 进化时均有 50% 概率获得。', 'Female form of Unfezant: 50% chance in wild encounters, hatching at Day Care, and evolving Tranquill at Lv.32.']],
-  [55001, ['蓝条纹形态的出没时段因地点而异，室内不受昼夜限制。', 'Blue-Striped encounters vary by location. Indoor encounters have no time restriction.']],
+  [55001, dexRules.target
+    ? ['清晨和白天遇到蓝条纹，夜晚遇到红条纹。洞窟内也按时段区分。', 'Blue stripes appear in the morning and daytime, red stripes at night. This also applies in caves.']
+    : ['蓝条纹形态的出没时段因地点而异，室内不受昼夜限制。', 'Blue-Striped encounters vary by location. Indoor encounters have no time restriction.']],
   [55501, ['Ch.70 荒野名胜区沙暴天气野生出现。', 'Wild at Ch.70 Desert Resort during sandstorms.']],
   [59201, ['轻飘飘的雌性形态：野生遭遇与培育屋孵蛋均有 50% 概率获得，Lv.40 进化为雌性胖嘟嘟。', 'Female form of Frillish: 50% chance in wild encounters and hatching at Day Care; evolves into female Jellicent at Lv.40.']],
   [59301, ['胖嘟嘟的雌性形态：由雌性轻飘飘 Lv.40 进化，或野生遭遇/孵蛋 50% 概率获得。', 'Female form of Jellicent: evolves from female Frillish at Lv.40, or 50% chance in wild encounters / hatching.']],
@@ -934,6 +980,8 @@ const formNotes = new Map([
   [68101, ['双剑鞘使用觉醒之石进化为刀剑形态。暗之石进化为盾牌形态。', 'Use a Dawn Stone on Doublade for Blade Forme, or a Dusk Stone for Shield Forme.']],
   [72001, ['拥有胡帕并击败精英 I 阶胡帕获得惩戒之壶后，在奇楠市解锁独立传说捕获战。', 'Own Hoopa and obtain the Prison Bottle by defeating Elite I Hoopa to unlock a separate legendary encounter in Kiloude City.']]
 ]);
+
+if (dexRules.target) formNotes.set(550, formNotes.get(55001));
 
 // Since v0.6.22 the engine reads the Vivillon region from the save, not the time-zone argument.
 const vivillonPatterns = new Map();
@@ -956,6 +1004,16 @@ for (const [zone, tz, zh, en] of [
   }
 }
 const raidVivillon = g.Raids.RAID_FORMS[666];
+// A wish for the base ID is not a wish for that particular pattern.
+const patternWishes = new Map();
+if (worldTrade.formWishes) {
+  for (const id of vivillonPatterns.keys()) {
+    patternWishes.set(id, id === 666
+      ? [`愿望单选本体 #666 时，报价会从 ${vivillonPatterns.size} 种常规花纹中随机选一种。`,
+         `A wish for base #666 yields a random offer from the ${vivillonPatterns.size} regular patterns.`]
+      : [`在愿望单中选 #${id} 可指定此花纹。`, `Select #${id} on the wish list to request this pattern.`]);
+  }
+}
 for (const id of g.FORMS.formsOf(666)) {
   if (raidVivillon.includes(id)) {
     formNotes.set(id, ['普通团体战轮换限定花纹。', 'Pattern exclusive to rotating regular raids.']);
@@ -984,8 +1042,7 @@ for (const [id, pairs] of trimPairs) {
     `Catch Furfrou on Ch.87 Route 5 and feed it Pokéblocks until its dominant liked / disliked flavor pair is ${pairs.map(([like, dislike]) => `${flavors[like]} / ${flavors[dislike]}`).join(' or ')} to change to this trim.`
   ]);
 }
-for (const p of pokedexRaw) {
-  const slug = g.FORMS.slugOf(p.id);
+for (const { id, slug } of g.FORMS.LIST) {
   if (/^(flabebe|floette|florges)-/.test(slug || '')) {
     const colors = {
       yellow: ['Ch.86 4号道路', 'Ch.86 Route 4'],
@@ -994,12 +1051,12 @@ for (const p of pokedexRaw) {
       white: ['Ch.87 7号道路', 'Ch.87 Route 7']
     };
     const [zh, en] = colors[slug.split('-').at(-1)];
-    formNotes.set(p.id, [
+    formNotes.set(id, [
       `对应颜色的花蓓蓓在${zh}出现，Lv.19 进化为同色花叶蒂，再使用光之石进化为同色花洁夫人。培育屋孵蛋继承颜色。`,
       `Matching-color Flabébé is found at ${en}, evolves at Lv.19 into Floette and with a Shiny Stone into Florges. Eggs inherit the flower color.`
     ]);
   } else if (/^(pumpkaboo|gourgeist)-/.test(slug || '')) {
-    formNotes.set(p.id, ['夜晚在 Ch.93 16号道路捕获对应尺寸的南瓜精，使用连接线进化为同尺寸的南瓜怪人。孵蛋继承尺寸。', 'Catch a matching-size Pumpkaboo on Ch.93 Route 16 at night. Use a Link Cable to evolve it into a Gourgeist of the same size. Eggs inherit the size.']);
+    formNotes.set(id, ['夜晚在 Ch.93 16号道路捕获对应尺寸的南瓜精，使用连接线进化为同尺寸的南瓜怪人。孵蛋继承尺寸。', 'Catch a matching-size Pumpkaboo on Ch.93 Route 16 at night. Use a Link Cable to evolve it into a Gourgeist of the same size. Eggs inherit the size.']);
   }
 }
 
@@ -1158,7 +1215,7 @@ function buildLegendaryObtainingMd(rawText, isEn = false) {
 
   const megaRows = g.Mega.legendMegas().map((id) => {
     const info = megaInfoById.get(id);
-    return `| ${isEn ? pokeNameEnById(id) : pokeNameById(id)} (#${id}) | ${isEn ? info.sourcesEn.join('; ') : info.sourcesZh.join('?')} |`;
+    return `| ${isEn ? pokeNameEnById(id) : pokeNameById(id)} (#${id}) | ${isEn ? info.sourcesEn.join('; ') : info.sourcesZh.join('；')} |`;
   });
   const regionBlocks = [];
   for (const [regKey, rows] of byRegion.entries()) {
@@ -1476,7 +1533,7 @@ function buildEvolutionsMd(rawText, isEn = false) {
           if (isEn) {
             if (o.weather) segs.push(`Switches when weather is ${o.weather.map((w) => WEATHER_EN_MAP[w] || w).join(' or ')}`);
             if (o.season) segs.push(`${SEASON_EN_MAP[o.season] || o.season}-exclusive form`);
-            if (o.plate) segs.push(`Hold ${typeMap[o.plate]?.en || o.plate} Plate (Judgment matches type)`);
+            if (o.plate) segs.push(plateCondition(o.plate).en);
             if (o.drive)
               segs.push(`Hold ${DRIVE_EN_MAP[o.drive] || o.drive} (Techno Blast becomes ${typeMap[o.techno]?.en || o.techno})`);
             if (o.move) segs.push(`Signature Move: ${MOVES_EN_MAP[o.move] || o.move}`);
@@ -1491,7 +1548,7 @@ function buildEvolutionsMd(rawText, isEn = false) {
           } else {
             if (o.weather) segs.push(`天气为${o.weather.map((w) => WEATHER_ZH_MAP[w] || w).join('或')}时切换`);
             if (o.season) segs.push(`${SEASON_ZH_MAP[o.season] || o.season}限定形态`);
-            if (o.plate) segs.push(`装备${typeMap[o.plate]?.zh || o.plate}属性石板（制裁光砾同步转属性）`);
+            if (o.plate) segs.push(plateCondition(o.plate).zh);
             if (o.drive)
               segs.push(`装备${DRIVE_ZH_MAP[o.drive] || o.drive}（高科技光炮转为${typeMap[o.techno]?.zh || o.techno}系）`);
             if (o.move) segs.push(`专属招式：${MOVES_ZH_MAP[o.move] || o.move}`);
@@ -1517,7 +1574,9 @@ function buildEvolutionsMd(rawText, isEn = false) {
           formZh = pokemonIndex[Number(fid)].formZh;
           condText = isEn ? mega.sourcesEn.join('; ') : mega.sourcesZh.join('；');
         } else if (note) {
-          condText = note[isEn ? 1 : 0];
+          const lang = isEn ? 1 : 0;
+          const wish = patternWishes.get(Number(fid));
+          condText = note[lang] + (wish ? (isEn ? ' ' : '') + wish[lang] : '');
         }
         if (isEn) {
           const baseId = parsePokeRef(base);
@@ -2054,7 +2113,7 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
     const segs = [];
     if (o.weather) segs.push(`天气为${o.weather.map((w) => WEATHER_ZH_MAP[w] || w).join('或')}时切换`);
     if (o.season) segs.push(`${SEASON_ZH_MAP[o.season] || o.season}限定形态`);
-    if (o.plate) segs.push(`装备${typeMap[o.plate]?.zh || o.plate}属性石板`);
+    if (o.plate) segs.push(plateCondition(o.plate).zh);
     if (o.drive) segs.push(`装备${DRIVE_ZH_MAP[o.drive] || o.drive}（高科技光炮转${typeMap[o.techno]?.zh || o.techno}系）`);
     if (o.move) segs.push(`专属招式：${MOVES_ZH_MAP[o.move] || moveMap[o.move]?.nameZh || o.move}`);
     if (o.moves) segs.push(`专属招式：${o.moves.map((mv) => MOVES_ZH_MAP[mv] || moveMap[mv]?.nameZh || mv).join('、')}`);
@@ -2067,7 +2126,7 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
     const segs = [];
     if (o.weather) segs.push(`Switches when weather is ${o.weather.map((w) => WEATHER_EN_MAP[w] || w).join(' or ')}`);
     if (o.season) segs.push(`${SEASON_EN_MAP[o.season] || o.season}-exclusive form`);
-    if (o.plate) segs.push(`Hold ${typeMap[o.plate]?.en || o.plate} Plate`);
+    if (o.plate) segs.push(plateCondition(o.plate).en);
     if (o.drive) segs.push(`Hold ${DRIVE_EN_MAP[o.drive] || o.drive} (Techno Blast becomes ${typeMap[o.techno]?.en || o.techno})`);
     if (o.move) segs.push(`Signature Move: ${MOVES_EN_MAP[o.move] || moveMap[o.move]?.nameEn || o.move}`);
     if (o.moves) segs.push(`Signature Moves: ${o.moves.map((mv) => MOVES_EN_MAP[mv] || moveMap[mv]?.nameEn || mv).join(', ')}`);
@@ -2089,6 +2148,7 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
     mega: 'supreme'
   };
 
+  validateBasculin(windowsById, dexRules.target);
   const fullList = pokedexRaw.map((p) => {
     let formZh = p.formZh || null;
     if (p.id === 49307 && formZh === '中毒') formZh = '毒';
@@ -2167,7 +2227,7 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
     }
 
     // 使用原版引擎重算后的真实学习表（learnAll）与真实战斗威力（movePower，含覆写/专属/多段期望，剔除黑名单与 Lv.101 彩蛋技）
-    const rawLearnList = g.Game?.DEX?.[p.id]?.learnAll || p.learn || [];
+    const rawLearnList = dexRules.learnsets.get(p.id) || g.Game.DEX[p.id].learnAll;
     const seenMoveKeys = new Set();
     const learnedMoves = [];
     for (const entry of rawLearnList) {
@@ -2313,6 +2373,8 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
       evoTo: evoToMap.get(p.id) || [],
       habitats,
       habitatsEn,
+      ...(dexRules.learnsets.has(p.id) && { learnset: dexLearnset(rawLearnList, moveMap, i18nEnData.moves || {}) }),
+      ...(dexRules.winterEggs.has(p.id) && { winterEgg: dexRules.winterEggs.get(p.id) }),
       ...(windowsById.has(p.id) && { encounterWindows: windowsById.get(p.id) }),
       legendInfo: megaInfo ? null : legendInfoMap.get(p.id) || (p.num === 493 ? legendInfoMap.get(493) : null) || null,
       ...(megaInfo ? { megaInfo } : {}),
@@ -2357,6 +2419,12 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
   });
 
   enrichPokedex(fullList, { g, honeyTree });
+  for (const entry of fullList) {
+    const wish = patternWishes.get(entry.id);
+    if (!wish) continue;
+    entry.formNote += wish[0];
+    entry.formNoteEn += ` ${wish[1]}`;
+  }
   // Keep structured engine steps separate from each entry's localized questSteps.
   const habitatQuests = buildHabitatQuests(g, wildRows);
 
@@ -2394,11 +2462,14 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
   const dexNoById = {};
   const formIds = [];
   const baseById = {};
-  const guideIds = new Set(fullList.map((p) => p.id));
+  const guideIds = new Set(fullList.map(p => p.id));
+  const gridIdsExpected = new Set(g.POKEDEX.filter(p => !g.SPECIALS.has(p.id)).map(p => p.id));
+  if (guideIds.size !== fullList.length || guideIds.size !== g.POKEDEX.length ||
+      g.POKEDEX.some(p => !guideIds.has(p.id))) throw new Error('Pokédex IDs differ from engine');
   for (const key of ['lockedIds', 'unlockedIds']) {
-    const ids = gridRegions.flatMap((region) => region[key]);
-    if (ids.length !== 906 || new Set(ids).size !== 906 ||
-        ids.some((id) => g.SPECIALS.has(id) || !guideIds.has(id))) {
+    const ids = gridRegions.flatMap(region => region[key]);
+    if (ids.length !== gridIdsExpected.size || new Set(ids).size !== ids.length ||
+        ids.some(id => !gridIdsExpected.has(id))) {
       throw new Error(`Unexpected Pokédex grid for ${key}`);
     }
   }
@@ -2476,7 +2547,7 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
   const evPerSpin = sumPay / 8000;
   const sdPerSpin = Math.sqrt(sumSq / 8000 - evPerSpin * evPerSpin);
   const goldPerCoin = 2500 / evPerSpin;
-  const shinyPity = buildCasinoMilestones(g, fs.readFileSync(path.join(SITE_ROOT, '..', 'cache', 'app.js'), 'utf8'), goldPerCoin);
+  const shinyPity = buildCasinoMilestones(g, referenceApp, goldPerCoin);
   const dexById = new Map(fullList.map(entry => [entry.id, entry]));
   for (const [index, milestone] of shinyPity.entries()) {
     const { id, at, unlock, unlockEn } = milestone;
@@ -2486,7 +2557,10 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
     mon.habitats.push(`游戏城弹珠机（异色）：${unlock}，第 ${index + 1} 档需在该档投入 ${coins} 枚代币，限领一次。`);
     mon.habitatsEn.push(`Game Corner Pachinko (Shiny): ${unlockEn}. Spend ${coins} Coins in tier ${index + 1} for this one-time reward.`);
   }
-  writeJson('pokedex-full.json', { total: fullList.length, list: fullList, habitatQuests });
+  writeJson('pokedex-full.json', {
+    total: fullList.length, list: fullList, habitatQuests,
+    ...(dexRules.rules && { dexRules: dexRules.rules })
+  });
 
   const symbolBreakdown = Object.entries(SLOT_LABELS)
     .map(([key, meta]) => {

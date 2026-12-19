@@ -1,6 +1,6 @@
 ---
 aside: false
-description: "PokeCatch Online v0.6.245 Game Corner: 32 regular prizes at six locations, Coin budgets, unlocks and costs for all five shiny Pachinko tiers, and how the Coin Pusher awards Alakazite."
+description: "PokeCatch Online Game Corner: 32 regular prizes at six locations, Coin budgets and five shiny Pachinko tiers. Eligible drop 3,300 releases Alakazite. Only the second and fourth bottom slots pay out."
 ---
 
 # Game Corner

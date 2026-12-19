@@ -9,7 +9,7 @@ import { pokedexRegion } from '../utils/pageContext';
 import { closeQuickDex, openQuickDex, quickDexId } from '../utils/quickDex';
 import { formatDexNum, readDexStorage, useDexProgress, writeDexStorage } from '../utils/dexProgress';
 import { useLocale } from '../utils/i18n';
-import { pokemonSpriteUrl } from '../utils/sprite';
+import PokedexSprite from './PokedexSprite.vue';
 import { RARITY_ORDER, rarityLabel, type RarityKey } from '../utils/rarity';
 import PokedexGameGrid from './PokedexGameGrid.vue';
 
@@ -58,6 +58,8 @@ type DexEntry = Acquisition & {
   formNote: string | null;
   formNoteEn?: string | null;
   topMoves: MoveBrief[];
+  learnset?: { key: string; nameZh: string; nameEn: string }[];
+  winterEgg?: { familyId: number; region: string };
   tasteRec?: TasteRec;
   genusZh: string;
   genusEn?: string;
@@ -269,6 +271,8 @@ function matchesText(p: DexEntry, q: string) {
           .some((s) => s.toLowerCase().includes(q))) ||
       p.habitats.some((h) => h.toLowerCase().includes(q)) ||
       (p.habitatsEn || []).some((h) => h.toLowerCase().includes(q)) ||
+      Boolean(p.winterEgg && ['圣诞礼物', '冬季蛋', 'christmas gifts', 'winter egg'].some(term => term.includes(q))) ||
+      Boolean(p.learnset?.some(m => [m.key, m.nameZh, m.nameEn].some(term => term.toLowerCase().includes(q)))) ||
       p.topMoves.some((m) => m.nameZh.toLowerCase().includes(q) || (m.nameEn || '').toLowerCase().includes(q)) ||
       Boolean(p.evoFrom && (p.evoFrom.cond.toLowerCase().includes(q) || (p.evoFrom.condEn || '').toLowerCase().includes(q))) ||
       p.evoTo.some((e) => e.cond.toLowerCase().includes(q) || (e.condEn || '').toLowerCase().includes(q))
@@ -304,10 +308,6 @@ const filteredList = computed(() => {
 
 const visibleList = computed(() => filteredList.value.slice(0, visibleLimit.value));
 const hasMore = computed(() => visibleList.value.length < filteredList.value.length);
-
-function spriteUrl(p: DexEntry) {
-  return pokemonSpriteUrl(p.id, p.num);
-}
 
 function getTypeColor(key: string) {
   return typeMap[key]?.color || '#64748b';
@@ -500,8 +500,8 @@ function clearFilters() {
         @click="openQuickDex(p.id)"
       >
         <div class="dc-top">
-          <img
-            :src="spriteUrl(p)"
+          <PokedexSprite
+            :mon-id="p.id"
             alt=""
             width="54"
             height="54"

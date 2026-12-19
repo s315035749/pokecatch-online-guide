@@ -22,7 +22,7 @@ Each day, **one of 14 locations in Sinnoh Chapters 50 to 54** adds Burmy, Munchl
 
 ## Why is a listed Pokémon missing?
 
-The schedule predicts the tree’s location, not the weather. **Sunshine Form Cherrim** joins the tree only when that stop has Sunny weather during daylight hours, including the morning. Sunny weather elsewhere in the same chapter doesn’t count.
+The schedule predicts the tree’s location, not the weather. **Sunshine Form Cherrim** joins the tree only when that stop has Sunny weather during daylight hours, including the morning. Sunny weather elsewhere in the same chapter doesn’t count. To see the moves for Sunshine Form, choose **Sunny** below and select Cherrim.
 
 Sunny weather occurs naturally at 13 of the 14 stops. The tree can rotate to **Ch.52 Route 215**, but that route never gets natural Sunny weather. You can also encounter Sunshine Form Cherrim on **Ch.84 Route 12** in Sunny weather during the day, regardless of the tree rotation.
 

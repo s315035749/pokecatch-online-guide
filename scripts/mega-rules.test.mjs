@@ -2,20 +2,49 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createEngine } from '../../sim/core/engine.mjs';
+import { chapterOffset, extractDropPity } from './mega-pity.mjs';
 import { buildMegaGuide } from './build-mega-guide.mjs';
+import { referenceFeatures, verifyReferenceBuild } from './reference-build.mjs';
 import { buildMegaRules, readMegaApp, extractCoinPusher, extractSpotPity, extractNormalCapture,
-  advanceCoinPusher, chapterDry, stoneColor } from './mega-rules.mjs';
+  advanceCoinPusher, chapterDry, stoneColor, megaPityCost } from './mega-rules.mjs';
 
 const app = readMegaApp();
 const { g } = await createEngine({ autoUpdate: false });
 g.Game.load();
 const rules = buildMegaRules(g, { appSrc: app });
+const target = typeof g.Mega.dropChance === 'function';
+const separate = referenceFeatures(verifyReferenceBuild(app)).separateNormalCapture;
 const sources = key => rules.sourcesByKey[key];
 const plain = obj => JSON.parse(JSON.stringify(obj));
 
+test('主包必须命中完整 SHA-256，版本号和构建号分别核对', () => {
+  const old = { version: '0.6.245', build: '293b5bb7e4', sha256: 'c9ec8e40412167bd6f3612986f3a731c07fc3675cab1ab9c7845dbc0a9d51258' };
+  const latest = { version: '0.6.247', build: 'c3fc96bd86', sha256: 'f62bce8f3018c1f487ab814b31eec93289ce42dfe7df10678ab6a69c46b8dcaf' };
+  const v26 = { version: '0.6.26', build: '289ea66b06', sha256: 'c2ff35abc47c852f00fb3233e79e9e4648ee45a4e54d2f880c50e55350f5a1b8' };
+  const v26b = { version: '0.6.26', build: 'b1a1792659', sha256: 'a81aa0cb634356f4add01c70aa1139d6d1aab2d91e9c1815d44a2a0dcea20dca' };
+  const v27 = { version: '0.6.27', build: '725f2cd2bb', sha256: '2c1dc664ea5a03eb7875d83550df07f863f7fe07e615b18d72360868198d68d8' };
+  const current = [old, latest, v26, v26b, v27].find(ref => ref.build === g.BUILD);
+  const other = current === latest ? old : latest;
+  assert.equal(target, [v26, v26b, v27].includes(current));
+  assert.equal(separate, current !== old);
+  const { version, build } = current;
+  assert.deepEqual(verifyReferenceBuild(app), current);
+  for (const conditions of [{ version }, { build }, { version, build }]) {
+    assert.deepEqual(verifyReferenceBuild(app, conditions), current);
+  }
+  assert.throws(() => verifyReferenceBuild(app, { version: other.version, build }), /version mismatch/);
+  assert.throws(() => verifyReferenceBuild(app, { version, build: other.build }), /build mismatch/);
+  assert.throws(() => verifyReferenceBuild(app, { build: '' }), /build mismatch/);
+  assert.throws(() => verifyReferenceBuild(app + ' ', { version, build }), /SHA-256/);
+  assert.throws(() => buildMegaRules(g, { appSrc: app + ' ' }), /SHA-256/);
+  assert.throws(() => buildMegaRules({ CONFIG: { VERSION: other.version } }, { appSrc: app }), /engine version/);
+  const stale = current === v26 ? v26b : v26;
+  assert.throws(() => buildMegaRules({ CONFIG: g.CONFIG, BUILD: stale.build }, { appSrc: app }), /engine build/);
+});
+
 test('胡地石：普通天降优先，只有有效投币达到阈值才入盘', () => {
   const p = rules.coinPusher;
-  assert.deepEqual([p.cost, p.skyEvery, p.eligibleThreshold, p.awardOn], [10, 100, 3300, 'prizeSlot']);
+  assert.deepEqual([p.cost, p.skyEvery, p.eligibleThreshold, p.awardOn], [10, target ? 50 : 100, 3300, 'prizeSlot']);
   assert.deepEqual(advanceCoinPusher(p, 3298), { count: 3299, display: false });
   for (const flag of ['sky', 'bothOwned', 'board', 'air', 'queued', 'awarding']) {
     assert.deepEqual(advanceCoinPusher(p, 3299, { [flag]: true }), { count: 3299, display: false });
@@ -28,18 +57,69 @@ test('胡地石：普通天降优先，只有有效投币达到阈值才入盘',
   }
 });
 
-test('定点递增和精英 I 投球分支缺失、重复或改变时停止提取', () => {
-  const changed = app.replace('{FROM:30,STEP:.005}', '{FROM:30,STEP:.01}');
+test('定点递增和普通形态投球分支缺失、重复或改变时停止提取', () => {
+  const changed = app.replace(target ? '{FROM:35,STEP:.005}' : '{FROM:30,STEP:.005}', '{FROM:30,STEP:.01}');
   assert.throws(() => extractSpotPity(changed, g.Mega), /spot pity/);
   assert.throws(() => extractSpotPity(app + app, g.Mega), /spot pity/);
+  assert.throws(() => extractNormalCapture(app + app, g.CONFIG), /Elite capture/);
   assert.throws(() => extractNormalCapture(app.replaceAll('.stats.throws++', '.stats.throws+=2'), g.CONFIG), /Elite capture/);
-  assert.throws(() => extractNormalCapture(app, { ...g.CONFIG, MEGA_RAID: { REWARDS: { 1: 'gem' } } }), /Elite capture/);
+  const elite = g.CONFIG.ELITE;
+  const changedRate = { ...elite, CHROMA: { ...elite.CHROMA, CATCH: .02 } };
+  assert.throws(() => extractNormalCapture(app, { ...g.CONFIG, ELITE: changedRate }), /Elite capture/);
+  const rewards = { ...g.CONFIG.MEGA_RAID.REWARDS, 1: separate ? 'capture' : 'gem' };
+  assert.throws(() => extractNormalCapture(app, { ...g.CONFIG, MEGA_RAID: { REWARDS: rewards } }), /Elite capture/);
+  for (const tier of [2,3,4,5]) {
+    const changed = { ...g.CONFIG.MEGA_RAID.REWARDS, [tier]: tier === 3 ? 'gem' : 'frame' };
+    assert.throws(() => extractNormalCapture(app, { ...g.CONFIG, MEGA_RAID: { REWARDS: changed } }), /Elite capture/);
+  }
+  if (separate) {
+    const threeShakes = app.replace(/===4,(?=[\w$]+=\{type:"capture",ball:)/, '===3,');
+    assert.throws(() => extractNormalCapture(threeShakes, g.CONFIG), /Elite capture/);
+    for (const token of ['{mcap:!0}', '.zone?.mcap){const', '?.mc?.caught||', '.25);let']) {
+      assert.throws(() => extractNormalCapture(app.replaceAll(token, 'changed'), g.CONFIG), /Elite capture/, token);
+    }
+  }
+});
+
+test('章节保底起点、野生与晶洞计数公式变化时拒绝生成', () => {
+  const config = g.CONFIG.MEGA_CHAPTER;
+  const changed = app.replace(/(\.SHINY_STEP:[\w$]+\.STEP;return Math\.min\(1,[\w$]+\+Math\.max\(0,[\w$]+-[\w$]+)(?:\+1)?\)/,
+    (_, prefix) => prefix + (target ? ')' : '+1)'));
+  assert.notEqual(changed, app);
+  assert.throws(() => chapterOffset(changed, config, target), /chapter pity/);
+  if (target) {
+    const wild = app.replace(/(\.rate\+Math\.max\(0,[\w$]+\([\w$]+\)\+2-)[\w$]+(?=\([\w$]+\)\)\*[\w$]+\.STEP)/, '$1wrongThreshold');
+    assert.notEqual(wild, app);
+    assert.throws(() => extractDropPity(wild, g, true), /wild pity/);
+    const geode = app.replace(/\+2-(?=[\w$]+\.PITY\.FROM\)\*[\w$]+\.PITY\.STEP\)\)return [\w$]+\.stoneDry)/, '+1-');
+    assert.notEqual(geode, app);
+    assert.throws(() => extractDropPity(geode, g, true), /geode pity/);
+  }
+});
+
+test('传说超级团体战的捕获进度与引擎一致', () => {
+  for (const id of g.MegaRaid.BOSSES) {
+    assert.equal(g.LegendZones.eliteReward(1, id), separate ? 'gem' : 'capture');
+    if (!separate) continue;
+    for (const [progress, done, next] of [
+      [{}, false, 7],
+      [{ mc: { tries: 2 } }, false, 7],
+      [{ mc: { tries: 3, caught: 1 } }, true, 1],
+      [{ got: { 1: 'capture' }, r: { t: 1, ats: {} } }, true, 2]
+    ]) {
+      g.Game.sandbox({ ...g.Game.S, elite: { [id]: progress } }, () => {
+        assert.equal(g.MegaRaid.capDone(id), done);
+        assert.equal(g.MegaRaid.nextStep(id), next);
+      });
+    }
+  }
 });
 
 function verifyCurve(curve, field, after, step, cap, mean, points) {
   const { rows } = curve;
   assert.deepEqual([curve.after, curve.step, curve.guarantee, rows.length], [after, step, cap, cap]);
-  const expected = field === 'check' ? curve.expectedChecks : curve.expectedWins;
+  assert.equal(curve.firstBoost, after + 1);
+  const expected = curve[{ check:'expectedChecks', win:'expectedWins', defeat:'expectedDefeats', open:'expectedOpens' }[field]];
   assert.equal(expected.toFixed(2), mean);
   for (const [n, rate] of points) assert.ok(Math.abs(rows[n - 1].rate - rate) < 1e-12, `${field} ${n}`);
   let cumulative = 0, weighted = 0;
@@ -53,11 +133,23 @@ function verifyCurve(curve, field, after, step, cap, mean, points) {
     assert.equal(row.rate === 1, i + 1 === cap);
   }
   assert.ok(Math.abs(weighted - expected) < 1e-10);
+  for (const dry of [0, after - 1, after, cap - 2, cap - 1, cap + 3]) {
+    const cost = megaPityCost(curve, dry, 2);
+    const first = rows[Math.min(dry, cap - 1)].rate;
+    const next = rows[Math.min(dry + 1, cap - 1)].rate;
+    assert.equal(cost.rate, first);
+    assert.ok(Math.abs(cost.cumulative - (first + (1 - first) * next)) < 1e-12);
+    assert.equal(cost.guarantee, Math.max(1, cap - dry));
+    if (!dry) assert.equal(cost.expected, expected);
+    if (dry >= cap - 1) assert.equal(cost.expected, 1);
+  }
 }
 
 test('六颗定点石按石计数，共用逐次概率表', () => {
   const { rows, ...pity } = rules.spotPity;
-  verifyCurve(rules.spotPity, 'check', 30, .005, 228, '37.60',
+  if (target) verifyCurve(rules.spotPity, 'check', 34, .005, 232, '40.06',
+    [[30,.01],[34,.01],[35,.015],[36,.02],[230,.99],[231,.995],[232,1]]);
+  else verifyCurve(rules.spotPity, 'check', 30, .005, 228, '37.60',
     [[30,.01],[31,.015],[32,.02],[226,.99],[227,.995],[228,1]]);
   assert.equal(rows[0].rate, .01);
   for (const [key, chapter, team, when] of [
@@ -86,15 +178,22 @@ test('九场天气团战与引擎逐胜对照，旧档分色只继承一次', ()
       assert.deepEqual(sources(key).map(s => s.color), ['normal', 'shiny']);
       continue;
     }
-    verifyCurve(pity.normal, 'win', 30, .01, 127, '23.91', [[30,.03],[31,.04],[32,.05],[79,.52],[126,.99],[127,1]]);
-    verifyCurve(pity.shiny, 'win', 5, .01, 102, '13.15', [[5,.03],[6,.04],[7,.05],[15,.13],[101,.99],[102,1]]);
+    if (target) {
+      verifyCurve(pity.normal, 'win', 29, .005, 223, '24.87', [[29,.03],[30,.035],[31,.04],[222,.995],[223,1]]);
+      verifyCurve(pity.shiny, 'win', 9, .01, 106, '15.46', [[9,.03],[10,.04],[11,.05],[105,.99],[106,1]]);
+    } else {
+      verifyCurve(pity.normal, 'win', 30, .01, 127, '23.91', [[30,.03],[31,.04],[32,.05],[79,.52],[126,.99],[127,1]]);
+      verifyCurve(pity.shiny, 'win', 5, .01, 102, '13.15', [[5,.03],[6,.04],[7,.05],[15,.13],[101,.99],[102,1]]);
+    }
     for (const [color, field] of [['normal', 'n'], ['shiny', 's']]) {
       for (const { win, rate } of pity[color].rows) {
         g.Game.S.mega = { g: {}, s: {}, r: {}, dry: { [key]: { n: 0, s: 0, [field]: win - 1 } } };
         assert.equal(rate, g.MegaChapters.gemChance(key, color === 'shiny'));
       }
     }
-    for (const [r, n, s] of [[0,.03,.03], [9,.03,.03], [10,.03,.03], [30,.04,.03], [50,.24,.04], [1200,1,1]]) {
+    for (const [r, n, s] of target ?
+      [[0,.03,.03], [9,.03,.03], [10,.03,.03], [30,.04,.03], [50,.14,.03], [89,.335,.03], [90,.34,.04], [1200,1,1]] :
+      [[0,.03,.03], [9,.03,.03], [10,.03,.03], [30,.04,.03], [50,.24,.04], [1200,1,1]]) {
       g.Game.S.mega = { g: {}, s: {}, r: { [key]: r } };
       const dry = chapterDry(raid, r);
       for (const [shiny, value] of [[false, n], [true, s]]) {
@@ -104,7 +203,7 @@ test('九场天气团战与引擎逐胜对照，旧档分色只继承一次', ()
       assert.deepEqual(dry, { n: r, s: Math.floor(r / 10) });
       assert.deepEqual(chapterDry(raid, 99, dry), dry);
     }
-    for (const dry of [{ n: 0, s: 5 }, { n: 30, s: 0 }]) {
+    for (const dry of [{ n: 0, s: target ? 9 : 5 }, { n: 30, s: 0 }]) {
       g.Game.S.mega = { g: {}, s: {}, r: { [key]: 1200 }, dry: { [key]: { ...dry } } };
       for (const shiny of [false, true]) assert.equal(g.MegaChapters.gemChance(key, shiny), (shiny ? dry.s : dry.n) ? .04 : .03);
       assert.deepEqual(g.Game.S.mega.dry[key], dry);
@@ -155,7 +254,7 @@ test('使用中的石头也算持有，旧档清理只补缺失的异色石', ()
   });
 });
 
-test('仅内存生成：42 石、84 色槽、50 形态、7 组同图、8 只传说首领', async () => {
+test('仅内存生成：42 石、84 色槽、50 形态、7 组同图、8 位传说首领与官方推荐', async () => {
   const data = await buildMegaGuide({ write: false });
   assert.equal(data.stones.length, 42);
   assert.equal(data.counts.stoneSlots, 84);
@@ -173,31 +272,79 @@ test('仅内存生成：42 石、84 色槽、50 形态、7 组同图、8 只传�
   const xy = data.multiStoneRoutes.find(r => r.chapter === 2).windows.find(w => w.stoneCount === 2);
   assert.ok(Math.abs(xy.stones.reduce((s, row) => s + row.expDropPct, 0) - xy.baseTotalDropPct) < .011);
   assert.deepEqual(plain(data.legendRaids.map(r => r.foeId)), plain(g.MegaRaid.BOSSES));
-  assert.ok(data.legendRaids.every(raid => !Object.hasOwn(raid, 'previewDate')));
-  assert.ok(!Object.hasOwn(data.mechanics, 'firstRaidDate'));
-  assert.deepEqual(Object.values(data.mechanics.legendRewards), ['capture','gem','frame','gem','gem']);
-  assert.deepEqual(data.mechanics.normalCapture, { tier: 1, ballsPerWin: 1, rate: .01, retryTier: 1 });
-  assert.match(data.mechanics.normalCaptureZh, /精英 I 可投 1 球.*1%.*再胜精英 I.*成功捕获.*解锁精英 II/);
-  assert.match(data.mechanics.normalCaptureEn, /Elite I win.*1 throw.*1%.*Elite I again.*successful catch.*Elite II/);
+  assert.equal(data.mechanics.firstRaidDate, '');
+  assert.equal(data.legendRaids.length, 8);
+  const { official, wildPity, geodePity } = data.mechanics;
+  // The two Charizard stones share eligible defeats. Check them as a group
+  // against an independent mean and against the legacy fixed-rate prediction.
+  const [x, y] = xy.stones;
+  assert.equal(x.shared && y.shared, true);
+  assert.equal(x.expDropPct, y.expDropPct);
+  assert.equal(x.berryExpDropPct, y.berryExpDropPct);
+  const defeatsPerDrop = target ? new Map([[.01, 68.80858], [.015, 49.73633], [.03, 28.73207]]).get(x.rate) : 1 / x.rate;
+  const perHundred = x.encPct * x.wildSlots / defeatsPerDrop;
+  // The saved encounter percentage and the output are both rounded to two decimals.
+  assert.ok(Math.abs(xy.baseTotalDropPct - perHundred) <= .0051 * (1 + x.wildSlots / defeatsPerDrop),
+    JSON.stringify({ xy, perHundred }));
+  if (target) assert.ok(xy.baseTotalDropPct > x.encPct * x.wildSlots * x.rate);
+  assert.equal(official.version, data.gameVersion);
+  assert.equal(official.build, data.build);
+  assert.equal(official.perBoss, target ? 12 : 7);
+  for (const boss of data.legendRaids) {
+    assert.ok(!('previewDate' in boss) && !('rotationOrder' in boss));
+    assert.equal(boss.officialTips.length, official.perBoss);
+    assert.deepEqual(boss.officialTips.map(mon => mon.id), plain(g.MegaRaid.tips(boss.foeId)));
+    assert.ok(boss.officialTips.every(mon => mon.nameZh && mon.nameEn));
+  }
+  assert.deepEqual(wildPity, rules.wildPity);
+  assert.deepEqual(geodePity, rules.geodePity);
+  for (const stone of data.stones) {
+    for (const source of stone.sources.filter(s => ['wild', 'geode'].includes(s.channel))) {
+      const curve = source.channel === 'wild' ? wildPity?.[source.rate] : geodePity;
+      assert.equal(Boolean(curve), target);
+      if (!curve) continue;
+      for (const field of ['normalSourcesZh', 'normalSourcesEn', 'shinySourcesZh', 'shinySourcesEn']) {
+        const mean = curve.expectedDefeats ?? curve.expectedOpens;
+        assert.ok(stone[field].some(text => [curve.firstBoost, curve.guarantee, mean.toFixed(2)].every(n => text.includes(n))), stone.key);
+      }
+    }
+  }
+  const { legendRewards, normalCapture, normalCaptureZh, normalCaptureEn } = data.mechanics;
+  assert.deepEqual(legendRewards, plain(g.CONFIG.MEGA_RAID.REWARDS));
+  assert.deepEqual(Object.values(legendRewards), [separate ? 'gem' : 'capture','gem','frame','gem','gem']);
+  if (separate) {
+    assert.deepEqual(normalCapture, { stage: 7, battleTier: 1, ballsPerWin: 1, rate: .01, unlocksTier: 1 });
+    assert.match(normalCaptureZh, /独立捕获战.*1 球.*1%.*失败.*重打独立捕获战.*成功.*开放精英 I/);
+    assert.match(normalCaptureEn, /separate capture battle.*1 throw.*1%.*miss.*capture battle again.*successful catch unlocks Elite I/);
+    assert.doesNotMatch(normalCaptureZh, /再胜精英|精英 II/);
+    assert.doesNotMatch(normalCaptureEn, /Elite I win|Elite I again|Elite II/);
+  } else {
+    assert.deepEqual(normalCapture, { tier: 1, ballsPerWin: 1, rate: .01, retryTier: 1 });
+    assert.match(normalCaptureZh, /精英 I 可投 1 球.*1%.*再胜精英 I.*成功捕获.*解锁精英 II/);
+    assert.match(normalCaptureEn, /Elite I win.*1 throw.*1%.*Elite I again.*successful catch.*Elite II/);
+  }
   assert.match(data.mechanics.migrationZh, /10%.*向下取整.*使用中.*原色/);
   assert.match(data.mechanics.migrationEn, /10%.*rounded down.*in use.*keep their color/);
   assert.deepEqual(data.mechanics.spotPity, rules.spotPity);
   for (const s of data.stones.filter(s => s.categories.includes('spot'))) {
     for (const color of ['normal', 'shiny']) {
-      assert.match(s[`${color}SourcesZh`].join(' '), /15 场战斗.*30 次.*1%.*31 次.*0\.5 个百分点.*37\.60 次.*228 次.*出现时清零/);
-      assert.match(s[`${color}SourcesEn`].join(' '), /15 battles.*30 checks.*1%.*0\.5 percentage points.*31.*37\.60 checks.*228.*resets on spawn/);
+      assert.match(s[`${color}SourcesZh`].join(' '), target ? /15 场战斗.*34 次.*1%.*35 次.*0\.5 个百分点.*40\.06 次.*232 次.*出现时清零/ :
+        /15 场战斗.*30 次.*1%.*31 次.*0\.5 个百分点.*37\.60 次.*228 次.*出现时清零/);
+      assert.match(s[`${color}SourcesEn`].join(' '), target ? /15 battles.*34 checks.*1%.*0\.5 percentage points.*35.*40\.06 checks.*232.*resets on spawn/ :
+        /15 battles.*30 checks.*1%.*0\.5 percentage points.*31.*37\.60 checks.*228.*resets on spawn/);
     }
   }
   for (const raid of data.chapterRaids.filter(r => r.pity)) {
     const stone = data.stones.find(s => s.key === raid.key);
     for (const lang of ['Zh', 'En']) {
-      assert.match(stone[`normalSources${lang}`].join(' '), /23\.91.*127/);
-      assert.match(stone[`shinySources${lang}`].join(' '), /13\.15.*102/);
+      assert.match(stone[`normalSources${lang}`].join(' '), target ? /24\.87.*223/ : /23\.91.*127/);
+      assert.match(stone[`shinySources${lang}`].join(' '), target ? /15\.46.*106/ : /13\.15.*102/);
     }
   }
   assert.equal(data.forms.length, 50);
   for (const f of data.forms) {
     assert.equal(f.shinyRegion, g.Game.shinyRegion(f.baseId));
+    assert.equal(g.Game.candyFamily(f.id) === g.Game.candyFamily(f.baseId), separate);
     assert.equal(f.rankGemTier, f.rarity === 'supreme' ? 4 : f.rarity === 'rare' ? 2 : 1);
     if (f.kind === 'legend') {
       assert.equal(f.rarityIndex, 5);
@@ -222,6 +369,61 @@ test('六家游戏城 32 项商品与原版一致', () => {
   assert.deepEqual(casinos.map(c => c.prizes.length), [6,7,6,5,4,4]);
   const prizes = c => c.prizes.map(({ id, level, price }) => ({ id, level, price }));
   assert.deepEqual(casinos.map(prizes), plain(g.CONFIG.CASINOS.map(prizes)));
+});
+
+test('双语攻略按当前构建展示保底、捕获和官方推荐，不推算首领日期', async () => {
+  const { parse, compileScript } = await import('vue/compiler-sfc');
+  const { createSSRApp, ref, h } = await import('vue');
+  const { renderToString } = await import('vue/server-renderer');
+  const { transformSync } = await import('esbuild');
+  const { createRequire } = await import('node:module');
+  const file = new URL('../docs/.vitepress/theme/components/MegaGuideView.vue', import.meta.url);
+  const require = createRequire(file);
+  const guide = plain(await buildMegaGuide({ write: false }));
+  const { descriptor } = parse(readFileSync(file, 'utf8'), { filename: file.pathname });
+  const script = compileScript(descriptor, { id: 'mega', inlineTemplate: true });
+  const code = transformSync(script.content, { loader: 'ts', format: 'cjs' }).code;
+  async function render(tab, en) {
+    const t = (zh, english) => en ? english : zh;
+    const stubs = {
+      vitepress: { withBase: url => '/site' + url },
+      '../../data/mega-guide.json': guide,
+      '../utils/pageContext': { megaTab: ref(tab) },
+      '../utils/chapterRaidSchedule': { isChapterRaidOpen: () => false },
+      '../utils/typeColor': { getTypeTextColor: () => 'black' },
+      '../utils/sprite': { pokemonSpriteUrl: id => '/' + id },
+      '../utils/i18n': { useLocale: () => ({ t, isEn: ref(en), localePath: path => en ? '/en' + path : path,
+        typeName: key => key, tf: (zh, english, data) => t(zh, english).replace(/\{(\w+)\}/g, (_, k) => data[k]) }) },
+      './PokemonSlot.vue': { props: ['id', 'name'], render() { return h('span', { 'data-mon': this.id }, this.name); } }
+    };
+    const mod = { exports: {} };
+    new Function('require', 'module', code)(id => stubs[id] ?? require(id), mod);
+    return renderToString(createSSRApp(mod.exports.default));
+  }
+  for (const en of [false, true]) {
+    const raids = await render('raids', en);
+    const stones = await render('stones', en);
+    const rulesPage = await render('rules', en);
+    assert.doesNotMatch(raids + stones, /八周|8 周轮换|预测日期|eight-week|predicted date|2026-12-15|undefined/i);
+    assert.doesNotMatch(raids + stones, /NaN/);
+    assert.ok(rulesPage.includes(en ? (separate ? 'Megas share' : 'separate candy family') : (separate ? '按本体归入家族' : '糖果家族与基础种分离')));
+    assert.ok(raids.includes(en ? 'in-game event page' : '游戏内活动页'));
+    assert.ok(raids.includes((target ? 33670 : 33330).toLocaleString()));
+    assert.ok(raids.includes(en ? (separate ? 'separate capture battle' : 'beat Elite I again') : (separate ? '独立捕获战' : '重新击败精英 I')));
+    const lists = raids.split('class="mega-official-list"').slice(1);
+    assert.equal(lists.length, 8);
+    for (const [i, boss] of guide.legendRaids.entries()) {
+      assert.ok(raids.includes('id="legend-' + boss.foeId + '"'));
+      const list = lists[i].split('</div>')[0];
+      assert.deepEqual(Array.from(list.matchAll(/data-mon="(\d+)"/g), m => +m[1]), plain(g.MegaRaid.tips(boss.foeId)));
+      for (const mon of boss.officialTips) assert.ok(list.includes(en ? mon.nameEn : mon.nameZh));
+    }
+    assert.ok(stones.includes(target ? '40.06' : '37.60'));
+    assert.ok(stones.includes(target ? '24.87' : '23.91'));
+    assert.equal(stones.split('class="pc-table-wrap mega-curve"').length - 1, target ? 5 : 1);
+    for (const mean of ['28.73', '49.74', '68.81', '8.06']) assert.equal(stones.includes(mean), target, mean);
+    assert.equal(stones.includes(en ? 'rolls independently, with no pity' : '野生击败独立判定，没有保底'), !target);
+  }
 });
 
 test('两页组件离线编译，旧团战和推币文案不再出现', async () => {
@@ -304,5 +506,71 @@ test('已解锁的章节仅在指定节点同步小时天气', async () => {
         }
       }
     });
+  }
+});
+
+test('Wild and Supreme geode curves use eligible rolls, never a specific candidate or color', () => {
+  const sources = Object.values(rules.sourcesByKey).flat();
+  const wild = sources.filter(s => s.channel === 'wild');
+  const geodes = sources.filter(s => s.channel === 'geode');
+  assert.equal(wild.length, 16);
+  assert.equal(geodes.length, 3);
+  if (!target) {
+    assert.equal(rules.wildPity, null);
+    assert.equal(rules.geodePity, null);
+    for (const source of [...wild, ...geodes]) assert.equal(source.pity, undefined);
+    return;
+  }
+  for (const [base, after, cap, mean] of [[.03,49,243,'28.73'], [.015,74,271,'49.74'], [.01,99,297,'68.81']]) {
+    verifyCurve(rules.wildPity[base], 'defeat', after, .005, cap, mean,
+      [[after,base], [after+1,base+.005], [cap-1,.995], [cap,1]]);
+  }
+  verifyCurve(rules.geodePity, 'open', 9, .025, 45, '8.06', [[9,.1],[10,.125],[11,.15],[44,.975],[45,1]]);
+  for (const source of [...wild, ...geodes]) {
+    const isWild = source.channel === 'wild';
+    const { rows, ...summary } = isWild ? rules.wildPity[source.rate] : rules.geodePity;
+    assert.deepEqual(source.pity, summary);
+    assert.equal(source.counterKey, isWild ? source.tag : 'stoneDry');
+    assert.equal(source.resetOn, 'drop');
+    assert.equal(source.migration.zeroIfAnyCandidateOwned, true);
+  }
+  assert.deepEqual(wild.filter(s => s.counterKey === 'charizardite').map(s => s.stoneKey).sort(),
+    ['charizardite-x','charizardite-y']);
+  for (const drop of g.Mega.DROPS) {
+    const key = drop.tag || drop.gem;
+    scenario(g.STORY.CHAPTERS.length, ({ mega }) => {
+      mega.nd = {};
+      for (const { defeat, rate } of rules.wildPity[drop.rate].rows) {
+        mega.nd[key] = defeat - 1;
+        assert.equal(g.Mega.dropChance(drop), rate, `${key} ${defeat}`);
+      }
+    });
+  }
+});
+
+test('Spot checks are separated by battles, not multiplied by the first cooldown', () => {
+  const p = rules.spotPity;
+  assert.deepEqual(extractSpotPity(app, g.Mega), p);
+  assert.equal(p.guaranteedAdditionalBattles, target ? 3465 : 3405);
+  assert.equal(p.expectedAdditionalBattles, (p.expectedChecks - 1) * 15);
+  assert.equal(megaPityCost(p, p.guarantee - 1).guaranteedAdditionalBattles, 0);
+  assert.throws(() => megaPityCost(p, -1), RangeError);
+  assert.throws(() => megaPityCost(p, 1, 0), RangeError);
+  if (target) for (const { gem } of g.Mega.SPOTS) scenario(g.STORY.CHAPTERS.length, ({ mega }) => {
+    mega.qd = {};
+    for (const { check, rate } of p.rows) {
+      mega.qd[gem] = check - 1;
+      assert.equal(g.Mega.spotChance(gem), rate);
+    }
+  });
+});
+
+test('Paris Tuesday boundary follows the engine in winter and summer', () => {
+  for (const [time, date] of [['2026-12-14T23:00:00Z','2026-12-15'], ['2026-07-13T22:00:00Z','2026-07-14']]) {
+    const start = Date.parse(time);
+    assert.equal(g.MegaRaid.today(start - 1), false);
+    assert.equal(g.MegaRaid.today(start), true);
+    assert.equal(g.MegaRaid.weekKey(start), date);
+    assert.equal(g.MegaRaid.today(start + 86400000), false);
   }
 });

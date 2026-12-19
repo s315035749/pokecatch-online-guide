@@ -1,0 +1,154 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import PokemonSlot from './PokemonSlot.vue';
+import data from '../../data/underground-daily-alternatives.json';
+import dex from '../../data/pokemon-index.json';
+import { useLocale } from '../utils/i18n';
+import { useDomainI18n } from '../utils/domainI18n';
+import rules from '../../data/underground-party-options.json';
+import { createPartyPlanner } from '../utils/undergroundAlternatives.mjs';
+
+type Metrics = { min:number; floor:number; eq:number };
+type Option = { code:number; token:string; stats?:Metrics };
+const props = defineProps<{ teamId: string; selections: Record<string,string> }>();
+const emit = defineEmits<{ choose: [key: string] }>();
+const { t, tf, pokeName, isEn } = useLocale();
+const { trFlavor } = useDomainI18n();
+const members = rules.members as Record<string,{flavor:string;hate:string;pool:string;legend:boolean}>;
+const index = dex as Record<string,{nameZh:string}>;
+const name = (id: number) => pokeName(Math.abs(id), index[Math.abs(id)].nameZh);
+const team = computed(() => data.teams[props.teamId as keyof typeof data.teams]);
+const planner = createPartyPlanner(data,rules);
+const slots = computed<number[]>(() => rules.slots[props.teamId as keyof typeof rules.slots]);
+const ids = computed<number[]>(() => planner.current(props.teamId,props.selections));
+const stats = computed<Metrics|undefined>(() => planner.stats(props.teamId,ids.value));
+const editing = ref(-1);
+const regularToken = computed(() => planner.encode(props.teamId,ids.value.map((code,i) =>
+  code===team.value.ids[i] && members[code].legend ? -code : code)));
+const canSwitchTogether = computed(() => ids.value.filter((code,i) =>
+  code===team.value.ids[i] && members[code].legend).length > 1 &&
+  planner.accepts(props.teamId,regularToken.value,props.selections));
+const limit = ref(5);
+const filter = ref('');
+const options = computed<Option[]>(() => planner.alternatives(props.teamId,editing.value,props.selections));
+const filtered = computed(() => {
+  const term=filter.value.trim().toLowerCase();
+  return options.value.filter(o=>name(o.code).toLowerCase().includes(term));
+});
+function toggle(pos:number) {
+  editing.value=editing.value===pos ? -1 : pos;
+  filter.value='';limit.value=5;
+}
+function tokenAt(pos:number,code:number) {
+  const next=ids.value.slice();next[pos]=code;
+  return planner.encode(props.teamId,next);
+}
+function allowed(pos:number,code:number) {
+  return planner.accepts(props.teamId,tokenAt(pos,code),props.selections);
+}
+function apply(key:string) {
+  if(!planner.accepts(props.teamId,key,props.selections))return;
+  emit('choose',key);
+  editing.value=-1;
+}
+const number = (n:number) => Math.round(n).toLocaleString(isEn.value ? 'en-US' : 'zh-CN');
+function difference(eq:number) {
+  const diff = Math.round(eq) - Math.round(team.value.eq);
+  return tf('比原配 {delta}', 'vs. original: {delta}', {delta:(diff>0 ? '+' : '')+number(diff)});
+}
+function duration(min:number) {
+  const n = Math.ceil(min);
+  return tf('{h} 小时 {m} 分','{h}h {m}m',{ h:Math.floor(n/60), m:String(n%60).padStart(2,'0') });
+}
+function build(code:number) {
+  const {flavor,hate} = members[code];
+  return [flavor ? tf('{f} +20%','{f} +20%',{ f:trFlavor(flavor) }) : t('无口味','No flavor'),
+    hate ? tf('厌恶{f}','Dislikes {f}',{f:trFlavor(hate)}) : ''].filter(Boolean).join(' · ');
+}
+function badge(code:number) {
+  if (code < 0) return t('普通色','Regular');
+  return members[code].pool === '1A' ? t('异色','Shiny') : `${t('异色','Shiny')} · ${members[code].pool}`;
+}
+</script>
+
+<template>
+  <section class="ua" :aria-label="tf('{id} 队配队','Team {id} lineup',{id:teamId})">
+    <header aria-live="polite">
+      <template v-if="stats">
+        <strong>{{ tf('约 {v} 碎片等值','≈ {v} shard value',{v:number(stats.eq)}) }}</strong>
+        <span v-if="selections[teamId]">{{ difference(stats.eq) }}</span>
+        <span>{{ tf('平均 {f} 层','Avg. {f}F',{f:stats.floor.toFixed(1)}) }} · {{ duration(stats.min) }} · {{ tf('模拟 {n} 局','{n} runs',{n:data.runs}) }}</span>
+      </template>
+      <strong v-else>{{ t('这套组合尚未实测，暂无收益数据','This lineup has no measured yield yet.') }}</strong>
+    </header>
+    <div class="ua-members">
+      <div v-for="(code,i) in ids" :key="i" class="ua-member" :class="{'ua-changed':code!==team.ids[i]}">
+        <PokemonSlot variant="card" :id="Math.abs(code)" :name="name(code)" :slot-no="i+1" :shiny="code>0"
+          :badge-text="badge(code)" :badge-tone="code<0 ? 'neutral' : 'purple'" :sub-text="build(code)" />
+        <div v-if="slots.includes(i)" class="ua-actions">
+          <button v-if="Math.abs(code)===team.ids[i] && members[code].legend" type="button" :disabled="!allowed(i,-code)"
+            :aria-label="tf('{name}：{action}','{name}: {action}',{name:name(code),action:code>0?t('换普通色','Use regular'):t('换异色','Use Shiny')})"
+            @click="apply(tokenAt(i,-code))">{{ !allowed(i,-code) ? t('已被占用','In use') : code>0 ? t('换普通色','Use regular') : t('换异色','Use Shiny') }}</button>
+          <button v-if="Math.abs(code)!==team.ids[i]" type="button" :disabled="!allowed(i,team.ids[i])" @click="apply(tokenAt(i,team.ids[i]))">{{ t('恢复原成员','Restore') }}</button>
+          <button type="button" :aria-expanded="editing===i" :aria-label="tf('第 {n} 位：换成员','Slot {n}: replace member',{n:i+1})" @click="toggle(i)">{{ editing===i ? t('收起','Close') : t('换成员','Replace') }}</button>
+        </div>
+      </div>
+    </div>
+    <div v-if="editing>=0" class="ua-options">
+      <label>{{ tf('替换第 {n} 位的{name}', 'Replace {name} in slot {n}', {n:editing+1,name:name(ids[editing])}) }}
+        <input v-model="filter" type="search" :placeholder="t('搜索成员','Search members')" @input="limit=5" />
+      </label>
+      <p>{{ options.some(o=>o.stats) ? t('保留另外两位，按整队实测收益排序。','The other two stay. Sorted by measured team yield.') : t('保留另外两位。以下组合均未实测，按图鉴编号排列。','The other two stay. These lineups have no measurements and are listed by Pokédex ID.') }}</p>
+      <button v-for="o in filtered.slice(0,limit)" :key="o.code" type="button" class="ua-option" @click="apply(o.token)">
+        <span>{{ name(o.code) }} <small>{{ badge(o.code) }}</small></span>
+        <span>{{ o.stats ? tf('{v} 碎片等值','{v} shard value',{v:number(o.stats.eq)}) : t('未实测','Not tested') }}</span>
+      </button>
+      <p v-if="!filtered.length">{{ t('没有符合条件的成员。可更改搜索词或检查其他队的占用。','No matches. Change the search or check other teams.') }}</p>
+      <button v-if="filtered.length>limit" type="button" class="ua-more" @click="limit+=8">{{ tf('查看更多（还有 {n} 只）','Show more ({n} left)',{n:filtered.length-limit}) }}</button>
+    </div>
+    <footer v-if="canSwitchTogether || selections[teamId]">
+      <button v-if="canSwitchTogether" type="button" @click="apply(regularToken)">{{ t('本队传说都用普通色','Use regular Legendaries in this team') }}</button>
+      <span v-if="selections[teamId]">{{ t('已记入今日配队','Saved for today') }}</span>
+      <button v-if="selections[teamId]" type="button" @click="apply('')">{{ t('恢复本队原配','Reset this team') }}</button>
+    </footer>
+  </section>
+</template>
+
+<style scoped>
+.ua { container:party / inline-size; padding:12px; min-width:0; }
+.ua header,.ua footer,.ua-options label,.ua-option { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; justify-content:space-between; }
+.ua header,.ua footer,.ua-options p,.ua small { color:var(--vp-c-text-2); font-size:13px; }
+.ua header { padding-bottom:8px; margin-bottom:8px; border-bottom:1px dashed var(--keyline); }
+.ua header strong { color:var(--accent); font-size:16px; }
+.ua footer { margin-top:10px; border-top:1px solid var(--keyline); padding-top:8px; }
+.ua-member { min-width:0; display:flex; flex-direction:column; border-radius:6px; }
+.ua-changed { background:var(--tint); }
+.ua-actions { display:grid; gap:5px; margin-top:auto; padding:4px; }
+.ua button,.ua input { font:inherit; min-height:38px; max-width:100%; padding:5px 8px; border:1px solid var(--keyline); border-radius:6px; background:var(--pc-surface); color:var(--vp-c-text-1); }
+.ua button { cursor:pointer; font-size:13px; }
+.ua button:disabled { opacity:.65; cursor:default; }
+.ua button:not(:disabled):hover,.ua button[aria-expanded=true] { color:var(--accent); border-color:var(--accent); background:var(--tint); }
+.ua :is(button,input):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.ua-options { margin-top:12px; padding:10px; background:var(--vp-c-bg-soft); border-radius:8px; }
+.ua-options input { min-width:0; flex:1 1 145px; font-size:16px; }
+.ua-options p { margin:6px 0; }
+.ua-options .ua-option { width:100%; margin:3px 0; text-align:left; min-height:44px; }
+.ua-option > span:last-child { margin-inline-start:auto; font-variant-numeric:tabular-nums; }
+.ua-more { width:100%; margin-top:6px; }
+.ua-members { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+.ua-members :deep(.ps-card) { min-width:0; padding:6px; background:transparent; box-shadow:none; border:0; }
+.ua-members :deep(.ps-sub),.ua-members :deep(.ps-name) { white-space:normal; overflow-wrap:anywhere; font-size:13px; line-height:1.5; }
+.ua-members :deep(.ps-card-top) { flex-wrap:wrap; }
+@container dispatch (max-width:480px) { .ua { padding:9px 6px; } }
+@container party (max-width:420px) {
+  .ua-members { gap:3px; }
+  .ua-members :deep(.ps-card) { padding:4px 1px; }
+  .ua-members :deep(.ps-avatar-box) { height:62px; }
+  .ua-members :deep(.ps-avatar-box .ps-sprite) { max-height:100%; object-fit:contain; }
+  .ua-members :deep(.ps-card-top) { gap:2px; }
+  .ua-members :deep(.ps-corner-badge) { padding-inline:3px; }
+  .ua-actions { padding-inline:1px; }
+  .ua-actions button { padding-inline:2px; }
+}
+@container party (max-width:264px) { .ua-members { grid-template-columns:1fr; } }
+</style>

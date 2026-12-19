@@ -1,8 +1,8 @@
 // Snapshot checked by scripts/boss-aura.test.mjs against the isolated game engine.
 // The site-wide cache can target another build, so do not use its version label here.
 export const rules = {
-  version: '0.6.26', build: 'b1a1792659', levelCap: 100, maxRank: 5,
-  rankStat: 1.15, exponent: 1, over: 0.1
+  version: '0.6.27', build: '725f2cd2bb', levelCap: 100, maxRank: 5,
+  rankStat: 1.15, exponent: 1, over: 0.1, normalCaptureChance: 0.01
 } as const;
 
 export type Member = { level: number; rank: number; shiny: boolean; enabled: boolean };

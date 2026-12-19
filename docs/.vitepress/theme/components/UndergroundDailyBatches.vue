@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import rawData from '../../data/underground-daily-batches.json';
+import frozenSchedule from '../../data/underground-daily-batches.json';
+import UndergroundReserves from './UndergroundReserves.vue';
+import UndergroundDailyAlternatives from './UndergroundDailyAlternatives.vue';
+import cards from '../../data/underground-daily-alternatives.json';
+import rules from '../../data/underground-party-options.json';
+import { createPartyPlanner } from '../utils/undergroundAlternatives.mjs';
+import review from '../../data/underground-review.json';
+import { reviewedSchedule } from '../utils/undergroundProjection.mjs';
 import pokemonIndex from '../../data/pokemon-index.json';
 import loadouts from '../../data/underground-daily-loadouts.json';
 import { pokemonSpriteUrl } from '../utils/sprite';
@@ -11,7 +18,7 @@ type ProfileKey = 'fourWaves' | 'allRobust';
 type Team = { id: string; key: string; ids: number[]; bodyIds: number[]; names: string[]; namesEn?: string[]; fromFloor: number; holdout: { meanEq: number; meanMin: number; meanFloor: number; runs: number } };
 type Route = { missing: string[]; waves: string[][]; observedMaxWallMin?: number };
 type Profile = { q: number[]; teams: Team[]; routes: Route[]; holdout: { runs: number; meanEq: number; meanWallMin: number; maxWallMin: number; scenarioCount?: number; atOrOver24h?: number } };
-const data = rawData as unknown as { schema: number; gameVersion: string; build: string; themeKeys: string[]; defaultProfile: ProfileKey; profiles: Record<ProfileKey, Profile>; certificate?: { trainingHash?: string }; limits: { slots: number; maxTrips: number; fromFloor: number; endMarginMin: number; launchMin: number; claimMin: number }; comparison: { meanDelta: number; ci95: number[]; pairs: number } };
+const data = reviewedSchedule(frozenSchedule, review) as unknown as { schema: number; gameVersion: string; build: string; themeKeys: string[]; defaultProfile: ProfileKey; profiles: Record<ProfileKey, Profile>; certificate?: { trainingHash?: string }; limits: { slots: number; maxTrips: number; fromFloor: number; endMarginMin: number; launchMin: number; claimMin: number }; comparison: { meanDelta: number; ci95: number[]; pairs: number } };
 const { t, tf, pokeName, isEn } = useLocale();
 const { trUgTheme, trFlavor } = useDomainI18n();
 const byTheme: Record<string, string> = { flooded: '淹没洞窟', volcanic: '熔岩洞窟', crystal: '结晶洞窟', dark: '幽暗洞窟', ancient: '远古洞窟', galleries: '普通坑道' };
@@ -37,6 +44,10 @@ const currentWave = ref(0);
 const waveHeading = ref<HTMLElement | null>(null);
 const editStart = ref(false);
 const profile = computed(() => data.profiles[profileKey.value]);
+const measured = computed(() => review.profiles[profileKey.value]);
+const daily = computed(() => measured.value.resources);
+const ancient = review.profiles.fourWaves.teams.H;
+const gems = computed(() => [daily.value.gem0, daily.value.gem1, daily.value.gem2, daily.value.gem3, daily.value.gem4].map(n => n.toFixed(2)).join(' / '));
 const unionRoster = new Set(Object.values(data.profiles).flatMap(p => p.teams.flatMap(t => t.bodyIds))).size;
 function waveRange(key: ProfileKey) {
   const counts = data.profiles[key].routes.map(r => r.waves.length);
@@ -50,6 +61,25 @@ const route = computed(() => {
 });
 const waves = computed(() => route.value?.waves.map(w => w.map(id => profile.value.teams.find(team => team.id === id)).filter((team): team is Team => Boolean(team))) || []);
 const recorded = computed(() => waves.value.slice(0, currentWave.value).reduce((n, w) => n + w.length, 0));
+const planner = createPartyPlanner(cards,rules);
+const choices = ref<Record<string,string>>({});
+const showAlternatives = computed(() => planner.compatible && profileKey.value === 'allRobust' && cards.build === data.build && cards.rosterHash === review.rosterHash);
+const hasAlternatives = computed(() => showAlternatives.value && Object.keys(choices.value).length > 0);
+function choose(id: string, key: string) {
+  if (!showAlternatives.value || !waves.value[currentWave.value]?.some(t => t.id === id)) return;
+  if (day.value !== dayOf()) { editStart.value = true; return; }
+  if (!key) delete choices.value[id];
+  else if (planner.accepts(id,key,choices.value)) choices.value[id] = key;
+}
+function roster(team: Team) {
+  if (!showAlternatives.value || !choices.value[team.id]) return team.ids.map((_,i) => localizedName(team,i));
+  return planner.current(team.id,choices.value).map((code:number,i:number) => {
+    if (code === team.ids[i]) return localizedName(team,i);
+    const id = Math.abs(code);
+    const name = pokeName(id, pokemonIndex[String(id) as keyof typeof pokemonIndex].nameZh);
+    return tf('{color}·{name}', '{color} {name}', {color:code>0 ? t('异色','Shiny') : t('普通色','Regular'), name});
+  });
+}
 const ready = ref(false);
 const storageKey = 'pc-guide:underground-batches:' + data.schema + ':' + data.build + ':' + (data.certificate?.trainingHash || 'base');
 const dayOf = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -62,14 +92,15 @@ onMounted(() => {
       if (saved.profileKey === 'allRobust' || saved.profileKey === 'fourWaves') profileKey.value = saved.profileKey;
       picked.value = [...new Set<string>((Array.isArray(saved.picked) ? saved.picked : []).filter((v: string) => data.themeKeys.includes(v)))].slice(0, data.limits.slots);
       confirmed.value = Boolean(saved.confirmed) && picked.value.length === data.limits.slots;
+      if (showAlternatives.value && route.value) choices.value = planner.restore(saved.choices, route.value.waves);
       currentWave.value = Math.min(waves.value.length, Math.max(0, Number.isInteger(saved.currentWave) ? saved.currentWave : 0));
     }
   } catch { /* storage unavailable */ }
   ready.value = true;
 });
-watch([picked, confirmed, profileKey, currentWave], () => {
+watch([picked, confirmed, profileKey, currentWave, choices], () => {
   if (!ready.value) return;
-  try { localStorage.setItem(storageKey, JSON.stringify({ day: day.value, picked: picked.value, confirmed: confirmed.value, profileKey: profileKey.value, currentWave: currentWave.value })); } catch { /* optional history */ }
+  try { localStorage.setItem(storageKey, JSON.stringify({ day: day.value, picked: picked.value, confirmed: confirmed.value, profileKey: profileKey.value, currentWave: currentWave.value, choices: choices.value })); } catch { /* optional history */ }
 }, { deep: true });
 function toggleTheme(key: string) {
   if (confirmed.value || currentWave.value) return;
@@ -98,6 +129,7 @@ function confirmStart() {
   focusWave();
 }
 function resetStart() {
+  choices.value = {};
   confirmed.value = false;
   picked.value = [];
   currentWave.value = 0;
@@ -155,24 +187,33 @@ function finishWave(index: number) {
           <span class="ud-count">{{ tf('满配 Lv{level} · R{rank} · {n} 趟 · {f} 层起', 'Maxed Lv{level} · R{rank} · {n} trips from {f}F', { level: loadouts.level, rank: loadouts.rank, n: waves[currentWave].length, f: data.limits.fromFloor }) }}</span>
         </div>
         <p class="ud-rule">{{ t('找齐本波指定洞窟再派，等整波自然结束后一起领取。', 'Wait for all listed caves. Let the whole wave finish naturally, then collect together.') }}</p>
-        <div class="ud-team-grid">
-          <article v-for="team in waves[currentWave]" :key="team.id" class="ud-team">
-            <h4>{{ themeName(team.key) }} <small>{{ tf('{id} 队', 'Team {id}', { id: team.id }) }}</small></h4>
-            <p class="ud-team-floor">{{ tf('平均到达 {f} 层，用时 {time}', 'Average {f}F in {time}', { f: absoluteFloor(team.holdout.meanFloor), time: minutes(team.holdout.meanMin) }) }}</p>
-            <ol class="ud-members" :aria-label="t('按出场顺序', 'Send in this order')">
-              <li v-for="(id, i) in team.ids" :key="id"><span class="ud-order" aria-hidden="true">{{ i + 1 }}</span>
-                <img class="ud-member-sprite" :src="memberSprite(id)" alt="" width="46" height="46" decoding="async">
-                <div class="ud-member-info">
-                  <strong>{{ localizedName(team, i) }}</strong>
-                  <span v-if="memberLoadouts[id]" class="ud-build">
-                    <span :class="{ 'ud-shiny': memberLoadouts[id].shiny }">{{ memberLoadouts[id].shiny ? t('异色', 'Shiny') : t('普通色', 'Standard') }}</span>
-                    <span>{{ memberLoadouts[id].flavor ? tf('{flavor} +20%', '{flavor} +20%', { flavor: trFlavor(memberLoadouts[id].flavor ?? '') }) : t('无口味', 'No flavor') }}</span>
-                    <span v-if="memberLoadouts[id].hate">{{ tf('厌恶{flavor}', 'Dislikes {flavor}', { flavor: trFlavor(memberLoadouts[id].hate ?? '') }) }}</span>
-                    <span>{{ tf('进阶 R{rank}', 'Rank R{rank}', { rank: loadouts.rank }) }}</span>
-                  </span>
-                </div>
-              </li>
-            </ol>
+        <p v-if="showAlternatives" class="ud-rule">{{ t('只缺异色传说时，建议沿用同种、同形态的普通色，站位不变。缺少这只宝可梦或对应形态时，再换成员。可同时调整多个位置。', 'Missing a Shiny Legendary? Keep the same species, form and slot in regular color. If you lack that form, replace the member. You can adjust multiple slots.') }}</p>
+        <p v-if="showAlternatives" class="ud-rule">{{ t('调整只记在本页。其他队会排除今天已用的个体。', 'Changes are saved on this page only. Other teams exclude members already assigned today.') }}</p>
+        <div class="ud-team-grid" :class="{ 'ud-expanded': showAlternatives }">
+          <article v-for="team in waves[currentWave]" :key="team.id" class="ud-team" :aria-labelledby="showAlternatives ? 'ud-team-'+team.id : undefined">
+            <h4 v-if="showAlternatives" :id="'ud-team-'+team.id">
+              <span>{{ themeName(team.key) }} · {{ tf('{id} 队', 'Team {id}', { id: team.id }) }}</span>
+              <small>{{ t('调整后自动记录', 'Changes saved here') }}</small>
+            </h4>
+            <h4 v-else>{{ themeName(team.key) }} <small>{{ tf('{id} 队', 'Team {id}', { id: team.id }) }}</small></h4>
+            <UndergroundDailyAlternatives v-if="showAlternatives" :team-id="team.id" :selections="choices" @choose="choose(team.id,$event)" />
+            <template v-else>
+              <p class="ud-team-floor">{{ tf('平均到达 {f} 层，用时 {time}', 'Average {f}F in {time}', { f: absoluteFloor(team.holdout.meanFloor), time: minutes(team.holdout.meanMin) }) }}</p>
+              <ol class="ud-members" :aria-label="t('按出场顺序', 'Send in this order')">
+                <li v-for="(id, i) in team.ids" :key="id"><span class="ud-order" aria-hidden="true">{{ i + 1 }}</span>
+                  <img class="ud-member-sprite" :src="memberSprite(id)" alt="" width="46" height="46" decoding="async">
+                  <div class="ud-member-info">
+                    <strong>{{ localizedName(team, i) }}</strong>
+                    <span v-if="memberLoadouts[id]" class="ud-build">
+                      <span :class="{ 'ud-shiny': memberLoadouts[id].shiny }">{{ memberLoadouts[id].shiny ? t('异色', 'Shiny') : t('普通色', 'Standard') }}</span>
+                      <span>{{ memberLoadouts[id].flavor ? tf('{flavor} +20%', '{flavor} +20%', { flavor: trFlavor(memberLoadouts[id].flavor ?? '') }) : t('无口味', 'No flavor') }}</span>
+                      <span v-if="memberLoadouts[id].hate">{{ tf('厌恶{flavor}', 'Dislikes {flavor}', { flavor: trFlavor(memberLoadouts[id].hate ?? '') }) }}</span>
+                      <span>{{ tf('进阶 R{rank}', 'Rank R{rank}', { rank: loadouts.rank }) }}</span>
+                    </span>
+                  </div>
+                </li>
+              </ol>
+            </template>
           </article>
         </div>
         <p class="ud-warning" role="note">{{ t('缺洞先别派。少派一队就结算，会改变下一波的洞窟，可能凑不满 10 趟。', 'Missing a cave? Wait. Collecting a partial wave can change the next caves and leave you short of ten trips.') }}</p>
@@ -193,6 +234,7 @@ function finishWave(index: number) {
     <p v-else-if="confirmed" role="alert">{{ t('没有匹配的已验证方案，请检查首屏洞窟。', 'No verified plan matches this opening; check the cave themes.') }} <button type="button" @click="resetStart">{{ t('重新选择', 'Choose again') }}</button></p>
 
     <div class="ud-supplement">
+      <UndergroundReserves v-if="profileKey === 'allRobust'" />
       <details v-if="route && waves.length">
         <summary>{{ t('查看今天的全部波次', 'See all waves for today') }}</summary>
         <p>{{ tf('首屏洞窟：{names}', 'Opening caves: {names}', { names: picked.map(themeName).join(isEn ? ', ' : '、') }) }}</p>
@@ -206,8 +248,22 @@ function finishWave(index: number) {
       </details>
       <details>
         <summary>{{ t('提前备队：10 队、30 只', 'Prepare all ten teams: 30 Pokémon') }}</summary>
-        <ul><li v-for="team in profile.teams" :key="team.id"><strong>{{ team.id }} · {{ themeName(team.key) }}</strong>：{{ team.ids.map((_, i) => localizedName(team, i)).join(isEn ? ', ' : '、') }}</li></ul>
-        <p>{{ tf('每套只需 30 只，跨日两套换着用则共备 {n} 只。队号不能跨方案混用。', 'Either plan needs 30 Pokémon; prepare {n} to switch plans on different days. Team letters don’t carry over.', { n: unionRoster }) }}</p>
+        <ul><li v-for="team in profile.teams" :key="team.id"><strong>{{ team.id }} · {{ themeName(team.key) }}</strong>：{{ roster(team).join(isEn ? ', ' : '、') }}</li></ul>
+        <p v-if="hasAlternatives">{{ t('名单已包含今天的配队调整。没有标注颜色的成员均为异色。', 'Includes today’s substitutes. Members without a color label are Shiny.') }}</p>
+        <p v-else>{{ tf('每套只需 30 只，跨日两套换着用则共备 {n} 只。队号不能跨方案混用。', 'Either plan needs 30 Pokémon; prepare {n} to switch plans on different days. Team letters don’t carry over.', { n: unionRoster }) }}</p>
+      </details>
+      <details>
+        <summary>{{ t('每日资源与远古洞窟变化', 'Daily resources and Ancient Cavern changes') }}</summary>
+        <p v-if="hasAlternatives" class="ud-warning">{{ t('以下每日资源按原配估算，未计入调整。','Daily resources below use the original teams, without substitutions.') }}</p>
+        <p>{{ tf('所选方案每天 10 趟，预计直接获得 {s} 碎片。宝石按 0 至 4 阶依次为 {g} 颗。', 'Over 10 trips, the selected plan yields {s} actual shards and {g} gems (tiers 0 to 4) per day on average.', { s: daily.shards.toFixed(2), g: gems }) }}</p>
+        <p>{{ tf('另有神奇糖果 {c} 颗、经验糖果合计 {x} 经验、金币 {m}、化石 {f} 个。', 'Also: {c} Rare Candies, {x} XP from Exp. Candies, {m} coins and {f} fossils.', { c: daily.rareCandy.toFixed(2), x: num(daily.xp), m: num(daily.money), f: daily.fossil.toFixed(2) }) }}</p>
+        <p>{{ t('按全区、超级进化和石板掉落已开放估算。碎片等值包含宝石，至尊宝石按配置参考价 5,000 折算，柜台暂不出售。', 'Assumes all regions, Mega Evolution and plate drops are unlocked. Shard value includes gems. Supreme Gems count as 5,000 each for comparison and are unavailable at the counter.') }}</p>
+        <ul>
+          <li v-for="(r, key) in measured.byTheme" :key="key">{{ themeName(String(key)) }} · {{ tf('{s} 碎片，合计 {v} 碎片等值', '{s} actual shards, {v} shard equivalents in total', { s: r.shards.toFixed(2), v: num(r.eq) }) }}</li>
+        </ul>
+        <p>{{ t('远古洞窟新增妖精属性，与龙、格斗并列。全区解锁后，野怪从 37 种增至 53 种，守卫从 5 种增至 6 种，新增波克基斯。收益优先不派远古。', 'Fairy joins Dragon and Fighting in Ancient Cavern. With all regions unlocked, the wild pool grows from 37 to 53 and the guard pool from 5 to 6, adding Togekiss. The higher-yield plan skips this cave.') }}</p>
+        <p>{{ tf('省时方案保留 H 队，从 150 层出发，平均到达 {f} 层，{n}/{r} 次到达 300 层。', 'The faster plan keeps team H. From 150F it averaged {f}F and reached 300F in {n}/{r} runs.', { f: ancient.meanFloor, n: ancient.hits300, r: ancient.runs }) }}</p>
+        <p>{{ t('17 种石板都可抽时，远古洞窟抽到石板后有 4/26 的概率是妖精石板。已持有、已转形或在途的石板不再参与抽取。石板权重不影响宝石属性。', 'When all 17 plates are eligible, a plate drawn in Ancient Cavern has a 4/26 chance to be the Fairy Plate. Owned, converted and in-transit plates are excluded. Plate weights do not affect gem types.') }}</p>
       </details>
       <details>
         <summary>{{ t('收益、耗时与样本对比', 'Compare yield, time and samples') }}</summary>
@@ -272,6 +328,19 @@ function finishWave(index: number) {
 .ud-track .current { background: var(--tint); box-shadow: inset 0 0 0 2px var(--accent); }
 .ud-rule { color: var(--vp-c-text-2); }
 .ud-team-grid { gap: 14px 18px; }
+.ud-expanded { align-items:start; gap:20px; grid-template-columns:repeat(auto-fit,minmax(min(100%,470px),1fr)); }
+.ud-expanded .ud-team {
+  min-width:0;
+  border:1px solid var(--keyline);
+  border-radius:10px;
+  background:var(--pc-surface);
+}
+.ud-expanded .ud-team h4 {
+  padding:10px 12px;
+  border-radius:9px 9px 0 0;
+  border-bottom:1px solid var(--keyline);
+}
+.ud-expanded .ud-team h4 small { font-weight:500; }
 .ud-team:only-child { grid-column: 1 / -1; }
 .ud-team h4 { background: var(--tint); padding: 8px 10px; border-left: 4px solid var(--accent); color: var(--accent); }
 .ud-team-floor { padding-inline: 8px; }

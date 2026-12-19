@@ -4,9 +4,14 @@ import { test } from 'node:test';
 import { Script } from 'node:vm';
 import { createEngine } from '../../sim/core/engine.mjs';
 import { buildCasinoMilestones } from './casino-milestones.mjs';
+import { verifyReferenceBuild } from './reference-build.mjs';
 
 const appSrc = readFileSync(new URL('../../cache/app.js', import.meta.url), 'utf8');
-const { g } = await createEngine({ autoUpdate: false });
+const { version, build } = verifyReferenceBuild(appSrc);
+const { g, manifest } = await createEngine({ autoUpdate: false });
+assert.equal(manifest.build, build);
+assert.equal(g.BUILD, build);
+assert.equal(g.CONFIG.VERSION, version);
 const rate = 123.45678;
 const tiers = buildCasinoMilestones(g, appSrc, rate);
 
@@ -20,15 +25,24 @@ test('five per-tier costs, bilingual rewards and region gates', () => {
   ].map(([at, id, nameZh, nameEn, unlockRegion, unlockKind, unlock, unlockEn]) => ({
     at, id, nameZh, nameEn, unlock, unlockEn, unlockRegion, unlockKind, estGold: Math.round(at * rate)
   })));
-  assert.match(appSrc, /fa=\(\)=>Z\.regionDone\("kanto"\)/);
-  assert.match(appSrc, /!fa\(\)\)return!1;y\(\);const P=D\[vo\]/);
-  assert.match(appSrc, /makeMon\(P,Math\.max\(\.\.\.Pa\.prizes\.map\(At=>At\.level\)\),\{shiny:!0\}\)/);
+  const [, gate, owner] = unique(/,([\w$]+)=\(\)=>([\w$]+)\.regionDone\("kanto"\);function /g);
+  assert.equal(owner, game);
+  const [, checked, cost, stake] = unique(/\.unlock\(\),!([\w$]+)\(\)\)return!1;[\w$]+\(\);const ([\w$]+)=[\w$]+\[([\w$]+)\];if\([\w$]+\(\)-[\w$]+<\2\)return /g);
+  assert.deepEqual([checked, cost, stake], [gate, arg, balls]);
+  const [, maker, id] = unique(/([\w$]+)\.makeMon\(([\w$]+),Math\.max\(\.\.\.[\w$]+\.prizes\.map\(([\w$]+)=>\3\.level\)\),\{shiny:!0\}\)/g);
+  assert.deepEqual([maker, id], [game, arg]);
 });
 
 test('rejects a different build, missing translations and invalid estimates', () => {
-  assert.throws(() => buildCasinoMilestones(g, appSrc.replace('2e5,id:707', '2e5,id:708'), rate), /293b5bb7e4/);
-  const { CONFIG, STORY, I18N, I18N_DATA, POKEDEX } = g;
-  const data = { CONFIG, STORY, I18N, I18N_DATA, POKEDEX };
+  const changed = appSrc.replace('2e5,id:707', '2e5,id:708');
+  assert.throws(() => buildCasinoMilestones(g, changed, rate), /Unknown reference build: SHA-256/);
+  const other = { CONFIG: { VERSION: version === '0.6.247' ? '0.6.245' : '0.6.247' } };
+  assert.throws(() => buildCasinoMilestones(other, appSrc, rate), /Reference version mismatch/);
+  assert.throws(() => buildCasinoMilestones({ CONFIG: {} }, appSrc, rate), /missing engine version/);
+  assert.throws(() => buildCasinoMilestones({ CONFIG: g.CONFIG }, appSrc, rate), /missing engine build/);
+  assert.throws(() => buildCasinoMilestones({ CONFIG: g.CONFIG, BUILD: 'other' }, appSrc, rate), /Reference build mismatch/);
+  const { CONFIG, BUILD, STORY, I18N, I18N_DATA, POKEDEX } = g;
+  const data = { CONFIG, BUILD, STORY, I18N, I18N_DATA, POKEDEX };
   const untranslated = { 'zh-Hans': I18N_DATA['zh-Hans'], en: { pokemon: {} } };
   assert.throws(() => buildCasinoMilestones({ ...data, I18N_DATA: untranslated }, appSrc, rate), /reward: #137/);
   assert.throws(() => buildCasinoMilestones({ ...data, I18N: { 'zh-Hans': I18N['zh-Hans'], en: {} } }, appSrc, rate), /region: kanto/);
@@ -36,31 +50,36 @@ test('rejects a different build, missing translations and invalid estimates', ()
 });
 
 // 只运行上面已验过指纹的原版档位、旧存档换算和发奖判定，不运行投球或界面代码。
-function fragment(from, to) {
-  const start = appSrc.indexOf(from);
-  const end = appSrc.indexOf(to, start);
-  assert.ok(start >= 0 && end > start, `Missing Pachinko fragment: ${from}`);
-  return appSrc.slice(start, end);
+function unique(pattern) {
+  const matches = [...appSrc.matchAll(pattern)];
+  assert.equal(matches.length, 1, 'Missing or ambiguous Pachinko fragment: ' + pattern);
+  return matches[0];
 }
 
+// 按调用关系提取变量，保留原版地区判断、存档迁移、累计消费和发奖循环。
+const [table, progress, story, game] = unique(/[\w$]+=\[\{at:25e3,id:137\}[^\]]+\],([\w$]+)=[\w$]+=>[\w$]+\.kFrom!=null\?5:[^;]+?([\w$]+)\.STORY\.firstChapterOf\([^;]+;return [\w$]+>=0&&\(([\w$]+)\.S\.adv\?\.unlocked\?\?0\)>=[\w$]+\}[^;]+?(?=,[\w$]+=\(\)=>!!\3\.regionDone\("kalos"\))/g);
+const [migration, open] = unique(/const ([\w$]+)=[\w$]+=>[\w$]+\.kFrom!=null\|\|.{1,1000}?\.filter\(([\w$]+)=>![\w$]+\.has\(\2\)\)\}(?=;function )/g);
+const [, arg, markers, , getStats, store, balls, paid] = unique(/\.coinOut\(([\w$]+)\);(const ([\w$]+)=([\w$]+)\(\);([\w$]+)\(\)\.zFrom==null[^;]+?,)\3\.balls\+=([\w$]+),(\3\.paid\+=\1;)/g);
+const [payout, , wallet, rewards, count, remainingFn] = unique(/const ([\w$]+)=([\w$]+)\(\),([\w$]+)=\[\],[\w$]+=([\w$]+)\(\1\),[\w$]+=([\w$]+)\(\1,[\w$]+\),.{1,600}?return [\w$]+\.length\|\|\(\1\.gauge=0\),(?=\3\.forEach\(\()/g);
+assert.equal(wallet, store);
+assert.equal(count, progress);
 const settlement = new Script(`
-  const Ue = () => save, V = () => save.n;
-  const ${fragment('le=[{at:25e3,id:137}', ',de=()=>!!Z.regionDone')};
-  ${fragment('const Sa=P=>P.kFrom', ';function qa(')};
-  function spend(P) {
-    const ze = V();
-    ${fragment('Ue().zFrom==null', 'ze.balls+=vo')}ze.paid+=P;
-    ${fragment('const Ka=Ue(),Va=[],at=oa(Ka)', 'Va.forEach((At,Zt)=>ns(')}Va.map(r => r.id);
+  const ${store} = () => save, ${getStats} = () => save.n;
+  const ${table};
+  ${migration};
+  function spend(${arg}) {
+    ${markers}${paid}
+    ${payout}${rewards}.map(r => r.id);
   }
-  const count = Sa(save);
-  const remaining = nt(save, count);
+  const count = ${open}(save);
+  const remaining = ${remainingFn}(save, count);
   const rewards = coins ? spend(coins) : [];
   ({ count, remaining, rewards })
 `);
 
 function check(save, unlocked, coins = 0) {
   const result = settlement.runInNewContext({
-    save, coins, a: { STORY: g.STORY }, Z: { S: { adv: { unlocked } } }
+    save, coins, [story]: { STORY: g.STORY }, [game]: { S: { adv: { unlocked } } }
   }, { timeout: 1000 });
   return structuredClone(result);
 }

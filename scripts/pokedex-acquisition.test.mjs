@@ -3,12 +3,17 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse, compileScript, compileTemplate } from 'vue/compiler-sfc';
 import { createEngine } from '../../sim/core/engine.mjs';
+import { verifyReferenceBuild } from './reference-build.mjs';
 import { enrichPokedex } from './pokedex-acquisition.mjs';
 import { buildDexSearch } from '../docs/.vitepress/theme/utils/pokedexSearch.ts';
 import { deoxysWeek, specialNotes, worldForms, raidOnly } from './reference-special.mjs';
 
 const read = name => readFileSync(new URL(`../docs/.vitepress/${name}`, import.meta.url), 'utf8');
-const { g } = await createEngine({ autoUpdate: false });
+const { g, manifest } = await createEngine({ autoUpdate: false });
+const reference = verifyReferenceBuild(readFileSync(new URL('../../cache/app.js', import.meta.url)), {
+  ...manifest, version: g.CONFIG.VERSION
+});
+const hasFairyPlate = reference.build !== '293b5bb7e4';
 const original = JSON.parse(read('data/pokedex-full.json')).list;
 const grid = JSON.parse(read('data/pokedex-grid.json'));
 const list = enrichPokedex(structuredClone(original), { g });
@@ -17,9 +22,9 @@ const get = id => dex.get(id);
 const edge = id => get(id).evoFrom.itemSource;
 const legend = id => get(id).legendInfo;
 
-test('0.6.245：重复生成不改变结果、顺序或其他渠道', () => {
-  assert.equal(g.CONFIG.VERSION, '0.6.245');
-  assert.equal(list.length, 908);
+test('图鉴与引擎一致，重复生成不改变结果、顺序或其他渠道', () => {
+  assert.equal(list.length, g.POKEDEX.length);
+  assert.deepEqual(new Set(dex.keys()), new Set(g.POKEDEX.map(p => p.id)));
   assert.deepEqual(list.map(p => p.id), original.map(p => p.id));
   for (const p of original) {
     assert.deepEqual(get(p.id).megaInfo, p.megaInfo);
@@ -81,7 +86,7 @@ test('道具事件与候选顺序分开，退潮、携带、首次触发各有�
   for (const id of [64101, 64201, 64501]) assert.match(legend(id).cond, /土地云.*70%.*10%/);
 });
 
-test('化石、侦测镜、六个谜题和石板不覆盖其他直接来源', () => {
+test('化石、侦测镜和六个谜题不覆盖其他直接来源', () => {
   for (const [id, ch] of [[138,7],[140,7],[142,7],[345,37],[347,37],[408,49],[410,49],[564,68],[566,68],[696,88],[698,88]]) {
     assert.ok(get(id).habitats.some(s => s.includes(`Ch.${ch} `) && s.includes('复活')));
     assert.ok(get(id).habitatsEn.some(s => /reviv/i.test(s)));
@@ -94,13 +99,78 @@ test('化石、侦测镜、六个谜题和石板不覆盖其他直接来源', ()
     assert.match(legend(door.legend).cond, /展示|等待/);
   }
   assert.match(legend(378).cond, /120 秒/);
-  for (const [type, name] of Object.entries(g.CONFIG.UNDERGROUND.LOOT.PLATES)) {
-    const p = get(g.FORMS.plateForm(type));
-    assert.ok(p.formNote.includes(g.I18N['zh-Hans'][name]) && p.formNoteEn.includes(g.I18N.en[name]));
-    assert.match(p.formNote, /25 层.*消耗.*永久/);
-    assert.match(p.legendInfo.cond, /不能直接捕获/);
-  }
+});
+
+test('石板形态与配置双向对应，捕获本体与消耗石板分开说明', () => {
+  const plates = Object.entries(g.CONFIG.UNDERGROUND.LOOT.PLATES);
+  assert.equal(plates.length, hasFairyPlate ? 17 : 16);
+  assert.deepEqual(new Set(g.FORMS.formsOf(493)), new Set([493, ...plates.map(([type]) => g.FORMS.plateForm(type))]));
+  assert.match(legend(493).cond, /通关神奥联盟.*世界首领.*击破护盾.*捕获期.*本体/);
+  assert.match(legend(493).condEn, /Sinnoh League.*World Boss.*breaks the shield.*base Arceus.*capture phase/);
   assert.doesNotMatch(legend(493).cond, /不能直接捕获/);
+  assert.doesNotMatch(legend(493).condEn, /cannot be caught directly/);
+  for (const [type, key] of plates) {
+    const p = get(g.FORMS.plateForm(type));
+    assert.equal(g.FORMS.plateOf(p.id), type);
+    assert.equal(g.FORMS.baseOf(p.id), 493);
+    assert.ok(p.formNote.includes(g.I18N['zh-Hans'][key]) && p.formNoteEn.includes(g.I18N.en[key]), type);
+    assert.match(p.formNote, /世界首领开放.*已登场或图鉴已有记录.*地下通道第 25 层及以上.*挖墙或击败守卫/);
+    assert.match(p.formNoteEn, /World Boss is unlocked.*appeared or be in your Pokédex.*walls or defeat guards.*Underground.*floor 25 or higher/);
+    assert.match(p.formNote, /本体.*给予石板.*消耗.*永久改变形态.*每种形态限持有一只/);
+    assert.match(p.formNoteEn, /Give Plate.*base Arceus.*consumes.*permanently changes.*one of each form/);
+    assert.match(p.legendInfo.cond, /不能直接捕获/);
+    assert.match(p.legendInfo.condEn, /cannot be caught directly/);
+    assert.ok(p.legendInfo.cond.includes(legend(493).cond));
+    assert.ok(p.legendInfo.condEn.includes(legend(493).condEn));
+  }
+});
+
+test('世界首领未开放或阿尔宙斯尚未登场且无记录时不掉石板，解锁后从第 25 层起掉落', async () => {
+  const { g: sim } = await createEngine({ autoUpdate: false });
+  const { Game, STORY, CONFIG, WorldBoss, Underground } = sim;
+  Game.load();
+  const league = STORY.chaptersOf('sinnoh').filter(i => STORY.CHAPTERS[i].league).at(-1);
+  const loot = CONFIG.UNDERGROUND.LOOT;
+  assert.ok(loot.ITEMS.find(item => item.kind === 'plate').guard);
+  const type = loot.PLATES.fairy ? 'fairy' : 'fire';
+  const check = (open, recorded, available) => {
+    Game.S.adv = { unlocked: league + Number(open), badges: [] };
+    Game.S.seen = recorded ? { 493: true } : {};
+    assert.equal(WorldBoss.open(), open);
+    assert.equal(Underground.arceusOut(), available);
+    const [before, after] = Underground.plateOdds(type, [[24, 24], [25, 25]]).rows;
+    assert.equal(before.other, 0);
+    assert.equal(after.other > 0, available);
+  };
+  check(false, true, false);
+  check(true, false, false);
+  check(true, true, true);
+  Game.S.wb = { live: true };
+  check(true, false, true);
+});
+
+test('妖精石板、阿尔宙斯形态和制裁光砾对应同一属性', () => {
+  const plate = g.CONFIG.UNDERGROUND.LOOT.PLATES.fairy;
+  if (!hasFairyPlate) {
+    assert.equal(plate, undefined);
+    assert.ok(!dex.has(49317));
+    return;
+  }
+  assert.equal(plate, 'Plaque Pixie');
+  assert.equal(g.FORMS.plateForm('fairy'), 49317);
+  assert.equal(g.FORMS.plateOf(49317), 'fairy');
+  const form = g.POKEDEX.find(p => p.id === 49317);
+  assert.ok(form.learn.some(([lv, key]) => lv === 100 && key === 'judgment-fairy'));
+  assert.ok(form.learnAll.some(([lv, key]) => lv === 90 && key === 'judgment-fairy'));
+  const move = g.MOVES['judgment-fairy'];
+  assert.deepEqual([move.type, move.power], ['fairy', 100]);
+  const search = buildDexSearch(list, grid);
+  for (const term of ['493-Q', '#49317']) assert.deepEqual([...search(term, () => false).ids], [49317]);
+  for (const term of ['阿尔宙斯（妖精）', 'Arceus (Fairy)']) {
+    const result = search(term, () => false);
+    assert.deepEqual([...result.exact], [49317]);
+    assert.deepEqual(result.ids, new Set(g.FORMS.formsOf(493)));
+  }
 });
 
 test('任务前后、联盟计数和群战单位不混用', () => {

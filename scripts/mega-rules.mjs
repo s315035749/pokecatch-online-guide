@@ -1,28 +1,13 @@
 // Offline rules shared by the Pokédex and the Mega guide. No generated guide input.
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createWildDirectory } from './pokedex-habitats.mjs';
+import { extractCoinPusher } from './casino-pusher.mjs';
+import { referenceFeatures, verifyReferenceBuild } from './reference-build.mjs';
 
-export function extractCoinPusher(src) {
-  // Follow the counter comparison back to its local constant, not a particular minifier name.
-  const branches = [...src.matchAll(/\.mc=\([\w$]+\.mc\|\|0\)\+1,[\w$]+\.mc>=([\w$]+)&&\([\w$]+\.mc=0,[^;]{1,100}kind:"mega",slot:[\w$]+\.DEF\.SKY\.megaSlot/g)];
-  const defs = [...src.matchAll(/COIN:(\d+),HOLE:\[[^;]{1,600}?SKY:\{every:(\d+),slots:\[[^;]{1,120}?megaSlot:(\d+)/g)];
-  if (branches.length !== 1 || defs.length !== 1) throw new Error('Ambiguous Coin Pusher definition or mc branch');
-  const [branch] = branches;
-  const local = src.slice(src.lastIndexOf('="alakazite"', branch.index), branch.index);
-  const values = [...local.matchAll(/(?:,|const |let )([\w$]+)=(\d+)(?=[,;])/g)].filter(m => m[1] === branch[1]);
-  const eligibleThreshold = Number(values[0]?.[2]);
-  const [, cost, skyEvery, slot] = defs[0].map(Number);
-  if (values.length !== 1 || eligibleThreshold !== 3300 || cost !== 10 || skyEvery !== 100 || slot !== 2 ||
-      !/if\([\w$]+\.sky\)\{[^{}]+\}else if\(![\w$]+\(\)&&![\w$]+\(\)&&![\w$]+\)\{[^;]+;[\w$]+$/.test(local) ||
-      !local.includes('.coins.concat(') || !local.includes('.sky?.kind==="mega"') ||
-      !/\.item==="mega"\)\{const [^;]+Math\.random\(\)<\.1\);[\w$]+\?\.give\(/.test(src.slice(branch.index, branch.index + 44000))) {
-    throw new Error('Coin Pusher rules changed: verify Alakazite before generating guides');
-  }
-  return { cost, skyEvery, eligibleThreshold, slot, awardOn: 'prizeSlot',
-    blockedStates: ['sky', 'bothOwned', 'board', 'air', 'queued', 'awarding'],
-    colorPolicy: { shinyFirst: .1, fillMissing: true, stopWhenComplete: true } };
-}
+import { curve, extractDropPity, chapterOffset } from './mega-pity.mjs';
+export { megaPityCost } from './mega-pity.mjs';
+
+export { extractCoinPusher };
 
 export function advanceCoinPusher(policy, count, state = {}) {
   if (policy.blockedStates.some(key => state[key])) return { count, display: false };
@@ -36,35 +21,105 @@ export function stoneColor(policy, normal, shiny, roll) {
   return !shiny && roll < policy.shinyFirst ? 'shiny' : 'normal';
 }
 
-// Another build with the same version number has a different Elite I reward.
 export function readMegaApp() {
-  const { build } = JSON.parse(readFileSync(new URL('../../cache/manifest.json', import.meta.url), 'utf8'));
+  const manifest = JSON.parse(readFileSync(new URL('../../cache/manifest.json', import.meta.url), 'utf8'));
+  if (!manifest.build) throw new Error('Missing Mega reference build in cache manifest');
   const src = readFileSync(new URL('../../cache/app.js', import.meta.url), 'utf8');
-  if (build !== '293b5bb7e4' || createHash('sha256').update(src).digest('hex') !==
-      'c9ec8e40412167bd6f3612986f3a731c07fc3675cab1ab9c7845dbc0a9d51258') {
-    throw new Error('Expected Mega rules from 0.6.245 / 293b5bb7e4');
-  }
+  verifyReferenceBuild(src, manifest);
   return src;
 }
 
 // The engine exports the base and gap, but keeps the ramp beside the qd initializer.
 export function extractSpotPity(src, mega) {
+  const pity = parseSpotPity(src, mega, typeof mega.spotChance === 'function');
+  verifyReferenceBuild(src);
+  return pity;
+}
+
+function parseSpotPity(src, mega, current) {
   const defs = [...src.matchAll(/const ([\w$]+)=([.\d]+),([\w$]+)=(\d+),([\w$]+)=\{FROM:(\d+),STEP:([.\d]+)\},([\w$]+)=[\w$]+=>\{const [^;]{1,100}\.qd\|\|=\{\};/g)];
   if (defs.length !== 1) throw new Error('Missing or ambiguous Mega spot pity');
   const [def] = defs;
-  const [, rateVar, rate, gapVar, gap, pityVar, after, step, dryVar] = def;
+  const [, rateVar, rate, gapVar, gap, pityVar, from, step, dryVar] = def;
   const local = src.slice(def.index, def.index + 6000);
-  const formula = local.match(/=([\w$]+)=>Math\.min\(1,([\w$]+)\+Math\.max\(0,([\w$]+)\(\1\)\+1-([\w$]+)\.FROM\)\*\4\.STEP\)/);
-  if (+rate !== mega.SPOT_RATE || +gap !== mega.SPOT_GAP || +after !== 30 || +step !== .005 ||
-      !local.includes(`SPOT_RATE:${rateVar},SPOT_GAP:${gapVar},spot:`) ||
-      formula?.[2] !== rateVar || formula[3] !== dryVar || formula[4] !== pityVar ||
+  const formula = local.match(/=([\w$]+)=>Math\.min\(1,([\w$]+)\+Math\.max\(0,([\w$]+)\(\1\)\+([12])-([\w$]+)\.FROM\)\*\5\.STEP\)/);
+  if (+rate !== mega.SPOT_RATE || +gap !== mega.SPOT_GAP || +rate !== .01 || +gap !== 15 ||
+      +from !== (current ? 35 : 30) || +step !== .005 ||
+      !local.includes(`SPOT_RATE:${rateVar},SPOT_GAP:${gapVar},${current ? 'spotChance:' : 'spot:'}`) ||
+      formula?.[2] !== rateVar || formula[3] !== dryVar || +formula[4] !== (current ? 2 : 1) || formula[5] !== pityVar ||
       !local.includes('.fixedRoll("spot:"+')) {
     throw new Error('Mega spot pity changed: verify the discovery check before generating guides');
   }
-  return curve(+rate, +after, +step, 'discoveryCheck');
+  return curve(+rate, +from + 1 - Number(formula[4]), +step, 'discoveryCheck', +gap);
+}
+
+function captureMatch(src, pattern, label) {
+  const matches = [...src.matchAll(pattern)];
+  if (matches.length !== 1) throw new Error(`Mega Elite capture: missing or ambiguous ${label}`);
+  return matches[0];
+}
+
+// The override supplies the per-ball probability. Four successful shakes land that ball.
+function verifyCaptureRoll(src, throwBall) {
+  const [, roll, options, body] = captureMatch(src,
+    /function ([\w$]+)\([\w$]+,[\w$]+=!1,([\w$]+)=null\)\{(.{1,800}?\.stats\.throws\+\+;.{1,350}?type:"capture",ball:[\w$]+,shakes:Math\.min\(3,[\w$]+\),success:[\w$]+),/g,
+    'single ball');
+  const { override, threshold } = captureMatch(body,
+    /\.stats\.throws\+\+;const ([\w$]+)=(?<override>[\w$]+)\?\.prob\?\?[^,]+,(?<threshold>[\w$]+)=Math\.pow\(\1,\.25\);/g, 'shake probability').groups;
+  const { check } = captureMatch(body,
+    /let ([\w$]+)=0;[^;]{1,100};for\(;\1<4&&[\w$]+\(\)<(?<check>[\w$]+);\)\1\+\+;const ([\w$]+)=\1===4,[\w$]+=\{type:"capture",ball:[\w$]+,shakes:Math\.min\(3,\1\),success:\3$/g, 'shake result').groups;
+  if (roll !== throwBall || options !== override || threshold !== check || body.split('.stats.throws++').length !== 2) {
+    throw new Error('Mega Elite capture changed: verify throw count and shake probability');
+  }
+}
+
+function extractSeparateCapture(src, config) {
+  const rate = config.ELITE.CHROMA.CATCH;
+  const rewards = config.MEGA_RAID.REWARDS;
+  const [unlocksTier] = config.ELITE.TIERS;
+  if (rewards[1] !== 'gem' || Object.values(rewards).includes('capture') || rate !== .01 || unlocksTier !== 1) {
+    throw new Error('Mega Elite capture changed: verify the separate battle and first Elite reward');
+  }
+
+  // Stage 7 borrows the tier I battle stats. It does not clear tier I.
+  captureMatch(src, /const ([\w$]+)=([\w$]+)===7;if\(\1&&\(\2=1\),.{1,450}?,elite:\2,.{1,60}?\.\.\.\1\?\{mcap:!0\}/g, 'mcap stage');
+  captureMatch(src, /return!!([\w$]+)\?\.mc\?\.caught\|\|\1\?\.got\?\.\[1\]==="capture"\},[^;]{1,80}\.eliteNext\([\w$]+\)\|\|\([^;]{1,40}\?6:0\):7,/g, 'capture progression');
+
+  // The shiny battle uses the same probability and throw helper. Follow only mcap.
+  const [, zone, settle] = captureMatch(src, /if\(([\w$]+)\.zone\?\.mcap\)\{(.{1,450}?)\}if\(/g, 'mcap result');
+  const [, result, throwBall, record] = captureMatch(settle,
+    /^const ([\w$]+)=([\w$]+)\([\w$]+,!0,\{prob:[\w$]+\.ELITE\.CHROMA\.CATCH,ball:"ultra-ball"\}\);return \1\?\.type==="capture"&&([\w$]+)\([\w$]+\.zone,\1\),/g, 'mcap throw');
+  verifyCaptureRoll(src, throwBall);
+  const [, save] = captureMatch(src,
+    /function ([\w$]+)\([\w$]+,([\w$]+)\)\{const [^;]{1,80}\.mc\|\|=\{\};if\(([\w$]+)\.tries=\(\3\.tries\|\|0\)\+1,!\2\.success\)return;Object\.assign\(\3,\{caught:/g, 'capture counter');
+  if (record !== save || !settle.includes(`${result}?.success&&(${zone}.zone.won=!0)`) ||
+      !settle.includes('.stats.wins++') || !settle.includes('type:"victory"') || settle.includes('eliteWin')) {
+    throw new Error('Mega Elite capture changed: verify throws and independent capture progression');
+  }
+  return { stage: 7, battleTier: 1, ballsPerWin: 1, rate, unlocksTier };
 }
 
 export function extractNormalCapture(src, config) {
+  if (!config.VERSION) throw new Error('Mega Elite capture: missing engine version');
+  return parseNormalCapture(src, config);
+}
+
+function parseNormalCapture(src, config, reference) {
+  const rewards = config.MEGA_RAID.REWARDS;
+  const separate = rewards[1] === 'gem';
+  const expected = [separate ? 'gem' : 'capture', 'gem', 'frame', 'gem', 'gem'];
+  if (Object.keys(rewards).length !== expected.length || expected.some((r,i) => rewards[i+1] !== r) ||
+      config.ELITE.TIERS.join(',') !== '1,2,3,4,5') throw new Error('Mega Elite capture: unexpected rewards');
+  const capture = separate ? extractSeparateCapture(src, config) : extractTierCapture(src, config);
+  // Validate the branch itself as well as the authenticated build that supplies it.
+  reference ??= verifyReferenceBuild(src, { version: config.VERSION });
+  if (referenceFeatures(reference).separateNormalCapture !== separate) {
+    throw new Error('Mega Elite capture: build and reward progression disagree');
+  }
+  return capture;
+}
+
+function extractTierCapture(src, config) {
   const tiers = Object.entries(config.MEGA_RAID.REWARDS).filter(([, reward]) => reward === 'capture');
   const tier = Number(tiers[0]?.[0]);
   const rate = config.ELITE.CHROMA.CATCH;
@@ -80,29 +135,13 @@ export function extractNormalCapture(src, config) {
   return { tier, ballsPerWin: 1, rate, retryTier: tier };
 }
 
-function curve(base, after, step, rollUnit = 'missingColorWin') {
-  if (!(step > 0 && base > 0 && base <= 1 && Number.isInteger(after) && after >= 0)) throw new Error('Invalid Mega pity');
-  const checks = rollUnit === 'discoveryCheck';
-  const rows = [];
-  let survival = 1, expected = 0;
-  for (let n = 1; ; n++) {
-    const rate = Math.min(1, base + Math.max(0, n - after) * step);
-    expected += survival;
-    survival *= 1 - rate;
-    // Rounding the cumulative chance must not move the guarantee forward.
-    const cumulative = rate === 1 ? 1 : Math.min(1 - Number.EPSILON, 1 - survival);
-    rows.push({ [checks ? 'check' : 'win']: n, rate, cumulative });
-    if (rate === 1) return { after, step, guarantee: n, [checks ? 'expectedChecks' : 'expectedWins']: expected, rows };
-  }
-}
-
 export function chapterDry(raid, historicalWins, existing) {
   if (!raid.migration) return null;
   const wins = Math.max(0, Math.floor(+historicalWins || 0));
   return existing ?? { n: wins, s: Math.floor(wins * raid.migration.shinyShare) };
 }
 
-function chapterRule(g, raid) {
+function chapterRule(g, raid, offset) {
   const { GEM, SHINY, PITY, EVENT } = g.CONFIG.MEGA_CHAPTER;
   const fixed = raid.gem != null;
   const dropRate = raid.gem ?? GEM;
@@ -114,8 +153,8 @@ function chapterRule(g, raid) {
     bossColorRule: raid.shiny ? { shinyOnly: true } : { shinyOnly: false, shinyBeforeNormal: SHINY, shinyAfterNormal: 1 },
     migration: fixed ? null : { missingOnly: true, shinyShare: SHINY },
     pity: fixed ? null : {
-      normal: curve(dropRate, PITY.FROM, PITY.STEP),
-      shiny: curve(dropRate, PITY.SHINY_FROM, PITY.SHINY_STEP)
+      normal: curve(dropRate, PITY.FROM - offset, PITY.STEP),
+      shiny: curve(dropRate, PITY.SHINY_FROM - offset, PITY.SHINY_STEP)
     }
   };
 }
@@ -154,15 +193,21 @@ function eligibleLocations(g, types) {
 
 export function buildMegaRules(g, { appSrc, types } = {}) {
   appSrc ??= readMegaApp();
-  if (g.CONFIG.VERSION !== '0.6.245') throw new Error('Unexpected Mega engine version');
-  const normalCapture = extractNormalCapture(appSrc, g.CONFIG);
-  const spotPity = extractSpotPity(appSrc, g.Mega);
+  const reference = verifyReferenceBuild(appSrc);
+  if (g.CONFIG.VERSION !== reference.version) throw new Error('Unexpected Mega engine version');
+  if (g.BUILD !== reference.build) throw new Error('Unexpected Mega engine build');
+  const normalCapture = parseNormalCapture(appSrc, g.CONFIG, reference);
+  // The spot, chapter, wild and geode formulas must agree with the engine API.
+  const current = typeof g.Mega.spotChance === 'function';
+  const offset = chapterOffset(appSrc, g.CONFIG.MEGA_CHAPTER, current);
+  const { wildPity, geodePity } = extractDropPity(appSrc, g, current);
+  const spotPity = parseSpotPity(appSrc, g.Mega, current);
   types ??= Object.fromEntries(g.CONFIG.SAFARI_DAYS.types.map(t => [t, { zh: t, en: t }]));
-  const coinPusher = extractCoinPusher(appSrc);
+  const coinPusher = extractCoinPusher(appSrc, g);
   const stonePolicy = { limitPerColor: 1, countsUsed: true, duplicateHandling: 'trimReadyAndFillMissingShinyOnLoad',
     colorPolicy: { ...coinPusher.colorPolicy, shinyFirst: g.Mega.SHINY_FIRST },
     releaseRefund: { requiresUsed: true, matchingColor: true, legendary: false, returnsBase: false, losesTraining: true } };
-  const chapterRaids = Array.from(g.MegaChapters.RAIDS, raid => chapterRule(g, raid)).sort((a,b) => a.chapter - b.chapter);
+  const chapterRaids = Array.from(g.MegaChapters.RAIDS, raid => chapterRule(g, raid, offset)).sort((a,b) => a.chapter - b.chapter);
   const sourcesByKey = Object.fromEntries(g.MEGA_GEMS.map(({ key }) => [key, []]));
   function add(stoneKey, channel, rollUnit, details) {
     const { when = null, ...rest } = details;
@@ -186,13 +231,19 @@ export function buildMegaRules(g, { appSrc, types } = {}) {
     const locations = findLocations(drop);
     if (!locations.length) throw new Error(`No encounters for ${drop.gem}`);
     const candidates = [].concat(drop.gem);
+    const counterKey = drop.tag || drop.gem;
+    const counter = wildPity ? {
+      counterKey, resetOn: 'drop', pity: summary(wildPity[drop.rate]),
+      migration: { missingOnly: true, from: 'n', to: 'nd', zeroIfAnyCandidateOwned: true }
+    } : {};
     for (const key of candidates) add(key, 'wild', 'eligibleDefeat', { locations, familyIds: [...drop.fam],
-      allowedAt: drop.at ? [...drop.at] : null, when: drop.when, rate: drop.rate, candidates, tag: drop.tag || key });
+      allowedAt: drop.at ? [...drop.at] : null, when: drop.when, rate: drop.rate, candidates, tag: drop.tag || key, ...counter });
   }
-  const { after, step, guarantee, expectedChecks } = spotPity;
+  // Keep one full table per rate; sources carry just the summary.
+  function summary({ rows, ...pity }) { return pity; }
   for (const spot of g.Mega.SPOTS) add(spot.gem, 'spot', 'discoveryCheck', { locations: findLocations(spot, true),
     team: [...spot.team], when: spot.when, rate: g.Mega.SPOT_RATE, gap: g.Mega.SPOT_GAP, blocksPending: true,
-    pity: { after, step, guarantee, expectedChecks }, counterKey: spot.gem, resetOn: 'spawn',
+    pity: summary(spotPity), counterKey: spot.gem, resetOn: 'spawn',
     migration: { missingOnly: true, from: 'q', to: 'qd', zeroIfOwned: true, pendingTo: 'wait' } });
   for (const raid of chapterRaids) {
     const { key, chapter, battleAt, weather, dropRate, dropPolicy, bossColorRule, weatherOnlyAt } = raid;
@@ -205,9 +256,15 @@ export function buildMegaRules(g, { appSrc, types } = {}) {
   for (const color of ['normal','shiny']) add(tower.key, 'milestone', 'towerBest', { color, floor: color === 'normal' ? tower.floor : tower.shiny, colorRule: 'fixed', retroactive: true });
   add('kangaskhanite', 'milestone', 'hatched', { id: 115, colorRule: 'matching', retroactive: true });
   add('audinite', 'milestone', 'eggsWhileNursing', { id: g.Mega.NURSE, eggs: g.Mega.NURSE_EGGS, colorRule: 'matching', separateCounters: true });
-  for (const key of ug.MEGA_STONES.KEYS) add(key, 'geode', 'openSupreme', { rate: ug.MEGA_STONES.RATE, candidates: [...ug.MEGA_STONES.KEYS] });
+  const geodeCounter = geodePity ? {
+    counterKey: 'stoneDry', resetOn: 'drop', pity: summary(geodePity),
+    migration: { from: 'opened[4]', to: 'stoneDry', subtractCurrent: true, zeroIfAnyCandidateOwned: true,
+      resetBeforeLeague: true, keepFinite: true }
+  } : {};
+  for (const key of ug.MEGA_STONES.KEYS) add(key, 'geode', 'openSupreme', {
+    rate: ug.MEGA_STONES.RATE, candidates: [...ug.MEGA_STONES.KEYS], ...geodeCounter });
   add('alakazite', 'casino', 'prizeSlot', { coinPusher });
   const daily = cfg => ({ baseRuns: 1, extraAfter: [...cfg.MORE], partySize: cfg.TEAM });
   const partyRules = { candy: daily(g.CONFIG.CANDY_RUN), bloc: daily(g.CONFIG.BLOC_BOSS) };
-  return { sourcesByKey, chapterRaids, stonePolicy, coinPusher, partyRules, spotPity, normalCapture };
+  return { sourcesByKey, chapterRaids, stonePolicy, coinPusher, partyRules, spotPity, wildPity, geodePity, normalCapture };
 }

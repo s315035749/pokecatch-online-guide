@@ -103,7 +103,9 @@ test('Spot pity uses the next eligible check and resets on spawn, not pickup', o
   t.mock.method(g.Game, 'fixedRoll', (_, index, lane) => lane ? .9 : roll);
   for (const spot of g.Mega.SPOTS) {
     const key = spot.gem;
-    for (const [check, rate] of [[30,.01], [31,.015], [32,.02], [226,.99], [227,.995], [228,1]]) {
+    for (const [check, rate] of typeof g.Mega.spotChance === 'function' ?
+      [[30,.01], [34,.01], [35,.015], [36,.02], [230,.99], [231,.995], [232,1]] :
+      [[30,.01], [31,.015], [32,.02], [226,.99], [227,.995], [228,1]]) {
       for (const hit of rate === 1 ? [true] : [false, true]) withProgress(g, true, save => {
         const { mega } = save;
         mega.qd = { [key]: check - 1 };
@@ -131,9 +133,11 @@ test('Old spot checks migrate once, accounting for both colors and stones in use
   const g = await loadGame();
   const spot = g.Mega.SPOTS[0], key = spot.gem;
   t.mock.method(g.Game, 'fixedRoll', () => .012);
+  const threshold = typeof g.Mega.spotChance === 'function' ? 34 : 30;
   for (const [old, dry, owned, hit, next] of [
-    [30, null, null, true, 0], [30, 0, null, false, 1], [30, 7, 'g', false, 8],
-    [30, null, 'g', false, 1], [30, null, 's', false, 1], [0, 227, 's', true, 0],
+    [threshold - 1, null, null, false, threshold],
+    [threshold, null, null, true, 0], [threshold, 0, null, false, 1], [threshold, 7, 'g', false, 8],
+    [threshold, null, 'g', false, 1], [threshold, null, 's', false, 1], [0, threshold + 197, 's', true, 0],
     [-3, null, null, false, 1], [8.9, null, null, false, 9], [null, null, null, false, 1]
   ]) withProgress(g, true, save => {
     const { mega } = save;
@@ -203,30 +207,106 @@ test('Old extra available stones fill only a missing shiny slot; refunds keep th
   }
 });
 
-test('Elite I: defeat, failed throw, then a successful retry for each legendary boss', offline, async () => {
+function withRaid(g, id, run) {
+  const { Game, Adventure, LegendZones, MegaRaid } = g;
+  const save = Game.freshState();
+  Game.sandbox(save, () => {
+    const zone = LegendZones.get(id);
+    const ally = Game.makeMon(zone.base, 100, { shiny: false });
+    Game.receive(ally, { home: 'kalos' });
+    Adventure.ensure();
+    save.zoneTeams = {};
+    save.eventTeams = {};
+    save.adv.unlocked = g.STORY.CHAPTERS.length - 1;
+    MegaRaid.force(id);
+    run(save, zone, ally);
+  });
+}
+
+function raidStats({ elite, power, hpPower, enemies: [boss] }) {
+  const { id, level, rank, hp, hpMult, rageMax } = boss;
+  return { elite, power, hpPower, id, level, rank, hp, hpMult, rageMax };
+}
+
+function checkEliteRewards({ Adventure, LegendZones, MegaRaid }, id, save, settle) {
+  assert.equal(Adventure.startZone(id, 7), false);
+  assert.equal(Adventure.startZone(id, 2), false);
+  const gems = {};
+  for (let tier = 1; tier <= 5; tier++) {
+    const reward = tier === 3 ? 'frame' : 'gem';
+    assert.equal(MegaRaid.nextStep(id), tier);
+    assert.equal(LegendZones.eliteReward(tier, id), reward);
+    assert.ok(Adventure.startZone(id, tier));
+    assert.ok(!save.adv.zone.mcap);
+    assert.equal(save.adv.zone.elite, tier);
+    const events = settle(true, 1);
+    assert.ok(!events.some(e => e.type === 'capture'));
+    const win = events.find(e => e.type === 'eliteWin');
+    assert.equal(win.tier, tier);
+    assert.equal(win.first, true);
+    assert.equal(LegendZones.eliteBest(id), tier);
+    assert.equal(save.elite[id].got[tier], reward);
+    if (tier === 3) {
+      assert.equal(win.frame, 3);
+      assert.equal(win.gem, undefined);
+    } else {
+      assert.ok(win.gem);
+      assert.equal(win.frame, undefined);
+      gems[win.gem] = (gems[win.gem] ?? 0) + 1;
+    }
+    assert.deepEqual({ ...save.under.gems }, gems);
+    assert.equal(save.stats.throws, 2);
+  }
+}
+
+test('Legendary raids: defeat, failed throw, successful retry and Elite progression', offline, async t => {
   readMegaApp();
   const { createEngine, prepareZoneTrial } = await import(engine.href);
   const { g, setSeed } = await createEngine({ autoUpdate: false });
-  const { Game, Adventure, LegendZones } = g;
+  const { Game, Adventure, LegendZones, MegaRaid } = g;
+  const separate = typeof MegaRaid.capDone === 'function';
+  assert.equal(g.CONFIG.ELITE.CHROMA.CATCH, .01);
+  assert.equal(g.CONFIG.MEGA_RAID.REWARDS[1], separate ? 'gem' : 'capture');
   Game.load();
   assert.equal(g.MegaRaid.BOSSES.length, 8);
+  assert.equal(new Set(MegaRaid.BOSSES).size, 8);
   for (const id of g.MegaRaid.BOSSES) {
-    const save = Game.freshState();
-    Game.sandbox(save, () => {
-      const zone = LegendZones.get(id);
-      const ally = Game.makeMon(zone.base, 100, { shiny: false });
-      Game.receive(ally, { home: 'kalos' });
-      Adventure.ensure();
-      save.zoneTeams = {};
-      save.eventTeams = {};
-      save.adv.unlocked = g.STORY.CHAPTERS.length - 1;
-      g.MegaRaid.force(id);
-      prepareZoneTrial(g, zone, id, { elite: 1 });
-      assert.equal(LegendZones.eliteReward(1, id), 'capture');
+    await t.test(`Boss ${id}`, () => withRaid(g, id, (save, zone, ally) => {
+      function startCapture() {
+        if (separate) {
+          assert.equal(MegaRaid.capDone(id), false);
+          assert.equal(MegaRaid.nextStep(id), 7);
+          assert.equal(LegendZones.eliteBest(id), 0);
+          // eliteCan alone does not check the capture gate.
+          assert.equal(Adventure.startZone(id, 1), false);
+          assert.ok(Adventure.startZone(id, 7));
+          assert.equal(save.adv.zone.mcap, true);
+          assert.equal(save.adv.zone.elite, 1);
+        } else {
+          assert.ok(Adventure.startZone(id, 1));
+        }
+      }
+      if (separate) startCapture();
+      else {
+        prepareZoneTrial(g, zone, id, { elite: 1 });
+        assert.equal(LegendZones.eliteReward(1, id), 'capture');
+      }
       // Keep the real settlement code; supply only the KO and the shake RNG seed.
+      let captureStats;
       function settle(win, seed) {
         assert.ok(Adventure.step().some(e => e.type === 'battleStart'));
         const battle = save.adv.battle;
+        if (separate) {
+          assert.equal(battle.elite, save.adv.zone.elite);
+          assert.equal(battle.enemies[0].id, id);
+          assert.equal(battle.enemies[0].elite, battle.elite);
+          if (battle.elite === 1) {
+            const stats = raidStats(battle);
+            assert.ok(Object.values(stats).every(Number.isFinite));
+            if (save.adv.zone.mcap) captureStats ??= stats;
+            assert.deepEqual(stats, captureStats, 'stage 7 and Elite I must use identical battle parameters');
+          }
+        }
         if (win) battle.enemies[0].hp = 0;
         else ally.hp = 0;
         setSeed(seed);
@@ -237,7 +317,7 @@ test('Elite I: defeat, failed throw, then a successful retry for each legendary 
       assert.ok(loss.some(e => e.type === 'defeat'));
       assert.equal(save.stats.throws, 0);
       assert.equal(LegendZones.eliteNext(id), 1);
-      assert.ok(Adventure.startZone(id, 1));
+      startCapture();
       const miss = settle(true, 1);
       assert.ok(miss.some(e => e.type === 'victory'));
       assert.ok(miss.some(e => e.type === 'capture' && !e.success && e.prob === .01));
@@ -249,29 +329,59 @@ test('Elite I: defeat, failed throw, then a successful retry for each legendary 
       assert.equal(LegendZones.eliteBest(id), 0);
       assert.equal(LegendZones.eliteNext(id), 1);
       assert.equal(LegendZones.eliteCan(id, 2), false);
-      assert.ok(Adventure.startZone(id, 1));
-      const hit = settle(true, 29).find(e => e.type === 'eliteWin');
-      assert.equal(hit.tier, 1);
-      assert.equal(hit.gem, undefined);
-      assert.equal(Game.getMon(hit.mon).id, id);
-      assert.equal(Game.getMon(hit.mon).shiny, false);
+      if (separate) assert.equal(save.elite[id].mc.tries, 1);
+      startCapture();
+      const events = settle(true, 29);
+      if (separate) {
+        assert.ok(events.some(e => e.type === 'capture' && e.success && e.prob === .01 && e.enemy.id === id));
+        assert.ok(!events.some(e => e.type === 'eliteWin'));
+        const { mc, got } = save.elite[id];
+        assert.equal(mc.tries, 2);
+        assert.ok(mc.caught);
+        assert.equal(got, undefined);
+        assert.equal(Game.getMon(mc.uid).id, id);
+        assert.equal(Game.getMon(mc.uid).shiny, false);
+        assert.equal(MegaRaid.capDone(id), true);
+        assert.equal(LegendZones.eliteBest(id), 0);
+      } else {
+        const hit = events.find(e => e.type === 'eliteWin');
+        assert.equal(hit.tier, 1);
+        assert.equal(hit.gem, undefined);
+        assert.equal(Game.getMon(hit.mon).id, id);
+        assert.equal(Game.getMon(hit.mon).shiny, false);
+        assert.equal(LegendZones.eliteNext(id), 2);
+      }
       assert.equal(save.stats.caught, before + 1);
       assert.equal(save.stats.throws, 2);
       assert.equal(save.stats.wins, 2);
-      assert.equal(LegendZones.eliteNext(id), 2);
-    });
+      if (separate) checkEliteRewards(g, id, save, settle);
+    }));
+
+    if (separate) await t.test(`Boss ${id}: 0.6.245 Elite I capture unlocks II`, () => withRaid(g, id, save => {
+      // The old save records the reward, not a separate mc entry.
+      save.elite = { [id]: { t: 1, got: { 1: 'capture' } } };
+      assert.equal(MegaRaid.capDone(id), true);
+      assert.equal(MegaRaid.nextStep(id), 2);
+      assert.equal(Adventure.startZone(id, 7), false);
+      assert.equal(Adventure.startZone(id, 1), false);
+      assert.ok(Adventure.startZone(id, 2));
+      assert.ok(Adventure.step().some(e => e.type === 'battleStart'));
+      assert.equal(save.adv.battle.elite, 2);
+      assert.equal(save.stats.throws, 0);
+    }));
   }
 });
 
 test('Chapter drops reset just the matching counter and leave other bosses alone', offline, async t => {
   const g = await loadGame();
+  const shinyDry = typeof g.Mega.spotChance === 'function' ? 9 : 5;
   let roll = .04;
   t.mock.method(g.Game, 'fixedRoll', () => roll);
   const [a, b] = g.MegaChapters.RAIDS.filter(r => r.when);
   withProgress(g, true, ({ mega }) => {
-    mega.dry = { [a.key]: { n: 30, s: 5 }, [b.key]: { n: 8, s: 2 } };
+    mega.dry = { [a.key]: { n: 30, s: shinyDry }, [b.key]: { n: 8, s: 2 } };
     assert.equal(g.MegaChapters.won(a.key, false), null);
-    assert.deepEqual(mega.dry[a.key], { n: 31, s: 5 });
+    assert.deepEqual(mega.dry[a.key], { n: 31, s: shinyDry });
     roll = .039;
     assert.equal(g.MegaChapters.won(a.key, true).shiny, true);
     assert.deepEqual(mega.dry[a.key], { n: 31, s: 0 });
@@ -308,4 +418,117 @@ test('Weather raid wins only change the missing color; using a stone still count
       });
     }
   }
+});
+
+test('Wild X/Y share a tag; a successful roll picks an incomplete stone and fills its missing color', offline, async t => {
+  const g = await loadGame();
+  const current = typeof g.Mega.spotChance === 'function';
+  const tag = 'charizardite', x = `${tag}-x`, y = `${tag}-y`;
+  const defeat = (id = 4, phase = 'night') => g.Mega.drop(id, 'Route 3', 'kanto', new Set([phase]));
+  let roll = .012;
+  t.mock.method(g.Game, 'fixedRoll', (key, index, lane) => lane === 0 ? roll : .9);
+  withProgress(g, true, ({ mega }) => {
+    mega.n = { [tag]: 98 };
+    assert.equal(defeat(4, 'day'), null);
+    assert.equal(mega.n[tag], 98);
+    assert.equal(defeat(5), null);
+    assert.equal(mega.n[tag], 99);
+    assert.equal(mega.nd?.[tag], current ? 99 : undefined);
+    if (!current) roll = 0;
+    assert.equal(defeat(6).key, y);
+    assert.equal(mega.nd?.[tag], current ? 0 : undefined);
+    roll = .012;
+    assert.equal(defeat(), null);
+    assert.equal(mega.nd?.[tag], current ? 1 : undefined);
+    roll = 0;
+    assert.equal(defeat().shiny, true);
+    assert.equal(defeat().key, x);
+    assert.equal(defeat().shiny, true);
+    assert.equal(defeat(), null);
+    assert.deepEqual({ ...mega.n }, { [tag]: 104 });
+    assert.equal(mega.nd?.[tag], current ? 0 : undefined);
+  });
+  if (!current) return;
+  for (const [old, dry, owned, expected] of [[99,0,null,1],[99,null,'g',1],[99,null,'s',1],
+    [99,7,'g',8],[-3,null,null,1],[8.9,null,null,9],[400,null,null,0]]) {
+    withProgress(g, true, ({ mega }) => {
+      mega.n = { [tag]: old };
+      if (dry != null) mega.nd = { [tag]: dry };
+      if (owned) mega[owned][x] = [0,1];
+      roll = .999999;
+      assert.equal(!!defeat(), expected === 0);
+      assert.equal(mega.nd[tag], expected);
+    });
+  }
+});
+
+test('Supreme geodes share one counter across three stones and ignore lower tiers', offline, async t => {
+  const g = await loadGame();
+  const current = typeof g.Mega.spotChance === 'function';
+  const [a,b,c] = g.CONFIG.UNDERGROUND.MEGA_STONES.KEYS;
+  const open = (tier = 4) => g.Underground.openGeode(tier, true).stone;
+  let rate = .11;
+  t.mock.method(g.Game, 'fixedRoll', (key, index, lane) => lane === 20 ? rate : .99);
+  withProgress(g, true, save => {
+    const u = save.under = { geodes: [0,0,0,1,12], opened: [0,0,0,0,8] };
+    assert.equal(open(3), null);
+    assert.equal(u.stoneDry, undefined);
+    assert.equal(open(), null);
+    assert.equal(u.stoneDry, current ? 9 : undefined);
+    if (!current) rate = 0;
+    assert.equal(open().key, c);
+    assert.equal(u.stoneDry, current ? 0 : undefined);
+    rate = .11;
+    assert.equal(open(), null);
+    assert.equal(u.stoneDry, current ? 1 : undefined);
+    rate = 0;
+    for (const [key, shiny] of [[c,true],[b,false],[b,true],[a,false],[a,true]]) {
+      const result = open();
+      assert.equal(result.key, key);
+      assert.equal(result.shiny, shiny);
+    }
+    assert.equal(open(), null);
+    assert.equal(u.stoneDry, current ? 0 : undefined);
+  });
+  if (!current) return;
+  withProgress(g, false, save => {
+    const u = save.under = { geodes: [0,0,0,0,1], stoneDry: 43 };
+    assert.equal(open(), null);
+    assert.equal(u.stoneDry, 0);
+  });
+  for (const [opened, dry, owned, expected] of [[99,0,null,1],[99,null,'g',1],[99,null,'s',1],
+    [99,7,'s',8],[9,NaN,null,10],[44,null,null,0],[0,43,null,44]]) {
+    withProgress(g, true, save => {
+      const u = save.under = { geodes: [0,0,0,0,1], opened: [0,0,0,0,opened] };
+      if (dry != null) u.stoneDry = dry;
+      if (owned) save.mega[owned][a] = [0,1];
+      rate = .999999;
+      assert.equal(!!open(), expected === 0);
+      assert.equal(u.stoneDry, expected);
+      assert.equal(u.opened[4], opened + 1);
+    });
+  }
+  for (let n = 1; n <= 45; n++) {
+    const p = Math.min(1, .1 + Math.max(0, n - 9) * .025);
+    for (const hit of p === 1 ? [true] : [false,true]) withProgress(g, true, save => {
+      const u = save.under = { geodes: [0,0,0,0,1], stoneDry: n - 1 };
+      rate = p + (hit ? -1e-8 : 1e-8);
+      assert.equal(!!open(), hit, `geode ${n}`);
+      assert.equal(u.stoneDry, hit ? 0 : n);
+    });
+  }
+});
+
+test('Lucarionite challenge is shiny-only and awards the missing stone at the fixed rate', offline, async t => {
+  const g = await loadGame();
+  t.mock.method(g.Game, 'fixedRoll', () => .999999);
+  withProgress(g, true, ({ mega }) => {
+    const k = 'lucarionite';
+    mega.g[k] = [0,1];
+    assert.equal(g.MegaChapters.foe(k).shiny, true);
+    assert.equal(g.MegaChapters.gemChance(k, true), 1);
+    assert.equal(g.MegaChapters.won(k, true).shiny, true);
+    assert.equal(g.MegaChapters.won(k, true), null);
+    assert.equal(g.Mega.found(k, false), true);
+  });
 });

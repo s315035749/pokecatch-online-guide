@@ -8,7 +8,7 @@ import metaData from '../../data/meta.json';
 import { getTypeTextColor } from '../utils/typeColor';
 import { backQuickDex, closeQuickDex, openQuickDex, quickDexHistory, quickDexId } from '../utils/quickDex';
 import { useLocale } from '../utils/i18n';
-import { pokemonSpriteUrl } from '../utils/sprite';
+import PokedexSprite from './PokedexSprite.vue';
 import { rarityGemLabel, rarityLabel, type RarityKey } from '../utils/rarity';
 import { formatDexNum, toggleDexCaught, useDexProgress } from '../utils/dexProgress';
 
@@ -63,6 +63,8 @@ type DexEntry = Acquisition & {
   formNote: string | null;
   formNoteEn?: string | null;
   topMoves: MoveBrief[];
+  learnset?: { lv: number; key: string; nameZh: string; nameEn: string; sourceId: number }[];
+  winterEgg?: { familyId: number; region: string };
   tasteRec?: TasteRec;
   tasteRecEn?: TasteRec;
   genusZh: string;
@@ -117,6 +119,11 @@ const challengeBossIdSet = new Set<number>(
   ((challengesData as unknown as { bosses?: { foeId: number }[] }).bosses || []).map((b) => b.foeId)
 );
 
+const unownSpeciesIds = new Set((pokedexFull as { dexRules?: { unownSpeciesIds: number[] } }).dexRules?.unownSpeciesIds);
+const dexNameById = (id: number) => {
+  const source = byIdMap.get(id);
+  return source ? monName(source) : '#' + id;
+};
 const formsByNum = new Map<number, DexEntry[]>();
 for (const p of allList) {
   if (p.cat === 'unown') continue;
@@ -242,10 +249,6 @@ function showCatTag(p: DexEntry): boolean {
   if (p.cat === 'regular') return false;
   if (p.rarity && catDisplayLabel(p) === rarityLabel(p.rarity, isEn.value)) return false;
   return true;
-}
-
-function spriteUrl(p: DexEntry) {
-  return pokemonSpriteUrl(p.id, p.num);
 }
 
 function getTypeColor(key: string) {
@@ -410,7 +413,7 @@ onUnmounted(() => {
             <div class="qd-title-row">
               <div class="qd-scene">
                 <img :src="sceneUrl" class="qd-landscape" alt="" width="96" height="38" />
-                <img :src="spriteUrl(selectedMon)" :alt="monName(selectedMon)" width="112" height="112" class="qd-sprite" />
+                <PokedexSprite :mon-id="selectedMon.id" :alt="monName(selectedMon)" width="112" height="112" class="qd-sprite" />
               </div>
               <div class="qd-title-meta">
                 <div class="qd-types">
@@ -464,12 +467,15 @@ onUnmounted(() => {
                   :class="{ active: f.id === selectedMon.id }"
                   @click="switchInModal(f.id)"
                 >
-                  <img :src="spriteUrl(f)" alt="" width="32" height="32" class="qd-form-spr" loading="lazy" />
+                  <PokedexSprite :mon-id="f.id" alt="" width="32" height="32" class="qd-form-spr" loading="lazy" />
                   <span>{{ monName(f) }}</span>
                 </button>
               </div>
             </div>
 
+            <div v-if="unownSpeciesIds.has(selectedMon.id)" class="qd-form-note">
+              {{ t('捕获任一形态即可在城都图鉴中计入未知图腾。收集全部形态仍需分别捕获 28 种。', 'Any form counts toward the Johto Pokédex. To complete the Unown collection, catch all 28 forms separately.') }}
+            </div>
             <div v-if="monFormNote(selectedMon) && !selectedMon.megaInfo?.raid" class="qd-form-note">
               <strong>{{ t('特殊形态说明', 'Form notes') }}</strong> {{ monFormNote(selectedMon) }}
             </div>
@@ -506,7 +512,7 @@ onUnmounted(() => {
                   class="qd-evo-link"
                   @click="switchInModal(link.id)"
                 >
-                  <img v-if="byIdMap.has(link.id)" :src="spriteUrl(byIdMap.get(link.id)!)" alt="" width="44" height="44" loading="lazy" />
+                  <PokedexSprite v-if="byIdMap.has(link.id)" :mon-id="link.id" alt="" width="44" height="44" loading="lazy" />
                   <span>
                     <span>{{ previous ? t('进化前', 'Evolves from') : t('进化后', 'Evolves into') }}</span>
                     <strong>{{ monName(link) }}</strong>
@@ -612,8 +618,11 @@ onUnmounted(() => {
               </ul>
             </div>
 
-            <div v-if="selectedMon.questSteps || selectedMon.acquisition || selectedMon.tradeInfo || guideLinks.length" class="qd-section qd-source">
+            <div v-if="selectedMon.winterEgg || selectedMon.questSteps || selectedMon.acquisition || selectedMon.tradeInfo || guideLinks.length" class="qd-section qd-source">
               <div v-if="selectedMon.questSteps"><strong>{{ t('任务前置：', 'Quest: ') }}</strong>{{ noteText(selectedMon.questSteps) }}</div>
+              <div v-if="selectedMon.winterEgg">
+                {{ tf('连接卡洛斯后，可从圣诞礼物的冬季蛋中获得{name}家族的宝可梦。', 'Once Kalos is linked, a winter egg from Christmas Gifts can give a Pokémon from the {name} family.', { name: dexNameById(selectedMon.winterEgg.familyId) }) }}
+              </div>
               <div v-if="selectedMon.acquisition">{{ noteText(selectedMon.acquisition) }}</div>
               <div v-if="selectedMon.tradeInfo">{{ noteText(selectedMon.tradeInfo) }}</div>
               <div v-if="guideLinks.length" class="qd-chips">
@@ -661,6 +670,15 @@ onUnmounted(() => {
                 <strong>{{ isEn ? m.nameEn || m.nameZh : m.nameZh }}</strong>
                 <span>{{ typeName(m.type, m.typeZh) }}</span>
                 <span>{{ tf('威力 {n}', 'Power {n}', { n: m.power }) }}</span>
+              </div>
+            </details>
+
+            <details v-if="selectedMon.learnset?.length" :key="selectedMon.id" class="qd-extra">
+              <summary>{{ t('升级招式（含进化前招式）', 'Level-up moves, including earlier evolutions') }}</summary>
+              <div v-for="m in selectedMon.learnset" :key="m.key" class="qd-learn">
+                <span>Lv.{{ m.lv }}</span>
+                <strong>{{ monName(m) }}</strong>
+                <span v-if="m.sourceId !== selectedMon.id" class="pc-meta">{{ dexNameById(m.sourceId) }}</span>
               </div>
             </details>
 
@@ -927,6 +945,14 @@ onUnmounted(() => {
 .qd-extra { border-bottom: 1px dashed var(--keyline); padding-bottom: 6px; }
 .qd-extra > summary, .qd-sites summary { cursor: pointer; color: var(--accent); font-weight: 650; padding-block: 6px; }
 .qd-extra[open] > summary { margin-bottom: 6px; }
+.qd-learn {
+  display: grid;
+  grid-template-columns: 4em 1fr minmax(0, 40%);
+  gap: 6px;
+  padding-block: 3px;
+  overflow-wrap: anywhere;
+}
+.qd-learn .pc-meta { text-align: end; }
 .qd-move {
   display: grid;
   grid-template-columns: 3.5em minmax(0, 1fr) minmax(3em, auto) auto;

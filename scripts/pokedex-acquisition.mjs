@@ -20,6 +20,13 @@ const shell = pair(
   'Evolve a Nincada into Ninjask at Lv.20 to get a Shed Shell. Use it on a different Nincada to get Shedinja.'
 );
 
+export function plateName(g, type) {
+  const key = g.CONFIG.UNDERGROUND.LOOT.PLATES[type];
+  const name = local(g, key);
+  if (!key || !name.zh || !name.en) throw new Error(`Missing Plate name for ${type}`);
+  return name;
+}
+
 function firstFloor(loot, group) {
   return loot.BANDS[group.w.findIndex(n => n > 0)];
 }
@@ -239,9 +246,11 @@ function legends(g, byId, steps) {
   for (const id of new Set([493, ...g.FORMS.formsOf(493)])) {
     const entry = byId.get(id);
     const type = g.FORMS.plateOf(id);
-    const plate = type ? local(g, loot.PLATES[type]) : pair('对应属性的石板', 'the matching Plate');
-    const note = pair(`世界首领开放且阿尔宙斯已登场或图鉴已有记录后，可从地下通道第 ${floor} 层起的墙壁或守卫奖励获得${plate.zh}。在本体资料卡选择「给予石板」，消耗石板并永久改变属性。每种形态限持有一只。`,
-      `Once the World Boss is open and Arceus has appeared or is in your Pokédex, find ${plate.en} from Underground walls or guards from floor ${floor}. Choose Give Plate on base Arceus’s summary. This consumes the Plate and permanently changes its type. You can own one per form.`);
+    const plate = type ? plateName(g, type) : pair('对应属性的石板', 'matching Plate');
+    const note = pair(
+      `世界首领开放后，若阿尔宙斯已登场或图鉴已有记录，可在地下通道第 ${floor} 层及以上挖墙或击败守卫，有机会获得${plate.zh}。在阿尔宙斯本体的资料卡选择「给予石板」，会消耗石板并永久改变形态。每种形态限持有一只。`,
+      `Once the World Boss is unlocked, Arceus must have appeared or be in your Pokédex. Dig into walls or defeat guards in the Underground on floor ${floor} or higher for a chance to find the ${plate.en}. Choosing Give Plate on base Arceus’s summary consumes the Plate and permanently changes Arceus’s form. You can own only one of each form.`
+    );
     entry.guideLinks = [worldBoss, underground, secrets('col-arceus')];
     if (type) {
       entry.formNote = note.zh;

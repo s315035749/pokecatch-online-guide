@@ -71,6 +71,7 @@ const pool = computed(() => {
       <strong>{{ mon.percent }}%</strong>
       <span class="estimate">{{ mon.local }}</span>
     </button>
+    <p v-if="mode === 'sun'" class="conditions">{{ t('晴天形态的樱花儿有独立的图鉴编号 #42101。', 'Sunshine Form Cherrim has its own Pokédex entry, #42101.') }}</p>
     <a href="#honey-schedule">↑ {{ t('查看今日地点和结草儿蓑衣', 'Check today’s location and Burmy cloak') }}</a>
   </div>
 </template>

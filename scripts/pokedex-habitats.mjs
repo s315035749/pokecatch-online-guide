@@ -190,6 +190,7 @@ export function createWildDirectory(g, types) {
   return function wildLocations(node, ci) {
     node = { ...node, ch: ci };
     const place = encounterPlace(g, node, ci);
+    if (DAYTIME.indoorNode(node)) place.indoor = true;
     const daily = CONFIG.DAILY_SPOTS;
     const safariDays = CONFIG.SAFARI_DAYS;
     const safari = Adventure.isSafari(node) ? safariDays : null;
