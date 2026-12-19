@@ -9,18 +9,64 @@ permissions:
   contents: write
   actions: write
 
+# Share the daily-raids group so this never pushes at the same time
+# as the daily raids updater.
+concurrency:
+  group: daily-raids-sync
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
       - name: Merge upstream into main
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        id: merge
         run: |
-          # Fails loudly on merge conflict so it can be resolved manually.
-          # GITHUB_TOKEN pushes do not trigger Actions, so deploy is dispatched below.
-          gh api --method POST "repos/${{ github.repository }}/merge-upstream" -f branch=main
+          # Do NOT use the merge-upstream API: fork and upstream both run
+          # the daily raids updater, so docs/public/data/daily-raids.json
+          # conflicts (often only its updatedAt timestamp) and the API
+          # just returns 409. Merge in git and resolve known files:
+          #   - daily-raids.json: upstream wins (fork updater re-runs later)
+          #   - .github/workflows/* and docs/public/_headers: fork wins
+          #     (keeps SITE_BASE=/ for the custom domain, and GITHUB_TOKEN
+          #     cannot push workflow file changes anyway)
+          # Any other conflict fails loudly for manual resolution.
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/EEEEEEEEdison/pokecatch-online-guide.git
+          git fetch upstream main
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Already up to date with upstream."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git merge --no-commit --no-ff upstream/main || true
+          git checkout upstream/main -- docs/public/data/daily-raids.json
+          for f in $(git diff --name-only HEAD -- .github/workflows); do
+            if git cat-file -e "HEAD:$f" 2>/dev/null; then
+              git checkout HEAD -- "$f"
+            else
+              git rm -q -f -- "$f" || rm -f "$f"
+            fi
+          done
+          git checkout HEAD -- docs/public/_headers 2>/dev/null || true
+          if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
+            echo "::error::Unresolved merge conflicts:"
+            git diff --name-only --diff-filter=U
+            exit 1
+          fi
+          git commit -m "Sync upstream EEEEEEEEdison/pokecatch-online-guide"
+          git push origin HEAD:main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
       - name: Trigger deploy
+        if: steps.merge.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run deploy.yml --repo "${{ github.repository }}" --ref main
