@@ -930,6 +930,9 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
             <summary>{{ t('查看路线、对手和弱点', 'Route, opponents and weaknesses') }}</summary>
             <div v-if="chRoute(currentItem.ch)">{{ chRoute(currentItem.ch) }}</div>
             <div v-if="currentItem.ch.isLeague">{{ t('联盟连打期间不能换队。', 'You cannot switch teams during a League run.') }}</div>
+            <div v-if="currentItem.ch.isLeague">
+              {{ t('从 v0.6.29 起，首次击败每名联盟训练家时，立即按基础金币的 1.8 倍结算。即使还没通关联盟，再次击败同一名训练家也只按 0.5 倍结算。', 'As of v0.6.29, your first win against each League trainer immediately pays 1.8× the base trainer gold. Repeat wins pay 0.5×, even before you clear the League.') }}
+            </div>
             <div v-if="activeRegion === 'kalos' && currentItem.ch.isLeague">
               {{ t('从 v0.6.2 起，卡洛斯联盟训练家经验倍率从 1.5× 提高到 2.0×，与合众相同。', 'Since v0.6.2, the Kalos League trainer XP multiplier has risen from 1.5× to 2.0×, matching Unova.') }}
             </div>

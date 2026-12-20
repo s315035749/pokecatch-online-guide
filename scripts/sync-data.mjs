@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { buildMegaGuide } from './build-mega-guide.mjs';
 import { buildHoneyTree } from './build-honey-tree.mjs';
@@ -10,9 +11,16 @@ import { enrichPokedex, plateName } from './pokedex-acquisition.mjs';
 import { buildCasinoMilestones } from './casino-milestones.mjs';
 import { checkTradeSource, tradeInfoFor, validateTradeEngine } from './reference-special.mjs';
 import { buildDexRules, dexLearnset, validateBasculin } from './pokedex-rules.mjs';
-import { verifyReferenceBuild } from './reference-build.mjs';
+import { referenceFeatures, verifyReferenceBuild } from './reference-build.mjs';
+import { buildTradeMarket } from './build-trade-market.mjs';
+import marketData from '../shared/trade-market-data.json' with { type: 'json' };
 
 const referenceOnly = process.argv.includes('--reference-only');
+// Full reference refresh (including the dictionary and bilingual tables) without importing simulation results.
+const preserveRankings = process.argv.includes('--preserve-rankings');
+if (referenceOnly && preserveRankings) {
+  throw new Error('Choose either --reference-only or --preserve-rankings, not both.');
+}
 const referenceFiles = new Set([
   'pokemon-index.json', 'pokedex-grid.json', 'pokedex-full.json',
   'honey-tree.json', 'friend-safari.json', 'casino.json', 'mega-guide.json'
@@ -153,6 +161,11 @@ if (meta.build !== dexReference.build || meta.gameVersion !== dexReference.versi
 checkTradeSource({ ...dexReference, sourceVersion: dexReference.version });
 validateTradeEngine(g, dexReference.build);
 const { worldTrade } = tradeInfoFor(dexReference.version, dexReference.build);
+// The home page and the market share one separately published snapshot. Never
+// overwrite it during reference sync, including when generating historical builds.
+if (referenceFeatures(dexReference).tradeMarket && !isDeepStrictEqual(buildTradeMarket(g), marketData)) {
+  throw new Error('交易市场：当前引擎的规则或候选数据与共享快照不符，请重新核验。');
+}
 const typesRaw = readJson('raw/types.json');
 const typeMap = {};
 for (const [k, v] of Object.entries(typesRaw.types || {})) {
@@ -383,7 +396,7 @@ function translateSourceEn(src) {
     .join(' → ');
 }
 
-if (!referenceOnly) {
+if (!referenceOnly && !preserveRankings) {
 // 栏目 1A：全六地区联盟不切队 Top 10
 const leaguesRaw = readJson('rankings/leagues_top10.json');
 const cleanLeagueEntry = (regData) => ({

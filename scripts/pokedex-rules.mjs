@@ -7,9 +7,16 @@ export function buildDexRules(g, reference, raw) {
   const { version, build } = reference;
   // Validate the version, build and digest together, including both 0.6.26 clients.
   referenceFeatures(reference);
-  const target = version === '0.6.26' || version === '0.6.27';
-  if (version !== g.CONFIG.VERSION || (!target && version !== '0.6.247' && version !== '0.6.245')) {
+  if (version !== g.CONFIG.VERSION || build !== g.BUILD) {
     throw new Error(`Unsupported Pokédex engine ${version}/${build}`);
+  }
+  // Vivillon patterns used to share Bug Buzz at Lv.38. The split learnsets
+  // give these two patterns different levels; reject a partial migration.
+  const [first, second] = [66601, 66616].map(id =>
+    g.Game.learnAllOf({ id }).find(([, key]) => key === 'bug-buzz')?.[0]);
+  const target = first === 47 && second === 48;
+  if (!target && !(first === 38 && second === 38)) {
+    throw new Error(`Unknown Vivillon learnsets (${build})`);
   }
   const byId = new Map(raw.map(p => [p.id, p]));
   const learnsets = new Map();

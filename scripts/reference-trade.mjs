@@ -1,4 +1,4 @@
-// Browser-safe: the two rolls have different pools and different consequences.
+// Legacy posting parameters for pre-market builds. Never spread these into a market snapshot.
 export const playerOfferRules = {
   shinyAsk: [0.4, 0.1], shinySlow: 3, shinyMin: 20, shinyHintAt: 0.3,
   playerWait: { base: 8, exponent: 2.5, min: 1, max: 60, jitter: 0.2 },
@@ -6,7 +6,7 @@ export const playerOfferRules = {
 };
 
 function interpolate(ends, registered, total) {
-  if (!ends) throw new Error('此构建没有这项异色报价判定。');
+  if (!Array.isArray(ends) || ends.length !== 2) throw new Error('此构建没有这项异色报价判定。');
   if (!Number.isInteger(total) || !Number.isInteger(registered) || registered < 0 || registered > total) {
     throw new RangeError('请核对同档物种数和异色登记数。');
   }
@@ -33,6 +33,7 @@ export function shinyAskPool({ Game, STORY, FORMS }, offeredId) {
 // baseMinutes is WorldTrade.delayMin(outgoing, targetId); null means no demand.
 // Keep the client's order: scale and floor, then jitter, then strict expiry.
 export function shinyPlayerEstimate(rules, { registered, total, baseMinutes }) {
+  if (rules.shinyTick || rules.shinyLife || rules.SHINY_TICK || rules.SHINY_LIFE || typeof rules.shinyAccept === 'number') throw new Error('此构建使用分阶段判定，请改用 getTradeOfferStages。');
   const chance = interpolate(rules.shinyAsk, registered, total);
   const { playerWait, shinyMin, shinySlow, shinyHintAt } = rules;
   if (baseMinutes !== null && (!Number.isFinite(baseMinutes) || baseMinutes < playerWait.min)) {
@@ -55,6 +56,9 @@ const text = (zh, en) => ({ zh, en });
 const pct = p => `${Number((p * 100).toFixed(2))}%`;
 
 export function shinyPlayerSteps(rules) {
+  if (!Array.isArray(rules.shinyAsk) || typeof rules.shinyAccept === 'number' || rules.shinyTick || rules.shinyLife) {
+    throw new Error('此构建不适用旧版挂单说明。');
+  }
   const { shinyAsk: [empty, full], shinyHintAt, shinyMin, shinySlow, playerWait: w, playerFee } = rules;
   const expires = w.max * shinySlow;
   const fees = playerFee.byTier.map(fee => Math.round(fee * playerFee.shiny / 2).toLocaleString('en-US'));
@@ -74,4 +78,28 @@ export function shinyPlayerSteps(rules) {
     text(`发布挂单或接受系统报价时，手续费按送出的宝可梦计算。地区经济倍率为 1 时，三档异色手续费分别为 ${fees.join('、')} ₽。已发布的挂单即使撤回、被拒绝或过期，也不退手续费。`,
       `Posting or accepting a board offer costs a fee based on the outgoing Pokémon. At a region multiplier of 1 the three Shiny fees are ${fees.join(' / ')} ₽. Withdrawing a posted offer, rejection and expiry do not refund it.`)
   ];
+}
+
+// Generation parameters are independent of the shared hourly market and
+// the player-listing schedule. Values are checked against CONFIG.WORLD_TRADE.
+export const marketBoardRules = Object.freeze({
+  PER_SPECIES: 5, PER_MAX: 10, HELD: .1, LIFE: 90, LIFE_MAX: 240,
+  BOARD_SHINY: .2, SHINY_ONLINE: true, HOT: Object.freeze([.1, 7, 14]), SHINY_DUP: .08,
+  OFFERS: 3, WISH_MAX: 5, WISH_RATE: .032, ANY_SHARE: .3, MYSTERY_SHARE: .02,
+  FORM_SWAP: .5, SHINY_ACCEPT: .1, SHINY_FLOOR: .15, SHINY_BAND: 1.8, NORMAL_BAND: 1.8
+});
+
+// These are conditional board-generation thresholds, not success rates. The
+// secondary roll is only attempted after the first branch fails.
+export function shinyBoardThresholds({ registered, total, mood, eligibleDuplicates, wish = false, formSwap = false }) {
+  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(registered) || registered < 0 || registered > total ||
+      !Number.isSafeInteger(eligibleDuplicates) || eligibleDuplicates < 0 || eligibleDuplicates > registered ||
+      !Number.isFinite(mood) || mood <= 0 || mood > 3 || typeof wish !== 'boolean' || typeof formSwap !== 'boolean') {
+    throw new RangeError('请核对同档登记数、普通登记条件和行情倍率。');
+  }
+  const { SHINY_ACCEPT, SHINY_FLOOR, SHINY_DUP } = marketBoardRules;
+  return {
+    primary: SHINY_ACCEPT * Math.max(SHINY_FLOOR, total ? registered / total : 0) * mood,
+    duplicate: !wish && !formSwap && eligibleDuplicates > 1 ? SHINY_DUP * mood : 0
+  };
 }

@@ -26,11 +26,16 @@ const { tradeInfoFor, tradeHistory, specialNotes, questTrades, patternRegions, w
 const src = readFileSync(new URL('../../cache/app.js', import.meta.url), 'utf8');
 const reference = verifyReferenceBuild(src);
 const { version, build, sha256 } = reference;
-const { shinySystemOffers, shinyPlayerOffers, separateNormalCapture } = referenceFeatures(reference);
+const { shinySystemOffers, shinyPlayerOffers, tradeMarket, separateNormalCapture } = referenceFeatures(reference);
+const correctedHelp = ['725f2cd2bb', '921f27e475'].includes(build);
+const legacyBoard = shinySystemOffers && !tradeMarket;
+const legacyListing = shinyPlayerOffers && !tradeMarket;
 const source = { sourceVersion: version, build, sha256 };
 special.checkTradeSource(source);
 const { worldTrade } = tradeInfoFor(version, build);
-const modern = version === '0.6.26' || version === '0.6.27';
+// Both 0.6.26 builds introduced the extended pity tables. Keep the expected
+// generation independent of the generated guide and the trade mechanics.
+const modern = !['293b5bb7e4', 'c3fc96bd86'].includes(build);
 const perColor = worldTrade.wishLimitScope === 'perColor';
 const { g, manifest } = await createEngine({ autoUpdate: false });
 const allIds = [...special.deoxysForms, ...special.genesectDrives, ...questTrades].map(row => row.id).concat([649, 490, 716, 717, 718]);
@@ -66,7 +71,7 @@ function assertTradeSteps(steps, rules, en) {
   assert.equal(steps.includes(en ? '5 wishes in total' : '合计最多 5 个'), version === '0.6.245');
 }
 
-test('交换说明按版本选择，旧导出保留 245，五个构建的中英文和构建信息不混用', () => {
+test('交换说明按版本选择，旧导出保留 245，五个历史构建的中英文和构建信息不混用', () => {
   const legacy = tradeInfoFor('0.6.245');
   assert.equal(legacy.worldTrade, special.worldTrade);
   assert.equal(legacy.tradeSteps, special.tradeSteps);
@@ -90,6 +95,17 @@ test('交换说明按版本选择，旧导出保留 245，五个构建的中英�
   }
 });
 
+test('市场构建不沿用旧挂单参数、系统报价和图鉴插值说明', () => {
+  const info = tradeInfoFor('0.6.29', '921f27e475');
+  const rules = info.worldTrade;
+  for (const key of ['shinyAsk', 'shinyHintAt', 'shinyLack', 'shinyNet']) assert.ok(!(key in rules), key);
+  assert.deepEqual([rules.tradeMarket, rules.formWishes, rules.separateBoards], [true, true, true]);
+  assert.deepEqual([rules.shinyAccept, rules.shinyMin, rules.shinyLife], [0.1, 3, 180]);
+  assert.deepEqual([info.tradeSteps, info.systemOfferSteps, info.playerOfferSteps], [[], [], []]);
+  assert.throws(() => special.shinyPlayerEstimate(rules, { registered: 1, total: 2, baseMinutes: 8 }), /构建/);
+  assert.throws(() => tradeInfoFor('0.6.29', '725f2cd2bb'), /构建/);
+});
+
 test('交换规则只接受目标构建，逐项核对 WORLD_TRADE 和历史版本', () => {
   assert.equal(g.CONFIG.VERSION, version);
   for (const [key, value] of Object.entries(source)) assert.equal(worldTrade[key], value, key);
@@ -97,13 +113,25 @@ test('交换规则只接受目标构建，逐项核对 WORLD_TRADE 和历史版�
   assert.throws(() => special.validateTradeEngine({ CONFIG: { VERSION: '0.6.246' } }), /版本/);
   special.validateTradeEngine(g, build);
   const c = g.CONFIG.WORLD_TRADE;
-  assert.deepEqual(structuredClone(c), {
-    ON: true, BASE: 8, K: 2.5, MIN: 1, MAX: 60, JITTER: 0.2, PER_SPECIES: 2, PER_MAX: 8,
-    HELD: 0.1, LIFE: 30, LIFE_MAX: 90, BOARD_SHINY: 0.2, SHINY_ONLINE: true, OFFERS: 3,
-    WISH_MAX: 5, WISH_RATE: 0.032, ANY_SHARE: 0.3, MYSTERY_SHARE: 0.02, FORM_SWAP: 0.5,
-    ...(shinySystemOffers ? { SHINY_ACCEPT: [0.03, 0.01], SHINY_LACK: 0.67, SHINY_NET: 0.33 } : {}),
-    ...(shinyPlayerOffers ? { SHINY_ASK: [0.4, 0.1], SHINY_SLOW: 3, SHINY_MIN: 20 } : {})
-  });
+  if (tradeMarket) {
+    assert.equal('SHINY_ASK' in c, false);
+    assert.deepEqual([c.PER_SPECIES, c.PER_MAX, c.LIFE, c.LIFE_MAX], [5, 10, 90, 240]);
+    assert.deepEqual([c.SHINY_MIN, c.SHINY_LIFE, c.SHINY_ACCEPT], [3, 180, 0.1]);
+    const mood = structuredClone(c.SHINY_MOOD);
+    mood[1][2] += 1;
+    for (const [key, value] of [['SHINY_ASK', [0.4, 0.1]], ['SHINY_MOOD', mood]]) {
+      const CONFIG = { ...g.CONFIG, WORLD_TRADE: { ...c, [key]: value } };
+      assert.throws(() => special.validateTradeEngine({ CONFIG }, build), new RegExp(key));
+    }
+  } else {
+    assert.deepEqual(structuredClone(c), {
+      ON: true, BASE: 8, K: 2.5, MIN: 1, MAX: 60, JITTER: 0.2, PER_SPECIES: 2, PER_MAX: 8,
+      HELD: 0.1, LIFE: 30, LIFE_MAX: 90, BOARD_SHINY: 0.2, SHINY_ONLINE: true, OFFERS: 3,
+      WISH_MAX: 5, WISH_RATE: 0.032, ANY_SHARE: 0.3, MYSTERY_SHARE: 0.02, FORM_SWAP: 0.5,
+      ...(legacyBoard ? { SHINY_ACCEPT: [0.03, 0.01], SHINY_LACK: 0.67, SHINY_NET: 0.33 } : {}),
+      ...(legacyListing ? { SHINY_ASK: [0.4, 0.1], SHINY_SLOW: 3, SHINY_MIN: 20 } : {})
+    });
+  }
   for (const key of Object.keys(c)) {
     const CONFIG = { VERSION: version, ONLINE_TRADE: g.CONFIG.ONLINE_TRADE, WORLD_TRADE: { ...c, [key]: -1 } };
     assert.throws(() => special.validateTradeEngine({ CONFIG }, build), new RegExp(`WORLD_TRADE\\.${key}`));
@@ -165,7 +193,8 @@ test('愿望上限：245 两色合计 5 个，后续构建普通和异色各 5 �
   assert.equal(wish(6, false), perColor);
 });
 
-test('异色发布占额：分色构建只预占同档额度，成交只计一次，旧超额单退回原个体', async () => {
+// Market settlement (including Paris midnight and refunds) runs in trade-settlement.test.mjs.
+if (!tradeMarket) test('异色发布占额：分色构建只预占同档额度，成交只计一次，旧超额单退回原个体', async () => {
   if (!perColor) {
     assert.ok(src.includes('aa?.shiny&&i()&&i().shinyLeft(aa.id)<=0'));
     assert.ok(src.includes('c.world&&c.give_shiny&&i().shinyLeft(Ra(c))<=0'));
@@ -273,7 +302,7 @@ if (worldTrade.separateBoards) test('同一分钟两侧报价独立，联通后�
   fragment(/board\(\{regs:[\w$]+\(\),view:[\w$]+\(\),ok:(\w+)=>.{1,120}?&&[\w$]+\(\1\),mine:/g, '分侧报价');
 });
 
-if (shinySystemOffers) test('按同档异色登记率计算请求门槛，分别验证两条缺失异色分支及排除条件', () => {
+if (legacyBoard) test('按同档异色登记率计算请求门槛，分别验证两条缺失异色分支及排除条件', () => {
   // Supply only the external bindings used by each minified constructor.
   const bindings = {
     '289ea66b06': ['l', 'In', 'G', 'Y', 'K', 'ce', 'M', 'ya'],
@@ -420,11 +449,11 @@ test('冬日异色蛋：日历开放上限和卡洛斯家族归属', () => {
 
 if (modern) test('冬日蛋：未联通时排除卡洛斯，按已送出和已持有的家族筛选', async () => {
   // Use a synthetic day file, never request a gift or access a real save.
-  const [families, regionsKey, haveKey] = fragment(/([\w$]+)=\(\)=>a\.STORY\.REGIONS\.filter\(.{1,140}?groupOf\(.{1,60}?,([\w$]+)=\(\)=>\[\.\.\.new Set\(.{1,220}?candyFamily\(.{1,80}?filter\(Number\.isFinite\)\)\]/g, '冬日蛋地区与家族');
+  const [families, regionsKey, provider, haveKey] = fragment(/([\w$]+)=\(\)=>a\.STORY\.REGIONS\.filter\(.{1,140}?([\w$]+)\(\)\.groupOf\(.{1,60}?,([\w$]+)=\(\)=>\[\.\.\.new Set\(.{1,220}?candyFamily\(.{1,80}?filter\(Number\.isFinite\)\)\]/g, '冬日蛋地区与家族');
   const eligible = new Script(`const ${families}; [${regionsKey}(),${haveKey}()]`);
   const story = { REGIONS: [{ key: 'kalos', dex: [650, 721] }], regionUnlocked: () => true };
   const game = { S: {}, groupOf: () => 'to', ownedMons: () => [], tradingMons: () => [{ id: 699, shiny: true }], candyFamily: g.Game.candyFamily };
-  const regions = () => eligible.runInNewContext({ a: { STORY: story, FORMS: g.FORMS }, t: () => game }, { timeout: 1000 });
+  const regions = () => eligible.runInNewContext({ a: { STORY: story, FORMS: g.FORMS }, [provider]: () => game }, { timeout: 1000 });
   assert.deepEqual([...regions()[0]], []);
   game.groupOf = () => 'all';
   const [regs, have] = regions();
@@ -619,9 +648,16 @@ test('模拟图鉴深链：只展开目标卡片，并返回原形态 ID', async
     }
     location.href = 'https://example.invalid/reference/secrets#world-trade';
     const html = await renderToString(createSSRApp(component));
-    for (const record of [worldTrade, ...tradeHistory]) assert.ok(html.includes(record.sha256));
-    const steps = [...html.matchAll(/<ol class="sc-steps"[^>]*>([\s\S]*?)<\/ol>/g)].map(m => m[1]).join(' ');
-    assertTradeSteps(steps, worldTrade, en);
+    if (tradeMarket) {
+      const card = html.split('id="world-trade"')[1]?.split('</article>')[0];
+      assert.ok(card?.includes(`href="/site${en ? '/en' : ''}/reference/trade-market"`));
+      assert.ok(card.includes(en ? 'Check market conditions and trade demand' : '查看行情和交换需求'));
+      assert.doesNotMatch(card, /<button|offer-rates|67%|33%|0\.6\.27|插值|acceptance|Rarely accepted|很少被接受/);
+    } else {
+      for (const record of [worldTrade, ...tradeHistory]) assert.ok(html.includes(record.sha256));
+      const steps = [...html.matchAll(/<ol class="sc-steps"[^>]*>([\s\S]*?)<\/ol>/g)].map(m => m[1]).join(' ');
+      assertTradeSteps(steps, worldTrade, en);
+    }
     location.href = 'https://example.invalid/reference/secrets?id=66604#col-kalos-vivillon-goodra';
     const patterns = await renderToString(createSSRApp(component));
     for (const marker of ['#66604', '#66613', en ? '18 regular patterns' : '18 种常规花纹', en ? 'Wanted Species' : '想要的物种', en ? 'even after registration' : '登记后也不能点选']) {
@@ -649,7 +685,7 @@ test('解密页按构建分开系统报价与玩家挂单，七档接受提示�
     ['没人想要', '有时被接受', '很少被接受', '没有训练家接受你的交换'],
     ['Nobody will want it', 'Sometimes accepted', 'Rarely accepted', 'No trainer accepted your offer']
   ];
-  if (shinyPlayerOffers) {
+  if (legacyListing) {
     // Confirmation shows the acceptance hint only for a Shiny with demand.
     assert.match(src, /\.\.\.[\w$]+\(\)&&[\w$]+\.shiny&&[\w$]+\?\[\[e\("Acceptation"\),[\w$]+\([\w$]+\([\w$]+\)\)\]\]:\[\]/);
     const languages = await Promise.allSettled(['zh-Hans', 'en'].map(lang =>
@@ -666,12 +702,12 @@ test('解密页按构建分开系统报价与玩家挂单，七档接受提示�
     location.href = 'https://example.invalid/reference/secrets#world-trade';
     const html = await renderToString(createSSRApp(component));
     const sections = html.split(/<h4[^>]*class="offer-title"[^>]*>/).slice(1);
-    assert.equal(sections.length, Number(shinySystemOffers) + 2 * Number(shinyPlayerOffers));
-    assert.equal(html.includes('class="offer-rates"'), shinyPlayerOffers);
-    assert.equal(html.includes(en ? 'No trainer accepted your offer' : '没有训练家接受你的交换'), shinyPlayerOffers);
+    assert.equal(sections.length, Number(legacyBoard) + 2 * Number(legacyListing));
+    assert.equal(html.includes('class="offer-rates"'), legacyListing);
+    assert.equal(html.includes(en ? 'No trainer accepted your offer' : '没有训练家接受你的交换'), legacyListing);
     assert.doesNotMatch(html, /undefined|NaN|\[object Object\]/);
-    if (shinySystemOffers) {
-      const board = sections[shinyPlayerOffers ? 1 : 0].split('</ol>')[0];
+    if (legacyBoard) {
+      const board = sections[legacyListing ? 1 : 0].split('</ol>')[0];
       assert.match(board, /0\.6\.26/);
       for (const value of ['3%', '2%', '1%', '67%', '33%']) assert.ok(board.includes(value), value);
       assert.doesNotMatch(board, /40%|Sometimes accepted|有时被接受|0\.6\.27/);
@@ -679,7 +715,7 @@ test('解密页按构建分开系统报价与玩家挂单，七档接受提示�
     for (const step of [...info.systemOfferSteps, ...info.playerOfferSteps]) {
       assert.equal(html.split(en ? step.en : step.zh).length, 2, '每条说明只展示一次');
     }
-    if (shinyPlayerOffers) {
+    if (legacyListing) {
       const body = sections.at(-1).split('</ol>')[0];
       assert.match(body, /0\.6\.27/);
       assert.doesNotMatch(body, /67%|33%|0\.6\.26|Only completed trades|成交时才计入/);
@@ -706,11 +742,11 @@ test('解密页按构建分开系统报价与玩家挂单，七档接受提示�
     location.href = 'https://example.invalid/reference/secrets#col-spiky-pichu';
     const nursery = await renderToString(createSSRApp(component));
     assert.deepEqual(Array.from(g.CONFIG.PENSION.SLOT_SHOP, slot => slot.price), [50000, 500000, 2500000]);
-    assert.equal(nursery.includes(en ? '50,000, 500,000 and 2,500,000' : '5 万、50 万、250 万'), version === '0.6.27');
+    assert.equal(nursery.includes(en ? '50,000, 500,000 and 2,500,000' : '5 万、50 万、250 万'), correctedHelp);
     location.href = 'https://example.invalid/reference/secrets#day-care-prices';
     const prices = await renderToString(createSSRApp(component));
-    assert.equal(prices.includes('id="day-care-prices"'), version === '0.6.27');
-    assert.equal(prices.includes(en ? '50,000, 500,000 and 2,500,000' : '5 万、50 万、250 万'), version === '0.6.27');
+    assert.equal(prices.includes('id="day-care-prices"'), correctedHelp);
+    assert.equal(prices.includes(en ? '50,000, 500,000 and 2,500,000' : '5 万、50 万、250 万'), correctedHelp);
   }
 });
 
@@ -749,7 +785,7 @@ test('中英文区分章节胜场、定点判定、野生击败、传说胜利�
       markers.push(...(en ? ['Defeat Elite I again', 'unlocks Elite II'] : ['重新击败精英 I', '解锁精英 II']));
       assert.doesNotMatch(steps, /独立的普通形态捕获战|separate capture battle using/);
     }
-    assert.equal(steps.includes(en ? 'never open the frame page' : '无需在活动当天打开头像框页'), version === '0.6.27');
+    assert.equal(steps.includes(en ? 'never open the frame page' : '无需在活动当天打开头像框页'), correctedHelp);
     assert.equal(steps.includes(en ? 'Elite II and IV each award' : '精英 II、IV 各给'), !separateNormalCapture);
     for (const marker of markers) assert.ok(steps.includes(marker), marker);
     assert.doesNotMatch(steps, /22\.90|7\.65|第 (79|15) 胜|win (79|15)\b|I 阶直接获得|clear Elite I for the normal form|undefined|NaN/);
@@ -768,6 +804,7 @@ test('双语 Vue 渲染保留六个谜题锚点和带站点前缀的返回链接
       assert.ok(html.includes(`id="${anchor}"`), anchor);
     }
     assert.doesNotMatch(html, /undefined|\[object Object\]/);
-    assert.ok(html.includes(en ? 'Mystery Shinies' : '神秘异色'));
+    if (tradeMarket) assert.ok(html.includes(en ? 'Trade Market: regular trades' : '交易市场：普通交换'));
+    else assert.ok(html.includes(en ? 'Mystery Shinies' : '神秘异色'));
   }
 });

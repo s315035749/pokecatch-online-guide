@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { referenceFeatures } from './reference-build.mjs';
 import { tradeInfoFor } from './reference-special.mjs';
 import { buildDexSearch } from '../docs/.vitepress/theme/utils/pokedexSearch.ts';
 
@@ -43,8 +44,8 @@ test('两页的推币机参数必须来自当前构建，章节保底须按逐�
   // This suite also runs with published data alone. Check the exact pair against the trade source.
   const { worldTrade } = tradeInfoFor(guide.gameVersion, guide.build);
   assert.deepEqual([worldTrade.sourceVersion, worldTrade.build], [guide.gameVersion, guide.build]);
-  const modern = guide.gameVersion === '0.6.26' || guide.gameVersion === '0.6.27';
-  const pusherSkyEvery = modern ? 50 : 100;
+  const { pusherSkyEvery } = referenceFeatures({ version: guide.gameVersion, build: guide.build, sha256: worldTrade.sha256 });
+  const modern = pusherSkyEvery === 50;
   assert.deepEqual(push.binWidths, modern ? [24, 80, 64, 80, 24] : [30, 66, 80, 66, 30]);
   assert.deepEqual([push.skyEvery, push.eligibleThreshold, push.resetOn, push.awardOn], [pusherSkyEvery, 3300, 'display', 'prizeSlot']);
   const raids = guide.chapterRaids.filter(raid => raid.dropPolicy === 'perColor');

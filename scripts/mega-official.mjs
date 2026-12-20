@@ -1,12 +1,5 @@
 import { verifyReferenceBuild } from './reference-build.mjs';
 
-const tipsPerBuild = new Map([
-  ['293b5bb7e4', 7],
-  ['c3fc96bd86', 7],
-  ['289ea66b06', 12],
-  ['b1a1792659', 12],
-  ['725f2cd2bb', 12]
-]);
 const label = 'Pokémon conseillés';
 const description = 'Ceux qui reviennent le plus dans les équipes qui battent ce légendaire en Élite.';
 
@@ -55,9 +48,10 @@ export function extractMegaOfficial(g, { appSrc, manifest } = {}) {
   const { version, build } = verifyReferenceBuild(appSrc, manifest);
   check(g?.CONFIG?.VERSION === version, 'engine version mismatch');
   check(g.BUILD === build, 'engine build mismatch');
-  const perBoss = tipsPerBuild.get(build);
-  check(perBoss, `unsupported build ${build}`);
   const zones = readZones(appSrc.toString('utf8'));
+  // Derive the list size from the authenticated zones, then check all eight against the engine.
+  const perBoss = zones.values().next().value.ids.length;
+  check(perBoss === 7 || perBoss === 12, `unsupported tip count ${perBoss}`);
   const raid = g.MegaRaid;
   const bosses = raid?.BOSSES;
   check(Array.isArray(bosses) && bosses.length === zones.size && new Set(bosses).size === zones.size,

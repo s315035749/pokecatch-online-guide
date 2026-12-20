@@ -19,39 +19,55 @@ const src = files[0].value;
 const ref = verifyReferenceBuild(src, JSON.parse(files[1].value));
 const features = referenceFeatures(ref);
 const { g } = await createEngine({ autoUpdate: false, cacheDir });
-const info = tradeInfoFor(ref.version, ref.build);
-const rules = info.worldTrade;
-const latest = tradeInfoFor('0.6.27', '725f2cd2bb').worldTrade;
+const legacyAsk = features.shinyPlayerOffers && !features.tradeMarket;
+const legacy27 = tradeInfoFor('0.6.27', '725f2cd2bb').worldTrade;
 const near = (n, expected) => assert.ok(Math.abs(n - expected) < 1e-10, `${n} ≠ ${expected}`);
 
-test(`世界交换：核对 ${ref.version}/${ref.build} 的指纹、配置和两个报价入口`, () => {
-  assert.equal(tradeInfoFor('0.6.245').worldTrade, worldTrade);
-  assert.equal(tradeInfoFor('0.6.26').worldTrade.build, '289ea66b06');
-  checkTradeSource({ sourceVersion: ref.version, build: ref.build, sha256: ref.sha256 });
-  validateTradeEngine(g, ref.build);
-  const a = tradeInfoFor('0.6.26', '289ea66b06').worldTrade;
-  const b = tradeInfoFor('0.6.26', 'b1a1792659').worldTrade;
-  assert.throws(() => checkTradeSource({ ...a, build: b.build }), /指纹/);
-  assert.throws(() => tradeInfoFor('0.6.27', a.build), /构建/);
-  assert.throws(() => validateTradeEngine(g, 'unknown'), /构建/);
-  assert.equal(!!rules.shinyAccept, features.shinySystemOffers);
-  assert.equal(!!rules.shinyAsk, features.shinyPlayerOffers);
-  assert.equal(info.systemOfferSteps.length > 0, features.shinySystemOffers);
-  assert.equal(info.playerOfferSteps.length > 0, features.shinyPlayerOffers);
-  for (const step of [...info.systemOfferSteps, ...info.playerOfferSteps]) {
-    assert.ok(step.zh && step.en && info.tradeSteps.includes(step));
-  }
-  for (const lang of ['zh', 'en']) {
-    const copy = info.tradeSteps.map(step => step[lang]).join(' ');
-    assert.equal(copy.includes('67%') && copy.includes('33%'), features.shinySystemOffers);
-    assert.equal(/被拒绝|rejection/i.test(copy), features.shinyPlayerOffers);
-    if (features.shinyPlayerOffers) assert.doesNotMatch(copy, /成交时才计入|Only completed trades/);
-  }
-  for (const key of ['SHINY_ASK', 'SHINY_SLOW', 'SHINY_MIN']) {
-    const CONFIG = { ...g.CONFIG, WORLD_TRADE: { ...g.CONFIG.WORLD_TRADE, [key]: 99 } };
-    assert.throws(() => validateTradeEngine({ CONFIG }), new RegExp(`WORLD_TRADE\\.${key}`));
-  }
-});
+if (features.tradeMarket) {
+  test('市场构建：核对原版行情、判定配置和系统报价，禁用旧版插值', async () => {
+    const { marketBoardRules, shinyPlayerSteps } = await import('./reference-trade.mjs');
+    const data = JSON.parse(await readFile(new URL('../shared/trade-market-data.json', import.meta.url), 'utf8'));
+    assert.equal(data.version, ref.version);
+    assert.equal(data.build, ref.build);
+    assert.equal(data.sha256, ref.sha256);
+    assert.deepEqual(JSON.parse(JSON.stringify(g.CONFIG.WORLD_TRADE)), { ON: true, ...data.rules, ...marketBoardRules });
+    const market = { ...legacy27, shinyAccept: marketBoardRules.SHINY_ACCEPT, shinyLife: data.rules.SHINY_LIFE };
+    assert.throws(() => shinySystemRate(market, 0, 1), /构建/);
+    assert.throws(() => shinyPlayerEstimate(market, { registered: 0, total: 1, baseMinutes: 1 }), /构建/);
+    assert.throws(() => shinyPlayerSteps(market), /构建/);
+  });
+} else {
+  const info = tradeInfoFor(ref.version, ref.build);
+  const rules = info.worldTrade;
+  test(`世界交换：核对 ${ref.version}/${ref.build} 的指纹、配置和两个报价入口`, () => {
+    assert.equal(tradeInfoFor('0.6.245').worldTrade, worldTrade);
+    assert.equal(tradeInfoFor('0.6.26').worldTrade.build, '289ea66b06');
+    checkTradeSource({ sourceVersion: ref.version, build: ref.build, sha256: ref.sha256 });
+    validateTradeEngine(g, ref.build);
+    const a = tradeInfoFor('0.6.26', '289ea66b06').worldTrade;
+    const b = tradeInfoFor('0.6.26', 'b1a1792659').worldTrade;
+    assert.throws(() => checkTradeSource({ ...a, build: b.build }), /指纹/);
+    assert.throws(() => tradeInfoFor('0.6.27', a.build), /构建/);
+    assert.throws(() => validateTradeEngine(g, 'unknown'), /构建/);
+    assert.equal(!!rules.shinyAccept, features.shinySystemOffers);
+    assert.equal(!!rules.shinyAsk, legacyAsk);
+    assert.equal(info.systemOfferSteps.length > 0, features.shinySystemOffers);
+    assert.equal(info.playerOfferSteps.length > 0, features.shinyPlayerOffers);
+    for (const step of [...info.systemOfferSteps, ...info.playerOfferSteps]) {
+      assert.ok(step.zh && step.en && info.tradeSteps.includes(step));
+    }
+    for (const lang of ['zh', 'en']) {
+      const copy = info.tradeSteps.map(step => step[lang]).join(' ');
+      assert.equal(copy.includes('67%') && copy.includes('33%'), features.shinySystemOffers);
+      assert.equal(/被拒绝|rejection/i.test(copy), legacyAsk);
+      if (legacyAsk) assert.doesNotMatch(copy, /成交时才计入|Only completed trades/);
+    }
+    for (const key of ['SHINY_ASK', 'SHINY_SLOW', 'SHINY_MIN']) {
+      const CONFIG = { ...g.CONFIG, WORLD_TRADE: { ...g.CONFIG.WORLD_TRADE, [key]: 99 } };
+      assert.throws(() => validateTradeEngine({ CONFIG }), new RegExp(`WORLD_TRADE\\.${key}`));
+    }
+  });
+}
 
 test('条件概率使用各自的分母；拒绝用旧规则计算新挂单', () => {
   const old = tradeInfoFor('0.6.26', 'b1a1792659').worldTrade;
@@ -60,14 +76,14 @@ test('条件概率使用各自的分母；拒绝用旧规则计算新挂单', ()
   assert.throws(() => shinySystemRate(worldTrade, 0, 1), /构建/);
   assert.throws(() => shinySystemRate(old, 2, 1), RangeError);
   for (const [n, total, post, board] of [[0, 0, .4, .03], [1, 2, .25, .02], [2, 2, .1, .01]]) {
-    near(shinyPlayerEstimate(latest, { ...args, registered: n, total }).chance, post);
+    near(shinyPlayerEstimate(legacy27, { ...args, registered: n, total }).chance, post);
     near(shinySystemRate(old, n, total), board);
-    near(shinySystemRate(latest, n, total), board);
+    near(shinySystemRate(legacy27, n, total), board);
   }
 });
 
 test('需求低仍可能接单，浮动后达到过期时间则没有接单时间', () => {
-  const estimate = baseMinutes => shinyPlayerEstimate(latest, { registered: 1, total: 3, baseMinutes });
+  const estimate = baseMinutes => shinyPlayerEstimate(legacy27, { registered: 1, total: 3, baseMinutes });
   assert.equal(estimate(1).hint, 'sometimes');
   assert.equal(estimate(1).minutes, 20);
   assert.equal(estimate(20).demand, 2);
@@ -88,7 +104,8 @@ function fragment(start, end) {
   return src.slice(left, right);
 }
 
-if (features.shinyPlayerOffers) {
+if (legacyAsk) {
+  const rules = tradeInfoFor(ref.version, ref.build).worldTrade;
   const player = new Script(`
     const ${fragment('r=n=>n?.shiny&&ha.WORLD_TRADE?.SHINY_SLOW', ',Ze=()=>Array.isArray(E.S.worldOuts)')};
     const ${fragment('Ze=()=>Array.isArray(E.S.worldOuts)', ',Ee=()=>Array.isArray(E.S.tradeWish)')};

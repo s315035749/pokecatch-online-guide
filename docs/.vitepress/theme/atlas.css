@@ -13,6 +13,7 @@
 :where([data-atlas='reference/pokedex'], #VPSidebarNav a[href$='/reference/pokedex']) { --entry: 8; }
 :where([data-atlas='reference/honey-tree'], #VPSidebarNav a[href$='/reference/honey-tree']) { --entry: 9; }
 :where([data-atlas='reference/mega'], #VPSidebarNav a[href$='/reference/mega']) { --entry: 10; }
+[data-atlas='reference/trade-market'] .vp-doc h1::after { --entry: 11; }
 [data-atlas='reference/boss-aura'] .vp-doc h1::after { --entry: 2; }
 :where([data-atlas='reference/casino'], #VPSidebarNav a[href$='/reference/casino']) { --entry: 11; }
 :where([data-atlas='reference/secrets'], #VPSidebarNav a[href$='/reference/secrets']) { --entry: 12; }
@@ -100,6 +101,10 @@
 #VPSidebarNav .level-1 a.link[href$='/guide/shiny-trade']::before,
 [data-atlas='guide/shiny-trade'] .vp-doc h1::before {
   background: url('./shiny-trade.svg') center / contain no-repeat;
+}
+#VPSidebarNav .level-1 a.link[href$='/reference/trade-market']::before,
+[data-atlas='reference/trade-market'] .vp-doc h1::before {
+  background: url('./trade-market.svg') center / contain no-repeat;
 }
 #VPSidebarNav .level-1 a.link[href$='/reference/boss-aura']::before,
 [data-atlas='reference/boss-aura'] .vp-doc h1::before {

@@ -1,16 +1,60 @@
 ﻿<script setup lang="ts">
 import { computed } from 'vue';
 import { useLocale } from '../utils/i18n';
-import { evaluate, fixed, hasAura, modes, preset, presets, rules } from '../utils/bossAura';
+import { evaluate, fixed, hasAura, modes, preset, presets, rules, type Mode } from '../utils/bossAura';
 import { modeCopy, presetName } from '../utils/bossAuraText';
 import BossAuraCalculator from './BossAuraCalculator.vue';
+import PokedexSprite from './PokedexSprite.vue';
+import pokemonIndex from '../../data/pokemon-index.json';
 
 const { isEn, t, tf } = useLocale();
 const { rankStat, levelCap, exponent, maxRank, over } = rules;
+type Example = { id: number; chapter?: number };
+type BattleCue = { zh: string; en: string; examples?: Example[] };
+const cues: Partial<Record<Mode, BattleCue>> = {
+  legend: {
+    zh: '进入传说区域，挑战还没开启精英阶级的首领。',
+    en: 'The regular boss fight in a Legendary zone, before the Elite stages.',
+    examples: [{ id: 144 }, { id: 145 }, { id: 146 }],
+  },
+  chapter: {
+    zh: '通关卡洛斯联盟后，在对应章节等指定天气，挑战超级首领刷超级进化石。',
+    en: 'After the Kalos League, look for the right weather in a story chapter and battle the Mega boss for its Mega Stone.',
+    examples: [{ id: 70181, chapter: 1 }, { id: 70801, chapter: 5 }, { id: 71301, chapter: 21 }],
+  },
+  chapterShiny: {
+    zh: '同一场章节团体战也可能遇到异色首领。第 90 章可尔妮的超级路卡利欧固定为异色。',
+    en: 'Chapter Mega Raids can also feature a Shiny boss. Korrina’s Mega Lucario in Ch. 90 is always Shiny.',
+  },
+  worldCapture: {
+    zh: '世界首领破盾后，进入阿尔宙斯捕获战。',
+    en: 'The Arceus capture battle after the World Boss shield breaks.',
+    examples: [{ id: 493 }],
+  },
+  catch: {
+    zh: '周二活动页里先打的捕获战。捕获成功后才开放精英Ⅰ。',
+    en: 'The first capture battle in the Tuesday event. Catch the boss to unlock Elite I.',
+    examples: [{ id: 73821 }, { id: 73831 }, { id: 73841 }],
+  },
+  worldShield: {
+    zh: '还在削减阿尔宙斯的护盾，尚未进入捕获战。',
+    en: 'You are still damaging Arceus’s shield, before the capture battle.',
+  },
+};
+const names = pokemonIndex as Record<number, { nameZh: string; nameEn: string }>;
 const scopeGroups = computed(() => [true, false].map(active => ({
   active,
-  rows: modes.filter(mode => hasAura(mode) === active)
-    .map(mode => ({ mode, name: modeCopy(mode, isEn.value).name })),
+  rows: modes.filter(mode => hasAura(mode) === active).map(mode => {
+    const cue = cues[mode];
+    return {
+      mode,
+      name: modeCopy(mode, isEn.value).name,
+      hint: isEn.value ? cue?.en : cue?.zh,
+      examples: cue?.examples?.map(({ id, chapter }) => ({
+        id, chapter, name: isEn.value ? names[id].nameEn : names[id].nameZh,
+      })),
+    };
+  }),
 })));
 
 const sample = { hp: 100000, damage: 1000 };
@@ -97,22 +141,29 @@ const questions = computed(() => [
 
     <h2 id="scope">{{ t('哪些战斗会触发首领光环？', 'Which battles use Boss Aura?') }}</h2>
     <p>{{ t('不启用首领光环时，光环倍率固定为 1。等级和阶级可能另有限制。', 'Without Boss Aura, the multiplier stays at 1. Other level or rank limits may still apply.') }}</p>
-    <div class="pc-table-wrap ba-scope">
-      <table class="pc-table" aria-labelledby="scope">
-        <thead><tr>
-          <th scope="col">{{ t('首领光环', 'Aura') }}</th>
-          <th scope="col">{{ t('玩法', 'Battle') }}</th>
-        </tr></thead>
-        <tbody v-for="section in scopeGroups" :key="String(section.active)">
-          <tr v-for="(row, index) in section.rows" :key="row.mode">
-            <th v-if="index === 0" scope="rowgroup" :rowspan="section.rows.length"
-                class="ba-status" :class="{ 'ba-on': section.active }">
-              {{ auraLabel(section.active) }}
-            </th>
-            <td>{{ row.name }}</td>
-          </tr>
-        </tbody>
-      </table>
+    <div class="ba-scope">
+      <section v-for="section in scopeGroups" :key="String(section.active)" class="ba-group"
+               :class="{ 'ba-group-on': section.active }" :aria-labelledby="section.active ? 'aura-on' : 'aura-off'">
+        <h3 :id="section.active ? 'aura-on' : 'aura-off'" class="ba-heading">
+          {{ section.active ? t('触发首领光环', 'Boss Aura applies') : t('不触发首领光环', 'No Boss Aura') }}
+          <span>{{ tf('{count} 种玩法', '{count} battles', { count: section.rows.length }) }}</span>
+        </h3>
+        <ul class="ba-battles" role="list">
+          <li v-for="row in section.rows" :key="row.mode" :class="{ 'ba-featured': row.examples?.length }">
+            <div class="ba-battle-name">
+              <strong>{{ row.name }}</strong>
+              <span v-if="row.hint">{{ row.hint }}</span>
+            </div>
+            <div v-if="row.examples" class="ba-examples-strip" role="group" :aria-label="t('代表首领', 'Example bosses')">
+              <div v-for="boss in row.examples" :key="boss.id" class="ba-boss">
+                <PokedexSprite :mon-id="boss.id" alt="" width="60" height="60" loading="lazy" />
+                <span v-if="boss.chapter" class="ba-chapter">{{ tf('第 {n} 章', 'Ch. {n}', { n: boss.chapter }) }}</span>
+                <span>{{ boss.name }}</span>
+              </div>
+            </div>
+          </li>
+        </ul>
+      </section>
     </div>
 
     <p class="ba-meta">{{ t('世界首领的破盾和捕获分开计算。活动条目只涵盖本版已核实的战斗，不代表所有限时活动。', 'Shield damage and capture are separate World Boss phases. The event entries cover only the battles verified in this build.') }}</p>
@@ -259,19 +310,78 @@ const questions = computed(() => [
 .ba .pc-table :is(th, td) { white-space: normal; padding: 9px 10px; border: 0; border-bottom: 1px solid var(--pc-border); }
 .ba .pc-table tbody th { background: transparent; color: var(--vp-c-text-1); font-size: inherit; }
 .ba .pc-table tbody tr:last-child > * { border-bottom: 0; }
-.ba-scope thead th:first-child { width: clamp(5.5rem, 14%, 8rem); text-align: center; }
-.ba-scope .pc-table tbody .ba-status {
-  text-align: center;
-  font-weight: 700;
-  color: var(--pc-muted);
+.ba-group {
+  overflow: hidden;
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-r-md);
+  background: var(--pc-surface);
+}
+.ba-group + .ba-group { margin-top: 14px; }
+.ba-group .ba-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  padding: 9px 14px;
   background: var(--vp-c-bg-soft);
-  border-bottom: 0;
+  font-size: var(--pc-fs-md);
+  line-height: 1.5;
+  letter-spacing: normal;
 }
-.ba-scope .pc-table tbody .ba-on {
-  color: var(--accent, var(--vp-c-brand-1));
+.ba-group-on .ba-heading {
   background: var(--tint, var(--vp-c-bg-soft));
+  color: var(--accent, var(--vp-c-brand-1));
+  box-shadow: inset 3px 0 var(--accent, var(--vp-c-brand-1));
 }
-.ba-scope tbody + tbody { border-top: 2px solid var(--pc-border); }
+.ba-heading span, .ba-battle-name span {
+  font-size: var(--pc-fs-sm);
+  font-weight: 400;
+  color: var(--pc-muted);
+}
+.ba-group .ba-battles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  list-style: none;
+  margin: 0;
+  padding: 1px 0 0;
+  background: var(--pc-border);
+}
+.ba-battles > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 10px 14px;
+  background: var(--pc-surface);
+  line-height: 1.45;
+}
+.ba-group-on li, .ba-battles .ba-featured, .ba-battles li:last-child:nth-child(even) { grid-column: 1 / -1; }
+.ba-battle-name { min-width: 0; }
+.ba-battle-name span { display: block; margin-top: 3px; max-width: 54ch; }
+.ba-examples-strip {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  flex: none;
+  gap: 6px;
+  text-align: center;
+  font-size: var(--pc-fs-sm);
+  line-height: 1.35;
+}
+.ba-boss { display: grid; justify-items: center; width: 102px; }
+.ba-boss img { display: block; width: 60px; height: 60px; object-fit: contain; image-rendering: pixelated; }
+.ba-chapter { color: var(--pc-muted); font-size: var(--pc-fs-xs); }
+@container aura (max-width: 680px) {
+  .ba-group .ba-battles { grid-template-columns: minmax(0, 1fr); }
+  .ba-battles > li { padding: 10px 12px; }
+  .ba-battles > li:has(.ba-boss + .ba-boss) { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .ba-examples-strip:has(.ba-boss + .ba-boss) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ba-boss { width: auto; min-width: 0; }
+  .ba-boss:only-child { width: 76px; }
+  .ba-boss img { width: 52px; height: 52px; }
+}
 .ba-label { display: none; }
 .ba-numbers .pc-table tr > :not(:first-child) { text-align: center; }
 .ba-numbers .pc-table td { white-space: nowrap; }

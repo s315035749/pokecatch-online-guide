@@ -1,5 +1,6 @@
 // Browser-safe reference data shared by the guide and the Pokédex generator.
-import { playerOfferRules, shinyPlayerSteps } from './reference-trade.mjs';
+import marketData from '../shared/trade-market-data.json' with { type: 'json' };
+import { marketBoardRules, playerOfferRules, shinyPlayerSteps } from './reference-trade.mjs';
 export { shinySystemRate, shinyAskPool, shinyPlayerEstimate } from './reference-trade.mjs';
 
 const text = (zh, en) => ({ zh, en });
@@ -54,6 +55,26 @@ const trade027 = {
   ...trade026b, ...playerOfferRules, sourceVersion: '0.6.27', build: '725f2cd2bb',
   sha256: '2c1dc664ea5a03eb7875d83550df07f863f7fe07e615b18d72360868198d68d8'
 };
+
+// The market supersedes both old board interpolation and one-shot player rolls.
+// Only the separate Trade Market page describes this build's exchange rules.
+const trade029 = {
+  ...tradeLimits, sourceVersion: '0.6.29', build: '921f27e475',
+  sha256: '3e8639af06550ec5b03af6c80d4e9af0a927f6b4a508e0dd8b318085b6e6d713',
+  tradeMarket: true, formWishes: true, separateBoards: true,
+  wishLimitScope: 'perColor', reserveShinyOnPost: true, showIneligibleWishes: true,
+  offerWeights: { perSpecies: marketBoardRules.PER_SPECIES, max: marketBoardRules.PER_MAX },
+  lifetime: { minutes: marketBoardRules.LIFE, max: marketBoardRules.LIFE_MAX },
+  heldPreference: marketBoardRules.HELD, mystery: marketBoardRules.MYSTERY_SHARE,
+  wishRate: marketBoardRules.WISH_RATE, shinyAccept: marketBoardRules.SHINY_ACCEPT,
+  shinyMin: marketData.rules.SHINY_MIN, shinyLife: marketData.rules.SHINY_LIFE,
+  playerFee: playerOfferRules.playerFee
+};
+
+// Day Care help and the Elite III frame correction apply to both verified builds.
+export function hasGuideFixes({ gameVersion, build }) {
+  return [trade027, trade029].some(r => r.sourceVersion === gameVersion && r.build === build);
+}
 
 export function checkTradeSource(source) {
   const expected = tradeByBuild.get(source?.build)?.worldTrade;
@@ -206,6 +227,10 @@ const tradeByBuild = new Map([worldTrade, trade247, trade026, trade026b, trade02
   return [rules.build, { worldTrade: rules, tradeSteps, systemOfferSteps, playerOfferSteps }];
 }));
 
+tradeByBuild.set(trade029.build, {
+  worldTrade: trade029, tradeSteps: [], systemOfferSteps: [], playerOfferSteps: []
+});
+
 export function tradeInfoFor(version, build) {
   // Version-only callers keep the first verified snapshot (026a for 0.6.26).
   const info = [...tradeByBuild.values()].find(entry => entry.worldTrade.sourceVersion === version);
@@ -221,8 +246,7 @@ export function tradeInfoFor(version, build) {
 // Keep the original named exports paired with the published 0.6.245 snapshot.
 export const tradeSteps = tradeInfoFor(worldTrade.sourceVersion).tradeSteps;
 
-export function validateTradeEngine(g, build) {
-  const { worldTrade } = tradeInfoFor(g.CONFIG?.VERSION, build);
+function legacyTradeConfig(worldTrade) {
   const wait = worldTrade.playerWait ?? playerOfferRules.playerWait;
   const expected = {
     ON: true, BASE: wait.base, K: wait.exponent, MIN: wait.min, MAX: wait.max, JITTER: wait.jitter,
@@ -238,10 +262,31 @@ export function validateTradeEngine(g, build) {
     expected.SHINY_NET = worldTrade.shinyNet;
   }
   if (worldTrade.shinyAsk) {
-    const fee = worldTrade.playerFee;
     Object.assign(expected, {
       SHINY_ASK: worldTrade.shinyAsk, SHINY_SLOW: worldTrade.shinySlow, SHINY_MIN: worldTrade.shinyMin
     });
+  }
+  return expected;
+}
+
+// Engine arrays belong to a different realm. Mood rows are nested arrays.
+function sameSetting(value, actual) {
+  return Array.isArray(value)
+    ? Array.isArray(actual) && actual.length === value.length && value.every((n, i) => sameSetting(n, actual[i]))
+    : actual === value;
+}
+
+export function validateTradeEngine(g, build) {
+  const { worldTrade } = tradeInfoFor(g.CONFIG?.VERSION, build);
+  if (worldTrade.tradeMarket && (marketData.version !== worldTrade.sourceVersion ||
+      marketData.build !== worldTrade.build || marketData.sha256 !== worldTrade.sha256)) {
+    throw new Error('交易市场：共享快照与交换规则来源不符。');
+  }
+  const expected = worldTrade.tradeMarket
+    ? { ON: true, ...marketBoardRules, ...marketData.rules }
+    : legacyTradeConfig(worldTrade);
+  if (worldTrade.playerFee) {
+    const fee = worldTrade.playerFee;
     const online = g.CONFIG.ONLINE_TRADE;
     if (online?.SHINY_FEE !== fee.shiny || !Array.isArray(online.FEE) ||
         online.FEE.length !== fee.byTier.length || fee.byTier.some((n, i) => n !== online.FEE[i])) {
@@ -250,10 +295,7 @@ export function validateTradeEngine(g, build) {
   }
   for (const [key, value] of Object.entries(expected)) {
     const actual = g.CONFIG.WORLD_TRADE?.[key];
-    const matches = Array.isArray(value)
-      ? Array.isArray(actual) && actual.length === value.length && value.every((n, i) => n === actual[i])
-      : actual === value;
-    if (!matches) throw new Error(`WORLD_TRADE.${key}：预期 ${value}，实际 ${actual}。`);
+    if (!sameSetting(value, actual)) throw new Error(`WORLD_TRADE.${key}：预期 ${value}，实际 ${actual}。`);
   }
   for (const key of Object.keys(g.CONFIG.WORLD_TRADE)) {
     if (!Object.hasOwn(expected, key)) throw new Error(`WORLD_TRADE.${key}：当前版本没有此配置。`);

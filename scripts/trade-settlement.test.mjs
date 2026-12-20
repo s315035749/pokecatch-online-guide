@@ -1,0 +1,383 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Script } from 'node:vm';
+import { createEngine } from '../../sim/core/engine.mjs';
+import { referenceFeatures, verifyReferenceBuild } from './reference-build.mjs';
+import { shinyBoardThresholds, shinyPlayerEstimate, shinySystemRate } from './reference-trade.mjs';
+
+const cacheDir = process.env.REFERENCE_TRADE_CACHE || fileURLToPath(new URL('../../cache/', import.meta.url));
+const inputs = await Promise.allSettled(['app.js', 'manifest.json'].map(p => readFile(join(cacheDir, p), 'utf8')));
+const errors = inputs.filter(x => x.status === 'rejected');
+if (errors.length) throw new AggregateError(errors.map(x => x.reason));
+const src = inputs[0].value;
+const ref = verifyReferenceBuild(src, JSON.parse(inputs[1].value));
+const minute = 60000;
+const start = Date.parse('2026-12-19T15:59:00Z');
+const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-10, `${x} ≠ ${y}`);
+
+// Extract only verified client functions. Use local state and a synthetic clock;
+// UI rendering, persistent storage, accounts and network calls are not needed.
+function part(start, end) {
+  const i = src.indexOf(start), j = src.indexOf(end, i + start.length);
+  assert.ok(i >= 0 && j > i, `原版交换函数已变更：${start} … ${end}`);
+  return src.slice(i, j);
+}
+
+if (referenceFeatures(ref).tradeMarket) {
+  const { g } = await createEngine({ autoUpdate: false, cacheDir });
+  const wt = g.WorldTrade;
+  const player = new Script(`
+    const ${part('r=t=>t?.shiny&&ya.WORLD_TRADE?.SHINY_SLOW', 'function Qe(t,n=Date.now())')};
+    ${part('function Qe(t,n=Date.now())', 'const ra=()=>Array.isArray(E.S.worldOuts)')}
+    ${part('const ra=()=>Array.isArray(E.S.worldOuts)', 'const q=(t="")=>`<i class="ot-wish-ic')}
+    const ${part('z=[5,20],Q=()=>', ',L=(t,n)=>t==null?')};
+    const ${part('F=t=>E.regionOfDex(t),i=()=>', ',ge=t=>E.S.seen[t]')};
+    const ${part('va=()=>!!E.S.link;let ka=null;', ',ee=t=>{const n=Math.max(0,Math.ceil')};
+    const ${part('Ha=t=>Math.round(E.tradeFee(t)/2)', ',Te=(t,n)=>')};
+    ${part('function N(t){const n=new Set([...E.S.mons', 'const be=()=>`pokecatch-trades-sp-')}
+    ${part('function Vt(t,n){const g=new Set(N(t))', 'let Ct=null;function Kt()')}
+    ${part('function Ps(t){H(t);const n=E.putInMon', 'function Tt(t)')}
+    ${part('const Js=t=>{t?.paid>0', ',Sn=t=>{t.fee>0')};
+    ${part('async function Fn(t=E.S.tradeOut)', 'let lo=!1;async function Un')}
+    ({ post:Ia, check:Ta, settle:Ka, withdraw:Fn, demand:pe, available:ve, full:Xe,
+       fee:Ha, wish:me, mystery:Vt, boardMystery:_e, roll:ie, sameSide:ta })`);
+  const day = new Script(`
+    ${part('const xe=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris"}).format(new Date);function $()', ',R=(W,P)=>{const D=W===666')};
+    ({ day:ue, tier:re, caps:$, shinyLeft:x, countShiny:te })`);
+
+  function fixture({ delay = wt.delayMin, speed = wt.speed, roll = .5, ms = start } = {}) {
+    const state = g.Game.reset();
+    const now = { ms }, events = [], returned = [], refunds = [], unspent = [];
+    class Clock extends Date {
+      constructor(...a) { super(...(a.length ? a : [now.ms])); }
+      static now() { return now.ms; }
+    }
+    const game = {
+      ...g.Game, S: state, save() {}, makeMon: (id, level, opt) => ({ id, level, ...opt }),
+      putInMon(mon, opt) { returned.push({ mon, opt }); },
+      withWallet(group, fn) { fn(); }, moneyIn(amount) { refunds.push(amount); },
+      unspend(amount, kind) { unspent.push([amount, kind]); }
+    };
+    const daily = day.runInNewContext({ l: () => game, Date: Clock }, { timeout: 1000 });
+    const trades = { ...wt, ...daily, delayMin: delay, speed, trainerFor: () => ({ name: 'test' }) };
+    const noop = () => {};
+    const env = {
+      E: game, a: { STORY: g.STORY, FORMS: g.FORMS, POKEDEX: g.POKEDEX, CONFIG: g.CONFIG,
+        App: { refresh: noop }, Sfx: { error: noop } }, ya: g.CONFIG, Sa: 0, Le: () => trades,
+      Ca: () => null, Date: Clock, Math: Object.assign(Object.create(Math), { random: () => roll }),
+      mo: key => events.push(key), e: key => key, G: String, X: noop, Ke: noop, Ce: noop, Tt: () => true,
+      ln: noop, So: noop, Gn: async () => true, Ms: () => false, $e: () => [], Kt: () => events.push('settle')
+    };
+    const api = player.runInNewContext(env, { timeout: 1000 });
+    function post(want = 4, shiny = true) {
+      const mon = { id: 1, uid: 101, level: 30, shiny, reg: 'kanto' };
+      const offer = { mon, want, slot: 2, reg: mon.reg, paid: api.fee(mon) };
+      (state.worldOuts ||= []).push(offer);
+      api.post(offer);
+      return offer;
+    }
+    return { ...api, ...daily, post, state, game, now, events, returned, refunds, unspent };
+  }
+
+  test('原版需求只看浮动前的基础分钟数；玩家报价不再按图鉴比例插值', () => {
+    const rules = g.CONFIG.WORLD_TRADE;
+    assert.equal(rules.SHINY_ASK, undefined);
+    assert.equal(rules.SHINY_MIN, 3);
+    assert.equal(rules.SHINY_LIFE, 180);
+    assert.throws(() => shinyPlayerEstimate({ shinyAsk: rules.SHINY_ASK }, {}), /构建/);
+    assert.throws(() => shinySystemRate({ shinyAccept: rules.SHINY_ACCEPT }, 1, 2), /构建/);
+    for (const [base, rank] of [[null, 0], [1, 3], [5, 3], [5.001, 2], [20, 2], [20.001, 1], [60, 1]]) {
+      const f = fixture({ delay: () => base });
+      const t = f.post();
+      assert.equal(t.dem, rank);
+      assert.equal(t.tx, [0, 20, 8, 3][rank]);
+      assert.equal(t.tf, [0, .07, .17, .8][rank]);
+      assert.equal(t.tp, [0, .012, .012, .12][rank]);
+      assert.equal(t.tt, [180, 180, 90, 30][rank]);
+      assert.equal(t.sure, rank === 3);
+      assert.equal(t.t0, base === null ? 0 : 3 * base);
+      assert.equal(t.expires - t.at, 180 * minute);
+      assert.equal(t.ask, undefined);
+    }
+  });
+
+  test('普通挂单只浮动一次；达到 60 分钟即无接单时间', () => {
+    for (const roll of [0, .5, .999]) {
+      const f = fixture({ delay: () => 60, roll });
+      const t = f.post(2, false);
+      assert.equal(t.expires, start + 60 * minute);
+      assert.equal(t.ready, roll === 0 ? start + 48 * minute : 0);
+      assert.equal(t.tx, undefined);
+      assert.equal(t.paid, 225000);
+    }
+  });
+
+  test('原版跨小时按每段起点计速；首次浮动，后续间隔固定，需求高 30 分钟保底', () => {
+    const seen = [];
+    const f = fixture({ delay: () => 5, roll: 0, speed: at => { seen.push(at); return wt.speed(at); } });
+    const t = f.post();
+    assert.equal(t.t0, 12);
+    assert.equal(wt.speed(start), 2.5);
+    t.tf = t.tp = 0;
+    f.check(t, t.expires);
+    assert.equal(seen[0], start);
+    assert.equal(seen[1], start + 4.8 * minute);
+    assert.equal(seen[2], seen[1] + 3 * minute / wt.speed(seen[1]));
+    assert.equal(t.ready, start + 30 * minute);
+    assert.equal(t.no, false);
+  });
+
+  test('原版第 175 分钟仍可判定，超过后只等到期；高需求首次超限也保底', () => {
+    for (const [base, speed, ready] of [[175 / 3, 1, 175], [59, 1, 0], [5, .4, 30]]) {
+      const f = fixture({ delay: () => base, speed: () => speed });
+      const t = f.post();
+      t.tp = t.tf = 1;
+      f.check(t, t.expires);
+      assert.equal(t.ready, ready ? start + ready * minute : 0);
+      assert.equal(t.no, !ready);
+    }
+  });
+
+  test('巴黎午夜前预留同档额度；跨日旧单不扣新额度，即使新额度已用完也能成交', async () => {
+    for (const iso of ['2026-12-19T22:59:00Z', '2026-06-19T21:59:00Z']) {
+      const f = fixture({ ms: Date.parse(iso) });
+      const t = f.post();
+      assert.equal(f.available(1), 0);
+      assert.equal(f.available(10), 2);
+      assert.equal(f.shinyLeft(1), 1);
+      f.now.ms += minute;
+      assert.notEqual(t.day, f.day().d);
+      assert.equal(f.available(1), 1);
+      f.countShiny(1);
+      f.now.ms = t.expires + minute;
+      await f.settle(t);
+      assert.deepEqual(f.events, ['world-done']);
+      assert.equal(f.day().ns[2], 1);
+      assert.equal(f.returned[0].mon.id, 4);
+      assert.equal(f.returned[0].opt.traded, true);
+      assert.deepEqual(f.refunds, []);
+    }
+  });
+
+  test('同日成交只扣一次；无需求、未命中、目标失效和超额退费，主动撤回不退费', async () => {
+    for (const [reason, event, refund, cost] of [
+      ['done', 'world-done', false, 1], ['none', 'world-back', true, 0], ['miss', 'world-back', true, 0],
+      ['invalid', 'world-none', true, 0], ['cap', 'world-cap', true, 0], ['withdraw', 'world-withdraw', false, 0]
+    ]) {
+      const f = fixture({ delay: () => reason === 'none' ? null : reason === 'miss' ? 60 : 4, speed: () => 1 });
+      const t = f.post();
+      assert.equal(t.paid, 1125000);
+      if (reason === 'cap') f.countShiny(1);
+      if (reason === 'invalid') t.want = -1;
+      const left = f.shinyLeft(1);
+      if (reason === 'withdraw') await f.withdraw(t);
+      else {
+        if (reason === 'miss' || reason === 'none') {
+          f.now.ms = t.expires - 1;
+          await f.settle(t);
+          assert.deepEqual(f.events, []);
+          assert.equal(f.available(1), 0);
+        }
+        f.now.ms = t.expires;
+        await f.settle(t);
+      }
+      assert.deepEqual(f.events, [event], reason);
+      assert.equal(f.available(1), left - cost);
+      assert.equal(f.returned[0].mon.id, cost ? 4 : 1);
+      if (!cost) assert.equal(f.returned[0].mon, t.mon);
+      assert.deepEqual(f.refunds, refund ? [1125000] : []);
+      assert.deepEqual(f.unspent, refund ? [[1125000, 'trade']] : []);
+    }
+  });
+
+  test('原版按颜色分别保留 5 个愿望，形态独立；系统神秘交换必须有普通登记', () => {
+    const f = fixture();
+    for (const shiny of [false, true]) {
+      for (const id of [1, 2, 3, 666, 66601]) assert.equal(f.wish(id, shiny), true);
+      assert.equal(f.wish(4, shiny), false);
+    }
+    assert.equal(f.state.tradeWish.length, 10);
+    assert.equal(f.wish(66601, true), true);
+    assert.equal(f.state.tradeWish.length, 9);
+    assert.ok(f.state.tradeWish.some(t => t.id === 666 && t.shiny));
+    f.state.dex[666] = { n: 1 };
+    assert.equal(f.game.normalCaught(66601), true);
+    delete f.state.dex[666];
+    f.state.dex[66601] = { n: 1 };
+    assert.equal(f.game.normalCaught(666), false);
+    assert.equal(f.game.questTrade(132, true), false);
+    assert.equal(f.game.shinyTradeOk(3), true);
+    const mon = { id: 1, level: 30, shiny: true };
+    const board = { tier: 2, id: 'test', reg: 'kanto' };
+    f.state.dex = {};
+    assert.equal(f.boardMystery(board, mon), null);
+    assert.ok(f.mystery(mon, 'test'));
+    f.state.dex[4] = { n: 1 };
+    assert.equal(f.boardMystery(board, mon).id, 4);
+    f.state.link = { from: 'kanto', to: 'johto', side: 'from' };
+    f.game.onSideWild = id => id === 1;
+    assert.equal(f.sameSide(1, 4), false);
+    assert.equal(f.boardMystery({ ...board, reg: 'johto' }, mon), null);
+  });
+
+  test('原版日限、三张挂单上限、旧单拒绝及退费', async () => {
+    const f = fixture();
+    assert.deepEqual([...f.caps()], [2, 2, 1]);
+    f.state.adv = {};
+    f.state.adv.badges = ['Maître Johto', 'Maître Sinnoh', 'Maître Kalos'];
+    assert.deepEqual([...f.caps()], [5, 2, 1]);
+    const t = f.post();
+    f.post(2, false);
+    assert.equal(f.full(), false);
+    f.post(2, false);
+    assert.equal(f.full(), true);
+    // A pre-market offer with an ask/roll can be rejected at ready, but is
+    // returned only at expiry. A freshly posted market offer has neither.
+    Object.assign(t, { ask: .1, roll: .99, ready: start + minute, tx: 0 });
+    f.now.ms = t.ready;
+    await f.settle(t);
+    assert.equal(t.no, true);
+    assert.deepEqual(f.events, []);
+    f.now.ms = t.expires;
+    await f.settle(t);
+    assert.deepEqual(f.events, ['world-back']);
+    assert.deepEqual(f.refunds, [1125000]);
+    assert.equal(f.shinyLeft(1), 1);
+  });
+
+  // The original generator is evaluated with controlled RNG draws. No hourly
+  // seed implementation is copied; mood comes from the isolated engine.
+  const generator = new Script(`
+    ${part('const Fe=(W,P)=>{const D=new Float64Array(W.length)', 'function ae(W){const P=s().SHINY_MOOD')}
+    ${part('function O(W,P,D,F,i){const Ae=l(),De=s()', 'function w(W,P,D){const{batches:F}')}
+    const pool=ve(['kanto'],()=>true,'all');
+    ({pool, data:Me(pool), make:O(time,pool,mine,()=>.5,out)})`);
+
+  function board({ first = 0, second = 0, registered = [1, 2, 3], mine = [4], wish = false, any = false } = {}) {
+    const out = [];
+    const game = { DEX: { 1: {}, 2: {}, 3: {}, 4: {}, 5: {} }, regionOfDex: () => 'kanto', tierIndex: () => 2,
+      shinyGot: id => registered.includes(id), normalCaught: () => true, shinyTradeOk: () => true };
+    const config = { ...g.CONFIG.WORLD_TRADE, BOARD_SHINY: 1 };
+    const api = generator.runInNewContext({
+      a: {}, l: () => game, s: () => config, V: id => id, X: id => id, ie: () => 1, zn: Date, pe: mine,
+      ae: m => wt.mood(m * minute), time: start / minute, mine, out, le: () => ({}), b: key => key,
+      ya: key => {
+        const draws = key.startsWith('sacc:') ? [first, second] : key.startsWith('any:') && any ? [0] : [];
+        return () => draws.shift() ?? .5;
+      }
+    }, { timeout: 1000 });
+    api.make(0, 5, wish ? { id: 5, shiny: true } : undefined);
+    return { ...api, offer: out[0] };
+  }
+
+  test('原版系统报价按本侧同档登记率计算，重复分支只在首次未命中后生效', () => {
+    const wtConfig = g.CONFIG.WORLD_TRADE;
+    assert.equal(wtConfig.BOARD_SHINY, .2);
+    const mood = wt.mood(start);
+    assert.equal(mood, 3);
+    const limits = shinyBoardThresholds({ registered: 3, total: 5, mood, eligibleDuplicates: 3 });
+    near(limits.primary, .18);
+    near(limits.duplicate, .24);
+    near(board().data.shinyAcc[2] * mood, limits.primary);
+    near(board({ registered: [] }).data.shinyAcc[2] * mood, .045);
+    assert.equal(board({ first: .17 }).offer.give_id, 5);
+    const dup = board({ first: .19, second: .23 }).offer;
+    assert.ok([1, 2, 3].includes(dup.give_id));
+    assert.equal(dup.want_id, 4);
+    // The missing-species sampler can exhaust all six retries on the same base.
+    assert.equal(board({ first: .19, second: .25 }).offer, undefined);
+    assert.equal(board({ first: .19, second: .23, wish: true }).offer.give_id, 5);
+    for (const opt of [{ formSwap: true }, { wish: true }, { eligibleDuplicates: 1 }]) {
+      assert.equal(shinyBoardThresholds({ registered: 3, total: 5, mood, eligibleDuplicates: 3, ...opt }).duplicate, 0);
+    }
+    const any = board({ any: true, mine: [1, 2] }).offer;
+    assert.equal(any.want_id, 0);
+    assert.equal(any.min, 2);
+    const normal = board({ mine: [1, 4] });
+    assert.equal(normal.offer.want_id, 4);
+    assert.equal(normal.pool.online(5), 14);
+    assert.equal(normal.pool.online(3), 5);
+    assert.equal(normal.pool.online(1), 10);
+    assert.equal(wtConfig.NORMAL_BAND, 1.8);
+    assert.equal(wtConfig.SHINY_BAND, 1.8);
+    assert.throws(() => shinyBoardThresholds({ registered: 2, total: 1, mood, eligibleDuplicates: 0 }), RangeError);
+  });
+
+  test('原版异色重复按家族容量处理；交易进化先于重复判定', () => {
+    for (const [id, kept] of [[1, 4], [3, 1], [25, 3]]) {
+      const state = g.Game.reset();
+      for (let i = 0; i <= kept; i++) {
+        const item = g.Game.putInMon({ id, shiny: true }, { traded: true, level: 30, reg: 'kanto' });
+        assert.equal(!!item.duplicate, i === kept);
+      }
+      assert.equal(state.mons.length, kept);
+    }
+    g.Game.reset();
+    const result = g.Game.putInMon({ id: 64, shiny: true }, { traded: true, level: 30, reg: 'kanto' });
+    assert.equal(result.mon.id, 65);
+    assert.equal(result.evolved.from, 64);
+  });
+
+  test('原版玩家热度、价值及需求样例：不同等级取相同档，个体值影响等待', () => {
+    const f = fixture();
+    assert.equal(g.WORLD_POP[1], 2.01);
+    near(wt.score(1), 2.087553138389535);
+    for (const [target, rank] of [[3, 0], [2, 1], [5, 2], [4, 3]]) {
+      for (const level of [1, 30, 100]) {
+        const mon = { id: 1, shiny: true, level };
+        assert.equal(wt.tier(target), wt.tier(1));
+        assert.equal(f.demand(mon, target), rank);
+      }
+    }
+    const wait = iv => wt.delayMin({ id: 1, level: 30, ivs: { hp: iv } }, 2);
+    assert.ok(wait(31) < wait(0));
+  });
+
+  test('原版判定按序号衰减，目标时刻仍用原值，超过目标后按四分之一计算', () => {
+    const f = fixture({ delay: () => 10, speed: () => 1 });
+    for (const [n, expected] of [[0, .17], [1, .17 * .82], [5, .17 * .82 ** 5], [14, .012]]) {
+      const t = f.post(5);
+      // Select an ID whose first n draws miss and whose next draw hits.
+      let found = false;
+      for (let k = 0; k < 20000; k++) {
+        t.id = 'world-' + (start + k);
+        const roll = i => f.roll(t.id + ':' + i);
+        if (roll(n) >= expected || Array.from({ length: n }, (_, i) => i).some(i => roll(i) < Math.max(.012, .17 * .82 ** i))) continue;
+        found = true;
+        break;
+      }
+      assert.ok(found);
+      const at = t.at + (30 + 8 * n) * minute;
+      t.tt = 30 + 8 * n;
+      f.check(t, at);
+      assert.equal(t.ready, at);
+      const late = { ...t, ready: 0, no: undefined, tt: t.tt - 1 };
+      f.check(late, at);
+      assert.equal(late.ready, f.roll(t.id + ':' + n) < expected * .25 ? at : 0);
+    }
+  });
+
+  test('共享行情模块与原版逐单对照：跨小时、浮动、保底及无需求', async () => {
+    const { getTradeMarket, getTradeOfferStages } = await import('../shared/trade-market.mjs');
+    for (const postedAtMs of [start - 3600000, start, start + 3600000, start + 7200000]) {
+      const market = getTradeMarket(postedAtMs);
+      assert.equal(market.acceptMultiplier, wt.mood(postedAtMs));
+      assert.equal(market.speedMultiplier, wt.speed(postedAtMs));
+      for (const jitterRoll of [0, .5, .99999]) {
+        const f = fixture({ ms: postedAtMs, roll: jitterRoll });
+        for (const wantId of [2, 3, 4, 5]) {
+          const t = f.post(wantId);
+          const plan = getTradeOfferStages({ giveId: 1, wantId, postedAtMs, jitterRoll, level: 30 });
+          assert.equal(plan.demand.rank, t.dem);
+          assert.equal(plan.expiresAtMs, t.expires);
+          const match = plan.stages.find(p => p.guaranteed || f.roll(t.id + ':' + p.index) < p.threshold);
+          f.check(t, t.expires);
+          assert.equal(t.ready, match?.atMs ?? 0);
+        }
+      }
+    }
+  });
+}

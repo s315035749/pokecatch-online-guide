@@ -4,10 +4,13 @@ import { createHash } from 'node:crypto';
 // 0.6.26 has two builds, and 0.6.247 predates both of them.
 const features245 = {
   separateNormalCapture: false, pusherSkyEvery: 100,
-  shinySystemOffers: false, shinyPlayerOffers: false
+  shinySystemOffers: false, shinyPlayerOffers: false, tradeMarket: false
 };
 const features247 = { ...features245, separateNormalCapture: true };
 const features26 = { ...features247, pusherSkyEvery: 50, shinySystemOffers: true };
+// Player listings predate the market. Only the non-market listings use SHINY_ASK.
+const features27 = { ...features26, shinyPlayerOffers: true };
+const features29 = { ...features27, tradeMarket: true };
 
 const references = [
   {
@@ -33,7 +36,12 @@ const references = [
   {
     version: '0.6.27', build: '725f2cd2bb',
     sha256: '2c1dc664ea5a03eb7875d83550df07f863f7fe07e615b18d72360868198d68d8',
-    features: { ...features26, shinyPlayerOffers: true }
+    features: features27
+  },
+  {
+    version: '0.6.29', build: '921f27e475',
+    sha256: '3e8639af06550ec5b03af6c80d4e9af0a927f6b4a508e0dd8b318085b6e6d713',
+    features: features29
   }
 ];
 

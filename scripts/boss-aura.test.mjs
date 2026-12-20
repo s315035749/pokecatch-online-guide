@@ -62,9 +62,10 @@ test('Official build: cross-check Adventure.rankAura, Game.rankOf, Game.teamMons
     if (failures.length) throw new AggregateError(failures.map(file => file.reason), 'Cannot read isolated engine');
     const [src, metadata] = files.map(file => file.value);
     const reference = verifyReferenceBuild(src, JSON.parse(metadata));
-    assert.ok([rules.build, 'b1a1792659'].includes(reference.build), 'Unexpected Boss Aura build: ' + reference.build);
-    assert.equal(referenceFeatures(reference).separateNormalCapture, true);
-    if (reference.build === rules.build) assert.equal(reference.version, rules.version);
+    const { separateNormalCapture } = referenceFeatures(reference);
+    if (reference.build === rules.build || reference.version === rules.version) {
+      assert.deepEqual([reference.version, reference.build], [rules.version, rules.build]);
+    }
     const { createEngine } = await import(pathToFileURL(resolve(root, 'sim/core/engine.mjs')).href);
     const { g, manifest } = await createEngine({ autoUpdate: false });
     const { Game: G, Adventure: A, CONFIG: c } = g;
@@ -73,16 +74,21 @@ test('Official build: cross-check Adventure.rankAura, Game.rankOf, Game.teamMons
     assert.ok(manifest.appUrl.endsWith('/app.' + reference.sha256.slice(0, 10) + '.js'));
     assert.deepEqual([c.VERSION, c.MAX_LEVEL, c.UNDERGROUND.RANK_MAX, c.UNDERGROUND.RANK_STAT, c.LEGEND_ZONE.AURA, c.ELITE.OVER],
       [reference.version, rules.levelCap, rules.maxRank, rules.rankStat, rules.exponent, rules.over]);
-    // The independent capture is not a new set of boss stats. Compare the
-    // official coefficients separately from the multipliers shown by the UI.
-    assert.equal(g.MegaRaid.nextStep(73821), 7);
-    assert.match(String(A.startZone), /([\w$]+)=([\w$]+)===7;if\(\1&&\(\2=1\).*?elite:\2,.*?\1\?\{mcap:!0\}/);
-    assert.match(src.toString(), /\.zone\?\.mcap\)\{const [\w$]+=[\w$]+\([\w$]+,!0,\{prob:[\w$]+\.ELITE\.CHROMA\.CATCH,ball:"ultra-ball"\}\)/);
+    // Verify the actual entry point: earlier builds award a throw at Elite I.
+    if (separateNormalCapture) {
+      assert.equal(g.MegaRaid.nextStep(73821), 7);
+      assert.match(String(A.startZone), /([\w$]+)=([\w$]+)===7;if\(\1&&\(\2=1\).*?elite:\2,.*?\1\?\{mcap:!0\}/);
+      assert.match(src.toString(), /\.zone\?\.mcap\)\{const [\w$]+=[\w$]+\([\w$]+,!0,\{prob:[\w$]+\.ELITE\.CHROMA\.CATCH,ball:"ultra-ball"\}\)/);
+    } else {
+      assert.equal(g.MegaRaid.nextStep(73821), 1);
+      assert.doesNotMatch(String(A.startZone), /\bmcap\b/);
+      assert.equal(g.LegendZones.eliteReward(1, 73821), 'capture');
+    }
     assert.equal(c.ELITE.CHROMA.CATCH, rules.normalCaptureChance);
     const kyogre = g.LegendZones.eliteKnobs(73821, 73821, 1, false);
     assert.deepEqual([kyogre.hp, kyogre.power], [4.5, .71]);
     const r5 = preset(6, 0);
-    for (const mode of ['catch', 'megaElite']) {
+    for (const mode of separateNormalCapture ? ['catch', 'megaElite'] : ['megaElite']) {
       const battle = evaluate(r5, mode, 1);
       assert.deepEqual([battle.hp * kyogre.hp, battle.damage * kyogre.power], [4.5, .71]);
     }
@@ -102,12 +108,12 @@ test('Official build: cross-check Adventure.rankAura, Game.rankOf, Game.teamMons
       state.mons = input.map((m, i) => ({ ...G.makeMon(i + 1, 100), ...m, uid: 'slot-' + i }));
       state.team = state.mons.map(m => m.uid);
       G.sandbox(state, () => {
-        const check = (mode, id, elite = 0) => {
-          const node = { type: 'static', id, zone: id, level: c.MAX_LEVEL, elite };
+        const check = (mode, id, elite = 0, chroma = 0) => {
+          const node = { type: 'static', id, zone: id, level: c.MAX_LEVEL, elite, chroma, shiny: !!chroma };
           Object.assign(A.state, { nodes: [node], node: 0, battle: null });
           assert.ok(A.step().some(e => e.type === 'battleStart'), mode);
           const { enemies, hpPower, power } = A.state.battle;
-          const base = elite ? g.LegendZones.eliteKnobs(id, id, elite, false) : g.LegendZones.knobs(id, id);
+          const base = elite ? g.LegendZones.eliteKnobs(id, id, elite, !!chroma) : g.LegendZones.knobs(id, id);
           const result = evaluate(input, mode, elite);
           assert.equal(enemies[0].aura ?? 1, result.aura, mode);
           assert.equal(hpPower, base.hp * result.hp, mode);
@@ -115,7 +121,9 @@ test('Official build: cross-check Adventure.rankAura, Game.rankOf, Game.teamMons
         };
         check('legend', 382);
         check('worldCapture', 493);
-        check('catch', 73821, 1);
+        if (separateNormalCapture) check('catch', 73821, 1);
+        check('shinyChallenge', 382, 5, 1);
+        check('shinyChallenge', 73821, 5, 2);
         for (const tier of c.ELITE.TIERS) {
           check('elite', 382, tier);
           check('megaElite', 73821, tier);
@@ -162,6 +170,7 @@ test('Official build: cross-check Adventure.rankAura, Game.rankOf, Game.teamMons
           G.S.adv = mode === 'leagueElite' ? { league: { tier } } : { zone: { elite: mode === 'catch' ? 1 : mode === 'shinyChallenge' ? 5 : tier } };
           const result = evaluate([mon], mode, tier).members[0];
           assert.equal(result.effectiveRank, G.fightRank(mon));
+          assert.equal(G.fightRank({ ...mon, foe: true }), G.rankOf(mon));
           assert.equal(result.stat, c.UNDERGROUND.RANK_STAT ** G.fightRank(mon));
         }
       }

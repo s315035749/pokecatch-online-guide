@@ -23,7 +23,8 @@ const expected = {
   c3fc96bd86: ['0.6.247', 7, legacyHash],
   '289ea66b06': ['0.6.26', 12, expandedHash],
   b1a1792659: ['0.6.26', 12, expandedHash],
-  '725f2cd2bb': ['0.6.27', 12, expandedHash]
+  '725f2cd2bb': ['0.6.27', 12, expandedHash],
+  '921f27e475': ['0.6.29', 12, expandedHash]
 };
 
 let fixture;

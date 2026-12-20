@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import farmingData from '../../data/farming-0.6.26.json';
+import farmingData from '../../data/farming-0.6.29.json';
 import { farmingTab, syncFarmingTabFromUrl } from '../utils/pageContext';
 import { useLocale } from '../utils/i18n';
 import { farmLabelColumn, farmingAxis, placeFarmLabels } from '../utils/farmingScatter';
@@ -52,6 +52,19 @@ const mode = ref<Mode>('standard');
 const view = ref<View>('both');
 const region = ref('');
 const pre = ref(false);
+const scope = ref<'pre'|'local'|'end'|'low100'>('pre');
+const ranking = computed(() => farmingData.regional.filter(r => r.phase === scope.value && r.mode === mode.value && (!region.value || r.region === region.value)));
+const offlineExamples = computed(() => farmingData.offlineExamples.filter(x => !region.value || region.value===x.region));
+function leagueOpportunity(key:string, best:number) {
+  if (scope.value !== 'pre' || mode.value === 'fast') return '';
+  const r=farmingData.preLeagues.find(x=>x.region===key);
+  if (!r || !r.available.includes(mode.value)) return '';
+  const m=r[mode.value];
+  const gap=Math.max(0, best-m.direct.mean);
+  return tf('联盟：到账 {cash}/h，单只经验 {xp}/h。','League: {cash} wallet gold/h, {xp} XP per trainee/h.', {cash:compact(m.direct.mean),xp:compact(m.xp.mean)}) + (gap>0 ? tf(' 比本区最高到账少 {gap}/h。',' {gap}/h below the best wallet rate.',{gap:compact(gap)}) : '');
+}
+const firstPay = computed(() => farmingData.firstPay.filter(r => !region.value || r.region === region.value));
+const spot = (v:{label:string[],daytime:string,league:boolean}) => loc(v.label) + (v.league ? '' : ' · ' + (v.daytime === 'night' ? t('夜','Night') : t('昼','Day')));
 const rank = ref('');
 // Batch training is the default. Selecting per-trainee XP can change the best team.
 const alt = ref(activeTab.value==='exp');
@@ -65,7 +78,7 @@ const drops = computed(() => berry.value || ghosts.value);
 const loc = (names: string[]) => names[isEn.value ? 1 : 0];
 const area = (k: string) => loc(regions[k as keyof typeof regions]);
 const mon = (id: number) => id === 64602 ? t('焰白酋雷姆','White Kyurem') : pokeName(id);
-const tier = (r: Route) => r.tier === 'full' ? t('Rank 5 满口味','Rank 5, max taste') : 'Rank 0';
+const tier = (r: Pick<Route,'tier'>) => r.tier === 'full' ? t('Rank 5 满口味','Rank 5, max taste') : 'Rank 0';
 const num = (v: number, digits = 0) => v.toLocaleString(isEn.value ? 'en-US' : 'zh-CN', {maximumFractionDigits:digits});
 const compact = (v: number, digits = 1) => {
   if (v >= 10000 && !isEn.value) return num(v / 10000, digits) + '万';
@@ -110,11 +123,18 @@ const x = (r:Route) => xMetric(r).mean;
 const y = (r:Route) => yMetric(r).mean;
 const byMoney = computed(() => view.value==='money' || (gold.value && view.value==='both'));
 const value = (r:Route) => byMoney.value ? x(r) : y(r);
-const routes = computed(() => farmingData.routes.filter(r => {
+const routes = computed(() => {
+  const pool:Route[] = [...farmingData.routes];
+  if(exp.value && pre.value && mode.value!=='fast') {
+    // Expose a measured mode only. No extrapolation of truncated first clears.
+    for(const row of farmingData.preLeagues) if(row.available.includes(mode.value)) pool.push(row as unknown as Route);
+  }
+  return pool.filter(r => {
   if (exp.value) return r.kind==='exp' && r.preClear===pre.value;
   if (berry.value) return r.kind==='gold' && r[mode.value].odds>0 && r[mode.value].towns>0;
   return r.kind===activeTab.value;
-}));
+  });
+});
 const choices = computed(() => Object.keys(regions).filter(k => routes.value.some(r=>r.region===k)));
 const matches = computed(() => routes.value.filter(r => (!region.value || region.value===r.region) && (!rank.value || r.tier===rank.value)));
 const first = computed(() => farmingData.first.filter(r => (!region.value || region.value===r.region) && (!rank.value || r.tier===rank.value)));
@@ -199,7 +219,7 @@ const stats = computed(() => selected.value?.[mode.value]);
 watch(activeTab,tab=>{reset();alt.value=tab==='exp';view.value='both';});
 watch([pre,region,rank],()=>{picked.value='';mapChoice.value=0;});
 watch(pre, v=>{if(v && rank.value==='full')rank.value='';});
-function reset(){rank.value='';region.value='';pre.value=false;picked.value='';mapChoice.value=0;}
+function reset(){scope.value='pre';rank.value='';region.value='';pre.value=false;picked.value='';mapChoice.value=0;}
 const chart = ref<HTMLElement>();
 const width = ref(780);
 const small = computed(()=>width.value<510);
@@ -339,7 +359,7 @@ const displayAmount=(r:Route)=>compact(value(r),2);
 const displayLeader=computed(()=>sorted.value[0]);
 const preOdds=computed(()=>farmingData.routes.find(r=>r.preClear && r.region==='kanto' && r[mode.value].odds>0)?.[mode.value].odds);
 const endOdds=computed(()=>farmingData.routes.find(r=>!r.preClear && r.region==='kanto' && r[mode.value].odds>0)?.[mode.value].odds);
-const modeLabel = computed(()=>mode.value==='offline'?t('离线','Offline'):`${t('在线','Online')} · ${rules.stepMs[mode.value]} ms`);
+const modeLabel = computed(()=>mode.value==='offline'?t('离线','Offline'):mode.value==='fast'?t('快速模拟 · 650 ms','Fast model · 650 ms'):t('在线模拟 · 1120 ms','Online model · 1120 ms'));
 const labelFor = (r:Route) => [name(r),view.value==='resource'?'':`${money.value} ${num(x(r))}`,view.value==='money'?'':`${resource.value} ${num(y(r),drops.value?2:0)}`].filter(Boolean).join(' · ');
 const extent = (v: Range) => `${num(v.min,2)}–${num(v.max,2)}`;
 const clockLabel=(n:number)=>`${String(n).padStart(2,'0')}:00`;
@@ -353,8 +373,8 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
         <button v-for="v in views" :key="v.id" type="button" :aria-pressed="view===v.id" @click="chooseView(v.id)">{{ v.label }}</button>
       </div>
       <select v-model="mode" :aria-label="t('结算方式','Mode')">
-        <option value="standard">{{ t('在线','Online') }} · {{ rules.stepMs.standard }} ms</option>
-        <option value="fast">{{ t('在线','Online') }} · {{ rules.stepMs.fast }} ms</option>
+        <option value="standard">{{ t('在线模拟 · 1120 ms','Online model · 1120 ms') }}</option>
+        <option value="fast">{{ t('快速模拟 · 650 ms','Fast model · 650 ms') }}</option>
         <option value="offline">{{ t('离线','Offline') }}</option>
       </select>
       <details class="more-filters">
@@ -373,6 +393,32 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
         </div>
       </details>
     </div>
+    <p v-if="mode==='fast'" class="condition">{{ t('650 ms 仅用于模拟，游戏内没有这个固定档位。','650 ms is a model assumption, not a selectable game speed.') }}</p>
+    <p v-if="gold" class="condition">{{ t('全区通关后按稳定收益排名。联盟训练家首胜 1.8 倍，重打 0.5 倍。道具需自行出售。','Endgame ranks use repeat income. League trainers pay 1.8× once, then 0.5×. Sell items to realize their value.') }}</p>
+    <p v-if="exp && pre && mode==='offline'" class="condition">{{ t('未通关时，关闭循环可在当前联盟章节带练；败退仍可能回到首章。勾选联盟循环可能直接回首章。','Before clearing, disable looping to train in the current League chapter. Defeats or League looping can send you back to the first chapter.') }}</p>
+    <p v-if="exp && pre && mode!=='fast'" class="condition">{{ t('未通关联盟按已领过首次奖励的存档测算，只列整小时未首通的样本。','League results use full hours with first rewards already collected.') }}</p>
+    <details v-if="(gold || exp) && mode!=='fast'" class="pc-details region-pay">
+      <summary>{{ t('分地区对比：稳定金币与带练经验','Regional comparison: repeat gold and training XP') }}</summary>
+      <label>{{ t('比较进度','Compare progress') }}
+        <select v-model="scope">
+          <option value="pre">{{ t('本区未通关 · R0','Before local clear · R0') }}</option>
+          <option value="local">{{ t('本区已通关 · R0','After local clear · R0') }}</option>
+          <option value="low100">{{ t('全区通关 · R0','All cleared · R0') }}</option>
+          <option value="end">{{ t('全区通关 · R5 六人队','All cleared · full team R5') }}</option>
+        </select>
+      </label>
+      <p>{{ scope==='end' ? t('满级六人队没有带练位。','The max-level team has no trainee slots.') : t('本表独立比较各区固定三带三队伍。前两档主力从 Lv.83 起，全区通关档从 Lv.100 起。','This table compares fixed regional teams of three carries and three trainees. Carries start at Lv.83 locally or Lv.100 after all clears.') }}</p>
+      <div class="regional-grid" v-for="row in ranking" :key="row.region">
+        <strong>{{ area(row.region) }}</strong>
+        <span v-for="v in row.winners" :key="v.metric">
+          <small>{{ v.metric==='direct' ? t('到账 /h','Wallet /h') : v.metric==='total' ? t('含道具 /h','With items /h') : t('全队经验 /h','Team XP /h') }}</small>
+          {{ spot(v) }} · <b>{{ compact(v.value) }}</b> <small>{{ v.n }} h</small>
+        </span>
+        <small v-if="scope==='pre'">{{ leagueOpportunity(row.region, row.winners.find(v=>v.metric==='direct')?.value ?? 0) }}</small>
+        <small>{{ row.ids.map(mon).join(t('、',', ')) }} · {{ t('各项分别取实测最高值','Best measured route per metric') }}</small>
+      </div>
+      <p>{{ t('按本表固定队伍和进度比较，不跟随图表培养筛选。在线按每步 1120 ms，离线用游戏原版结算。从联盟首章开始，仅勾联盟循环。仅计完整一小时，首通样本不参与排名。','These comparisons use fixed teams and progress, independent of chart investment filters. Online: 1120 ms per step. Offline: original settlement. League runs start in chapter one with only League looping. Only full hours without first clears qualify.') }}</p>
+    </details>
     <p v-if="berry" class="condition">{{ t('集齐本区 8 枚徽章后，刷城镇事件。','Farm town events after the eighth regional badge.') }}</p>
     <p v-if="ghosts" class="condition">{{ tf('先收服指定的 {n} 种幽灵，再打神奥野生幽灵。','Catch the {n} required Ghost types, then defeat wild Ghosts in Sinnoh.',{n:soul.caught.length}) }}</p>
     <div ref="chart" class="chart">
@@ -487,6 +533,7 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
           <p v-if="berry">{{ tf('每小时 {n} 次城镇事件，单次掉率约 {p}%。','{n} town events per hour, {p}% chance each.',{n:num(stats.towns,1),p:num(stats.odds*100,2)}) }}</p>
         <details class="pc-details">
           <summary>{{ t('样本范围与战斗记录','Sample range and battles') }}</summary>
+          <p v-if="(exp || gold) && stats.lossPct != null">{{ tf('战斗占用约 {min} 分钟/小时，已结束战斗的败退率为 {pct}%。','Active battle steps: about {min} min/h. Defeat rate across finished battles: {pct}%.',{min:num(stats.battleMs/60000,1),pct:num(stats.lossPct,2)}) }}</p>
           <p>{{ modeLabel }} · {{ tf('{n} 组，每组 1 小时。','{n} one-hour samples.',{n:stats.n}) }} {{ t('区间为最低值至最高值。','Ranges show observed minima and maxima.') }}</p>
           <p v-if="view!=='money'">{{ resource }}：{{ extent(yMetric(selected)) }}</p>
           <p v-if="view!=='resource'">{{ money }}：{{ extent(xMetric(selected)) }}</p>
@@ -500,10 +547,26 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
       <p>{{ tf('集齐 {n} 颗后，夜间（{time}）到灵魂之塔遇见 Lv.{lv} 花岩怪。满额或已领到花岩怪后停止掉落。','With {n} souls, visit Hallowed Tower at night ({time}) for Lv.{lv} Spiritomb. Drops stop at the cap or after claiming Spiritomb.',{n:soul.need,time:night,lv:soul.level}) }}</p>
       <div class="lineup"><PokemonSlot v-for="id in soul.caught" :key="id" :id="id" :name="mon(id)" variant="avatar" size="sm" /></div>
     </details>
+    <details v-if="gold || exp" class="pc-details">
+      <summary>{{ t('联盟首胜奖励与重复挂机','First wins and repeat League rewards') }}</summary>
+      <p>{{ t('每章按训练家位置记录首胜。未通关时首胜 1.8 倍，此后 0.5 倍；通关后也为 0.5 倍。首领按独立记录结算：基础奖励先乘 1.25，首次全额，未通关重打取 50%，通关后重打取 10%。','First wins are tracked per trainer slot in each chapter. Before clearing, trainers pay 1.8× once, then 0.5×. After clearing they pay 0.5×. Bosses have separate records: base × 1.25, then 100% on first win, 50% on pre-clear repeats, 10% after clearing.') }}</p>
+      <p>{{ t('下列为各区联盟首章四位训练家合计，不含首领、增益或跨区折扣。只把首次多出的部分加到开荒预算一次。','Totals below cover the four trainers in the first League chapter, excluding bosses, buffs and regional discounts. Add only the extra amount once to a progression budget.') }}</p>
+      <p v-if="firstPay.length && firstPay.every(x=>x.first===firstPay[0].first && x.repeat===firstPay[0].repeat)">{{ tf('每区首章：首次 {first}，重复 {repeat}，一次性多得 {extra}。','First chapter in each region: {first} on first wins, {repeat} on repeats, {extra} extra once.',{first:num(firstPay[0].first),repeat:num(firstPay[0].repeat),extra:num(firstPay[0].first-firstPay[0].repeat)}) }}</p>
+      <template v-else>
+      <p v-for="row in firstPay" :key="row.region">{{ area(row.region) }} · {{ t('首次','First') }} {{ num(row.first) }} · {{ t('重复','Repeat') }} {{ num(row.repeat) }} · {{ t('一次性差额','One-time extra') }} +{{ num(row.first-row.repeat) }}</p>
+      </template>
+      <p>{{ t('离线不会主动挑战首领。未通关且未开循环时，遇到首领会回当前章节；只勾联盟时，循环目标可能是联盟首章。另选普通章节会参与轮换。已通关则依次推进联盟各章。','Offline play skips boss challenges. Before clearing, meeting a boss without looping restarts the current chapter. League-only looping may target its first chapter. Adding a normal chapter enables rotation. After clearing, the League advances chapter by chapter.') }}</p>
+    </details>
+    <details v-if="exp && mode==='offline' && offlineExamples.length" class="pc-details">
+      <summary>{{ t('从联盟中途离线，带练速度会变吗？','Does starting midway through a League change offline XP?') }}</summary>
+      <p v-if="offlineExamples.length">{{ t('关都和合众未通关时，Lv.83 地区队伍三带三，从联盟首章开始、只勾联盟循环，两版离线单只经验相同。','Before clearing Kanto or Unova, the regional Lv.83 team with three carries earned the same offline XP per trainee in both versions from the first League chapter with only the League selected.') }}</p>
+      <p>{{ t('以下为本区未通关、关闭循环、Lv.83 满口味焰白酋雷姆一带五的独立对照。每版各 10 个一小时样本，败退按实际路径结算。','Before a local clear, looping off, Lv.83 max-taste White Kyurem with five trainees. Ten one-hour runs per version, including resets from defeats.') }}</p>
+      <p v-for="row in offlineExamples" :key="row.region">{{ area(row.region) }} · {{ tf('第 {n} 章起步','Start in chapter {n}',{n:row.chapter}) }} · {{ t('单只经验 /h','XP each /h') }} {{ compact(row.before,2) }} → {{ compact(row.after,2) }} ({{ num(row.change,2) }}%)</p>
+    </details>
     <details v-if="exp && pre" class="pc-details">
       <summary>{{ t('首次挑战联盟：15 分钟内通关率','First League attempt: clear rate within 15 minutes') }}</summary>
-      <p>{{ t('在线每步 1,120 毫秒。首通只算一次，不计入挂机时薪。经验为成功样本单只平均值。','Online at 1,120 ms per step. First clears are one-time results, excluded from hourly rankings. XP is per trainee on successful attempts.') }}</p>
-      <p v-for="r in first" :key="r.id">{{ area(r.region) }} · {{ tier(r) }} · Lv.{{ r.level }} · {{ r.ids.map(mon).join(t('、',', ')) }}：{{ r.runs ? num(100*r.success/r.runs,2)+'%' : '—' }}<template v-if="r.ms != null && r.xp != null"> · {{ num(r.ms/60000,1) }} min · {{ num(r.xp) }} XP</template></p>
+      <p>{{ t('在线每步 1,120 毫秒，每组最多 15 分钟。耗时、到账金币和单只经验取首通成功样本的平均值。到账金币含首胜奖励，不计入挂机时薪。','Online at 1,120 ms per step, up to 15 minutes per run. Time, wallet gold and XP per trainee are averages of successful first clears. Gold includes one-time rewards and is excluded from hourly rankings.') }}</p>
+      <p v-for="r in first" :key="r.id">{{ area(r.region) }} · {{ tier(r) }} · Lv.{{ r.level }} · {{ r.ids.map(mon).join(t('、',', ')) }}：{{ r.runs ? num(100*r.success/r.runs,2)+'%' : '—' }}<template v-if="r.ms != null && r.xp != null"> · {{ num(r.ms/60000,1) }} min<template v-if="r.gold != null"> · {{ tf('到账 {gold} 金币','{gold} wallet gold',{gold:num(r.gold)}) }}</template> · {{ num(r.xp) }} XP</template></p>
     </details>
     <details v-if="activeTab === 'belue'" class="pc-details">
       <summary>{{ t('靛莓果的用途和其他来源','Using Belue Berries and other sources') }}</summary>
@@ -646,6 +709,12 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
 .lineup span { gap:4px; }
 .farm-wrap .measures { display:flex; flex-wrap:wrap; gap:8px 32px; margin:8px 0; }
 .farm-wrap :is(dt,dd) { margin:0; padding:0; }
+.region-pay select { max-width:100%; padding:4px 8px; color:inherit; background:var(--paper); border:1px solid var(--vp-c-divider); border-radius:6px; }
+.regional-grid { display:grid; grid-template-columns:5em repeat(3,minmax(0,1fr)); gap:6px 14px; padding:10px 0; border-bottom:1px solid var(--vp-c-divider); font-size:13px; }
+.regional-grid small { display:block; color:var(--vp-c-text-2); }
+.regional-grid > small { grid-column:2/-1; }
+.regional-grid b { white-space:nowrap; }
+@media(max-width:760px){ .regional-grid { grid-template-columns:1fr; } .regional-grid > small { grid-column:1; } .regional-grid span small { display:inline-block; min-width:7em; } }
 .farm-wrap dd { font-size:18px; font-weight:650; }
 .farm-wrap .measures div:first-child dd { color:var(--mark); }
 .farm-wrap .pc-details { padding-block:3px; margin:6px 0; }

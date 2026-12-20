@@ -15,10 +15,20 @@ const engine = await createEngine({ autoUpdate: false });
 const { g } = engine;
 const reference = verifyReferenceBuild(readFileSync(new URL('../../cache/app.js', import.meta.url)), engine.manifest);
 const { build, version } = reference;
-const { separateNormalCapture, pusherSkyEvery, shinySystemOffers } = referenceFeatures(reference);
+const { separateNormalCapture, pusherSkyEvery, tradeMarket, shinySystemOffers } = referenceFeatures(reference);
 assert.equal(version, g.CONFIG.VERSION);
-const modern = version === '0.6.26' || version === '0.6.27';
+// Both 0.6.26 builds introduced the extended pity tables. Keep the expected
+// generation independent of the generated guide and the trade mechanics.
+const modern = !['293b5bb7e4', 'c3fc96bd86'].includes(build);
 const hasPixiePlate = version !== '0.6.245';
+
+if (tradeMarket) test('共享市场候选与本次生成的图鉴、原版评分和形态一致', async () => {
+  const { buildTradeMarket } = await import('./build-trade-market.mjs');
+  const market = JSON.parse(readFileSync(new URL('../shared/trade-market-data.json', import.meta.url), 'utf8'));
+  assert.deepEqual(buildTradeMarket(g), market);
+  assert.equal(market.species.length, 769);
+  for (const [id, , , baseId] of market.species) assert.ok(dex.has(id) && dex.has(baseId), String(id));
+});
 g.Game.load();
 
 test('stone sources agree with both the dex and Mega.DROPS, independently of base encounters', () => {

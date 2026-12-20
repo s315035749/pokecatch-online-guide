@@ -4,6 +4,7 @@ import { useLocale } from '../utils/i18n';
 import DailyShinyRaidBanner from './DailyShinyRaidBanner.vue';
 import FriendSafariBanner from './FriendSafariBanner.vue';
 import LegendaryRaidBanner from './LegendaryRaidBanner.vue';
+import TradeMarketBanner from './TradeMarketBanner.vue';
 import ChapterRaidSchedule from './ChapterRaidSchedule.vue';
 import SiteFooterLine from './SiteFooterLine.vue';
 
@@ -11,6 +12,7 @@ const { t, localePath } = useLocale();
 const signs = {
   '--daily-sign': `url(${withBase('/home/shiny.png')})`,
   '--safari-sign': `url(${withBase('/home/safari.png')})`,
+  '--market-sign': `url(${withBase('/home/market.svg')})`,
   '--chapter-sign': `url(${withBase('/home/summit.png')})`
 };
 </script>
@@ -29,6 +31,7 @@ const signs = {
     </DailyShinyRaidBanner>
     <FriendSafariBanner />
     <LegendaryRaidBanner />
+    <TradeMarketBanner />
     <ChapterRaidSchedule />
     <SiteFooterLine />
   </div>
@@ -66,6 +69,11 @@ const signs = {
   --sign: var(--chapter-sign);
   --paint: #155782;
   --edge: #73d9ff;
+}
+.home-shell :deep(#trade-market-title) {
+  --sign: var(--market-sign);
+  --paint: #90441b;
+  --edge: #ffc461;
 }
 .home-shell :deep(#chapter-raid-title) {
   --sign: var(--chapter-sign);

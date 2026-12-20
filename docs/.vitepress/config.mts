@@ -99,6 +99,7 @@ export default defineConfig({
               { text: '甜甜蜜树', link: '/reference/honey-tree' },
               { text: '超级进化', link: '/reference/mega' },
               { text: '首领光环', link: '/reference/boss-aura' },
+              { text: '交易市场', link: '/reference/trade-market' },
               { text: '游戏城', link: '/reference/casino' },
               { text: '解密方法', link: '/reference/secrets' }
             ]
@@ -173,6 +174,7 @@ export default defineConfig({
               { text: 'Honey Tree', link: '/en/reference/honey-tree' },
               { text: 'Mega Evolution', link: '/en/reference/mega' },
               { text: 'Boss Aura', link: '/en/reference/boss-aura' },
+              { text: 'Trade Market', link: '/en/reference/trade-market' },
               { text: 'Game Corner', link: '/en/reference/casino' },
               { text: 'Secrets & Puzzles', link: '/en/reference/secrets' }
             ]

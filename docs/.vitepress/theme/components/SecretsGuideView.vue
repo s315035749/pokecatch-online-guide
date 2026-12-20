@@ -4,7 +4,7 @@ import { useRoute, withBase } from 'vitepress';
 import pokemonIndex from '../../data/pokemon-index.json';
 import megaGuide from '../../data/mega-guide.json';
 import {
-  deoxysForms, deoxysSteps, genesectDrives, genesectSteps, patternRegions, patternWeights,
+  deoxysForms, deoxysSteps, genesectDrives, genesectSteps, hasGuideFixes, patternRegions, patternWeights,
   questTrades, questTradeSteps, raidOnly, specialNotes, tradeHistory, tradeHistorySteps, tradeInfoFor,
   patternWishStep, shinyPlayerEstimate, wantedPatterns, worldTradePatterns, zoneChangeDays
 } from '../../../../scripts/reference-special.mjs';
@@ -67,8 +67,9 @@ const BRAILLE_MAP: { ch: string; br: string }[] = [
 
 type Pair = { zh: string; en: string };
 const { worldTrade, tradeSteps, systemOfferSteps, playerOfferSteps } = tradeInfoFor(megaGuide.gameVersion, megaGuide.build);
-const kalosDexUpdate = ['0.6.26', '0.6.27'].includes(megaGuide.gameVersion);
-const hasGuideFixes = megaGuide.gameVersion === '0.6.27';
+const guideFixes = hasGuideFixes(megaGuide);
+const kalosDexUpdate = megaGuide.gameVersion === '0.6.26' || guideFixes;
+const useMarket = worldTrade.tradeMarket === true;
 const percent = (rate: number) => Number((rate * 100).toFixed(2));
 
 // The board and the player's listing use different pools. Keep the original
@@ -252,7 +253,7 @@ function megaSteps(): Pair[] {
       en: `Start with a separate capture battle using Elite ${tiers[capture.battleTier]} battle stats. Each win gives ${capture.ballsPerWin} throw with a ${percent(capture.rate)}% chance to catch the normal form. Retry the capture battle after a miss. There is no guaranteed catch. Only a successful catch unlocks Elite ${tiers[capture.unlocksTier]}. No Mega Stone is awarded.` },
       { zh: '精英 I、II、IV 各给 1 枚主属性至尊宝石，III 给头像框。V 给副属性至尊宝石并解锁独立的异色捕获战。旧档已领精英 I 捕获奖励的首领保留原进度。',
         en: 'Elite I, II and IV each award a primary-type Supreme Gem. III awards a profile frame. V awards a secondary-type Supreme Gem and unlocks a separate Shiny capture battle. Older saves keep progress for bosses with a claimed Elite I catch reward.' },
-      ...(hasGuideFixes ? [{
+      ...(guideFixes ? [{
         zh: '0.6.27 起，首次通关精英 III 即可获得头像框，无需在活动当天打开头像框页。奖励顺序和战斗参数不变。',
         en: 'Since 0.6.27, your first Elite III clear grants the profile frame even if you never open the frame page that day. Reward order and battle stats are unchanged.'
       }] : [])
@@ -563,13 +564,19 @@ const SECRETS: SecretItem[] = [
   {
     id: 'world-trade',
     category: 'mechanics',
-    title: playerRates ? '世界训练家交换：系统报价、异色挂单和神秘异色' : '世界训练家交换：报价、神秘异色和每日限额',
-    titleEn: playerRates ? 'World Trainer trades: board offers, Shiny listings and Mystery Shinies' : 'World Trainer trades: offers, Mystery Shinies and daily limits',
     region: '全地区', regionEn: 'All regions',
     location: '世界交换板', locationEn: 'World Trade board',
     prereq: '报价可见不代表可以成交，仍须满足物种、地区和任务条件。',
     prereqEn: 'Visible offers still require species, region and quest eligibility.',
     statusTag: versionTag(worldTrade.sourceVersion),
+    ...(useMarket ? {
+      title: '交易市场：普通交换、异色交换和愿望单',
+      titleEn: 'Trade Market: regular trades, Shiny trades and wishes',
+      link: '/reference/trade-market', linkLabel: '查看行情和交换需求', linkLabelEn: 'Check market conditions and trade demand'
+    } : {
+      title: playerRates ? '世界训练家交换：系统报价、异色挂单和神秘异色' : '世界训练家交换：报价、神秘异色和每日限额',
+      titleEn: playerRates ? 'World Trainer trades: board offers, Shiny listings and Mystery Shinies' : 'World Trainer trades: offers, Mystery Shinies and daily limits'
+    }),
     ...localizedSteps(offerSteps),
     pokemonIds: []
   },
@@ -724,7 +731,7 @@ const SECRETS: SecretItem[] = [
       'Spiky-eared Pichu cannot evolve and cannot lay eggs at Day Care.',
       'v0.6.21 rules: limited to 1 per save (CONFIG.PENSION.ONE_ONLY) and untradeable online (in CONFIG.ONLINE_TRADE.QUEST); any duplicate Spiky-eared Pichu egg hatched while already owned converts directly into family XP.'
     ],
-    ...(hasGuideFixes ? {
+    ...(guideFixes ? {
       noteId: 'day-care-prices',
       note: '培育屋第 1 个寄存栏免费，第 2 至 4 个依次为 5 万、50 万、250 万金币。0.6.27 只修正了帮助说明，实际价格未变。',
       noteEn: 'The first Day Care slot is free. Slots 2–4 cost 50,000, 500,000 and 2,500,000 ₽ respectively. Version 0.6.27 corrected the help text only. Prices are unchanged.'
@@ -1200,7 +1207,8 @@ const visibleGroups = computed(() => {
           item.locationEn,
           ...item.pokemonIds.map(id => `#${id}`),
           ...(item.id === 'col-arceus' ? plateForms.flatMap(p => [`#${p.id}`, p.nameZh, p.nameEn]) : []),
-          ...(item.id === 'world-trade' ? offerGroups.flatMap(({ title }) => title ? [title.zh, title.en] : []) : []),
+          ...(item.id === 'world-trade' ? [item.linkLabel || '', item.linkLabelEn || '',
+            ...offerGroups.flatMap(({ title }) => title ? [title.zh, title.en] : [])] : []),
           item.cipherType || '',
           item.cipherTypeEn || '',
           item.cipherText || '',
@@ -1365,7 +1373,7 @@ function clearSearch() {
               </li>
             </ol>
           </template>
-          <details v-if="item.id === 'world-trade' && item.shown" class="note">
+          <details v-if="item.id === 'world-trade' && !useMarket && item.shown" class="note">
             <summary>{{ t('查看交换规则来源和历史版本', 'View trade sources and history') }}</summary>
             <p>{{ worldTrade.sourceVersion }} · {{ worldTrade.build }} · SHA-256: {{ worldTrade.sha256 }}</p>
             <strong>{{ t('历史版本', 'Previous versions') }}</strong>
@@ -1380,6 +1388,7 @@ function clearSearch() {
         </div>
         <div class="step-actions" role="group" :aria-labelledby="item.id">
           <button
+            v-if="item.steps.length"
             type="button"
             class="reveal"
             :aria-controls="`${item.id}-steps`"
