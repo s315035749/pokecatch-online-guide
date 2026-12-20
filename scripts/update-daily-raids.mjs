@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { getDailyBosses, parisDay } from './daily-raid-calendar.mjs';
@@ -114,6 +115,7 @@ async function main() {
     options: {
       ...Object.fromEntries(stringOptions.map((key) => [key, { type: 'string' }])),
       auto: { type: 'boolean' },
+      'load-archive': { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       check: { type: 'boolean' }
     }
@@ -125,7 +127,7 @@ async function main() {
   const list = input('ids');
   const byRegion = regions.map(input);
   const date = input('date');
-  if ([values.auto, json, file, list, byRegion.some(Boolean)].filter(Boolean).length !== 1) {
+  if ([values.auto, values['load-archive'], json, file, list, byRegion.some(Boolean)].filter(Boolean).length !== 1) {
     throw new Error('Choose one input: --auto, --json / RAID_JSON, --file, --ids / RAID_IDS, or all six region options.');
   }
   if ((values.auto || json || file) && date) {
@@ -136,6 +138,20 @@ async function main() {
   const names = buildNameIndex(pokedex);
   const current = parseJson(readFileSync(archivePath, 'utf8'), 'daily-raids.json');
   const before = normalizeDays(current.days, pokedex, names, { allowOptional: ['kalos'] });
+  if (values['load-archive']) {
+    // Read a single blob. No workflow, script or dependency comes from the data branch.
+    const ref = 'refs/remotes/origin/data/daily-raids:daily-raids.json';
+    const raw = execFileSync('git', ['show', ref], { encoding: 'utf8' });
+    const archive = parseJson(raw, ref);
+    const days = normalizeDays(archive.days, pokedex, names);
+    if (archive.schemaVersion !== 1 || archive.latestDate !== Object.keys(days)[0] ||
+        Object.keys(before).some(day => !Object.hasOwn(days, day))) {
+      throw new Error('Invalid archive version, latest date or missing historical days.');
+    }
+    if (!values['dry-run'] && !values.check) writeFileSync(archivePath, raw);
+    console.log('Verified raid archive through ' + archive.latestDate + ' (' + Object.keys(days).length + ' days).');
+    return;
+  }
   let incoming;
   if (values.auto) {
     const today = parisDay();

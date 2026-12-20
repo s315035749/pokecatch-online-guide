@@ -54,7 +54,7 @@ GitHub Actions 负责保存历史记录并发布网站。无需登录游戏或�
 - 在 `raid_json` 中粘贴完整的 `raid_today` 响应或按日期分组的 JSON，可一次补录多天。
 - 在 `ids` 中按关都、城都、丰缘、神奥、合众、卡洛斯的顺序填写 6 个图鉴 ID 或宝可梦名称。也可以分别填写 `kanto` 到 `kalos`。
 
-单日录入可填写 `date`，格式为 `YYYY-MM-DD`。留空时使用巴黎当天日期。数据有变化时，工作流会提交到 `main` 并发布 GitHub Pages。
+单日录入可填写 `date`，格式为 `YYYY-MM-DD`。留空时使用巴黎当天日期。数据有变化时，工作流只向 `data/daily-raids` 提交 `daily-raids.json`，再调用 Pages 部署。此分支只用于名单归档，不合入 `main`。名单无变化时跳过提交和部署。若归档已更新但部署失败，在 Actions 中对 `main` 手动运行 `Deploy Guide Site to GitHub Pages` 即可重发。
 
 本地使用 Node.js 22。在仓库根目录运行以下命令。加 `--dry-run` 可先查看校验结果。
 
@@ -63,12 +63,12 @@ npm run raids:update -- --date 2026-12-08 --ids "16,161,327,431,504,701" --dry-r
 npm run raids:update -- --file ./raid_today.json
 ```
 
-本地写入后，提交并推送 `docs/public/data/daily-raids.json` 即可触发部署。
+本地试算请在独立工作树进行。`main` 中的 `docs/public/data/daily-raids.json` 是离线样本。要加载最新历史，先运行 `git fetch origin data/daily-raids`，再运行 `node scripts/update-daily-raids.mjs --load-archive`，这会覆盖本地样本。不要将这份临时副本提交到主线。正式补录使用上面的 Actions 入口。
 
 ## 部署到 GitHub Pages
 
 仓库已内置 `.github/workflows/deploy.yml`：
 
-1. 推送本目录到 GitHub 公开仓库的 `main` 分支。
-2. 在仓库 Settings → Pages 中将 Source 设为 **GitHub Actions**。
-3. 每次推送到 `main` 后会自动按仓库名计算 `SITE_BASE` 并发布上线。
+1. 将短分支推送到本站仓库，向 `main` 发起 PR。标题采用 `type(scope): summary`。更新到最新主线并通过 `Guide PR checks` 后合并。
+2. 仓库 Settings → Pages 中的 Source 为 **GitHub Actions**。合并代码和团战更新都触发同一部署流程，串行执行。
+3. 构建时检出最新 `main`，只读取数据分支中的 JSON，校验历史日期、六区名单与图鉴编号。上传前核对构建产物中的名单和原文件完全一致。线上入口保持 `data/daily-raids.json`。

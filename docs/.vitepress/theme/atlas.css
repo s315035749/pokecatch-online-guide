@@ -13,11 +13,12 @@
 :where([data-atlas='reference/pokedex'], #VPSidebarNav a[href$='/reference/pokedex']) { --entry: 8; }
 :where([data-atlas='reference/honey-tree'], #VPSidebarNav a[href$='/reference/honey-tree']) { --entry: 9; }
 :where([data-atlas='reference/mega'], #VPSidebarNav a[href$='/reference/mega']) { --entry: 10; }
-[data-atlas='reference/trade-market'] .vp-doc h1::after { --entry: 11; }
 [data-atlas='reference/boss-aura'] .vp-doc h1::after { --entry: 2; }
+[data-atlas='reference/trade-market'] .vp-doc h1::after { --entry: 11; }
 :where([data-atlas='reference/casino'], #VPSidebarNav a[href$='/reference/casino']) { --entry: 11; }
 :where([data-atlas='reference/secrets'], #VPSidebarNav a[href$='/reference/secrets']) { --entry: 12; }
 
+[data-atlas='tools/win-rate'] .vp-doc h1::after { --entry: 2; }
 /* The palette lives on each nav group independently of the current page. */
 [data-atlas] .VPDoc, #VPSidebarNav .level-0 {
   --ink: #aa3140;
@@ -31,6 +32,12 @@
   --ink: #086353;
   --trim: #6cd99b;
   --night-ink: #72dbb7;
+}
+[data-atlas^='tools/'] .VPDoc,
+#VPSidebarNav .level-0:has(a[href$='/tools/win-rate']) {
+  --ink: #155782;
+  --trim: #70d9fc;
+  --night-ink: #89dbff;
 }
 [data-atlas^='reference/'] .VPDoc,
 #VPSidebarNav .level-0:has(a[href$='/reference/pokedex']) {
@@ -92,6 +99,10 @@
   background-repeat: no-repeat;
   background-position: 0 calc(var(--entry, 0) * 100% / 12);
   image-rendering: pixelated;
+}
+#VPSidebarNav .level-1 a.link[href$='/tools/win-rate']::before,
+[data-atlas='tools/win-rate'] .vp-doc h1::before {
+  background: url('./win-rate.svg') center / contain no-repeat;
 }
 /* Core Training shares the growth landscape, but has its own emblem. */
 #VPSidebarNav .level-1 a.link[href$='/guide/core-growth']::before,

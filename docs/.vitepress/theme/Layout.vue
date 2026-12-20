@@ -12,7 +12,7 @@ const { page } = useData();
 const { t, localePath } = useLocale();
 const atlas = computed(() => {
   const path = page.value.relativePath.replace(/^en\//, '').replace(/\.md$/, '');
-  return /^(guide|reference)\//.test(path) ? path : undefined;
+  return /^(guide|reference|tools)\//.test(path) ? path : undefined;
 });
 const artwork = {
   '--atlas-marks': `url(${withBase('/atlas/marks.png')})`,

@@ -92,6 +92,10 @@ export default defineConfig({
             ]
           },
           {
+            text: '实用工具',
+            items: [{ text: '胜率模拟', link: '/tools/win-rate' }]
+          },
+          {
             text: '数据资料',
             items: [
               { text: '图鉴大全', link: '/reference/pokedex' },
@@ -165,6 +169,10 @@ export default defineConfig({
               // { text: 'Rank Priority', link: '/en/guide/rank-priority' },
               // { text: 'Type Tier List', link: '/en/guide/type-tier-list' }
             ]
+          },
+          {
+            text: 'Tools',
+            items: [{ text: 'Win Rate Simulator', link: '/en/tools/win-rate' }]
           },
           {
             text: 'Reference',
