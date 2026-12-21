@@ -6,7 +6,7 @@ aside: false
 import SiteFooterLine from '../../.vitepress/theme/components/SiteFooterLine.vue'
 </script>
 
-# Candy Factory v1.0.1 {#candy-factory}
+# Candy Factory {#candy-factory}
 
 <SiteFooterLine at-heading />
 

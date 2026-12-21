@@ -5,6 +5,14 @@ import {
 
 // Enrich the in-memory fullList before sync-data writes it. Never load generated data here.
 const pair = (zh, en) => ({ zh, en });
+
+// Keep the pre-0.6.291 capture instructions when regenerating archived Pokédex tables.
+const legacyDeoxys = pair('通过精英 V 后，异色挑战按普通、攻击、防御、速度循环，每周一 00:00 UTC 切换。战胜后再打捕获战，各形态分别记录战胜和捕获。',
+  'After Elite V, the Shiny challenge rotates Normal, Attack, Defense and Speed each Monday at 00:00 UTC. Win to open the capture battle. Wins and catches are tracked per form.');
+const legacyGenesect = pair('盖诺赛克特本体通过精英 V 后，先战胜异色本体，再打捕获战。只有捕获异色本体后才可能开放卡带形态的异色捕获战。',
+  'Clear Elite V on base Genesect, win its Shiny challenge, then catch it in the capture battle. Drive forms require the Shiny base catch.');
+
+
 const percent = n => `${Number((100 * n).toFixed(4))}%`;
 const local = (g, name) => pair(g.I18N['zh-Hans'][name], g.I18N.en[name]);
 const place = (g, { ch, name }) => {
@@ -335,12 +343,13 @@ function sharedNotes(g, byId) {
     const deoxys = rotation.includes(formId);
     const shared = specialNotes(formId);
     const shiny = deoxys ? deoxysSteps[2] : drive ? genesectSteps.at(-1) : shared;
+    const unlockText = g.BUILD === '34d9d7d808' || drive ? shiny : deoxys ? legacyDeoxys : legacyGenesect;
     if (!shared.zh.endsWith(shiny.zh) || !shared.en.endsWith(shiny.en)) throw new Error(`Shiny note mismatch: ${formId}`);
     const shinyUnlock = {
       kind: deoxys ? 'weekly' : drive ? 'chromaOf' : 'elite',
       baseId: zone.chromaOf ?? zone.id, formId, requiredStage: drive ? 3 : 5,
       rotation: deoxys ? rotation : null, requiresCaught: drive ? [649, formId] : [],
-      requiresHeld: drive ? [formId] : [], ...shiny
+      requiresHeld: drive ? [formId] : [], ...unlockText
     };
     entry.guideLinks = [secrets(deoxys ? 'col-deoxys' : 'col-genesect')];
     entry.legendInfo = { ...entry.legendInfo, shinyUnlock };

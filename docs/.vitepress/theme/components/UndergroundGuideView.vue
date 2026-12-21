@@ -11,6 +11,7 @@ import { useDomainI18n } from '../utils/domainI18n';
 import { pokemonSpriteUrl } from '../utils/sprite';
 import PokemonSlot from './PokemonSlot.vue';
 import UndergroundDailyBatches from './UndergroundDailyBatches.vue';
+import SupremeGeodeGuide from './SupremeGeodeGuide.vue';
 
 const { t, tf, pokeName, typeName } = useLocale();
 const { trFlavor, trUgTheme } = useDomainI18n();
@@ -417,6 +418,8 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
         </div>
       </details>
     </div>
+
+    <SupremeGeodeGuide />
 
     <!-- 视图一：四槽日常派队 -->
     <UndergroundDailyBatches v-if="viewMode === 'push'" />

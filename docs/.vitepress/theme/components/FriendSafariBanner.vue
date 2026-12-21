@@ -184,7 +184,7 @@ onUnmounted(() => {
   >
     <div class="safari-header">
       <div class="safari-title-wrap">
-        <h2 id="friend-safari-title">{{ t('朋友狩猎', 'Friend Safari') }}</h2>
+        <h2 id="friend-safari-title">{{ t('朋友狩猎', 'Friend Safari') }}<FeatureVersion feature="home/safari" :label="t('朋友狩猎', 'Friend Safari')"/></h2>
         <span v-if="selectedDay" class="safari-count-meta">{{ t('卡洛斯', 'Kalos') }}</span>
       </div>
       <div v-if="countdown" class="safari-calendar-actions">

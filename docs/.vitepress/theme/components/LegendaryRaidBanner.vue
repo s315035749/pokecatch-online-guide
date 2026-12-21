@@ -53,7 +53,7 @@ onUnmounted(() => {
 <template>
   <section class="legend-raids" aria-labelledby="legend-raid-title">
     <div class="legend-intro">
-      <h2 id="legend-raid-title">{{ t('传说超级团体战', 'Legendary Mega Raids') }}</h2>
+      <h2 id="legend-raid-title">{{ t('传说超级团体战', 'Legendary Mega Raids') }}<FeatureVersion feature="home/legendary" :label="t('传说超级团体战', 'Legendary Mega Raids')"/></h2>
       <div>{{ t('巴黎时间 · 周二 00:00 至周三 00:00', 'Paris time · Tue 00:00 to Wed 00:00') }}</div>
       <div v-if="schedule">{{ tf('北京时间 · 周二 {start} 至周三 {end}', 'Beijing · Tue {start} to Wed {end}', {
         start: schedule.beijingStart, end: schedule.beijingEnd

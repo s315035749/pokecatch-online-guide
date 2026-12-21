@@ -5,7 +5,7 @@ import metaData from '../../data/meta.json';
 import { getTypeTextColor } from '../utils/typeColor';
 import { openQuickDex } from '../utils/quickDex';
 import { isMegaPokemon, useLocale } from '../utils/i18n';
-import { pokemonSpriteId, pokemonSpriteUrl } from '../utils/sprite';
+import { pokemonSpriteId, pokemonSpriteUrl, shinySpriteUrl } from '../utils/sprite';
 
 const { isEn, t, tf, typeName } = useLocale();
 
@@ -98,9 +98,8 @@ const dexNum = computed(() => info.value?.num ?? props.id);
 const mappedFormSpriteId = computed(() => pokemonSpriteId(props.id, dexNum.value));
 const spriteCandidates = computed(() => {
   const urls = [pokemonSpriteUrl(mappedFormSpriteId.value)];
-  // Shiny sprites are only available for the base Pokédex, not alternate forms.
-  if (props.shiny && mappedFormSpriteId.value === props.id && props.id >= 1 && props.id <= 721) {
-    urls.unshift(`${import.meta.env.BASE_URL}sprites/pokemon/shiny/${props.id}.png`);
+  if (props.shiny && ((props.id >= 1 && props.id <= 721) || isMegaPokemon(props.id))) {
+    urls.unshift(shinySpriteUrl(props.id));
   }
   if (mappedFormSpriteId.value !== dexNum.value) urls.push(pokemonSpriteUrl(dexNum.value));
   return urls;

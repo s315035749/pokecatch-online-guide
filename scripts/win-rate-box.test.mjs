@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {boxMembers,parseBox,pickBox} from '../docs/.vitepress/theme/utils/box.mjs';
+import {towerRoster,towerMinimum,statsOf} from '../docs/.vitepress/theme/utils/winStats.mjs';
+import {defaultMember,modeLimit} from '../docs/.vitepress/theme/utils/winModes.mjs';
+import {towerFloor,randomStream} from '../docs/.vitepress/theme/utils/winFloors.mjs';
+import {prepare,simulate} from '../docs/.vitepress/theme/utils/winRate.mjs';
+import {unit,fight} from '../docs/.vitepress/theme/utils/winCombat.mjs';
+import rules from '../docs/.vitepress/data/box-rules.json' with {type:'json'};
+import db from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
+
+const read=input=>parseBox(JSON.stringify(input));
+const ids=[248,94,212,47,442,130,445,149];
+const team=ids.map(id=>defaultMember(id));
+const q={mode:'tower',target:'normal',date:'2026-12-21',fromFloor:1,night:false,runs:100,seed:2026,team};
+
+test('Box export and raw import retain combat fields only, including fractional tastes',()=>{
+  const up={atk:3.303978,spe:6.4};
+  const save={name:'private',autoSwitch:false,mons:[{id:1,uid:'private',level:100,rank:3,shiny:true,ban:['tackle'],
+    taste:{up,h:'spa',sw:{a:'private'}},hp:1}],dex:Object.fromEntries(rules.pools.kanto.map(id=>[id,{shiny:1}])),
+    under:{slots:[{mons:[{id:462,level:80}]}]},pension:{mons:[{mon:{id:25,level:100}}]}};
+  const portable=pickBox(save);
+  assert(!JSON.stringify(portable).includes('private'));
+  const box=read(save);
+  assert.deepEqual(read({...portable,extra:'private'}),box);
+  assert.deepEqual(read(box),box);
+  assert.equal(box.autoSwitch,false);
+  const mons=boxMembers(box);
+  assert.equal(mons[0].shinyBonus,20);
+  assert.deepEqual(mons[0].up,up);
+  assert.equal(statsOf(mons[0]).spa,Math.floor(135*1.2*1.15**3*0.8));
+  assert(!unit(mons[0],0,1).moves.some(m=>m.key==='tackle'));
+  assert.deepEqual(mons.map(m=>m.source),['box','under','daycare']);
+  assert.deepEqual(towerRoster(mons,1).eligible.map(row=>row.index),[0,1]);
+  assert.equal(towerRoster(mons,40).low,1);
+});
+
+test('Invalid JSON, unknown species and malformed backups cannot replace a Box',()=>{
+  assert.throws(()=>parseBox('not JSON'));
+  for(const input of [{},{mons:[]},{mons:[{id:999999,level:1}]},{mons:[{id:1,level:0}]},
+    {mons:[{id:1,level:100,rank:6}]},{format:'other',mons:[{id:1,level:20}]}])assert.throws(()=>read(input));
+  const save={mons:[{id:1,level:100}]};
+  const backup=pickBox(save);
+  backup.mons[0].up={hp:2};
+  assert.throws(()=>read(backup));
+  assert.equal(rules.build,db.build);
+});
+
+test('Tower ranks before applying family, assignment and threshold rules',()=>{
+  const mons=boxMembers(read({mons:[
+    {id:64601,level:89,rank:5},{id:64602,level:100},{id:493,level:100},{id:49305,level:55},
+    {id:248,level:100,reg:'kanto2'},{id:493,level:90}],link:{to:'johto'}}));
+  const pool=towerRoster(mons,40);
+  assert.equal(pool.min,90);
+  assert.equal(pool.low,1);
+  assert.equal(pool.excluded,1);
+  assert.equal(pool.duplicates,3);
+  assert.deepEqual(pool.eligible.map(r=>r.index),[2]);
+  assert.deepEqual(pool.eligible[0].forms,[493,49305]);
+  assert.equal(towerMinimum(10),53);
+  assert.equal(towerMinimum(1000),90);
+  const run=simulate({...q,team:mons});
+  assert.ok(run.ready[2]&&!run.ready[5]);
+});
+
+test('Weekly schedule includes early rank-free bosses and paired trainer names',()=>{
+  for(const floor of [10,20,30])assert.deepEqual(towerFloor(floor,q.date).team.map(m=>m.rank),[0,0,0]);
+  assert.deepEqual(towerFloor(80,q.date).team.map(m=>m.rank),[3,2,2]);
+  assert.equal(towerFloor(34,q.date).names,12);
+  assert.equal(towerFloor(10,q.date).names,null);
+});
+
+test('Seed 2026 starts before the trainer name, including the first floor',()=>{
+  const solo=[{...defaultMember(64602),rank:5}];
+  const climb=(team,reset=false)=>{
+    const rng=randomStream(q.seed);
+    let draws=0;
+    // Reproduce the separate floor-41 replacement fixture seeded after entry.
+    return fight(prepare({...q,team,toFloor:50}),()=>reset&&draws++===0?0:rng());
+  };
+  assert.deepEqual([climb(team).stage,climb(solo).stage],[34,33]);
+  assert.deepEqual([climb(team,true).stage,climb(solo,true).stage],[33,42]);
+});
+
+test('Paired trainer names redraw duplicates before the opening format roll',()=>{
+  const model=prepare({...q,fromFloor:34,toFloor:34});
+  const run=draws=>{
+    const rng=randomStream(2026);
+    const result=fight(model,()=>draws.length?draws.shift():rng());
+    assert.equal(draws.length,0);
+    return result;
+  };
+  assert.deepEqual(run([0.1,0.12,0.1,0.8]),run([0.1,0.8]));
+});
+
+test('A level gap cannot reduce incoming hits below one when scoring Tower matchups',()=>{
+  const squad=[598,64601,103,...ids,150].map(id=>({...defaultMember(id),rank:3}));
+  const model=prepare({...q,team:squad,toFloor:1});
+  const incoming=model.foes[0].against(model.allies[ids.indexOf(445)+3]).incoming;
+  const hp=model.allies[ids.indexOf(445)+3].max;
+  assert.equal(incoming.turns,hp/incoming.main.move.accuracy);
+});
+
+test('A six-member rotation draws on reserves inside a battle, and level stops are not losses',()=>{
+  assert.equal(modeLimit('tower'),6);
+  const model=prepare({...q,toFloor:1});
+  const order=model.tower.eligible.map(({index})=>ids[index]);
+  assert.deepEqual(order,[248,445,149,130,94,212,442,47]);
+  const low=team.map(m=>({...m,level:40,rank:5}));
+  const r=simulate({...q,team:low});
+  assert.equal(r.levelStops,100);
+  assert.deepEqual(r.failures,{});
+  assert.equal(r.scheduled.lowest.levelStop,2);
+  assert.equal(r.depth.reached,1);
+  assert.equal(r.depth.mean,1);
+  assert(r.ready[ids.indexOf(442)]>0);
+  const trial=simulate({...q,team:low,toFloor:2});
+  assert.equal(trial.wins,0);
+  assert.equal(trial.levelStops,100);
+  const mixed=simulate({...q,team:[{...defaultMember(64602,40),rank:5}]});
+  assert(mixed.levelStops>0&&mixed.levelStops<100);
+  assert.equal(mixed.levelStops+mixed.failures['#1'],100);
+  assert.equal(mixed.scheduled.stops[0].entered,100);
+});

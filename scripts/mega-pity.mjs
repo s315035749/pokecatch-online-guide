@@ -23,24 +23,89 @@ export function curve(base, after, step, rollUnit = 'missingColorWin', gap) {
   }
 }
 
+function rateAt({ base, after, step }, n) {
+  return Math.min(1, base + Math.max(0, n - after) * step);
+}
+
 // Conditional cost starting at the next eligible roll. A spot can roll immediately
 // if there was no prior check. Subsequent checks are at least gap battles apart.
 export function megaPityCost(pity, failures = 0, attempts = 1) {
   if (!Number.isSafeInteger(failures) || failures < 0 || !Number.isSafeInteger(attempts) || attempts < 1) {
     throw new RangeError('Invalid Mega pity counters');
   }
-  const { base, after, step, guarantee, gap } = pity;
+  const { guarantee, gap } = pity;
   const remaining = Math.max(1, guarantee - failures);
-  const rateAt = n => Math.min(1, base + Math.max(0, failures + n - after) * step);
   let survival = 1, expected = 0, cumulative = 1;
   for (let n = 1; n <= remaining; n++) {
     expected += survival;
-    survival *= 1 - rateAt(n);
+    survival *= 1 - rateAt(pity, failures + n);
     if (n === attempts && n < remaining) cumulative = Math.min(1 - Number.EPSILON, 1 - survival);
   }
-  return { rate: rateAt(1), cumulative, guarantee: remaining, expected,
+  return { rate: rateAt(pity, failures + 1), cumulative, guarantee: remaining, expected,
     ...(gap == null ? {} : { expectedAdditionalBattles: (expected - 1) * gap,
       guaranteedAdditionalBattles: (remaining - 1) * gap }) };
+}
+
+// Distribution of the drop number on which the requested color is first awarded.
+// Each roll first chooses uniformly among incomplete stones, then fills a missing
+// color. Non-target stones only need their remaining slot count (0, 1 or 2).
+function targetDrops(shiny, needsBoth, others) {
+  const weights = [];
+  function visit(draw, mass, both, slots) {
+    const share = mass / (1 + slots.length);
+    const hit = both ? (shiny ? 0.1 : 0.9) : 1;
+    weights[draw] = (weights[draw] ?? 0) + share * hit;
+    if (both) visit(draw + 1, share * (1 - hit), false, slots);
+    slots.forEach((_, i) => {
+      const next = slots.slice();
+      next[i]--;
+      visit(draw + 1, share, both, next.filter(Boolean));
+    });
+  }
+  visit(0, 1, needsBoth, others.filter(Boolean));
+  return weights;
+}
+
+// Combine the waiting times for successive drops. Only the first wait uses
+// carried misses. A drop of any color or candidate restarts the shared counter.
+export function megaTargetCost(pity, failures, attempts, shiny, needsBoth, otherSlots = []) {
+  const first = megaPityCost(pity, failures, attempts);
+  const weights = targetDrops(shiny, needsBoth, otherSlots);
+  if (weights.length === 1) return first;
+  const extra = weights.reduce((sum, p, i) => sum + i * p, 0);
+  const expected = first.expected + extra * megaPityCost(pity).expected;
+  const guarantee = first.guarantee + (weights.length - 1) * pity.guarantee;
+  let cumulative = 1;
+  if (attempts < guarantee) {
+    const waiting = dry => {
+      let survival = 1;
+      const times = [];
+      for (let i = 1; i <= Math.min(attempts, pity.guarantee - dry); i++) {
+        const chance = rateAt(pity, dry + i);
+        times.push(survival * chance);
+        survival *= 1 - chance;
+      }
+      return times;
+    };
+    const fresh = waiting(0);
+    let distribution = waiting(failures);
+    cumulative = weights[0] * first.cumulative;
+    for (let k = 1; k < weights.length && k < attempts; k++) {
+      // Index zero represents the earliest possible finish, after k + 1 rolls.
+      const next = new Float64Array(Math.min(attempts - k, distribution.length + fresh.length - 1));
+      for (let i = 0; i < distribution.length && i < next.length; i++) {
+        for (let j = 0; j < fresh.length && i + j < next.length; j++) {
+          next[i + j] += distribution[i] * fresh[j];
+        }
+      }
+      cumulative += weights[k] * next.reduce((sum, p) => sum + p, 0);
+      distribution = next;
+    }
+    cumulative = Math.min(1 - Number.EPSILON, cumulative);
+  }
+  return { rate: first.rate * weights[0], cumulative, expected, guarantee,
+    ...(pity.gap == null ? {} : { expectedAdditionalBattles: (expected - 1) * pity.gap,
+      guaranteedAdditionalBattles: (guarantee - 1) * pity.gap }) };
 }
 
 // These parsers run only after buildMegaRules verifies the exact bundle digest.

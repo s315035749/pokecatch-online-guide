@@ -1,7 +1,7 @@
 // 调用方先用 verifyReferenceBuild 核对原始字节；此处不读写缓存或玩家状态。
 import { referenceFeatures } from './reference-build.mjs';
 
-const sha256 = '3e8639af06550ec5b03af6c80d4e9af0a927f6b4a508e0dd8b318085b6e6d713';
+import { marketSnapshot } from './reference-special.mjs';
 const fields = [
   'BASE', 'K', 'MIN', 'MAX', 'JITTER', 'SHINY_MOOD', 'SHINY_GOLDEN', 'SHINY_MIN',
   'SHINY_SLOW', 'SHINY_LIFE', 'SHINY_TICK', 'SHINY_TICK_P', 'SHINY_TICK_FIRST',
@@ -9,7 +9,7 @@ const fields = [
 ];
 
 export function buildTradeMarket(g) {
-  const source = { version: g?.CONFIG?.VERSION, build: g?.BUILD, sha256 };
+  const source = { version: g?.CONFIG?.VERSION, build: g?.BUILD, sha256: marketSnapshot(g?.BUILD).sha256 };
   const world = g?.CONFIG?.WORLD_TRADE;
   if (!referenceFeatures(source).tradeMarket || !world?.ON || !world.SHINY_ONLINE ||
       !world.SHINY_MOOD || !world.SHINY_TICK || 'SHINY_ASK' in world ||

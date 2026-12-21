@@ -33,11 +33,6 @@ const moves = Object.fromEntries(Object.entries(g.MOVES).map(([key,m])=>{
 const immunity=Object.fromEntries(['burn','freeze','paralysis','sleep','poison','confusion'].map(status=>[
   status,dex.filter(p=>!g.STATUS.canGet({id:p.id},status)).map(p=>p.id)
 ]));
-const zones = legends.ZONES.filter(z => !z.mega && !z.mch && !z.wb).map(z => ({
-  id:z.id, level:z.level, hp:z.hp ?? c.LEGEND_ZONE.HP, power:z.power ?? c.LEGEND_ZONE.POWER,
-  weather:z.weather || 'clear', region:z.region, adj:legends.ELITE_ADJ[z.id],
-  eliteId:g.LegendZones.eliteFoe(z), counter:z.counter,burst:z.burst
-}));
 const gyms = raw('story').CHAPTERS.flatMap((chapter, i) => {
   const gym = chapter.steps.at(-1);
   if (gym.kind !== 'gym' || !gym.team?.length) return [];
@@ -46,7 +41,6 @@ const gyms = raw('story').CHAPTERS.flatMap((chapter, i) => {
   return [{ id:i+1, name, english, double:!!gym.double, team:gym.team.map(([id, lv]) => [id,lv]), power:gym.power ?? 1 }];
 });
 for (const {team} of gyms) for (const [id,lv] of team) if (!stats[id] || !Number.isInteger(lv)) throw Error(`Invalid gym entry: ${id}`);
-for (const z of zones) if (!stats[z.id] || !stats[z.eliteId]) throw Error(`Invalid zone: ${z.id}`);
 const story = raw('story');
 const regions = story.REGIONS.filter(r=>r.key && r.dex).map(r=>({key:r.key,dex:r.dex}));
 const events = raw('events_and_raids').eventLegends.map(({id,power,aura})=>({id,power,weather:aura?.weather,level:c.EVENT.LEVEL}));
@@ -54,19 +48,9 @@ const extraZones = [...legends.ROAM_ZONES,...legends.MEGA_ZONES].map(z=>({
   id:z.id, region:z.region, level:z.level||100, weather:z.weather || 'clear', mega:!!z.mega, roam:!!z.roam,
   power:z.power??c.LEGEND_ZONE.ROAM_POWER,hp:z.hp??c.LEGEND_ZONE.ROAM_HP, eliteId:z.id,burst:z.burst,counter:z.counter,adj:legends.ELITE_ADJ[z.id]
 }));
-const allZones=[...zones,...extraZones];
-for(const z of allZones){
-  if(!stats[z.id]) throw Error('Unknown opponent '+z.id);
-  if(z.roam) {z.hp=c.LEGEND_ZONE.ROAM_HP;z.power=c.LEGEND_ZONE.ROAM_POWER;}
-  if(!g.LegendZones.get(z.id).chromaOf){
-    z.tiers=c.ELITE.TIERS.map(n=>g.LegendZones.eliteKnobs(z.id,z.eliteId,n,0));
-    z.chroma=g.LegendZones.eliteKnobs(z.id,z.eliteId,5,2);
-  }
-}
 const leagues=regions.map(({key})=>({region:key,chapters:g.STORY.chaptersOf(key)
   .filter(i=>g.STORY.CHAPTERS[i].league&&gyms.some(x=>x.id===i+1)).map(i=>i+1)}));
 
-const shinyTargets=allZones.filter(z=>z.tiers).map(z=>z.id);
 const chapterRaids=g.MegaChapters.RAIDS.map(r=>({
   id:r.mega,region:r.reg,chapter:g.STORY.CHAPTERS.findIndex(ch=>ch.name===r.chapter)+1,
   level:g.MegaChapters.zone(g.MegaChapters.zoneId(r.key)).level,weather:r.when,
@@ -114,6 +98,23 @@ for(const [i,ch] of story.CHAPTERS.entries()){
   chapters.push({id,name,region,english:en.terms[name]||'Chapter '+id,team});
   chapterRoutes[id]=routes;
 }
+// Resolve rotating forms after the chapter replay has set the reference clock.
+const zones = legends.ZONES.filter(z => !z.mega && !z.mch && !z.wb).map(z => ({
+  id:z.id, level:z.level, hp:z.hp ?? c.LEGEND_ZONE.HP, power:z.power ?? c.LEGEND_ZONE.POWER,
+  weather:z.weather || 'clear', region:z.region, adj:legends.ELITE_ADJ[z.id],
+  eliteId:g.LegendZones.eliteFoe(z), counter:z.counter,burst:z.burst
+}));
+for (const z of zones) if (!stats[z.id] || !stats[z.eliteId]) throw Error(`Invalid zone: ${z.id}`);
+const allZones=[...zones,...extraZones];
+for(const z of allZones){
+  if(!stats[z.id]) throw Error('Unknown opponent '+z.id);
+  if(z.roam) {z.hp=c.LEGEND_ZONE.ROAM_HP;z.power=c.LEGEND_ZONE.ROAM_POWER;}
+  if(!g.LegendZones.get(z.id).chromaOf){
+    z.tiers=c.ELITE.TIERS.map(n=>g.LegendZones.eliteKnobs(z.id,z.eliteId,n,0));
+    z.chroma=g.LegendZones.eliteKnobs(z.id,z.eliteId,5,2);
+  }
+}
+const shinyTargets=allZones.filter(z=>z.tiers).map(z=>z.id);
 const {TOWER:t,CANDY_RUN:ca,UNDERGROUND:u,BLOC_BOSS:b,WORLDBOSS:w,RAID:r}=c;
 const types=g.Tower.TYPES;
 const maxDex=g.Tower.maxDex();
@@ -133,16 +134,46 @@ const raidBosses=regions.flatMap(({key})=>g.Raids.pool(key).map(id=>{
   return {id,region:key,weather:node.weather,damage:node.weatherDamage,hp:node.hpPower,power:node.power};
 }));
 const wb=g.LegendZones.get(493);
-const modes={shinyTargets,chapterRaids,regions,extraZones,events,leagues,chapters,types,normalCatch:c.LEGENDARY_CAPTURE_RATE/255,
+// After the level cap, retain the engine's inputs for exponential growth.
+// Rounding very large powers on the build machine can differ from the browser.
+const scheduledLimit=1000;
+const payout={initial:[],rareAfterCap:{},over:ca.OVER_PAY,
+  baseXp:ca.K2*g.Game.xpForNext(99,{}),bigXp:g.Game.expCandyXp('exp-candy-big')};
+for(let floor=ca.STEP;floor<=scheduledLimit;floor+=ca.STEP){
+  const {sb,candy:[id,n]}=g.CandyRun.stepOf(floor);
+  if(!['exp-candy-xl','exp-candy-big'].includes(id))throw Error('Unknown factory reward '+id);
+  if(floor<=ca.CURVE.at(-1)[0])payout.initial.push([floor,sb,id==='exp-candy-xl'?n:0,id==='exp-candy-big'?n:0]);
+  else if(sb)payout.rareAfterCap[floor]=sb;
+}
+const blocSteps=steps=>steps.map(({lv,r=0,g=0,rb=0,hp=1})=>({lv,r,g,rb,hp}));
+const blocMoves=Object.fromEntries([...new Set(Object.values(b.MOVES).flat())].map(key=>{
+  const name=g.MOVES[key].name;
+  if(!en.moves[name])throw Error('Missing Pokéblock move translation: '+key);
+  return [key,[name,en.moves[name]]];
+}));
+const modes={scheduledLimit,shinyTargets,chapterRaids,regions,extraZones,events,leagues,chapters,types,normalCatch:c.LEGENDARY_CAPTURE_RATE/255,
   catchRate:c.ELITE.CHROMA.CATCH,roamCatch:c.ROAMING.CATCH,
   dexMax:c.SHINY_DEX.MAX*100,dexSteps:c.SHINY_DEX.STEPS,tasteCap:c.TASTES.CAP*100,
-  tower:{pool:towerPool,themeFloors:t.THEME_FLOORS,top:t.BOSS_TOP,over:t.RANKS.OVER_PT,size:t.SIZE,start:t.LEVEL_START,step:t.LEVEL_STEP,cap:t.LEVEL_MAX,curve:t.RANKS.CURVE,bossEvery:t.BOSS_EVERY,bossRank:t.RANKS.BOSS,bossLevel:t.BOSS_LEVEL},
-  candy:{pools:candyPools,reward:ca.STEP,size:ca.SIZE,curve:ca.CURVE,rankFrom:ca.RANK_FROM,every:ca.RANK_EVERY,over:ca.OVER_AFTER,camp:ca.CAMP},
-  underground:{size:u.TEAM,themes:ugThemes,extra:u.EXTRA_FIGHTS,start:u.LV0,step:u.STEP,guard:u.GUARD_EVERY,guardMult:u.GUARD_MULT,cap:u.FLOORS,camp:u.CAMP,ranks:u.FOE_RANKS,over:u.OVER},
-  bloc:{bst:b.BST,spread:b.SPREAD,spreadX:b.SPREAD_X,moves:b.MOVES,bossScale:b.BOSS_K,teamScale:b.TEAM_K,size:b.TEAM,bosses:b.BOSSES,steps:b.STEPS.map(({lv,r})=>[lv,r||0]),hp:b.HP_K,hit:b.HIT_S,seconds:b.RIPOSTE_S,boss:b.BOSS_S,special:b.SPECIAL_S,bonus:b.SPECIAL_X,like:b.LIKE},
+  tower:{teamSize:c.TEAM_SIZE,margin:t.MARGIN,
+    trainers:g.STORY.arenaClasses().map(row=>[g.STORY.CLASS_TYPES[row.sprite]??null,
+      row.duo?(row.f?g.STORY.TRAINER_NAMES_F:g.STORY.TRAINER_NAMES).length:0]),
+    bp:t.BP_FLOOR,bossBp:t.BP_BOSS,pool:towerPool,themeFloors:t.THEME_FLOORS,top:t.BOSS_TOP,over:t.RANKS.OVER_PT,size:t.SIZE,start:t.LEVEL_START,step:t.LEVEL_STEP,cap:t.LEVEL_MAX,curve:t.RANKS.CURVE,bossEvery:t.BOSS_EVERY,bossRank:t.RANKS.BOSS,bossLevel:t.BOSS_LEVEL},
+  candy:{payout,pools:candyPools,reward:ca.STEP,size:ca.SIZE,curve:ca.CURVE,rankFrom:ca.RANK_FROM,every:ca.RANK_EVERY,over:ca.OVER_AFTER,camp:ca.CAMP},
+  underground:{size:u.TEAM,starts:[1,...u.START_FLOORS],themes:ugThemes,extra:u.EXTRA_FIGHTS,start:u.LV0,step:u.STEP,guard:u.GUARD_EVERY,guardMult:u.GUARD_MULT,cap:u.FLOORS,camp:u.CAMP,ranks:u.FOE_RANKS,over:u.OVER},
+  bloc:{bst:b.BST,spread:b.SPREAD,spreadX:b.SPREAD_X,moves:b.MOVES,moveNames:blocMoves,bossScale:b.BOSS_K,teamScale:b.TEAM_K,size:b.TEAM,bosses:b.BOSSES,
+    steps:blocSteps(b.STEPS),weekend:blocSteps(b.MULTI.STEPS),hp:b.HP_K,hit:b.HIT_S,seconds:b.RIPOSTE_S,boss:b.BOSS_S,special:b.SPECIAL_S,bonus:b.SPECIAL_X,like:b.LIKE},
   world:{id:493,hp:wb.hp,power:wb.power,burst:wb.burst,exp:w.RUN_EXP,min:w.MIN_S,max:w.MAX_S,dps:w.DPS,size:w.TEAM,seconds:w.RUN_S,base:w.REF,minHp:w.MIN_HP,catch:w.CATCH,spread:w.SPREAD},
   raid:{bosses:raidBosses,size:r.MINE,level:r.LEVEL,allies:r.ALLIES,catch:r.CATCH,pity:r.PITY,bots:r.BOTS,exclude:[...r.NO_BOSS,...r.NO_SPECIAL],boss:r.BOSS}
 };
+// The Box uses the same form families and shiny completion pools as the game.
+write('box-rules',{
+  build:meta.build,version:c.VERSION,
+  pools:Object.fromEntries(regions.map(r=>[r.key,g.Game.shinyDexIds(r)])),
+  regions:Object.fromEntries(dex.map(({id})=>[id,g.Game.shinyRegion(id)])),
+  forms:Object.fromEntries(g.FORMS.LIST.map(f=>[f.id,f.base])),
+  singles:Object.fromEntries(dex.filter(p=>g.Game.singleOf(p.id)).map(({id})=>[id,g.Game.singleOf(id)])),
+  taste:{max:c.TASTES.MAX,cap:c.TASTES.CAP,linear:c.TASTES.LIN,dislike:c.TASTES.DIS0,raised:c.TASTES.RAISED}
+});
 write('win-targets', { version:c.VERSION, build:meta.build, zones, gyms, ...modes });
 write('win-rules', {
   ...identity,stats,moves,immunity,chapterRoutes,levelGap:c.LEVEL_GAP,enemyDamage:c.ENEMY_DAMAGE,shinyFoe:c.SHINY_STAT_BONUS,

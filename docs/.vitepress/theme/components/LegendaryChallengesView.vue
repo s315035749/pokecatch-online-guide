@@ -1206,18 +1206,19 @@ const UNIVERSAL_GROUPS = computed(() => [
         {{ tf('章节超级团体战（{n}）', 'Chapter Mega Raids ({n})', { n: chapterMegaRaids.length }) }}
       </button>
     </div>
-    <details class="lc-freeze-alert" :class="{ 'is-offline-ok': isChapterMegaRaid || isMegaCapture || (isChroma && isMegaRaid) }">
+    <details class="lc-freeze-alert" :class="{ 'is-offline-ok': isChapterMegaRaid || isMegaCapture || isChroma }">
       <summary>
         <template v-if="isMegaRaid">
           {{ isMegaCapture ? t('普通捕获支持离线补算。', 'Normal Capture supports offline progress.')
             : isChroma ? t('异色捕获循环支持离线补算。', 'The Shiny capture loop supports offline progress.')
             : t('精英 I–V 不支持离线补算，切到后台会暂停。', 'Elite I–V pause in the background and do not support offline progress.') }}
         </template>
+        <template v-else-if="isChroma">{{ t('精英 V 通关后，首次异色挑战即可离线。', 'After Elite V, the first Shiny battle can run offline.') }}</template>
         <template v-else>{{ isChapterMegaRaid
           ? t('章节团体战可离线补算，天气时段结束后自动返回原章节。', 'Chapter raids allow offline progress until the weather changes.')
           : isNormalCapture
-            ? t('离线限制：精英挑战和异色试炼须保持前台。', 'Elite battles and the Shiny Trial require the game in the foreground.')
-            : t('精英挑战和异色试炼切到后台会暂停，超过 15 分钟会退出。', 'Elite battles and Shiny Trials pause in the background and end after 15 minutes.') }}</template>
+            ? t('离线限制：精英 I–V 挑战须保持前台。', 'Elite I–V battles require the game in the foreground.')
+            : t('精英 I–V 挑战切到后台会暂停，超过 15 分钟会退出。', 'Elite I–V battles pause in the background and end after 15 minutes.') }}</template>
       </summary>
       <p v-if="isMegaRaid" class="lc-freeze-detail">
         {{ t('普通捕获和异色捕获循环都能离线补算。精英 I–V 需保持前台，离开不超过 15 分钟可继续，超过 15 分钟则退出挑战。',
@@ -1241,16 +1242,16 @@ const UNIVERSAL_GROUPS = computed(() => [
       <template v-else>
         <p class="lc-freeze-title">
           {{ t(
-            '精英挑战和异色试炼期间，切到后台、锁屏或关闭页面会暂停战斗。离开不超过 15 分钟可继续，超过 15 分钟则在返回时退出挑战，回到普通章节。',
-            'During Elite battles and Shiny Trials, switching apps, locking the screen or closing the tab pauses combat. Return within 15 minutes to resume. After that, you return to the regular chapter.'
+            '精英 I–V 挑战期间，切到后台、锁屏或关闭页面会暂停战斗。离开不超过 15 分钟可继续，超过 15 分钟则在返回时退出挑战，回到普通章节。',
+            'During Elite I–V battles, switching apps, locking the screen or closing the tab pauses combat. Return within 15 minutes to resume. After that, you return to the regular chapter.'
           ) }}
         </p>
         <p class="lc-freeze-detail">
           <template v-if="isBoss">
             <strong>{{ t('神兽挑战：', 'Legendary Bosses: ') }}</strong>
             {{ t(
-              '精英 I–V 阶及异色一阶段试炼均不可离线挂机（打通精英 V、进入二阶段抓闪光循环后才恢复离线补算）。',
-              'Elite Tiers I–V and Shiny Phase 1 cannot run offline (offline catch-up resumes only after clearing Elite V and entering the Phase 2 Shiny capture loop).'
+              '精英 I–V 需保持前台。通关精英 V 后，异色捕获从首战起就支持离线补算。',
+              'Keep Elite I–V in the foreground. After Elite V, Shiny raids support offline progress from the first battle.'
             ) }}
           </template>
           <template v-else-if="isLeague">
@@ -1542,10 +1543,8 @@ const UNIVERSAL_GROUPS = computed(() => [
           <details v-if="isChroma" class="lc-rules">
             <summary>{{ tf('异色捕获循环：击败率 ≥80%，每胜捕获率 {p}%', 'Shiny loop: ≥80% win rate, {p}% catch chance per win', { p: shinyCatchRate * 100 }) }}</summary>
             <p class="normal-rules">
-            {{ isBoss
-              ? t('通关精英 V 后先打异色试炼；试炼胜利后进入异色捕获循环，才支持离线补算。两阶段使用相同战斗参数。', 'After Elite V, win the Shiny Trial to unlock the Shiny capture loop and offline progress. Both phases use the same battle parameters.')
-              : t('通关精英 V 后直接进入异色捕获循环，支持离线补算。', 'Clearing Elite V unlocks the Shiny capture loop and offline progress.') }}
-            {{ tf('配队终验 {n} 局，只列单场击败率 ≥80% 的配置。捕获循环每次击败后捕获率为 {p}%。', 'Only builds with at least an 80% win rate over {n} trials are listed. Each win in the capture loop has a {p}% catch chance.', { n: currentBucket?.trials ?? 100, p: shinyCatchRate * 100 }) }}
+              {{ tf('通过精英 V 后即可离线挑战异色首领。从第一次胜利起，每胜投 1 球，捕获率 {p}%。', 'After Elite V, you can challenge the Shiny boss offline. Every win, including the first, gives one throw at a {p}% catch chance.', { p: shinyCatchRate * 100 }) }}
+              {{ tf('配队终验 {n} 局，只列单场击败率 ≥80% 的配置。', 'Only builds with at least an 80% win rate over {n} trials are listed.', { n: currentBucket?.trials ?? 100 }) }}
             </p>
           </details>
           <details v-else-if="isNormalCapture" class="lc-rules">

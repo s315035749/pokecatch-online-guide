@@ -6,7 +6,7 @@ aside: false
 import SiteFooterLine from '../../.vitepress/theme/components/SiteFooterLine.vue'
 </script>
 
-# Underground v1.1.0 {#underground}
+# Underground {#underground}
 
 <SiteFooterLine at-heading />
 

@@ -8,7 +8,7 @@ import SiteFooterLine from '../../.vitepress/theme/components/SiteFooterLine.vue
 import CoreGrowthView from '../../.vitepress/theme/components/CoreGrowthView.vue'
 </script>
 
-# Core Training v1.0.0 {#core-training}
+# Core Training {#core-training}
 
 <SiteFooterLine at-heading />
 

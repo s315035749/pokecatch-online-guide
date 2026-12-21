@@ -55,11 +55,19 @@ test('Results account for every trial, all damage and active members for each ga
     if(modeLimit(mode)<6)assert.throws(()=>prepare({...q,team}),RangeError);
   }
 });
-test('Fifty-floor bounds, nonzero start offsets, and damage goals',()=>{
+test('Inclusive ranges can span over 50 floors while retaining game and simulator limits',()=>{
   const q=config('underground',{fromFloor:11,toFloor:12});
-  assert.throws(()=>prepare({...q,toFloor:61}),RangeError);
+  assert.throws(()=>prepare({...q,toFloor:1001}),RangeError);
   assert.throws(()=>prepare({...q,fromFloor:13}),RangeError);
   const r=simulate(q);assert.ok(r.avgStage<=2&&r.avgStage>=0);
+  const tower=config('tower',{team:[{...defaultMember(64602),rank:5}],date:'2026-12-21',fromFloor:200,toFloor:250});
+  const groups=prepare(tower).groups;
+  assert.deepEqual([groups[0].floor,groups.at(-1).floor,groups.length],[200,250,51]);
+  assert.equal(simulate(tower).n,100);
+  assert.throws(()=>simulate({...tower,fromFloor:0}),RangeError);
+  assert.throws(()=>simulate({...tower,toFloor:250.5}),RangeError);
+});
+test('Damage goals',()=>{
   const lo=simulate(config('worldboss',{targetDmg:1})),hi=simulate(config('worldboss',{targetDmg:1000000000}));
   assert.equal(lo.rate,1);assert.equal(hi.rate,0);assert.equal(lo.total,hi.total);
   assert.ok(simulate(config('worldboss',{boost:2})).avgDamage>lo.avgDamage);

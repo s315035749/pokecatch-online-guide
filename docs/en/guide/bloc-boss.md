@@ -6,7 +6,7 @@ aside: false
 import SiteFooterLine from '../../.vitepress/theme/components/SiteFooterLine.vue'
 </script>
 
-# Pokéblock Bosses v1.0.0 {#pokeblock-bosses}
+# Pokéblock Bosses {#pokeblock-bosses}
 
 <SiteFooterLine at-heading />
 

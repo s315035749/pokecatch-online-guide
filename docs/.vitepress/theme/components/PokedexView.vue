@@ -500,15 +500,9 @@ function clearFilters() {
         @click="openQuickDex(p.id)"
       >
         <div class="dc-top">
-          <PokedexSprite
-            :mon-id="p.id"
-            alt=""
-            width="54"
-            height="54"
-            class="dc-sprite"
-            loading="lazy"
-            decoding="async"
-          />
+          <span class="dc-sprite">
+            <PokedexSprite :mon-id="p.id" alt="" width="54" height="54" loading="lazy" decoding="async" />
+          </span>
           <div class="dc-info">
             <div class="dc-head">
               <span class="dc-num">No.{{ formatDexNum(p) }}</span>
@@ -707,9 +701,11 @@ function clearFilters() {
 }
 
 .dc-sprite {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
   width: 56px;
   height: 56px;
-  object-fit: contain;
   image-rendering: pixelated;
   background: color-mix(in srgb, var(--dex-accent) 12%, var(--pc-surface));
   border: 1px solid color-mix(in srgb, var(--dex-accent) 25%, var(--pc-border));

@@ -8,7 +8,7 @@ import SiteFooterLine from '../.vitepress/theme/components/SiteFooterLine.vue'
 import CoreGrowthView from '../.vitepress/theme/components/CoreGrowthView.vue'
 </script>
 
-# 核心养成 v1.0.0 {#核心养成}
+# 核心养成 {#核心养成}
 
 <SiteFooterLine at-heading />
 

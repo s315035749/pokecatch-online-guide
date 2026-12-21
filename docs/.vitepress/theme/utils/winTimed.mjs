@@ -30,14 +30,14 @@ function damageBase(level,power,attack,defense){
 function blockBattle(model){
   const q=model.condition,c=data.bloc,{base,types}=db.stats[q.target];
   const normalize=c.bst/Object.values(base).reduce((a,b)=>a+b);
-  const stages=c.steps.map(([level,rank])=>{
+  const stages=model.steps.map(({lv:level,r:rank,hp})=>{
     const coefficient=db.rank**rank;
     const raw=k=>Math.floor(2*base[k]*normalize*level/100);
     const stat=k=>Math.floor((raw(k)+5)*coefficient*(q.flavor===k?1+c.like:1));
-    return {level,hp:Math.round(Math.floor((raw('hp')+level+10)*coefficient)*c.hp),
+    return {level,hp:Math.round(Math.floor((raw('hp')+level+10)*coefficient)*c.hp*hp),
       atk:stat('atk'),spa:stat('spa'),def:stat('def'),spd:stat('spd')};
   });
-  const rotation=c.moves[q.target].map(key=>({...db.moves[key],spread:c.spread.includes(key)}));
+  const rotation=c.moves[q.target].map(key=>({...db.moves[key],key,spread:c.spread.includes(key)}));
   const lineup=model.allies.map(mon=>{
     // The timed event uses the species' base offensive stats for move choice.
     let best=db.moves.struggle,score=-1;
@@ -58,7 +58,7 @@ function blockBattle(model){
     let stage=0,left=stages[0].hp,nextBoss=interval,index=Math.floor(rand()*rotation.length);
     const hp=model.allies.map(m=>m.max),damage=hp.map(()=>0);
     const hit=hp.map((_,i)=>0.3+i*c.hit/count),special=hp.map((_,i)=>c.special*(0.35+0.65*i/count));
-    let time=0;
+    let time=0,firstKo,finish;
     while(time<c.seconds){
       const active=[];
       let next=nextBoss,actor=-1,burst=false;
@@ -74,12 +74,16 @@ function blockBattle(model){
       if(actor<0){
         const move=rotation[index++%rotation.length],boss=stages[stage],spec=move.cat==='spec';
         const victims=move.spread?active:[active[Math.floor(rand()*active.length)]];
+        let knocked=0;
         for(const i of victims){
           const m=model.allies[i];
           const dmg=damageBase(boss.level,move.power,spec?boss.spa:boss.atk,spec?m.stats.spd:m.stats.def);
           hp[i]-=Math.round(dmg*(types.includes(move.type)?1.5:1)*effectiveness(move,m.types)*
             (0.85+0.15*rand())*(move.spread?c.spreadX:1)*c.bossScale);
+          if(hp[i]<=0)knocked++;
         }
+        if(knocked)firstKo??=time;
+        if(knocked===active.length)finish={move:move.key,knocked};
         nextBoss+=interval;
       }else{
         const critical=rand()<1/16;
@@ -91,7 +95,8 @@ function blockBattle(model){
         else hit[actor]=time+c.hit*(0.92+0.16*rand());
       }
     }
-    return {win:stage>=q.targetStep,stage,cleared:stage,turns:time,damage,alive:hp.map(v=>v>0),failure:'#'+(stage+1)};
+    return {win:stage>=(q.targetStep??stages.length-1),stage,cleared:stage,turns:time,damage,
+      alive:hp.map(v=>v>0),failure:'#'+(stage+1),finish,firstKo,hpLeft:Math.max(0,left)/stages[stage].hp};
   };
 }
 export function timedBattle(model){

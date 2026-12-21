@@ -64,6 +64,7 @@ export const FORM_SPRITE_ID: Record<number, number> = {
   49314: 49314, // arceus-dragon
   49315: 49315, // arceus-dark
   49316: 49316, // arceus-steel
+  49317: 49317, // arceus-fairy
   52101: 52101, // unfezant-female
   55001: 10016, // basculin-blue-striped
   55501: 10017, // darmanitan-zen
@@ -191,6 +192,7 @@ export const FORM_SPRITE_ID: Record<number, number> = {
 
 // Some Pok?mon forms use species-and-form filenames upstream.
 export const FORM_SPRITE_SOURCE: Record<number, string> = {
+  716: '716-active',
   17201: '172-spiky-eared',
   20101: '201-b',
   20102: '201-c',
@@ -240,6 +242,7 @@ export const FORM_SPRITE_SOURCE: Record<number, string> = {
   49314: '493-dragon',
   49315: '493-dark',
   49316: '493-steel',
+  49317: '493-fairy',
   52101: 'female/521',
   58501: '585-summer',
   58502: '585-autumn',
@@ -301,5 +304,14 @@ export function pokemonSpriteId(id: number, num?: number): number {
 }
 
 export function pokemonSpriteUrl(id: number, num?: number, baseUrl = import.meta.env.BASE_URL): string {
-  return `${baseUrl}sprites/pokemon/${pokemonSpriteId(id, num)}.png`;
+  return `${baseUrl}sprites/pokemon/${spriteFile(pokemonSpriteId(id, num))}`;
+}
+
+// Xerneas switched from Neutral to Active on both palettes at the same paths.
+function spriteFile(id: number) {
+  return id === 716 ? '716.png?v=active' : `${id}.png`;
+}
+
+export function shinySpriteUrl(id: number, baseUrl = import.meta.env.BASE_URL): string {
+  return `${baseUrl}sprites/pokemon/shiny/${spriteFile(pokemonSpriteId(id))}`;
 }

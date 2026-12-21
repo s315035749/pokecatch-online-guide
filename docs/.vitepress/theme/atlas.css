@@ -18,6 +18,7 @@
 :where([data-atlas='reference/casino'], #VPSidebarNav a[href$='/reference/casino']) { --entry: 11; }
 :where([data-atlas='reference/secrets'], #VPSidebarNav a[href$='/reference/secrets']) { --entry: 12; }
 
+[data-atlas='tools/box'] .vp-doc h1::after,
 [data-atlas='tools/win-rate'] .vp-doc h1::after { --entry: 2; }
 /* The palette lives on each nav group independently of the current page. */
 [data-atlas] .VPDoc, #VPSidebarNav .level-0 {
@@ -99,6 +100,10 @@
   background-repeat: no-repeat;
   background-position: 0 calc(var(--entry, 0) * 100% / 12);
   image-rendering: pixelated;
+}
+#VPSidebarNav .level-1 a.link[href$='/tools/box']::before,
+[data-atlas='tools/box'] .vp-doc h1::before {
+  background: url('./box.svg') center / contain no-repeat;
 }
 #VPSidebarNav .level-1 a.link[href$='/tools/win-rate']::before,
 [data-atlas='tools/win-rate'] .vp-doc h1::before {
@@ -186,6 +191,8 @@
   clip-path: polygon(0 100%,0 80%,7px 80%,7px 60%,14px 60%,14px 40%,21px 40%,21px 20%,28px 20%,28px 0,100% 0,100% 100%);
 }
 [data-atlas] .vp-doc h1 .header-anchor { color: inherit; text-shadow: none; }
+.pc-feature-heading { min-width: 0; }
+.pc-feature-heading .feature-version { vertical-align: .12em; margin-inline-start: 2px; }
 [data-atlas] .vp-doc h2 { border-left-color: var(--accent); letter-spacing: 0; }
 [data-atlas] .vp-doc :is(.pc-section-title,.ug-section-head,.gr-title,.schemes-title,.univ-title,.stage-title) {
   position: relative;

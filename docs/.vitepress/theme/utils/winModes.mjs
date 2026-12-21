@@ -1,4 +1,4 @@
-import {floorPlan} from './winFloors.mjs';
+import {floorLimit,floorPlan} from './winFloors.mjs';
 import rules from '../../data/win-rules.json' with {type:'json'};
 import data from '../../data/win-targets.json' with {type:'json'};
 import dex from '../../data/pokemon-index.json' with {type:'json'};
@@ -32,7 +32,7 @@ export const available={
   duel:Object.values(dex).map(p=>({id:p.id})),
   tower:[{id:'normal'}],candy:data.types.map(id=>({id})),underground:data.underground.themes.map(t=>({...t,id:t.key}))
 };
-export function modeLimit(mode){return ({bloc:data.bloc.size,raid:data.raid.size,underground:data.underground.size,tower:data.tower.size})[mode]??6;}
+export function modeLimit(mode){return ({bloc:data.bloc.size,raid:data.raid.size,underground:data.underground.size,tower:data.tower.teamSize})[mode]??6;}
 const int=(x,lo,hi)=>Number.isInteger(x)&&x>=lo&&x<=hi;
 const pct=(x,hi)=>Number.isFinite(x)&&x>=0&&x<=hi;
 export function validMember(m){
@@ -65,7 +65,7 @@ export function battlePlan(q,variant=0){
       hp*=aura;power*=aura**2;
     }
     if(!tier&&mode==='zone')plan.catchRate=data.normalCatch;
-    if((mode==='chroma'&&!q.firstClear)||mode==='mega')plan.catchRate=data.catchRate;
+    if(mode==='chroma'||mode==='mega')plan.catchRate=data.catchRate;
     if(mode==='roam')plan.catchRate=q.masterBall?1:data.roamCatch;
     if(mode==='raid')plan.catchRate=data.raid.catch;
     if(mode==='worldCatch')plan.catchRate=data.world.catch;
@@ -76,7 +76,7 @@ export function battlePlan(q,variant=0){
   }else if(mode==='gym'||mode==='league'){
     const bosses=mode==='gym'?[row]:row.chapters.map(id=>data.gyms.find(g=>g.id===id));
     for(const g of bosses)plan.groups.push({
-      kind:'gym',slots:g.double?2:1,power:g.power,heal:mode==='league',
+      kind:'gym',gymId:g.id,slots:g.double?2:1,power:g.power,heal:mode==='league',
       team:g.team.map(([id,level],i)=>({id,level:tier?100:level,rank:tier,hp:tier?undefined:ref.hp[g.id][i]}))
     });
   }else if(mode==='chapter'){
@@ -87,12 +87,16 @@ export function battlePlan(q,variant=0){
     }
   }else if(climbing.includes(mode)){
     const {fromFloor,toFloor}=q;
-    check(int(fromFloor,1,1000)&&int(toFloor,fromFloor,Math.min(1000,fromFloor+49)));
+    const limit=floorLimit(mode);
+    check(int(fromFloor,1,limit)&&(toFloor===undefined||int(toFloor,fromFloor,limit)));
     if(q.date!=null)check(/^\d{4}-\d\d-\d\d$/.test(q.date)&&Number.isFinite(Date.parse(q.date)));
     if(mode==='underground')plan.variants=q.runs;
-    plan.groups=floorPlan(q,row,variant);
+    plan.floors=i=>floorPlan(q,row,i);
   }else if(mode==='bloc'){
-    check(int(q.targetStep,1,data.bloc.steps.length-1)&&Object.hasOwn(tastePenalty,q.flavor));
+    check(q.flavor==='all'||Object.hasOwn(tastePenalty,q.flavor));
+    plan.steps=q.flavor==='all'?data.bloc.weekend:data.bloc.steps;
+    // Older offline calibration inputs include a threshold. The UI always runs to the end.
+    if(q.targetStep!==undefined)check(int(q.targetStep,1,plan.steps.length-1));
     plan.timed=true;
   }else if(mode==='worldboss'){
     check(int(q.targetDmg,1,1e9)&&[1,1.5,2].includes(q.boost));

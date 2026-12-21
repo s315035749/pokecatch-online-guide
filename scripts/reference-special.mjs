@@ -1,4 +1,5 @@
 // Browser-safe reference data shared by the guide and the Pokédex generator.
+import previousMarket from '../shared/trade-market-029.json' with { type: 'json' };
 import marketData from '../shared/trade-market-data.json' with { type: 'json' };
 import { marketBoardRules, playerOfferRules, shinyPlayerSteps } from './reference-trade.mjs';
 export { shinySystemRate, shinyAskPool, shinyPlayerEstimate } from './reference-trade.mjs';
@@ -71,9 +72,15 @@ const trade029 = {
   playerFee: playerOfferRules.playerFee
 };
 
-// Day Care help and the Elite III frame correction apply to both verified builds.
+const trade0292 = {
+  ...trade029, sourceVersion: '0.6.292', build: '34d9d7d808',
+  sha256: '34dfb8a4eba87dd27d7867a9cc76f1f2ac8f91eb69828ced0bff134444d98919'
+};
+
+export const marketSnapshot = build => build === trade029.build ? previousMarket : marketData;
+
 export function hasGuideFixes({ gameVersion, build }) {
-  return [trade027, trade029].some(r => r.sourceVersion === gameVersion && r.build === build);
+  return [trade027, trade029, trade0292].some(r => r.sourceVersion === gameVersion && r.build === build);
 }
 
 export function checkTradeSource(source) {
@@ -227,9 +234,9 @@ const tradeByBuild = new Map([worldTrade, trade247, trade026, trade026b, trade02
   return [rules.build, { worldTrade: rules, tradeSteps, systemOfferSteps, playerOfferSteps }];
 }));
 
-tradeByBuild.set(trade029.build, {
-  worldTrade: trade029, tradeSteps: [], systemOfferSteps: [], playerOfferSteps: []
-});
+for (const worldTrade of [trade029, trade0292]) {
+  tradeByBuild.set(worldTrade.build, { worldTrade, tradeSteps: [], systemOfferSteps: [], playerOfferSteps: [] });
+}
 
 export function tradeInfoFor(version, build) {
   // Version-only callers keep the first verified snapshot (026a for 0.6.26).
@@ -278,6 +285,7 @@ function sameSetting(value, actual) {
 
 export function validateTradeEngine(g, build) {
   const { worldTrade } = tradeInfoFor(g.CONFIG?.VERSION, build);
+  const marketData = marketSnapshot(build);
   if (worldTrade.tradeMarket && (marketData.version !== worldTrade.sourceVersion ||
       marketData.build !== worldTrade.build || marketData.sha256 !== worldTrade.sha256)) {
     throw new Error('交易市场：共享快照与交换规则来源不符。');
@@ -329,10 +337,10 @@ export const genesectDrives = [
 ];
 const ordinaryDeoxys = text('持诞生之岛船票挑战。普通挑战每周先选未捕获的普通形态，之后从其余未捕获形态中随机选一个，当周不变。',
   'Use the Aurora Ticket to challenge Deoxys. Each week the regular encounter prioritizes an uncaught Normal Forme, then picks randomly from the remaining uncaught forms. The choice lasts all week.');
-const deoxysShiny = text('通过精英 V 后，异色挑战按普通、攻击、防御、速度循环，每周一 00:00 UTC 切换。战胜后再打捕获战，各形态分别记录战胜和捕获。',
-  'After Elite V, the Shiny challenge rotates Normal, Attack, Defense and Speed each Monday at 00:00 UTC. Win to open the capture battle. Wins and catches are tracked per form.');
-const genesectBase = text('盖诺赛克特本体通过精英 V 后，先战胜异色本体，再打捕获战。只有捕获异色本体后才可能开放卡带形态的异色捕获战。',
-  'Clear Elite V on base Genesect, win its Shiny challenge, then catch it in the capture battle. Drive forms require the Shiny base catch.');
+const deoxysShiny = text('通过精英 V 后，异色形态每周一 00:00 UTC 按普通、攻击、防御、速度轮换。各形态分别记录捕获。从第一次胜利起，每胜投 1 球，捕获率 1%，支持离线补算。',
+  'After Elite V, Shiny formes rotate through Normal, Attack, Defense and Speed each Monday at 00:00 UTC. Catches are tracked separately. Every win, including the first, gives one throw at 1%. Offline progress is supported.');
+const genesectBase = text('盖诺赛克特本体通过精英 V 后可离线挑战异色本体。从第一次胜利起，每胜投 1 球，捕获率 1%。捕获异色本体后才可能开放卡带形态的异色捕获战。',
+  'After Elite V, you can raid Shiny base Genesect offline. Every win, including the first, gives one throw at 1%. Drive forms require the Shiny base catch.');
 const driveShiny = text('先捕获异色本体，并已捕获且仍持有对应的普通卡带形态，才会开放该形态的异色捕获战。卡带形态没有独立精英 V。',
   'Catch Shiny base Genesect and catch and keep the matching regular Drive form to open its Shiny capture battle. Drive forms have no separate Elite V.');
 export const deoxysSteps = [

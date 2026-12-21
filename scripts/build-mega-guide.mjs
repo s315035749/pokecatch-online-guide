@@ -423,6 +423,11 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
     const pEn = locations.map((route) => routeLabel(route, true)).join(' or ');
     const wZh = spot.when ? `（${WEATHER_ZH[spot.when] || spot.when}）` : '';
     const wEn = spot.when ? ` (${WEATHER_EN[spot.when] || spot.when})` : '';
+    row.pickup = {
+      placeZh: pZh, placeEn: pEn, teamZh, teamEn,
+      whenZh: spot.when ? WEATHER_ZH[spot.when] : '不限时段和天气',
+      whenEn: spot.when ? WEATHER_EN[spot.when] : 'Any time and weather'
+    };
     const { after, step, guarantee, expectedChecks } = source.pity;
     const zhText = `通关卡洛斯联盟后，带上${teamZh}，在${pZh}${wZh}战斗。首次符合条件即可判定，之后同一颗石至少间隔 ${source.gap} 场战斗。前 ${after} 次有效判定的出现率为 ${fmtPct(source.rate)}，第 ${after + 1} 次起每次增加 ${step * 100} 个百分点。平均 ${expectedChecks.toFixed(2)} 次，最迟第 ${guarantee} 次出现拾取点。两色共用计数，出现时清零，待拾取期间只暂停这颗石的判定。`;
     const enText = `After the Kalos League, battle at ${pEn}${wEn} with ${teamEn}. The first eligible battle counts immediately. Later checks for this stone are at least ${source.gap} battles apart. The first ${after} checks have a ${fmtPct(source.rate)} chance each, rising by ${step * 100} percentage points per check from check ${after + 1}. A pickup appears after ${expectedChecks.toFixed(2)} checks on average and by check ${guarantee} at the latest. Both colors share a counter. It resets on spawn and pauses only for this stone until pickup.`;

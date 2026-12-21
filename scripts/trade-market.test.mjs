@@ -12,10 +12,10 @@ const start = golden - minute;
 const offer = (giveId, wantId, postedAtMs = start, jitterRoll) =>
   getTradeOfferStages({ giveId, wantId, postedAtMs, jitterRoll });
 
-test('0.6.29 独立快照：拒绝旧版、未知构建与缺少机制的引擎', () => {
-  assert.equal(TRADE_MARKET_VERSION, '0.6.29');
-  assert.equal(TRADE_MARKET_BUILD, '921f27e475');
-  for (const [VERSION, BUILD] of [['0.6.247', 'c3fc96bd86'], ['0.6.29', 'unknown'], ['0.6.29', '921f27e475']]) {
+test('0.6.292 独立快照：拒绝旧版、未知构建与缺少机制的引擎', () => {
+  assert.equal(TRADE_MARKET_VERSION, '0.6.292');
+  assert.equal(TRADE_MARKET_BUILD, '34d9d7d808');
+  for (const [VERSION, BUILD] of [['0.6.247', 'c3fc96bd86'], ['0.6.292', 'unknown'], ['0.6.292', '34d9d7d808']]) {
     assert.throws(() => buildTradeMarket({ CONFIG: { VERSION }, BUILD }), /Unknown reference|Unsupported trade/);
   }
 });
@@ -39,7 +39,7 @@ test('黄金时段只覆盖指定 UTC 小时；普通火爆和次日同一时段
   assert.deepEqual(getTradeMarket(golden), {
     index: 3, key: 'rush', speedMultiplier: 2.5, acceptMultiplier: 3, weight: .05,
     startsAtMs: golden, endsAtMs: golden + 60 * minute, remainingMs: 60 * minute,
-    version: '0.6.29', build: '921f27e475', isGolden: true
+    version: '0.6.292', build: '34d9d7d808', isGolden: true
   });
   assert.equal(getTradeMarket(golden + 60 * minute - 1).isGolden, true);
   assert.equal(getTradeMarket(golden + 60 * minute).isGolden, false);

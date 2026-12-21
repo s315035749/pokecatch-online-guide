@@ -7,6 +7,21 @@ export default defineConfig({
   base,
   lastUpdated: false,
   cleanUrls: true,
+  markdown: {
+    config(md) {
+      // Decorate the rendered heading without changing the page title or slug.
+      for (const rule of ['heading_open', 'heading_close']) {
+        const render = md.renderer.rules[rule];
+        md.renderer.rules[rule] = (tokens, i, options, env, self) => {
+          const html = render ? render(tokens, i, options, env, self) : self.renderToken(tokens, i, options);
+          if (tokens[i].tag !== 'h1') return html;
+          return rule === 'heading_open'
+            ? html + '<span class="pc-feature-heading">'
+            : ' <FeatureVersion /></span>' + html;
+        };
+      }
+    }
+  },
   vite: {
     define: { __PC_LOCAL_GAME_VERSION__: JSON.stringify(resolveGameVersion()) },
     build: {
@@ -93,7 +108,7 @@ export default defineConfig({
           },
           {
             text: '实用工具',
-            items: [{ text: '胜率模拟', link: '/tools/win-rate' }]
+            items: [{ text: '我的 Box', link: '/tools/box' }, { text: '胜率模拟', link: '/tools/win-rate' }]
           },
           {
             text: '数据资料',
@@ -172,7 +187,7 @@ export default defineConfig({
           },
           {
             text: 'Tools',
-            items: [{ text: 'Win Rate Simulator', link: '/en/tools/win-rate' }]
+            items: [{ text: 'My Box', link: '/en/tools/box' }, { text: 'Win Rate Simulator', link: '/en/tools/win-rate' }]
           },
           {
             text: 'Reference',

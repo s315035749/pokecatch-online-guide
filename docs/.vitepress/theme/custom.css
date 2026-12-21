@@ -1,3 +1,9 @@
+/* Pumpkaboo and Gourgeist have identical art across their three alternate sizes.
+   Keep the grid cells fixed. The tallest alternate sprite occupies 68 of 96 px. */
+img:is([src$="/pokemon/10027.png"], [src$="/pokemon/10030.png"]) { scale: .78; }
+img:is([src$="/pokemon/10028.png"], [src$="/pokemon/10031.png"]) { scale: 1.19; }
+img:is([src$="/pokemon/10029.png"], [src$="/pokemon/10032.png"]) { scale: 1.36; }
+
 :root {
   /* 现代图鉴仪器风（浅色为主调基准） */
   --vp-font-family-base: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;

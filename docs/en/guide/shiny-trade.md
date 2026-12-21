@@ -8,7 +8,7 @@ import SiteFooterLine from '../../.vitepress/theme/components/SiteFooterLine.vue
 import ShinyTradeView from '../../.vitepress/theme/components/ShinyTradeView.vue'
 </script>
 
-# Shiny Trades v1.0.0 {#shiny-trades}
+# Shiny Trades {#shiny-trades}
 
 <SiteFooterLine at-heading />
 

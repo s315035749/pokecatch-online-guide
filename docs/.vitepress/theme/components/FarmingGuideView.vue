@@ -395,6 +395,7 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
     </div>
     <p v-if="mode==='fast'" class="condition">{{ t('650 ms 仅用于模拟，游戏内没有这个固定档位。','650 ms is a model assumption, not a selectable game speed.') }}</p>
     <p v-if="gold" class="condition">{{ t('全区通关后按稳定收益排名。联盟训练家首胜 1.8 倍，重打 0.5 倍。道具需自行出售。','Endgame ranks use repeat income. League trainers pay 1.8× once, then 0.5×. Sell items to realize their value.') }}</p>
+    <p v-if="exp" class="condition">{{ t('在 0.6.292 中，已进阶的成员不会因抓到高等级重复个体直接追平等级。低等级重复捕获提供的家族经验也可能减少，培育屋孵化不受此限制。下表沿用 0.6.29 的带练实测。', 'In 0.6.292, ranked Pokémon no longer jump to a higher-level duplicate’s level. Low-level duplicate catches can give less family XP. Daycare hatches are exempt from this XP cap. The training figures below were measured in 0.6.29.') }}</p>
     <p v-if="exp && pre && mode==='offline'" class="condition">{{ t('未通关时，关闭循环可在当前联盟章节带练；败退仍可能回到首章。勾选联盟循环可能直接回首章。','Before clearing, disable looping to train in the current League chapter. Defeats or League looping can send you back to the first chapter.') }}</p>
     <p v-if="exp && pre && mode!=='fast'" class="condition">{{ t('未通关联盟按已领过首次奖励的存档测算，只列整小时未首通的样本。','League results use full hours with first rewards already collected.') }}</p>
     <details v-if="(gold || exp) && mode!=='fast'" class="pc-details region-pay">

@@ -1,6 +1,6 @@
 ---
 aside: false
-description: Compare teams across 14 modes including Elite Challenges, story chapters, floor runs and raids. Estimate win rates, damage and capture chances.
+description: Choose a boss, region chapter or climb, build a party and simulate battles. Review outcomes, stopping points, losses and rewards.
 ---
 
 <script setup>

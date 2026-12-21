@@ -10,6 +10,7 @@ import {
   DEX_REGIONS,
   farmingTab,
   megaTab,
+  megaDetail,
   pokedexRegion,
   priorityDim,
   priorityTier,
@@ -385,27 +386,25 @@ onBeforeUnmount(() => {
       </div>
     </template>
 
-    <!-- 超级进化：顶栏切换 5 大分区 -->
+    <!-- 超级进化 -->
     <template v-else-if="pageKind === 'mega'">
-      <div class="ctx-group" role="tablist" :aria-label="t('切换超级进化板块', 'Select Mega Evolution Section')">
+      <div class="ctx-group mega-tabs" role="tablist" :aria-label="t('切换超级进化板块', 'Select Mega Evolution Section')">
         <button
           v-for="tab in ([
-            { key: 'rules', zh: '规则总览', en: 'Rules' },
-            { key: 'stones', zh: '超级石速查', en: 'Mega Stones', cnt: 42 },
-            { key: 'raids', zh: '团体战与晶洞', en: 'Raids & Geodes' },
-            { key: 'gems', zh: '至尊宝石与形态', en: 'Supreme Gems & Forms', cnt: 50 },
-            { key: 'collection', zh: '收藏奖励', en: 'Collection' }
-          ] as { key: MegaTabKey; zh: string; en: string; cnt?: number }[])"
+            { key: 'lookup', zh: '超级进化查询', en: 'Find a Mega' },
+            { key: 'raids', zh: '传说超级团体战', en: 'Legendary Mega Raids' },
+            { key: 'rules', zh: '进化规则', en: 'Evolution Rules' }
+          ] as { key: MegaTabKey; zh: string; en: string }[])"
           :key="tab.key"
           type="button"
           role="tab"
           :aria-selected="megaTab === tab.key"
           class="ctx-btn"
           :class="{ active: megaTab === tab.key }"
-          @click="megaTab = tab.key"
+          @click="megaDetail = ''; megaTab = tab.key"
         >
-          <span>{{ t(tab.zh, tab.en) }}</span>
-          <span v-if="tab.cnt" class="ctx-cnt">{{ tab.cnt }}</span>
+          <span v-if="megaDetail && megaTab === tab.key">← {{ tab.key === 'lookup' ? t('返回查询', 'Back to search') : t('返回进化规则', 'Back to rules') }}</span>
+          <span v-else>{{ t(tab.zh, tab.en) }}</span>
         </button>
       </div>
     </template>
@@ -542,6 +541,24 @@ onBeforeUnmount(() => {
 .ctx-btn.active {
   background: var(--vp-c-brand-1);
   color: #ffffff;
+}
+
+.mega-tabs {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.mega-tabs .ctx-btn {
+  justify-content: center;
+  min-height: 40px;
+  height: auto;
+  line-height: 1.3;
+  white-space: normal;
+  text-align: center;
+  padding: 6px;
+}
+@media (max-width: 760px) {
+  .mega-tabs .ctx-btn { min-height: 44px; padding: 4px; }
 }
 
 .ctx-cnt {

@@ -62,7 +62,7 @@ onUnmounted(() => stop?.());
 <template>
   <section class="trade-market" aria-labelledby="trade-market-title">
     <div class="market-header">
-      <h2 id="trade-market-title">{{ t('交易市场行情', 'Trade market') }}</h2>
+      <h2 id="trade-market-title">{{ t('交易市场行情', 'Trade market') }}<FeatureVersion feature="home/market" :label="t('交易市场行情', 'Trade market')"/></h2>
       <a :href="guideLink">
         {{ t('交易市场攻略', 'Trading guide') }}<span class="vpi-arrow-right" aria-hidden="true" />
       </a>

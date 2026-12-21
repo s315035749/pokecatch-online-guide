@@ -44,7 +44,18 @@ function curve(points,floor){
   const [x,y]=points[end-1],[u,v]=points[end];
   return Math.floor(y+(floor-x)*(v-y)/(u-x));
 }
-export function towerFloor(floor,date){
+const referenceDay='2026-12-20';
+// Trainer classes are chosen by the weekly stream. Names use the battle
+// stream. Paired trainers draw two distinct names, bosses draw none.
+const general=data.tower.trainers.filter(([types])=>!types);
+const specialists=data.tower.trainers.filter(([types])=>types);
+function namePool(ids,roll){
+  const matches=specialists.filter(([types])=>ids.every(id=>dex[id].types.some(t=>types.includes(t))));
+  const list=matches.length&&roll<0.5?matches:general;
+  const fraction=matches.length?(roll*2)%1:roll;
+  return list[Math.floor(fraction*list.length)][1];
+}
+export function towerFloor(floor,date=referenceDay){
   const cfg=data.tower;
   const monday=new Date(date+'T00:00:00Z');
   monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
@@ -56,10 +67,12 @@ export function towerFloor(floor,date){
   const boss=floor%cfg.bossEvery===0;
   if(boss)pool=pool.sort((a,b)=>dex[b].bst-dex[a].bst).slice(0,cfg.top);
   const level=Math.min(cfg.cap,Math.floor(cfg.start+(floor-1)*cfg.step)+(boss?cfg.bossLevel:0));
-  const points=curve(cfg.curve,floor)+(boss?cfg.bossRank:0);
-  const ids=shuffle(pool,calendarRandom(week+'|floor|'+floor)).slice(0,cfg.size);
+  // The game returns zero before applying the boss bonus through the first anchor.
+  const points=floor<=cfg.curve[0][0]?0:curve(cfg.curve,floor)+(boss?cfg.bossRank:0);
+  const schedule=calendarRandom(week+'|floor|'+floor);
+  const ids=shuffle(pool,schedule).slice(0,cfg.size);
   const ranks=Math.min(ids.length*5,points);
-  return {theme,team:ids.map((id,i)=>({id,level,rank:Math.floor(ranks/ids.length)+Number(i<ranks%ids.length),
+  return {theme,names:boss?null:namePool(ids,schedule()),team:ids.map((id,i)=>({id,level,rank:Math.floor(ranks/ids.length)+Number(i<ranks%ids.length),
     statMult:1+cfg.over*Math.max(0,points-ranks)}))};
 }
 export function candyFloor(floor,date,type){
@@ -71,19 +84,39 @@ export function candyFloor(floor,date,type){
   const statMult=1+cfg.over*Math.max(0,floor-cfg.rankFrom-4*cfg.every);
   return Array.from({length:cfg.size},()=>({id:pool[Math.floor(rand()*pool.length)],level,rank,statMult}));
 }
-export function floorPlan(q,row,variant){
+// The underground has an actual last floor. The other two use a simulator cutoff.
+export const floorLimit=mode=>mode==='underground'?data.underground.cap:data.scheduledLimit;
+
+// Each entry stores the reward floor and amounts of Rare, XL and Mega XL Candy.
+export function factoryRewards(){
+  const {reward,curve,payout}=data.candy;
+  const cap=curve.at(-1)[0],rows=payout.initial.slice();
+  for(let floor=rows.at(-1)[0]+reward;floor<=data.scheduledLimit;floor+=reward){
+    const scale=(1+payout.over)**((floor-cap)/reward);
+    const big=Math.max(1,Math.round(payout.baseXp*scale/payout.bigXp));
+    rows.push([floor,payout.rareAfterCap[floor]??0,0,big]);
+  }
+  return rows;
+}
+
+export function* floorPlan(q,row,variant){
   const rand=randomStream(q.seed+variant);
   // Two initial state IDs and one ID per party member precede the route rolls.
   for(let i=0;i<2+q.team.length;i++)rand();
-  const out=[];
   let heal=false;
-  const date=q.date??'2026-12-20';
-  for(let floor=q.fromFloor;floor<=q.toFloor;floor++){
+  const date=q.date??referenceDay;
+  const end=q.toFloor??floorLimit(q.mode);
+  for(let floor=q.fromFloor;floor<=end;floor++){
+    const out=[];
     const add=(team,guard=false)=>{
       out.push({team,floor,heal,guard,kind:'trainer',end:false});
       heal=false;
     };
-    if(q.mode==='tower')add(towerFloor(floor,date).team);
+    if(q.mode==='tower'){
+      const row=towerFloor(floor,date);
+      add(row.team);
+      out[0].names=row.names;
+    }
     else if(q.mode==='candy'){
       add(candyFloor(floor,date,q.target));
       heal=floor%data.candy.camp===0;
@@ -105,6 +138,6 @@ export function floorPlan(q,row,variant){
       if(floor%c.guard===0){heal=true;encounter(row.guard,true);}
     }
     out.at(-1).end=true;
+    yield* out;
   }
-  return out;
 }

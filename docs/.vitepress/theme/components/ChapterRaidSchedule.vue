@@ -63,7 +63,7 @@ onUnmounted(() => {
   <section class="chapter-raids" aria-labelledby="chapter-raid-title">
     <div class="raid-header">
       <div>
-        <h2 id="chapter-raid-title">{{ t('章节团体战', 'Chapter Mega Raids') }}</h2>
+        <h2 id="chapter-raid-title">{{ t('章节团体战', 'Chapter Mega Raids') }}<FeatureVersion feature="home/chapter" :label="t('章节团体战', 'Chapter Mega Raids')"/></h2>
         <div class="raid-meta">{{ t('本地时间 · 每场 1 小时', 'Local time · 1 hour per raid') }}</div>
       </div>
       <div class="raid-range" role="group" :aria-label="t('显示范围', 'Date range')">

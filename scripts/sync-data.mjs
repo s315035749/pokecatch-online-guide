@@ -9,11 +9,11 @@ import { buildHabitatQuests, createWildDirectory, staticEncounterWindows } from 
 import { buildFriendSafari } from './build-friend-safari.mjs';
 import { enrichPokedex, plateName } from './pokedex-acquisition.mjs';
 import { buildCasinoMilestones } from './casino-milestones.mjs';
-import { checkTradeSource, tradeInfoFor, validateTradeEngine } from './reference-special.mjs';
+import { checkTradeSource, tradeInfoFor, validateTradeEngine, marketSnapshot } from './reference-special.mjs';
 import { buildDexRules, dexLearnset, validateBasculin } from './pokedex-rules.mjs';
 import { referenceFeatures, verifyReferenceBuild } from './reference-build.mjs';
 import { buildTradeMarket } from './build-trade-market.mjs';
-import marketData from '../shared/trade-market-data.json' with { type: 'json' };
+
 
 const referenceOnly = process.argv.includes('--reference-only');
 // Full reference refresh (including the dictionary and bilingual tables) without importing simulation results.
@@ -163,7 +163,7 @@ validateTradeEngine(g, dexReference.build);
 const { worldTrade } = tradeInfoFor(dexReference.version, dexReference.build);
 // The home page and the market share one separately published snapshot. Never
 // overwrite it during reference sync, including when generating historical builds.
-if (referenceFeatures(dexReference).tradeMarket && !isDeepStrictEqual(buildTradeMarket(g), marketData)) {
+if (referenceFeatures(dexReference).tradeMarket && !isDeepStrictEqual(buildTradeMarket(g), marketSnapshot(dexReference.build))) {
   throw new Error('交易市场：当前引擎的规则或候选数据与共享快照不符，请重新核验。');
 }
 const typesRaw = readJson('raw/types.json');

@@ -1,6 +1,7 @@
 import DefaultTheme from 'vitepress/theme';
 import type { Theme } from 'vitepress';
 import Layout from './Layout.vue';
+import FeatureVersion from './components/FeatureVersion.vue';
 import PokemonSlot from './components/PokemonSlot.vue';
 import ChapterProgressionExplorer from './components/ChapterProgressionExplorer.vue';
 import SnowballRouteTracker from './components/SnowballRouteTracker.vue';
@@ -35,6 +36,7 @@ export default {
   extends: DefaultTheme,
   Layout,
   enhanceApp({ app }) {
+    app.component('FeatureVersion', FeatureVersion);
     app.component('PokemonSlot', PokemonSlot);
     app.component('ChapterProgressionExplorer', ChapterProgressionExplorer);
     app.component('SnowballRouteTracker', SnowballRouteTracker);
