@@ -89,8 +89,10 @@ export function useBoxRecommendations(request,load=mode=>loaders[mode]()){
       });
       const result=await job.handle.result;
       if(active===job&&result.status!=='cancelled'){
-        if(result.status==='complete'||result.status==='partial')await keepReport(mode,key,result);
-        if(active===job)report.value=result;
+        // Publish the completed team immediately. keepReport updates the session
+        // synchronously and reports persistence failures via storageWarning.
+        report.value=result;
+        if(result.status==='complete'||result.status==='partial')void keepReport(mode,key,result);
       }
     }catch{
       if(active===job){

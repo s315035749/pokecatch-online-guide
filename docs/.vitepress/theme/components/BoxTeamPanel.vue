@@ -176,7 +176,7 @@ const notice=computed(()=>{
           <BoxTieNotice v-if="report.tieImpact" :impact="report.tieImpact" :box="box" />
           <BoxDayCareNotice v-if="mainPlan" :box="box" :order="mainPlan.order" />
           <TeamSimulationLink v-if="simulation" :request="simulation" class="simulate-plan" />
-          <slot name="result" :report="report" :box="box" :revision="revision" />
+          <slot name="result" :report="report" :box="box" :revision="revision" :simulation="simulation" />
         </div>
       </template>
     </div>

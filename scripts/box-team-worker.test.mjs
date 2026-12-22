@@ -153,6 +153,41 @@ test('late callbacks cannot populate either cache or replace a newer job',async(
   s.dispose();
 });
 
+test('checkpoints do not split the simulation stream or report the last trial twice',()=>{
+  const {order,...q}=sample('elite');
+  const input={mode:q.mode,target:q.target.id,tier:q.target.tier,night:q.night,autoSwitch:true,
+    seed:23001,runs:100,team:q.box.mons.slice(0,order.length).map(m=>({...m,taste:'',shinyBonus:0}))};
+  const checkpoints=[];
+  assert.deepEqual(simulateBatch(input,n=>checkpoints.push(n)),simulateBatch(input));
+  assert.deepEqual(checkpoints,Array.from({length:19},(_,i)=>(i+1)*5));
+});
+
+test('in-block progress does not credit incomplete trials or let cancelled callbacks through',async()=>{
+  const calls=[],events=[];
+  const s=createScheduler({workerFactory:()=>({
+    postMessage(data){calls.push({data,send:this.onmessage});},terminate(){}
+  })});
+  const q=sample('elite');
+  const job=s.start(q,event=>events.push(event));
+  const first=calls[0];
+  first.send({data:{...first.data,result:simulateBatch(first.data.input)}});
+  const last=calls[1];
+  last.send({data:{...last.data,partial:37}});
+  assert.deepEqual(events.map(p=>[p.phase,p.done,p.total]),[['screen',10,110],['verify',47,110]]);
+  job.cancel();
+  assert.equal((await job.result).status,'cancelled');
+  last.send({data:{...last.data,partial:99}});
+  assert.equal(events.length,2);
+  const retry=s.start(q,event=>events.push(event));
+  const fresh=calls[2];
+  fresh.send({data:{...fresh.data,partial:80}});
+  fresh.send({data:{...fresh.data,result:simulateBatch(fresh.data.input)}});
+  const out=await retry.result;
+  assert.deepEqual([out.computed,out.reused,out.plans[0].selected.n],[100,10,100]);
+  assert.deepEqual(events.slice(2).map(p=>p.done),[10,90,110]);
+  s.dispose();
+});
+
 test('ordered synthetic candidates, disabled edits and incomplete searches',async t=>{
   const s=controller(t),q=sample('elite');
   const result=await s.start({...q,candidates:[{order:q.order},{order:[...q.order].reverse()},{order:[]}]}).result;

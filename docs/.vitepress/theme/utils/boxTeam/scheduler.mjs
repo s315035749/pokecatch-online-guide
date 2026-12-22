@@ -145,11 +145,13 @@ export function createScheduler({workerFactory=makeWorker,events=globalThis.wind
     }
     const total=work.reduce((n,w)=>n+w.part.runs,0);
     let block=0,done=0,reused=0,equivalent=0;
+    const notify=(w,partial=0)=>progress({jobId:id,revision,phase:pair?'ties':w.phase,
+      done:done+partial,total,reused});
     const accept=(w,value)=>{
       w.parts.push(value);
       if(w.last)w.row[w.phase][w.kind]=summarize(w.input,w.parts);
       done+=value.n;block++;
-      progress({jobId:id,revision,phase:pair?'ties':w.phase,done,total,reused});
+      notify(w);
     };
     const next=()=>{
       while(active===job&&block<work.length){
@@ -175,6 +177,9 @@ export function createScheduler({workerFactory=makeWorker,events=globalThis.wind
               if(active!==job||data.jobId!==id||data.revision!==revision||data.block!==block)return;
               if(data.error)return fail(data.error);
               const current=work[block];
+              // A long block may report actual finished trials before its
+              // aggregate arrives. Only a complete batch enters the cache.
+              if(data.partial!==undefined)return notify(current,data.partial);
               const batch=data.result;
               if(batch?.seed!==current.part.seed||batch.n!==current.part.runs)return fail('INVALID_BATCH');
               if(pair&&batch.outcomes?.length!==batch.n)return fail('INVALID_BATCH');
@@ -195,6 +200,8 @@ export function createScheduler({workerFactory=makeWorker,events=globalThis.wind
       remember(reports,reportKey,{...structuredClone(value),computed:0,reused:done-equivalent},16);
       finish(job,{...value,cached:false,reused,computed:done-reused-equivalent});
     };
+    // Change the phase before the new worker loads or runs its first block.
+    if(pair)notify(work[0]);
     next();
     return handle;
   }

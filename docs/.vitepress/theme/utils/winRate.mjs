@@ -82,9 +82,41 @@ function recordSteps(stats,result){
   stats.directDefeats=(stats.directDefeats??0)+Number(result.directDefeat);
 }
 
+export function partyTotals(size){
+  return {damage:Array(size).fill(0),alive:Array(size).fill(0),min:Infinity,max:0,stage:0,cleared:0};
+}
+
+// fight returns the original input slots after the entire encounter. In a
+// League run, damage spans every leg but a heal can undo earlier knockouts.
+function recordParty(stats,result){
+  stats.stage+=result.stage;
+  stats.cleared+=result.cleared;
+  let total=0;
+  for(let k=0;k<stats.damage.length;k++){
+    const damage=result.damage[k];
+    stats.damage[k]+=damage;
+    total+=damage;
+    if(result.ready?.[k])stats.ready[k]++;
+    if(result.alive[k]&&(!result.ready||result.ready[k]))stats.alive[k]++;
+  }
+  stats.min=Math.min(stats.min,total);
+  stats.max=Math.max(stats.max,total);
+  return total;
+}
+
+export function averageFainted(alive,n){
+  return alive.reduce((sum,count)=>sum+(n-count),0)/n;
+}
+
+export function captureRates(rate,catchRate){
+  const chance=rate*catchRate;
+  return {catchRate,catchChance:chance,catchIn100:-Math.expm1(100*Math.log1p(-chance)),
+    attempts:chance?1/chance:null};
+}
+
 // Return integer sufficient statistics, not an average of batch percentiles.
 // One call owns one model and one team's matchup cache.
-export function simulateBatch(input){
+export function simulateBatch(input,onProgress){
   const {mode,runs,seed}=input;
   if(mode==='underground'&&input.team?.length!==modeLimit(mode))throw new RangeError('Invalid party');
   if(!boxModes.includes(mode)||!Number.isInteger(runs)||runs<1||runs>100||
@@ -93,6 +125,9 @@ export function simulateBatch(input){
   const climb=model.floors?climbGroups(model):null;
   prepareGroups(model);
   const batch={seed,n:runs,wins:0,exits:0,damage:0,turns:0,counts:{}};
+  // Keep batch.damage numeric for pilot ranking. The separate speed-tie
+  // comparison uses outcome traces, never the selected plan's member stats.
+  if(mode==='elite'&&!input.tieRule)batch.party=partyTotals(input.team.length);
   if(mode==='elite'&&model.catchRate)batch.catchRate=model.catchRate;
   // Bloc is timed and Underground always fields one per side. Neither
   // can encounter a three-way speed tie. Only paired replays need traces.
@@ -113,7 +148,11 @@ export function simulateBatch(input){
     batch.exits+=result.exits??0;
     batch.turns+=result.turns;
     recordSteps(batch,result);
-    for(const d of result.damage)batch.damage+=d;
+    if(batch.party)batch.damage+=recordParty(batch.party,result);
+    else for(const d of result.damage)batch.damage+=d;
+    // Keep trial indices and RNG streams intact even on long climbs. The
+    // final trial is credited by the complete batch message only.
+    if(onProgress&&j+1<runs&&(j+1)%5===0)onProgress(j+1);
   }
   return batch;
 }
@@ -125,8 +164,8 @@ export function simulate(input,progress=()=>{}){
   const climb=model.floors?climbGroups(model):null;
   Object.assign(model,prepareGroups(model));
   const floors=climb&&input.toFloor===undefined?new Uint16Array(runs):null;
-  const stats={levelStops:0,ready:model.tower?team.map(()=>0):undefined,failures:{},guardLosses:{},stage:0,cleared:0,total:0,min:Infinity,max:0,turns:0,timeouts:0,wins:0,
-    ...(model.tower?{exits:0,bossExits:0}:{}),damage:team.map(()=>0),alive:team.map(()=>0),stops:model.foes.map(()=>0)};
+  const stats={levelStops:0,ready:model.tower?team.map(()=>0):undefined,failures:{},guardLosses:{},total:0,turns:0,timeouts:0,wins:0,
+    ...(model.tower?{exits:0,bossExits:0}:{}),...partyTotals(team.length),stops:model.foes.map(()=>0)};
   // Group trials by route. Keep only one extra route in memory on long climbs.
   const variants=climb?1:model.variants||1;
   const route=model.mode==='chapter'||model.mode==='league'?routeReport(model):null;
@@ -150,7 +189,6 @@ export function simulate(input,progress=()=>{}){
         const pos=climb?result.stage:result.stop??0;
         stats.stops[pos]=(stats.stops[pos]??0)+1;
       }
-      stats.stage+=result.stage;
       if(model.tower){
         stats.exits+=result.exits;
         stats.bossExits+=result.bossExits;
@@ -158,24 +196,16 @@ export function simulate(input,progress=()=>{}){
       if(floors)floors[j]=input.fromFloor-1+result.stage;
       stats.turns+=result.turns;
       recordSteps(stats,result);
-      stats.cleared+=result.cleared;
-      let total=0;
-      for(let k=0;k<team.length;k++){
-        const damage=result.damage[k];
-        stats.damage[k]+=damage;
-        total+=damage;
-        if(result.ready?.[k])stats.ready[k]++;
-        if(result.alive[k]&&(!result.ready||result.ready[k]))stats.alive[k]++;
-      }
+      const total=recordParty(stats,result);
       bloc?.record(j,result,total);
       stats.total+=total;
-      stats.min=Math.min(stats.min,total);stats.max=Math.max(stats.max,total);
       done++;
       if(done%Math.max(1,runs/100)===0)progress({done,wins:stats.wins,timeouts:0,
         ...(floors||bloc?{mean:(floors?input.fromFloor-1:0)+stats.stage/done}:{})});
     }
   }
-  const n=done,rate=stats.wins/n,chance=rate*model.catchRate;
+  const n=done,rate=stats.wins/n;
+  const challenge=['elite','zone','roam','mega','chroma','chapterRaid','league'].includes(model.mode);
   const depth=floors?depthSummary(input,stats,floors):undefined;
   const report=depth
     ?climbReport(input,depth,floors,stats,model.allies,(j,observe)=>runTrial(model,seed,j,climb,observe))
@@ -185,7 +215,7 @@ export function simulate(input,progress=()=>{}){
   return {...stats,n,rate,exits,depth,underground,scheduled,route:route?.result(),bloc:bloc?.result(n),
     ...(stats.steps!==undefined&&{avgSteps:stats.steps/n}),
     avgDamage:stats.total/n,avgStage:stats.stage/n,avgCleared:stats.cleared/n,
-    catchRate:model.catchRate,catchChance:chance,catchIn100:-Math.expm1(100*Math.log1p(-chance)),
-    attempts:chance?1/chance:null,interval:interval(stats.wins,n),avgTurns:stats.turns/n,
+    ...(challenge&&{avgFainted:averageFainted(stats.alive,n)}),
+    ...captureRates(rate,model.catchRate),interval:interval(stats.wins,n),avgTurns:stats.turns/n,
     enemies:model.foes.map(m=>m.id)};
 }

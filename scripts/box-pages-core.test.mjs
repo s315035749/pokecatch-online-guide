@@ -81,6 +81,41 @@ test('a denied database keeps completed reports in memory and shows a warning',a
   assert.equal(c.restored.value,true);
 });
 
+test('a slow IndexedDB write does not hold a finished recommendation on the progress bar',async t=>{
+  const c=mount(t),q=sample('elite');
+  window.localStorage={getItem:key=>key===boxKey?JSON.stringify(q.box):null};
+  const writes=[];
+  window.indexedDB={open(){
+    const request={result:{transaction(store,mode){
+      const read={};
+      const tx={objectStore:()=>({get:()=>read,put(value){writes.push({value,tx});}})};
+      queueMicrotask(()=>{read.onsuccess();if(mode==='readonly')tx.oncomplete();});
+      return tx;
+    }}};
+    queueMicrotask(()=>request.onsuccess());
+    return request;
+  }};
+  q.revision=boxRevision();
+  c.request.value=q;
+  const run=c.generate();
+  await tick();
+  const job=c.jobs[0],result={revision:q.revision,status:'complete',plans:[]};
+  job.progress({phase:'verify',done:70700,total:70700});
+  job.resolve(result);
+  await tick();
+  assert.equal(writes.length,1);
+  assert.equal(c.progress.value,null);
+  assert.equal(c.report.value,result);
+  c.request.value=null;
+  c.request.value=q;
+  assert.equal(c.report.value,result);
+  assert.equal(c.restored.value,true);
+  c.request.value.target.id=151;
+  writes[0].tx.oncomplete();
+  await run;
+  assert.equal(c.report.value,null);
+});
+
 test('restore only finished reports with the exact same settings and Box',async t=>{
   const c=mount(t);
   const q={...sample('underground'),revision:boxRevision(),quality:'deep'};

@@ -1,6 +1,6 @@
 import data from '../../../data/win-targets.json' with {type:'json'};
 import {factoryRewards} from '../winFloors.mjs';
-import {interval} from '../winRate.mjs';
+import {averageFainted,captureRates,interval,partyTotals} from '../winRate.mjs';
 
 const rewards=factoryRewards();
 export const budgets=Object.freeze({
@@ -16,30 +16,62 @@ export function ranges(quality,phase,seeds){
   return list;
 }
 
+// Steps are only reported for timed encounters. An incomplete set of blocks
+// cannot establish either average steps or a count of direct defeats.
+const addKnown=(sum,value)=>sum===undefined||value===undefined?undefined:sum+value;
+
+function mergeParty(out,part){
+  if(part.damage.length!==out.damage.length||part.alive.length!==out.alive.length)
+    throw new RangeError('Mismatched party slots');
+  for(let i=0;i<out.damage.length;i++){
+    out.damage[i]+=part.damage[i];
+    out.alive[i]+=part.alive[i];
+  }
+  out.min=Math.min(out.min,part.min);
+  out.max=Math.max(out.max,part.max);
+  out.stage+=part.stage;
+  out.cleared+=part.cleared;
+}
+
 export function summarize(condition,batches){
   const {mode,flavor,fromFloor}=condition;
+  const elite=mode==='elite';
   const counts={};
-  let n=0,wins=0,exits=0,turns=0,damage=0;
+  let n=0,wins=0,exits=0,turns=0,damage=0,multiTieRuns=0,steps=0,directDefeats=0;
+  if(elite&&!batches.length)throw new RangeError('Missing battle samples');
   const first=batches[0].seed;
+  // Never mutate a cached block or divide partial member totals by all runs.
+  let party=elite&&batches[0].party?partyTotals(batches[0].party.damage.length):undefined;
   for(const batch of batches){
     if(batch.seed!==first+n)throw new RangeError('Overlapping or missing samples');
-    for(const [value,k] of Object.entries(batch.counts))counts[value]=(counts[value]??0)+k;
     n+=batch.n;
     wins+=batch.wins;
     exits+=batch.exits;
     turns+=batch.turns;
     damage+=batch.damage;
+    multiTieRuns+=batch.multiTieRuns??0;
+    if(elite){
+      if(!(batch.n>0))throw new RangeError('Missing battle samples');
+      steps=addKnown(steps,batch.steps);
+      directDefeats=addKnown(directDefeats,batch.directDefeats);
+      if(!batch.party)party=undefined;
+      else if(party)mergeParty(party,batch.party);
+    }else{
+      for(const [value,k] of Object.entries(batch.counts))counts[value]=(counts[value]??0)+k;
+    }
   }
   const out={n,first,last:first+n-1,exits,avgTurns:turns/n,avgDamage:damage/n};
-  const multiTieRuns=batches.reduce((sum,b)=>sum+(b.multiTieRuns??0),0);
   if(multiTieRuns)out.multiTieRuns=multiTieRuns;
-  if(mode==='elite'){
-    if(batches.every(b=>b.steps!==undefined)){
-      out.avgSteps=batches.reduce((sum,b)=>sum+b.steps,0)/n;
-      out.directDefeats=batches.reduce((sum,b)=>sum+b.directDefeats,0);
-      out.catchRate=batches[0].catchRate??0;
+  if(elite){
+    const rate=wins/n;
+    if(party)Object.assign(out,party,{total:damage,turns,avgFainted:averageFainted(party.alive,n),
+      avgStage:party.stage/n,avgCleared:party.cleared/n});
+    if(steps!==undefined){
+      out.steps=steps;
+      out.avgSteps=steps/n;
+      if(directDefeats!==undefined)out.directDefeats=directDefeats;
     }
-    return {...out,wins,rate:wins/n,interval:interval(wins,n)};
+    return {...out,wins,rate,interval:interval(wins,n),...captureRates(rate,batches[0].catchRate??0)};
   }
   const rows=Object.entries(counts).map(([k,v])=>[Number(k),v]).sort((a,b)=>a[0]-b[0]);
   const at=index=>{

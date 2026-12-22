@@ -105,8 +105,12 @@ test('Independent seeds, separate rules and reusable prefixes with cancellation 
 
 test('A live triple in Elite triggers extra work without reranking or bypassing admission',async()=>{
   const solver=createEliteSolver({workerFactory,events:null});
-  const r=await solver.start(request).result;
+  const events=[];
+  const r=await solver.start(request,e=>events.push(e)).result;
   assert.equal(r.status,'complete');
+  const ties=events.filter(e=>e.phase==='ties');
+  assert.equal(ties[0].done,0);
+  assert.equal(ties.at(-1).done,ties[0].total);
   assert.equal(r.tieImpact.n,100);
   assert.deepEqual(r.tieImpact.reference.order,r.plans[0].order);
   const fast=await solver.start({...request,budget:{tieSamples:0}}).result;

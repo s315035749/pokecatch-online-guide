@@ -14,6 +14,7 @@ export const releases={
     entry('1.0.0','2026-12-21','可导入我的 Box，用整盒宝可梦模拟连续爬塔，查看通过层数分布和奖励。','Simulate a continuous climb using your full Box and review the distribution of floors cleared and rewards.')
   ],
   'sim/elite':[
+    entry('1.3.0','2026-12-22','战报新增平均阵亡数。捕捉战显示基础捕捉率、4× 单次挑战时间、期望挑战次数和总挑战时间。万场胜率与平均回合保留两位小数。','Reports now show average faints. Capture battles show the base catch rate, time per attempt at 4×, expected attempts and total battle time. Win rate and average rounds use two decimals for 10,000 trials.'),
     entry('1.2.1','2026-12-22','从精英挑战带入队伍后，可按百分比修改口味加成，对照原队胜率。','Adjust imported taste bonuses as percentages and compare the win rate with the original Elite Challenge team.'),
     entry('1.2.0','2026-12-22','带入的队伍与手动编队共用编辑区。勾选异色可调图鉴加成，招式设置可禁用或恢复已学招式。','Imported and manual teams share the party editor. Select Shiny to adjust the Dex bonus, then use Move settings to disable or restore learned moves.'),
     entry('1.1.0','2026-12-22','接收攻略中的首领、难度和队伍。捕获战可切换 1× 或 4× 估时，符合连续挑战条件时显示平均捕获用时。','Import a boss, tier and lineup from the guide. Switch between 1× and 4× battle estimates and see average time to catch for repeatable encounters.'),
@@ -22,6 +23,7 @@ export const releases={
     ...baseline('按首领和难度估算队伍胜率。','Estimate win rates for a specific boss and tier.')
   ],
   'sim/mega':[
+    entry('1.3.0','2026-12-22','查看队伍平均阵亡数和每名成员的伤害、存活率。可捕捉的团体战同时显示基础捕捉率及 4× 下预计需要的挑战次数和时间。','See average faints, damage and survival by party member. Catchable raids also show the base catch rate, expected attempts and estimated battle time at 4×.'),
     entry('1.2.1','2026-12-22','超级团体战队伍的口味加成与忌口减成都显示为百分比，可直接修改加成。','Mega Raid teams show taste bonuses and dislike penalties as percentages. Edit the bonus directly.'),
     entry('1.2.0','2026-12-22','保留攻略所选首领和挑战阶段，直接在队员卡片下调整练度、图鉴加成与禁用招式。','Keep the boss and challenge stage from the guide. Edit levels, ranks, Dex bonuses and disabled moves below the party cards.'),
     entry('1.1.0','2026-12-22','从精英挑战带队重测超级团体战。按战斗步数估算每场用时及连续挑战的平均捕获用时。','Replay a Mega capture team from Elite Challenge. Battle steps determine the estimated time per fight and average time to catch across repeated attempts.'),
@@ -30,6 +32,7 @@ export const releases={
     ...baseline('分别查看超级团体战的击败和捕捉概率。','Compare victory and capture chances in a Mega Raid.')
   ],
   'sim/chapterRaid':[
+    entry('1.3.0','2026-12-22','章节超级团体战新增平均阵亡数，可在同一战报中核对胜负、回合和队员表现。','Chapter Mega Raids now show average faints alongside wins, losses, rounds and individual performance.'),
     entry('1.2.1','2026-12-22','章节团体战带入的口味加成可逐项按百分比调整，未修改的属性保留原始精度。','Adjust each imported taste bonus by percentage in Chapter Mega Raids. Untouched stats retain full precision.'),
     entry('1.2.0','2026-12-22','带队后保留章节首领和对手颜色，可替换成员并修改图鉴加成、口味与禁用招式。','Keep the chapter boss and its shiny setting when loading a team. Swap members and edit Dex bonuses, tastes and disabled moves.'),
     entry('1.1.0','2026-12-22','从章节超级团体战带入首领、对手颜色和队伍，调整队员后与原方案对照。','Load the chapter raid boss, shiny setting and team from the guide. Compare an edited lineup with the original.'),
@@ -50,6 +53,7 @@ export const releases={
     ...baseline('模拟世界首领护盾战，查看伤害与达标率。','Estimate damage and the chance of reaching the World Boss shield target.')
   ],
   'sim/worldCatch':[
+    entry('1.3.0','2026-12-22','战报显示平均阵亡数、基础捕捉率、4× 单次挑战时间、期望挑战次数和总挑战时间。用时仅计首领战，不含等待开放的时间。','See average faints, base catch rate, time per attempt at 4×, expected attempts and total battle time. Estimates cover boss battles and exclude waiting for the event to open.'),
     entry('1.2.1','2026-12-22','切换到世界首领捕捉时，沿用队伍的口味加成与忌口减成按百分比显示。','When switching to World Boss capture, see taste bonuses and dislike penalties for the current team as percentages.'),
     entry('1.2.0','2026-12-22','世界首领捕捉可逐只禁用或恢复已学招式，卡片直接显示禁用项。','Disable or restore learned moves per party member for World capture. Party cards show disabled moves.'),
     entry('1.1.0','2026-12-22','按 1× 或 4× 估算世界首领单场战斗用时，不计等待再次出现的时间。','Estimate one World Boss battle at 1× or 4×. Time spent waiting for another encounter is excluded.'),
@@ -65,6 +69,7 @@ export const releases={
     ...baseline('模拟地区开荒，查看队伍在哪一战止步。','Find which battle stops a regional run.')
   ],
   'sim/league':[
+    entry('1.3.0','2026-12-22','联盟战报新增平均阵亡数，按每次整轮挑战结束时的队伍状态统计。保留逐战复盘与队员存活率。','League reports now show average faints at the end of each run, alongside battle-by-battle reviews and individual survival rates.'),
     entry('1.2.1','2026-12-22','联盟队伍可按百分比微调每只宝可梦的口味加成，忌口属性同时标注减成。','Fine-tune taste bonuses for each League team member by percentage and see the penalty on the disliked stat.'),
     entry('1.2.0','2026-12-22','沿用联盟地区、难度及时段。可直接编辑队员练度、口味和禁用招式，恢复时一并还原原队与条件。','Keep the region, tier and time of day. Edit party stats, tastes and disabled moves, or restore the original lineup and settings.'),
     entry('1.1.0','2026-12-22','从联盟挑战带入地区、难度与推荐队，使用同一组随机种子比较队伍调整。','Load a region, tier and recommended team from the league guide. Compare changes using the same random seeds.'),
@@ -89,6 +94,7 @@ export const releases={
     ...baseline('模拟地下探索，回看最高与最低层数对应的战斗。','Replay the highest and lowest Underground runs.')
   ],
   'sim/duel':[
+    entry('1.1.2','2026-12-22','精简自定义对战战报，移除战败对手列表。仍可展开出战配置核对双方队伍。','Removed the list of opponents that defeated your team. Expand the battle setup to check both teams.'),
     entry('1.1.1','2026-12-22','自定义对战沿用带入队伍时，可按百分比调整各项口味加成。','Edit individual taste bonuses as percentages when using an imported team in a custom battle.'),
     entry('1.1.0','2026-12-22','自定义对战可在己方队伍中逐只设置禁用招式，替换队员时清除原成员的禁招。','Set disabled moves for each member of your own team. Swapping a member clears that slot’s previous move restrictions.'),
     entry('1.0.2','2026-12-22','多人对战列出对手，战报可核对双方配置与本次模拟场次。','Identify opponents in multi-Pokémon battles and review the lineups and trial count in the report.'),
@@ -105,6 +111,7 @@ export const releases={
     ...baseline('在本机导入和管理 Box，保留个体练度和禁用招式。','Import a Box locally with individual training levels and disabled moves.')
   ],
   'tools/win-rate':[
+    entry('1.4.0','2026-12-22','精英战报与攻略中的「我的 Box」统一统计，新增平均阵亡数。捕捉战将基础捕捉率、4× 单次用时、期望次数和总用时集中展示，模拟器保留「设为对照」。','Elite reports now match My Box in the guide and include average faints. Capture metrics group the base catch rate, time per attempt at 4×, expected attempts and total battle time. You can still set a baseline in the simulator.'),
     entry('1.3.1','2026-12-22','带入队伍后，口味加成可直接按百分比调整。25 点物攻显示为 +20%，忌口特攻显示为 −20%。未修改的属性按原始精度计算。','Edit imported taste bonuses as percentages. For example, 25 Attack points show as +20%, and a Special Attack dislike shows as −20%. Unedited stats keep their full precision.'),
     entry('1.3.0','2026-12-22','带队后直接进入完整的出战队伍编辑区。可替换成员、调整异色图鉴加成与口味、禁用或恢复招式。同条件下可与原队对照，一键还原不会修改 Box。','Open guide teams in the full party editor. Swap members, adjust Shiny Dex bonuses and tastes, or disable and restore moves. Compare under the same conditions or restore the original without changing My Box.'),
     entry('1.2.0','2026-12-22','从攻略带入队伍和挑战条件，修改等级、进阶或顺序后用相同种子与原队对照。修改不会写回 Box。','Bring a team and challenge settings from a guide. Test levels, ranks or positions against the original team with the same seeds. My Box stays unchanged.'),
@@ -113,6 +120,7 @@ export const releases={
     ...baseline('配置队伍与对战条件，比较多次模拟的结果。各玩法的更新记录在对战场景标题旁。','Configure teams and conditions and compare simulation results. Each mode has its own history beside the arena title.')
   ],
   'guide/underground':[
+    entry('1.6.1','2026-12-22','我的 Box 深度计算在较慢的批次内也会更新已完成场次。排程算好后立即显示，同时在本机保存。','My Box now shows completed trials during slower batches. The daily plan appears as soon as it is ready while it saves locally.'),
     entry('1.6.0','2026-12-22','我的 Box 开三坑或四坑时，选好首屏洞窟即可生成全天排程。先比较不重复用人的队伍组合，再按必定出现的洞窟分波。派齐本波，等全部结束并领完，再按洞名派下一波。保留总收益和省操作两种方案。','With three or four bays, select the opening caves in My Box to plan the day. The planner compares teams with no shared members and schedules only guaranteed caves. Send each wave together, collect all its teams, then match the next wave by cave name. Choose higher yield or fewer visits.'),
     entry('1.5.2','2026-12-22','带单趟队伍去模拟时，可分别修改两项口味加成的百分比，保留其他属性的原始精度。','Simulate a dispatch to adjust two taste bonuses independently by percentage. Untouched stats retain full precision.'),
     entry('1.5.1','2026-12-22','所选派遣直接载入完整的模拟界面。沿用洞窟和起始层，调整成员、图鉴加成或招式后再比较。','Open the selected trip in the full simulator. Keep the cavern and starting floor while comparing members, Dex bonuses or moves.'),
@@ -126,6 +134,7 @@ export const releases={
     entry('1.0.0','2026-12-13','按波次查看全天派遣队伍。','View daily expeditions by wave.')
   ],
   'guide/candy-factory':[
+    entry('1.4.3','2026-12-22','我的 Box 在较慢的批次内也会更新场次，额外的多人同速复核单独显示进度。结果生成后立即显示。','My Box updates trial counts within slower batches and shows separate progress for multi-way speed tie checks. Results appear as soon as they are ready.'),
     entry('1.4.2','2026-12-22','带队去模拟后，可按百分比调整队员的口味加成并对照原方案。','Choose Simulate this team to edit taste bonuses as percentages and compare with the original run.'),
     entry('1.4.1','2026-12-22','带队时沿用属性主题、日期和队员练度，进入完整编辑区后可改口味和图鉴加成再试。','Send the type theme, date and team to the full editor. Try different tastes and Dex bonuses without reentering the challenge settings.'),
     entry('1.4.0','2026-12-22','将推荐队和挑战主题带入模拟，保留队员练度和禁用招式，比较改动后的表现。','Send the team and challenge theme to the simulator. Keep member levels, ranks and disabled moves as the starting point for comparisons.'),
@@ -138,6 +147,7 @@ export const releases={
     entry('1.0.0','2026-12-14','提供 R0 和 R5 两档核心队伍。','Added core teams for R0 and R5.')
   ],
   'guide/legendary-challenges':[
+    entry('1.6.0','2026-12-22','四个栏目的「我的 Box」都可查看平均阵亡数、伤害范围和队员表现。捕捉战新增基础捕捉率、4× 单次用时、期望次数和总用时。深度计算更新更及时，旧队伍可重新计算补齐成员统计。','All four My Box categories now show average faints, damage range and individual performance. Capture reports show the base catch rate, time per attempt at 4×, expected attempts and total battle time. Deep searches update more often. Recalculate older teams to see individual stats.'),
     entry('1.5.2','2026-12-22','从「带队去模拟」进入后，可直接调整口味加成百分比，查看胜率变化。','Choose Simulate this team to adjust taste bonuses as percentages and see how the win rate changes.'),
     entry('1.5.1','2026-12-22','四个栏目带队后直接打开对应的完整模拟界面，保留首领、难度与队伍配置，可继续改图鉴加成和招式。','Teams from all four tabs now open in the full simulator with the selected boss, tier and party. You can edit Dex bonuses and moves there.'),
     entry('1.5.0','2026-12-22','四个栏目均可将配置完整的推荐队带入胜率模拟。我的 Box 捕获战还可查看每战耗时，适合连续挑战时会估算平均捕获用时。','Open the simulator with a fully specified team from any of the four tabs. My Box shows battle times for capture encounters and average time to catch when repeat attempts are possible.'),
@@ -149,6 +159,7 @@ export const releases={
     entry('1.0.1','2026-12-18','按捕捉队伍展示已实测的最低异色图鉴要求。','Show the lowest tested shiny Pokédex requirement for each capture team.')
   ],
   'guide/bloc-boss':[
+    entry('1.4.3','2026-12-22','我的 Box 在较慢的复测批次内也会更新已完成场次。推荐队伍算好后立即显示，同时在本机保存。','My Box now updates the trial count during slower verification batches. Recommended teams appear immediately while results save locally.'),
     entry('1.4.2','2026-12-22','带队去模拟后，队员的口味加成和忌口减成均显示为百分比。','Choose Simulate this team to see taste bonuses and dislike penalties as percentages for each party member.'),
     entry('1.4.1','2026-12-22','带队后直接在完整模拟界面修改队员、图鉴加成和招式，保留所选首领及口味。','Guide teams now open in the full editor with the selected boss and flavor. Change party members, Dex bonuses and moves there.'),
     entry('1.4.0','2026-12-22','带着所选首领、口味和推荐队伍去模拟，比较调整前后的突破表现。','Bring the selected boss, flavor and recommended team into the simulator to compare how far each lineup advances.'),

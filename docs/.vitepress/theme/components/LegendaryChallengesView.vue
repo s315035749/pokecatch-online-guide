@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import OfficialMegaRaidTips from './OfficialMegaRaidTips.vue';
+import EliteBoxResult from './EliteBoxResult.vue';
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { readSetting, saveSetting } from '../utils/boxTeam/session';
 import { guideTarget } from '../utils/eliteBoxView.mjs';
@@ -601,7 +602,6 @@ const heroBoss = computed(() => currentChapterMegaRaid.value ?? currentMegaRaid.
 // Resolve the client-side challenge link before loading local Box controls.
 const BoxTeamPanel = defineAsyncComponent(() => import('./BoxTeamPanel.vue'));
 const EliteBoxSettings = defineAsyncComponent(() => import('./EliteBoxSettings.vue'));
-const EliteBoxResult = defineAsyncComponent(() => import('./EliteBoxResult.vue'));
 const EliteTeamSimulation = defineAsyncComponent(() => import('./EliteTeamSimulation.vue'));
 const eliteTarget = computed(() => guideTarget(mode.value,
   currentLeague.value ?? heroBoss.value, selectedDiff.value));
@@ -1435,8 +1435,8 @@ const UNIVERSAL_GROUPS = computed(() => [
                 @change="entry = $event"
               />
             </template>
-            <template #result="{ report, box, revision }">
-              <EliteBoxResult :report="report" :box="box" :revision="revision" />
+            <template #result="{ report, simulation, revision }">
+              <EliteBoxResult v-if="simulation" :report="report" :simulation="simulation" :revision="revision" />
             </template>
           </BoxTeamPanel>
 
