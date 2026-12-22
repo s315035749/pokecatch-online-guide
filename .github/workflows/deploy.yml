@@ -43,6 +43,7 @@ jobs:
       - name: Build with VitePress
         env:
           SITE_BASE: /
+          NODE_OPTIONS: --max-old-space-size=6144
         run: npm run build
 
       - name: Upload artifact
