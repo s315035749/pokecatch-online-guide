@@ -5,6 +5,7 @@ import chaptersData from '../../data/chapters.json';
 import { useLocale } from '../utils/i18n';
 import {
   candyTier,
+  candySource,
   casinoTab,
   challengeRegion,
   DEX_REGIONS,
@@ -106,7 +107,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    v-if="pageKind !== 'other' && (pageKind !== 'underground' || undergroundGuideMode !== 'push')"
+    v-if="pageKind !== 'other' && (pageKind !== 'underground' || undergroundGuideMode !== 'push') && (pageKind !== 'candy' || candySource === 'public')"
     class="top-ctx-bar"
     :style="{ top: stickyTop }"
     :aria-label="t('当前页面快捷切换', 'Page Quick Controls')"
@@ -132,7 +133,7 @@ onBeforeUnmount(() => {
 
     <!-- 挂机资源：顶栏切换 刷经验 / 刷金币 / 刷靛莓果 / 花岩怪灵魂 -->
     <template v-else-if="pageKind === 'farming'">
-      <div class="ctx-group" role="tablist" :aria-label="t('切换挂机目标', 'Select Farming Goal')">
+      <div class="ctx-group farming-tabs" role="tablist" :aria-label="t('切换挂机目标', 'Select Farming Goal')">
         <button
           type="button"
           role="tab"
@@ -568,6 +569,8 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
+  .farming-tabs { display:grid; width:100%; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .farming-tabs .ctx-btn { height:auto; min-height:38px; justify-content:center; white-space:normal; line-height:1.25; }
   .secret-tabs { min-width: 0; flex-wrap: wrap; }
   .secret-tabs .ctx-btn { flex: 1 0 auto; justify-content: center; }
   .ctx-btn {

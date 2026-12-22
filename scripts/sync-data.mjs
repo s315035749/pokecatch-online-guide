@@ -1293,7 +1293,7 @@ function buildLegendaryObtainingMd(rawText, isEn = false) {
       '',
       '## Legendary Mega Raids (8 forms)',
       '',
-      '| Pok?mon | Acquisition |',
+      '| Pokémon | Acquisition |',
       '| --- | --- |',
       ...megaRows,
       '',

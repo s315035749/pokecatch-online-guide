@@ -24,10 +24,10 @@ type LegendSpawnInfo = {
   elite: string;
 };
 
-const legendInfoMap = new Map<number, LegendSpawnInfo>();
-for (const entry of (pokedexFull as { list?: { id: number; legendInfo?: LegendSpawnInfo | null }[] }).list || []) {
+const legendInfoMap = new Map<number, LegendSpawnInfo & { num: number }>();
+for (const entry of (pokedexFull as { list?: { id: number; num: number; legendInfo?: LegendSpawnInfo | null }[] }).list || []) {
   if (entry.legendInfo) {
-    legendInfoMap.set(entry.id, entry.legendInfo);
+    legendInfoMap.set(entry.id, { ...entry.legendInfo, num: entry.num });
   }
 }
 
@@ -173,14 +173,16 @@ type PlanEntry = {
   specialSteps: SpecialStep[];
 };
 
-function specialWinRateLabel(step: SpecialStep) {
-  return (isEn.value ? step.tierLabelEn || step.tierLabel : step.tierLabel)
-    || tf('裸面板 {r}%', 'Bare {r}%', { r: step.winRate });
+function stepLabel(n: number) {
+  return tf('第 {n} 步', 'Step {n}', { n });
 }
 
-function specialPrereqLabel(step: SpecialStep) {
-  return (isEn.value ? step.prereqNoteEn || step.prereqNote : step.prereqNote)
-    || t('需先通过对应的精英挑战', 'Clear the corresponding Elite challenge first');
+function specialPrereqLabel(step: RouteStep) {
+  const gate = planPrereqs.value.find(item => item.unlockId === step.foeId)!;
+  return gate.diff === '0'
+    ? tf('捕获队需要 {build}', 'Catch team needs {build}', { build: gate.minCost })
+    : tf('先通关 {name} · {tier}（{build}）', 'First clear {name} · {tier} ({build})',
+        { name: gate.bossName, tier: gate.diffLabel, build: gate.minCost });
 }
 
 const plans = computed<PlanEntry[]>(() => {
@@ -203,6 +205,7 @@ const currentPlan = computed<PlanEntry>(
   () => plans.value.find((p) => p.id === selectedPlanId.value) || plans.value[0]
 );
 
+const progressSaved = ref(true);
 const caughtSet = ref<Set<number>>(new Set());
 const regionFilter = ref('all');
 const statusFilter = ref<'all' | 'ready' | 'uncaught'>('all');
@@ -227,7 +230,7 @@ onMounted(() => {
       }
     }
   } catch {
-    // 忽略本地存储异常
+    progressSaved.value = false;
   }
   selectedSection.value = resumeSection.value;
 });
@@ -237,8 +240,9 @@ watch(
   (val) => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify([...val]));
+      progressSaved.value = true;
     } catch {
-      // 忽略本地存储异常
+      progressSaved.value = false;
     }
   },
   { deep: true }
@@ -260,12 +264,6 @@ function isCaught(id: number) {
 function getMissingPrereqs(prereqs: { id: number; nameZh: string }[]) {
   return prereqs.filter((p) => !caughtSet.value.has(p.id));
 }
-
-const allWaveNumbers = computed(() => {
-  const waves = new Set<number>();
-  currentPlan.value.mainSteps.forEach((s) => waves.add(s.wave));
-  return [...waves].sort((a, b) => a - b);
-});
 
 const totalTargets = computed(
   () => currentPlan.value.mainSteps.length + currentPlan.value.specialSteps.length
@@ -438,6 +436,7 @@ watch(nextTarget, () => {
 }, { flush: 'post' });
 const nextSpawn = computed(() => nextTarget.value ? getSpawnInfo(nextTarget.value.foeId) : null);
 const nextGate = computed(() => planPrereqs.value.find(e => e.unlockId === nextTarget.value?.foeId && e.diff !== '0'));
+const missingForTask = computed(() => nextTarget.value ? missingMembers(nextTarget.value) : []);
 
 function stepSection(step: RouteStep) {
   return 'wave' in step ? `w-${step.wave}` : 'stage-3';
@@ -452,7 +451,13 @@ watch(isFiltering, (filtering) => {
 // The route's catch requirements are not the same as the recommended battle team.
 function missingMembers(step: RouteStep) {
   const ids = 'prereqs' in step ? step.prereqs.map(p => p.id) : [];
-  return [...new Set([...ids, ...step.teamIds.filter(id => routeById.value.has(id))])].filter(id => !isCaught(id));
+  const gate = planPrereqs.value.find(e => e.unlockId === step.foeId && e.diff !== '0');
+  if (gate) {
+    // Each Elite-gated form in these plans requires its base form.
+    // For Black and White Kyurem the Elite opponent is a different species.
+    ids.push(legendInfoMap.get(gate.unlockId)!.num, ...gate.ids);
+  }
+  return [...new Set([...ids, ...step.teamIds])].filter(id => routeById.value.has(id) && !isCaught(id));
 }
 function memberNames(ids: number[]) {
   return ids.map(id => pokeName(id)).join(t('、', ', '));
@@ -477,11 +482,24 @@ const lineupChanges = computed(() => {
   return changes;
 });
 
+async function showRequired(id: number) {
+  const step = routeById.value.get(id)!;
+  clearFilters();
+  selectedSection.value = stepSection(step);
+  // Finish the section change before setting the preview it would otherwise clear.
+  await nextTick();
+  previewId.value = id;
+  await nextTick();
+  taskPanel.value?.focus({ preventScroll: true });
+  taskPanel.value?.scrollIntoView({ block: 'start' });
+}
+
 async function locateTarget(id: number) {
   const target = routeById.value.get(id);
   if (!target) return;
   selectedSection.value = stepSection(target);
   await nextTick();
+  previewId.value = id;
   const row = document.getElementById(`snowball-target-${id}`);
   row?.querySelector<HTMLInputElement>('.step-checkbox')?.focus({ preventScroll: true });
   row?.scrollIntoView({ block: 'start' });
@@ -540,22 +558,35 @@ function resetProgress() {
   <div class="snowball-wrap">
     <section class="sn-route-head">
       <div v-if="plans.length > 1" class="plan-switcher">
-        <div class="pc-seg" role="tablist" :aria-label="t('选择起步方案', 'Select Starter Plan')">
+        <div class="pc-seg" role="group" :aria-label="t('选择起步方案', 'Select Starter Plan')">
           <button
             v-for="p in plans"
             :key="p.id"
             type="button"
-            role="tab"
-            :aria-selected="selectedPlanId === p.id"
+            :aria-pressed="selectedPlanId === p.id"
             class="pc-seg-btn"
             :class="{ active: selectedPlanId === p.id }"
             @click="selectedPlanId = p.id"
           >
-            {{ isEn ? p.labelEn || p.label : p.label }}
+            <strong>{{ p.id === 'no-escavalier' ? t('全季节起步', 'All seasons') : t('有骑士蜗牛', 'With Escavalier') }}</strong>
+            <span>{{ tf('{n} 只起步 · {w} 波', '{n} starters · {w} waves', { n: p.starters.ids.length, w: new Set(p.mainSteps.map(s => s.wave)).size }) }}</span>
           </button>
         </div>
       </div>
 
+      <div class="sn-opening">
+        <strong>{{ t('先备齐', 'Prepare') }}</strong>
+        <button v-for="id in currentPlan.starters.ids" :key="id" type="button" @click="openQuickDex(id)">
+          <img :src="pokemonSpriteUrl(id)" width="32" height="32" alt="" />{{ pokeName(id) }}
+        </button>
+      </div>
+      <details class="sn-starters sn-rules">
+        <summary>{{ t('常规战用普通色 Lv.100 · R0 · 无口味、无树果加成', 'Regular Lv. 100 · R0 · no flavor or Berry buffs') }} · v{{ snowballData.gameVersion }}</summary>
+        <div>{{ isEn ? currentPlan.noteEn || currentPlan.note : currentPlan.note }}</div>
+        <div>{{ t('按下方阵容从左到右上阵，第一只首发。收官阶段按每场列出的进阶和口味准备。胜率只看对战，抓到后再标记。', 'Field the team in the order shown, leading with the first Pokémon. Follow the listed ranks and flavors for the finale. Win rates cover battles only. Mark a target after the catch.') }}</div>
+        <div>{{ t('两种方案共用本机捕获标记。切换方案后，请重新核对队员、地点、天气和解锁条件。', 'Both plans share your catch marks in this browser. Recheck teammates, location, weather and unlocks when switching plans.') }}</div>
+      </details>
+      <div v-if="!progressSaved" class="sn-requirement" role="status">{{ t('无法读写本机进度。请在关闭页面前另行记录已捕获的目标。', 'Local progress is unavailable. Save a copy of your catches before closing the page.') }}</div>
       <div class="sn-route-status">
         <strong>{{ tf('已捕获 {c} / {tot}', '{c} / {tot} caught', { c: caughtCount, tot: totalTargets }) }}</strong>
         <div class="progress-track" role="progressbar" :aria-label="t('捕获进度', 'Catch progress')" :aria-valuenow="progressPct" aria-valuemin="0" aria-valuemax="100">
@@ -566,7 +597,7 @@ function resetProgress() {
           {{ tf('撤销标记：{name}', 'Undo: {name}', { name: pokeName(lastMarked) }) }}
         </button>
       </div>
-      <div ref="taskPanel" class="sn-focus">
+      <div ref="taskPanel" class="sn-focus" tabindex="-1">
         <div class="sn-focus-bar">
           <div class="sn-wave-heading">
             <div class="sn-wave-picker">
@@ -609,8 +640,8 @@ function resetProgress() {
               {{ pokeName(nextTarget.foeId, nextTarget.nameZh) }}
             </h2>
             <div class="sn-task-meta">
-              #{{ nextTarget.step }} · {{ regionName(nextTarget.region) }} ·
-              {{ 'wave' in nextTarget ? tf('胜率 {r}%', 'Win rate {r}%', { r: nextTarget.winRate }) : specialWinRateLabel(nextTarget) }}
+              {{ stepLabel(nextTarget.step) }} · {{ regionName(nextTarget.region) }} ·
+              {{ tf('对战胜率 {r}%', 'Battle win rate {r}%', { r: nextTarget.winRate }) }}
             </div>
           </div>
           <div class="sn-task-actions">
@@ -623,11 +654,12 @@ function resetProgress() {
             </button>
           </div>
         </div>
-        <div v-if="missingMembers(nextTarget).length" class="sn-requirement">
-          {{ tf('前置或队员尚未标记捕获：{names}', 'Prerequisites or teammates not marked as caught: {names}', { names: memberNames(missingMembers(nextTarget)) }) }}
+        <div v-if="missingForTask.length" class="sn-requirement sn-missing">
+          <span>{{ t('前置或队员未标记，点名称查看获取步骤', 'Unmarked requirements or teammates. Choose one to see its catch step.') }}</span>
+          <button v-for="id in missingForTask" :key="id" type="button" @click="showRequired(id)">{{ pokeName(id) }} →</button>
         </div>
         <div v-if="nextGate" class="sn-requirement">
-          {{ tf('前置挑战：{name} · {diff}（{cost}）', 'Required battle: {name} · {diff} ({cost})', { name: nextGate.bossName, diff: nextGate.diffLabel, cost: nextGate.minCost }) }}
+          {{ specialPrereqLabel(nextTarget) }}
           <a v-if="nextGate.hasChallengeData" :href="challengeHref(nextGate.foeId, nextGate.diff)">{{ t('查看首通配队', 'First-clear teams') }}</a>
         </div>
         <div v-else-if="!('wave' in nextTarget)" class="sn-requirement">{{ specialPrereqLabel(nextTarget) }}</div>
@@ -643,7 +675,7 @@ function resetProgress() {
           <span v-if="hasCondLimit(nextSpawn)">{{ spawnCond(nextSpawn) }}</span>
         </div>
         <div class="sn-shift">
-          <strong>{{ t('捕获阵容', 'Catch team') }}</strong>
+          <strong>{{ t('捕获阵容 · 1 号首发', 'Catch team · Lead with #1') }}</strong>
           <span>{{ lineupChanges.get(nextTarget.foeId) }}</span>
         </div>
         <TeamAvatarStrip :ids="nextTarget.teamIds" :names="nextTarget.teamIds.map((id, i) => pokeName(id, nextTarget!.teamNamesZh[i]))" show-order size="md" />
@@ -653,12 +685,6 @@ function resetProgress() {
           : isFiltering ? t('匹配的目标均已捕获', 'All matching targets caught') : t('本组目标已全部捕获', 'All targets in this group caught') }}
       </div>
       </div>
-      <details class="sn-starters">
-        <summary>{{ tf('第 1 阶段 · 起步阵容（{n} 只，{w} 波）', 'Stage 1 · {n} starters, {w} waves', { n: currentPlan.starters.ids.length, w: allWaveNumbers.length }) }}</summary>
-        <div v-if="currentPlan.note">{{ isEn ? currentPlan.noteEn || currentPlan.note : currentPlan.note }}</div>
-        <div>{{ tf('常规路线共 {n} 步，最低胜率 {r}%。', 'Lowest win rate across the {n} main steps: {r}%.', { n: currentPlan.mainSteps.length, r: currentPlan.starters.minStepWinRate }) }}</div>
-        <TeamAvatarStrip :ids="currentPlan.starters.ids" :names="currentPlan.starters.ids.map((id, i) => pokeName(id, currentPlan.starters.namesZh[i]))" show-order />
-      </details>
     </section>
 
     <!-- 进度条与左栏分波索引 + 右栏详情（仿精英挑战双栏结构） -->
@@ -756,7 +782,7 @@ function resetProgress() {
           <div class="progress-head">
             <div class="progress-kpi">
               <span class="progress-main">{{ t('捕获清单', 'Catch checklist') }}</span>
-              <span class="pc-meta">{{ tf('捕获前置已齐 {n} 项', '{n} meet catch prerequisites', { n: readyNowCount }) }}</span>
+              <span class="pc-meta">{{ t('抓到再勾选，切换方案共用进度', 'Tick after catching. Both plans share progress.') }}</span>
             </div>
 
             <div class="reset-box">
@@ -783,11 +809,10 @@ function resetProgress() {
           </div>
 
           <div class="filter-bar">
-            <div class="pc-seg" role="tablist" :aria-label="t('按捕获状态筛选', 'Filter by Catch Status')">
+            <div class="pc-seg" role="group" :aria-label="t('按捕获状态筛选', 'Filter by Catch Status')">
               <button
                 type="button"
-                role="tab"
-                :aria-selected="statusFilter === 'all'"
+                :aria-pressed="statusFilter === 'all'"
                 class="pc-seg-btn"
                 :class="{ active: statusFilter === 'all' }"
                 @click="statusFilter = 'all'"
@@ -796,8 +821,7 @@ function resetProgress() {
               </button>
               <button
                 type="button"
-                role="tab"
-                :aria-selected="statusFilter === 'ready'"
+                :aria-pressed="statusFilter === 'ready'"
                 class="pc-seg-btn"
                 :class="{ active: statusFilter === 'ready' }"
                 @click="statusFilter = 'ready'"
@@ -806,8 +830,7 @@ function resetProgress() {
               </button>
               <button
                 type="button"
-                role="tab"
-                :aria-selected="statusFilter === 'uncaught'"
+                :aria-pressed="statusFilter === 'uncaught'"
                 class="pc-seg-btn"
                 :class="{ active: statusFilter === 'uncaught' }"
                 @click="statusFilter = 'uncaught'"
@@ -821,6 +844,9 @@ function resetProgress() {
             </button>
           </div>
 
+          <div v-if="statusFilter === 'ready'" class="pc-meta">
+            {{ t('只检查常规路线中的前置捕获标记。出发前还要核对队员、道具和出现条件。', 'This checks prerequisite catch marks on the regular route only. Check your team, items and encounter conditions before leaving.') }}
+          </div>
           <!-- 空态 -->
           <div v-if="!visibleWaveGroups.length && !showStage3Detail" class="pc-empty" style="margin-top: 14px;">
             {{ tf('没有符合条件的神兽步骤。清空筛选条件后可查看全部 {n} 步路线。', 'No matching steps. Clear filters to view all {n} steps.', { n: totalTargets }) }}
@@ -868,7 +894,7 @@ function resetProgress() {
                       :checked="true"
                       @change="toggleCaught(s.foeId)"
                     />
-                    <span class="caught-name">#{{ s.step }} {{ pokeName(s.foeId, s.nameZh) }}</span>
+                    <span class="caught-name">{{ stepLabel(s.step) }} {{ pokeName(s.foeId, s.nameZh) }}</span>
                     <span class="pc-badge pc-badge-ok">{{ t('已捕获', 'Caught') }}</span>
                     <span class="pc-meta">
                       {{ regionName(s.region) }}{{ s.kind === 'roam' ? t(' · 游走', ' · Roaming') : '' }} · {{ tf('胜率 {r}%', 'Win {r}%', { r: s.winRate }) }}
@@ -890,7 +916,7 @@ function resetProgress() {
                       <PokemonSlot
                         :id="s.foeId"
                         :name="pokeName(s.foeId, s.nameZh)"
-                        :sub-text="`#${s.step} · ${regionName(s.region)}${s.kind === 'roam' ? t(' · 游走', ' · Roaming') : ''}`"
+                        :sub-text="`${stepLabel(s.step)} · ${regionName(s.region)}${s.kind === 'roam' ? t(' · 游走', ' · Roaming') : ''}`"
                         variant="inline"
                       />
                     </div>
@@ -902,7 +928,7 @@ function resetProgress() {
                       >
                         {{ tf('胜率 {r}%', 'Win {r}%', { r: s.winRate }) }}
                       </span>
-                      <span class="pc-meta">{{ tf('{n} 回合', '{n} turns', { n: s.avgTurns }) }}</span>
+                      <span class="pc-meta">{{ tf('平均 {n} 回合', '{n} turns on average', { n: s.avgTurns }) }}</span>
                     </div>
 
                     <div
@@ -998,9 +1024,9 @@ function resetProgress() {
                       :checked="true"
                       @change="toggleCaught(s.foeId)"
                     />
-                    <span class="caught-name">#{{ s.step }} {{ pokeName(s.foeId, s.nameZh) }}</span>
+                    <span class="caught-name">{{ stepLabel(s.step) }} {{ pokeName(s.foeId, s.nameZh) }}</span>
                     <span class="pc-badge pc-badge-ok">{{ t('已捕获', 'Caught') }}</span>
-                    <span class="pc-meta">{{ regionName(s.region) }} · {{ specialWinRateLabel(s) }}</span>
+                    <span class="pc-meta">{{ regionName(s.region) }} · {{ tf('胜率 {r}%', 'Win {r}%', { r: s.winRate }) }}</span>
                   </label>
                 </template>
                 <template v-else>
@@ -1016,13 +1042,13 @@ function resetProgress() {
                       <PokemonSlot
                         :id="s.foeId"
                         :name="pokeName(s.foeId, s.nameZh)"
-                        :sub-text="`#${s.step} · ${regionName(s.region)}`"
+                        :sub-text="`${stepLabel(s.step)} · ${regionName(s.region)}`"
                         variant="inline"
                       />
                     </div>
                     <div class="col-stat">
-                      <span class="pc-badge pc-badge-ok">{{ specialWinRateLabel(s) }}</span>
-                      <span class="pc-meta">{{ tf('{n} 回合', '{n} turns', { n: s.avgTurns }) }}</span>
+                      <span class="pc-badge pc-badge-ok">{{ tf('胜率 {r}%', 'Win {r}%', { r: s.winRate }) }}</span>
+                      <span class="pc-meta">{{ tf('平均 {n} 回合', '{n} turns on average', { n: s.avgTurns }) }}</span>
                     </div>
                     <div
                       v-if="getSpawnInfo(s.foeId)"
@@ -1045,7 +1071,7 @@ function resetProgress() {
                   </div>
 
                   <div v-if="missingMembers(s).length" class="sn-requirement">
-                    {{ tf('队员尚未标记捕获：{names}', 'Teammates not marked as caught: {names}', { names: memberNames(missingMembers(s)) }) }}
+                    {{ tf('前置或队员尚未标记捕获：{names}', 'Prerequisites or teammates not marked as caught: {names}', { names: memberNames(missingMembers(s)) }) }}
                   </div>
                   <div class="sn-requirement">{{ specialPrereqLabel(s) }}</div>
                   <details class="sn-lineup" :open="!!normalizedQuery">
@@ -1062,13 +1088,13 @@ function resetProgress() {
                   </div>
                   </details>
                 </template>
-                <details v-for="e in planPrereqs.filter(item => item.unlockId === s.foeId)" :key="e.key" class="elite-prereq-block">
+                <details v-for="e in planPrereqs.filter(item => item.unlockId === s.foeId && item.diff !== '0')" :key="e.key" class="elite-prereq-block">
                   <summary>{{ e.diffLabel }} · {{ e.bossName }} · {{ t('查看前置阵容', 'Prerequisite team') }}</summary>
                   <div class="ep-meta">
                     <span>{{ e.unlockText }}</span>
                     <strong>{{ e.minCost }}</strong>
                     <span v-if="e.winRate !== null">{{ tf('胜率 {r}%', 'Win rate {r}%', { r: e.winRate }) }}</span>
-                    <span v-if="e.avgTurns !== null">{{ tf('{n} 回合', '{n} turns', { n: e.avgTurns }) }}</span>
+                    <span v-if="e.avgTurns !== null">{{ tf('平均 {n} 回合', '{n} turns on average', { n: e.avgTurns }) }}</span>
                     <a v-if="e.hasChallengeData" :href="challengeHref(e.foeId, e.diff)" class="spawn-link primary">
                       {{ t('查看首通配队', 'First-clear teams') }}
                     </a>
@@ -1117,6 +1143,15 @@ function resetProgress() {
   flex-wrap: wrap;
 }
 .snowball-wrap .pc-seg-btn { white-space: normal; height: auto; min-width: 0; }
+.plan-switcher .pc-seg-btn { display: grid; gap: 2px; padding: 6px 16px; line-height: 1.4; }
+.plan-switcher .pc-seg-btn span { font-size: var(--pc-fs-xs); font-weight: 500; }
+.sn-opening, .sn-opening button, .sn-missing { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.sn-opening button { gap: 4px; min-height: 36px; font-weight: 650; }
+.sn-opening img { image-rendering: pixelated; }
+.sn-opening button:hover, .sn-missing button { text-decoration: underline; color: var(--accent); }
+.sn-missing button { min-height: 36px; font-weight: 650; }
+.sn-rules { font-size: var(--pc-fs-xs); color: var(--vp-c-text-2); }
+.snowball-wrap :is(button, summary, a, .sn-focus):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sn-route-status, .sn-shift, .sn-encounter, .sn-task-actions {
   display: flex;
   align-items: center;
@@ -1238,6 +1273,8 @@ function resetProgress() {
 .sn-encounter span { color: var(--vp-c-text-2); }
 .sn-starters > summary, .elite-prereq-block > summary {
   display: list-item;
+  margin: 0;
+  min-height: 36px;
   color: var(--accent);
   cursor: pointer;
   padding: 6px 0;
@@ -1323,6 +1360,10 @@ function resetProgress() {
   .sn-task-actions { grid-column: 1 / -1; }
   .sn-task-actions .sn-mark { flex: 1; }
   .plan-switcher .pc-seg { width: 100%; }
+  .sn-opening { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 6px; }
+  .sn-opening strong { grid-column: 1 / -1; }
+  .sn-opening button { flex-wrap: nowrap; text-align: start; }
+  .sn-opening img { flex: none; }
   .plan-switcher .pc-seg-btn { flex: 1 1 0; padding-inline: 4px; }
   .sn-main .stage3-body { padding: 6px 0; }
   .sn-main .step-row { padding: 10px; }

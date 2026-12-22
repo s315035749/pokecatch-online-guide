@@ -1,4 +1,5 @@
 import {floorLimit,floorPlan} from './winFloors.mjs';
+import {isGenesectDrive} from './challengeForms.mjs';
 import rules from '../../data/win-rules.json' with {type:'json'};
 import data from '../../data/win-targets.json' with {type:'json'};
 import dex from '../../data/pokemon-index.json' with {type:'json'};
@@ -43,10 +44,34 @@ export function validMember(m){
 export function defaultMember(id,level=100){return {id,level,rank:0,shiny:false,shinyBonus:0,taste:'',tastePct:20,penalty:'spa',penaltyPct:20};}
 function check(ok){if(!ok)throw new RangeError('Invalid encounter');}
 
+// 0.6.292 LegendZones.knobs / eliteKnobs. The exported zone has a single
+// rotating opponent. Explicit forms have their own HP and damage multipliers
+// (identical across I–V, with separate shiny adjustments).
+const deoxys=new Map([
+  [386,  {zone:[14.43,0.549],elite:[12,1.03],    chroma:[12*0.97,1.03*0.85]}],
+  [38601,{zone:[17.61,0.866],elite:[10.2,2.39],  chroma:[10.2*0.8,2.39*1.04]}],
+  [38602,{zone:[4.96,1.048], elite:[3.54,2.4],   chroma:[3.54,2.4*0.85]}],
+  [38603,{zone:[6.16,1.152], elite:[6*1.13,1.51],chroma:[6*1.13*0.9,1.51]}]
+]);
+
 export function battlePlan(q,variant=0){
-  const {mode,target,team}=q;
+  const {target,team}=q;
+  let {mode}=q;
+  // The Box request and its statistics stay under elite. Combat needs the
+  // actual mode for the entry draws, stage transitions and capture rules.
+  if(mode==='elite'&&q.encounter!==undefined){
+    mode=q.encounter;
+    check(['zone','roam','mega','chroma','league','chapterRaid'].includes(mode));
+    check(mode==='league'||q.tier===0);
+    if(q.shinyFoe!==undefined)check(mode==='chapterRaid'&&typeof q.shinyFoe==='boolean');
+  }
+  const forme=q.mode==='elite'?q.forme:undefined;
+  if(forme!==undefined)check(target===386&&deoxys.has(forme));
   check(modes.includes(mode));
-  const row=available[mode].find(x=>x.id===target);
+  // Drive forms have their own zones but inherit the base Genesect shiny
+  // multipliers (chromaOf). Do not add them to the standalone selector.
+  const drive=q.mode==='elite'&&mode==='chroma'&&isGenesectDrive(target);
+  const row=available[drive?'zone':mode].find(x=>x.id===target);
   check(row&&(q.dex==null||q.dex===0));
   let tier=q.tier??0;
   if(mode==='chroma')tier=5;
@@ -58,7 +83,9 @@ export function battlePlan(q,variant=0){
     const wild=['chapterRaid','roam'].includes(mode);
     const zone=!wild&&!['event','raid'].includes(mode);
     let {hp,power}=row;
-    if(tier)({hp,power}=mode==='chroma'?row.chroma:row.tiers[tier-1]);
+    if(drive)({hp,power}=available.chroma.find(x=>x.id===649).chroma);
+    else if(tier)({hp,power}=mode==='chroma'?row.chroma:row.tiers[tier-1]);
+    if(forme!==undefined)[hp,power]=deoxys.get(forme)[mode];
     const shiny=mode==='chroma'||mode==='raid'||(mode==='chapterRaid'&&!!(row.shinyOnly||q.shinyFoe));
     if(!tier&&['worldCatch','chapterRaid','zone'].includes(mode)){
       const aura=(team.reduce((sum,m)=>sum+(m.shiny?1:Math.max(1,m.level/rules.cap*rules.rank**m.rank)),0)/team.length)**rules.aura;
@@ -71,13 +98,19 @@ export function battlePlan(q,variant=0){
     if(mode==='worldCatch')plan.catchRate=data.world.catch;
     Object.assign(plan,{zone,boss:true,weatherDamage:row.damage,counter:row.counter,burst:row.burst});
     plan.groups.push({kind:wild?'wild':'static',power,team:[{
-      id:tier?row.eliteId:row.id,rank:tier,level:row.level||100,shiny,hpPower:hp??power
+      id:forme??(tier?row.eliteId:row.id),rank:tier,level:row.level||100,shiny,hpPower:hp??power
     }]});
   }else if(mode==='gym'||mode==='league'){
     const bosses=mode==='gym'?[row]:row.chapters.map(id=>data.gyms.find(g=>g.id===id));
+    // STORY chapter 82, N's atNight team. Box uses the requested time
+    // without changing the standalone simulator's exported daytime roster.
+    const nightN=q.mode==='elite'&&mode==='league'&&target==='unova'&&q.night;
     for(const g of bosses)plan.groups.push({
       kind:'gym',gymId:g.id,slots:g.double?2:1,power:g.power,heal:mode==='league',
-      team:g.team.map(([id,level],i)=>({id,level:tier?100:level,rank:tier,hp:tier?undefined:ref.hp[g.id][i]}))
+      team:g.team.map(([id,level],i)=>({
+        id:nightN&&g.id===82&&id===643?644:id,
+        level:tier?100:level,rank:tier,hp:tier?undefined:ref.hp[g.id][i]
+      }))
     });
   }else if(mode==='chapter'){
     const routes=rules.chapterRoutes[target];

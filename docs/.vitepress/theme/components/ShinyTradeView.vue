@@ -1,23 +1,39 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { withBase } from 'vitepress';
 import dex from '../../data/pokedex-full.json';
 import grid from '../../data/pokedex-grid.json';
 import { useLocale } from '../utils/i18n';
 import { rarityLabel } from '../utils/rarity';
 import { openQuickDex } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
-import { readDexStorage, writeDexStorage } from '../utils/dexProgress';
+import { formatDexNum, readDexStorage, writeDexStorage } from '../utils/dexProgress';
 import { bonusProgress, createTradeDex, shinyKey, tiers } from '../utils/shinyTrade.mjs';
 
-const { isEn, regionName, t } = useLocale();
+const { isEn, regionName, t, localePath } = useLocale();
 const { regions, byId, rank, readShinies } = createTradeDex(dex.list, grid);
 const regionIndex = ref(0);
 const region = computed(() => regions[regionIndex.value]);
 const area = computed(() => regionName(region.value.key));
 const tier = ref(tiers[0]);
+// Base posting fees and daily limits shown in TradeMarketRules (regional multiplier 1).
+const terms = {
+  common: { fee: '75,000', quota: '2–5' },
+  uncommon: { fee: '300,000', quota: '2' },
+  rare: { fee: '1,125,000', quota: '1' }
+};
 const known = ref(new Set());
 const editing = ref(false);
 const query = ref('');
+const saved = ref(true);
+const search = ref(null);
+const editButton = ref(null);
+async function toggleEditor() {
+  editing.value = !editing.value;
+  query.value = '';
+  await nextTick();
+  (editing.value ? search : editButton).value.focus();
+}
 const gainOrder = [3, 2, 1];
 const preferredGain = ref(null);
 const selected = ref(0);
@@ -38,6 +54,8 @@ const visiblePicks = computed(() => activeGroup.value?.rows.slice(pageStart.valu
 const pick = computed(() => visiblePicks.value[selected.value] ?? visiblePicks.value[0]);
 const count = computed(() => region.value.ids.filter(id => known.value.has(id)).length);
 const progress = computed(() => bonusProgress(count.value, region.value.total));
+const afterCount = computed(() => count.value + (pick.value?.gain ?? 0));
+const afterBonus = computed(() => bonusProgress(afterCount.value, region.value.total).bonus);
 const missing = computed(() => (progress.value.next ?? count.value) - count.value);
 function resetPicks(gain = null) {
   preferredGain.value = gain;
@@ -52,16 +70,21 @@ async function goToPage(n) {
   page.value = n;
   selected.value = 0;
   await nextTick();
-  if (comparison.value?.getBoundingClientRect().top < 72) comparison.value.scrollIntoView({ block: 'start' });
+  comparison.value.focus({ preventScroll: true });
+  comparison.value.scrollIntoView({ block: 'start' });
 }
 async function choose(index) {
   selected.value = index;
   await nextTick();
-  if (plan.value?.getBoundingClientRect().top < 60) plan.value.scrollIntoView({ block: 'start' });
+  if (plan.value.getBoundingClientRect().top < 116) {
+    plan.value.focus({ preventScroll: true });
+    plan.value.scrollIntoView({ block: 'start' });
+  }
 }
 // A route can pass through a different region or an already registered species.
 function stepCredit(route, step) {
   if (route.added.includes(step.id)) return area.value + ' +1';
+  if (step.id === route.id && route.steps[1]?.arrival) return t('进化后才登记', 'Evolves before registration');
   const home = byId.get(step.id).region;
   if (home !== region.value.key) return regionName(home);
   return known.value.has(step.id) ? t('已登记', 'Registered') : t('不计入', 'Not counted');
@@ -70,7 +93,7 @@ const lookup = computed(() => {
   const text = query.value.trim().toLowerCase();
   return region.value.ids.filter(id => {
     const m = byId.get(id);
-    return `${m.nameZh} ${m.nameEn} #${id}`.toLowerCase().includes(text);
+    return `${m.nameZh} ${m.nameEn} #${id} #${formatDexNum(m)}`.toLowerCase().includes(text);
   });
 });
 function name(id) {
@@ -82,7 +105,9 @@ function toggle(id) {
   if (set.has(id)) set.delete(id);
   else set.add(id);
   resetPicks();
-  writeDexStorage(shinyKey, JSON.stringify([...set]));
+  const value = JSON.stringify([...set]);
+  writeDexStorage(shinyKey, value);
+  saved.value = readDexStorage(shinyKey) === value;
 }
 watch([regionIndex, tier], () => { resetPicks(); query.value = ''; });
 onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
@@ -100,46 +125,58 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
           <option v-for="(r, i) in regions" :key="r.key" :value="i">{{ regionName(r.key) }}</option>
         </select>
       </label>
-      <button class="edit" :aria-expanded="editing" @click="editing = !editing; query = ''">
+      <button ref="editButton" class="edit" :aria-expanded="editing" @click="toggleEditor">
         {{ editing ? t('完成', 'Done') : t('勾选已有异色', 'Edit Shiny Dex') }}
       </button>
     </div>
 
-    <div v-if="editing" class="editor pc-panel">
+    <div v-if="editing" class="editor pc-panel" @keydown.esc="toggleEditor">
       <div class="line">
         <strong>{{ t(`${area}已有异色`, `${area} Shinies`) }} · {{ count }}/{{ region.total }}</strong>
-        <input v-model="query" type="search" class="pc-input" :aria-label="t('查找异色', 'Find Shiny')"
+        <input ref="search" v-model="query" type="search" class="pc-input" :aria-label="t('查找异色', 'Find Shiny')"
           :placeholder="t('名称或编号', 'Name or number')" />
       </div>
+      <p class="edit-note">{{ t('只勾选已登记的异色。勾选保存在本浏览器，不会读取游戏存档。', 'Mark registered Shinies here. This list stays in this browser and does not read your game save.') }}</p>
       <div class="checklist" :key="region.key">
         <label v-for="id in lookup" :key="id">
           <input type="checkbox" :checked="known.has(id)" @change="toggle(id)" />
           <img :src="pokemonSpriteUrl(id)" width="36" height="36" loading="lazy" alt="" />
-          {{ name(id) }}
+          <span><small>#{{ formatDexNum(byId.get(id)) }}</small> {{ name(id) }}</span>
         </label>
         <span v-if="!lookup.length">{{ t('本地区无匹配', 'No match in this region') }}</span>
       </div>
     </div>
 
-    <section ref="plan" class="pc-panel plan" aria-live="polite">
+    <p v-if="!saved" role="alert">{{ t('本次修改只在当前页生效。请允许浏览器存储后重新勾选。', 'Changes only apply on this page. Enable browser storage and mark the entries again.') }}</p>
+
+    <section ref="plan" class="pc-panel plan" tabindex="-1" :aria-label="t('换入方案', 'Trade plan')" aria-live="polite">
       <template v-if="pick">
         <div class="line headline">
-          <div>{{ pick === picks[0] ? t('先换', 'First pick') : t('换入', 'Trade for') }}
-            <strong>{{ name(pick.id) }}</strong>
+          <div>{{ pick === picks[0] ? t('优先换入', 'First pick') : t('换入', 'Trade for') }}
+            <strong>{{ name(pick.id) }}</strong> <small>#{{ formatDexNum(byId.get(pick.id)) }}</small>
           </div>
-          <div class="gain">{{ t(`${area}图鉴`, `${area} Dex`) }} <strong>+{{ pick.gain }}</strong></div>
+          <div class="gain">{{ t(`${area}图鉴`, `${area} Dex gain`) }} <strong>+{{ pick.gain }}</strong></div>
         </div>
-        <div class="route" :class="{ long: pick.steps.some(s => s.via && (isEn ? s.via.en : s.via.zh).length > (isEn ? 9 : 5)) }">
-          <template v-for="(step, i) in pick.steps" :key="step.id">
-            <div v-if="i" class="via">
-              {{ t(step.via.zh, step.via.en) }}<span aria-hidden="true"></span>
+        <div class="trade-body">
+          <div class="route" :class="{ long: pick.steps.some(s => s.via && (isEn ? s.via.en : s.via.zh).length > (isEn ? 9 : 5)) }">
+            <template v-for="(step, i) in pick.steps" :key="step.id">
+              <div v-if="i" class="via">
+                {{ t(step.via.zh, step.via.en) }}<span aria-hidden="true"></span>
+              </div>
+              <button class="mon" @click="openQuickDex(step.id)">
+                <img :src="pokemonSpriteUrl(step.id)" alt="" width="88" height="88" />
+                <span>{{ name(step.id) }}</span>
+                <small v-if="pick.gain !== pick.steps.length" :class="{ credited: pick.added.includes(step.id) }">{{ stepCredit(pick, step) }}</small>
+              </button>
+            </template>
+          </div>
+          <div class="requirements">
+            <span>{{ t('先登记目标形态或本体的普通色，再用同档异色交换。', 'Register the regular target form or its base first. Offer a Shiny of the same rarity.') }}</span>
+            <div class="terms">
+              <span>{{ t('手续费', 'Fee') }} <b>{{ terms[tier].fee }} ₽</b> {{ t('（地区倍率 ×1）', '(region ×1)') }}</span>
+              <span>{{ t('本档日限', 'Daily limit') }} <b>{{ terms[tier].quota }}</b>{{ t(' 次', '') }}</span>
             </div>
-            <button class="mon" @click="openQuickDex(step.id)">
-              <img :src="pokemonSpriteUrl(step.id)" alt="" width="88" height="88" />
-              <span>{{ name(step.id) }}</span>
-              <small v-if="pick.gain !== pick.steps.length" :class="{ credited: pick.added.includes(step.id) }">{{ stepCredit(pick, step) }}</small>
-            </button>
-          </template>
+          </div>
         </div>
       </template>
       <div v-else class="empty">
@@ -148,21 +185,31 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
       </div>
       <div class="progress">
         <div class="line">
-          <strong>{{ t(`${area}异色图鉴`, `${area} Shiny Dex`) }}　{{ count }} / {{ region.total }}</strong>
-          <span>{{ t('异色属性加成', 'Shiny stat bonus') }} <b>+{{ progress.bonus }}%</b></span>
+          <strong>{{ t(`${area}异色图鉴`, `${area} Shiny Dex`) }}　{{ count }}<template v-if="pick"> → {{ afterCount }}</template> / {{ region.total }}</strong>
+          <span>{{ t('异色属性加成', 'Shiny stat bonus') }} <b>+{{ progress.bonus }}%<template v-if="afterBonus > progress.bonus"> → +{{ afterBonus }}%</template></b></span>
         </div>
         <div class="bar" aria-hidden="true">
           <div :style="{ width: count / region.total * 100 + '%' }"></div>
           <div v-if="pick" class="projected" :style="{ width: pick.gain / region.total * 100 + '%' }"></div>
         </div>
         <div class="line next" v-if="progress.next">
-          <span>{{ t(`再集 ${missing} 种达 +${progress.bonus + 2}%`, `${missing} more for +${progress.bonus + 2}%`) }}</span>
+          <span>{{ t(`集满 ${progress.next} 种达 +${progress.bonus + 2}%`, `+${progress.bonus + 2}% at ${progress.next} entries`) }}</span>
           <strong v-if="pick">{{ pick.gain >= missing ? t('本次可达标', 'Reaches next bonus')
             : t(`完成后还差 ${missing - pick.gain} 种`, `${missing - pick.gain} left after this route`) }}</strong>
         </div>
       </div>
     </section>
-    <section v-if="picks.length" ref="comparison" class="compare" :aria-label="t('同档推荐', 'Same-tier picks')">
+    <details class="trade-rules">
+      <summary>{{ t('挂单限制与进化登记', 'Listing limits and Dex credit') }}</summary>
+      <ul>
+        <li>{{ t('先确认双方地区和形态可交换。目标普通色登记过即可，只有其他变体的记录不算。异色百变怪不能交换。', 'Check both regions and forms. You only need its regular Dex entry, even if you no longer own it. Another variant alone does not qualify. Shiny Ditto cannot be traded.') }}</li>
+        <li>{{ t('挂单预留当日同档 1 次额度。普通档起始 2 次，城都、神奥、卡洛斯冠军徽章各加 1 次。额度按巴黎午夜重置。', 'Each listing reserves one trade in its tier. Common starts at two per day. Johto, Sinnoh and Kalos Champion badges each add one. Limits reset at midnight in Paris.') }}</li>
+        <li>{{ t('无人接单时，180 分钟到期退还宝可梦和手续费。主动撤回不退手续费。', 'If no one accepts within 180 minutes, you get the Pokémon and fee back. Withdrawing early costs the fee.') }}</li>
+        <li>{{ t('换入即进化的只登记到手形态。超出家族容量时可能转为经验，无法继续进化。只计算当前地区沿所选路线新增的图鉴。', 'Trade evolution credits only the form you receive. A full family may turn the Pokémon into XP, blocking later evolutions. Only new entries in the selected region count.') }}</li>
+      </ul>
+      <a :href="withBase(localePath('/reference/trade-market'))">{{ t('查看交易市场与需求', 'Check market demand') }} →</a>
+    </details>
+    <section v-if="picks.length" ref="comparison" tabindex="-1" class="compare" :aria-label="t('同档推荐', 'Same-tier picks')">
       <div class="compare-head">
         <strong class="pc-section-title">{{ t('同档推荐', 'Same-tier picks') }}</strong>
         <div class="pc-seg gain-switch" role="group" :aria-label="t('新增图鉴种数', 'New Dex entries')">
@@ -173,7 +220,6 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
             <span>({{ group.rows.length }})</span>
           </button>
         </div>
-        <span class="rule">{{ t('同档异色互换，目标须已登记普通色', 'Same tier · Regular entry required') }}</span>
       </div>
       <div class="pick-list">
         <button v-for="(option, i) in visiblePicks" :key="option.id" type="button" class="pick-row"
@@ -213,6 +259,18 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
 .headline { padding: 16px 22px 0; font-size: 15px; color: var(--pc-muted); }
 .headline strong { color: var(--vp-c-text-1); font-size: 22px; margin-left: 4px; font-weight: 800; }
 .gain strong { color: var(--accent); font-size: 25px; }
+.trade-body { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(270px, 1fr); align-items: center; gap: 14px; padding: 0 22px; }
+.headline small { display:inline-block; margin-inline-start:5px; }
+.headline small, .edit-note, .checklist small, .terms { color: var(--pc-muted); font-size: 13px; }
+.requirements { border-inline-start: 1px solid var(--pc-border-strong); padding-inline-start: 20px; margin-block: 14px; }
+.terms { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
+.terms b { font-size: 15px; color: var(--vp-c-text-1); white-space: nowrap; }
+.trades .edit-note { margin: 8px 0; line-height: 1.5; }
+.trades .trade-rules { margin: 4px 0 8px; padding: 0; color: var(--pc-muted); }
+.trades .trade-rules summary { margin: 0; padding-block: 9px; color: var(--accent); cursor: pointer; font-weight: 650; }
+.trade-rules ul { margin-block: 4px 8px; line-height: 1.55; }
+.trades :is(button, select, input, summary, a, .plan, .compare):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.trades .checklist input:focus-visible { outline-offset: 1px; }
 .route { display: flex; justify-content: center; align-items: flex-start; padding: 14px 10px 22px; }
 .mon { display: grid; justify-items: center; flex: 0 1 138px; min-width: 0; overflow-wrap: anywhere; font-weight: 700; font-size: 16px; }
 .mon img { image-rendering: pixelated; width: 96px; height: auto; aspect-ratio: 1; background: radial-gradient(ellipse 42% 6% at 50% 81%,var(--tint) 95%,transparent); }
@@ -233,10 +291,9 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
 .checklist label:hover, .checklist label:has(:checked) { background: var(--tint); }
 .checklist input { width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--ink); }
 .checklist img { image-rendering: pixelated; }
-.compare { margin-top: 14px; }
+.compare { margin-top: 8px; }
 .compare-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 8px; }
 .compare-head .pc-section-title { margin: 0; color: var(--vp-c-text-1); font-size: 16px; }
-.rule { margin-left: auto; font-size: 13px; color: var(--vp-c-text-2); }
 .trades .gain-switch .pc-seg-btn { min-height: 34px; height: auto; padding: 4px 12px; }
 .gain-switch span { margin-left: 2px; font-weight: 500; }
 .gain-switch .pc-seg-btn:disabled { opacity: .48; cursor: default; pointer-events: none; }
@@ -276,12 +333,15 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
 .pick-pages button:disabled { opacity: .45; cursor: default; }
 @container (max-width: 790px) {
   .pick-list { grid-template-columns: minmax(0, 1fr); }
+  .trade-body { grid-template-columns: minmax(0,1fr); padding: 0 12px; gap: 0; }
+  .requirements { padding: 10px 0 12px; border: 0; border-top: 1px solid var(--pc-border); margin: 0; font-size: 13px; }
+  .terms { margin-top: 4px; justify-content: space-between; }
 }
 @container (max-width: 600px) {
   .compare-head { gap: 6px 10px; }
-  .compare-head .rule { font-size: 13px; }
+
   .gain-switch { order: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .trades .gain-switch .pc-seg-btn { padding-inline: 2px; min-height: 36px; }
+  .trades .gain-switch .pc-seg-btn { padding-inline: 2px; min-height: 36px; white-space: normal; line-height: 1.25; }
   .gain-switch span { margin-left: 0; }
   .pick-row { gap: 2px; padding: 6px 4px 10px; font-size: 14px; }
   .mini-route { gap: 1px; }
@@ -298,9 +358,10 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
   .gain strong { font-size: 21px; }
   .progress, .editor.pc-panel { padding: 12px; font-size: 13px; }
   .progress .line { gap: 4px 8px; }
-  .route { padding: 10px 4px 18px; }
+  .route { padding: 8px 0 12px; }
+  .checklist label { gap: 3px; }
   .mon { font-size: 13px; flex-basis: 96px; }
-  .mon img { width: 76px; }
+  .mon img { width: 76px; max-width: 100%; }
   .via { flex-basis: 62px; margin-top: 19px; }
   .long { flex-direction: column; padding: 12px 18px; gap: 6px; }
   .long .mon { display: flex; gap: 10px; flex: auto; font-size: 15px; }

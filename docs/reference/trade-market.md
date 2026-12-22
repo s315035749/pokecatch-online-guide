@@ -9,6 +9,4 @@ import TradeMarketView from '../.vitepress/theme/components/TradeMarketView.vue'
 
 # 交易市场
 
-所有玩家共享每小时更新的市场行情。选择要送出和想换到的宝可梦，查看这笔异色交换的需求等级。
-
 <TradeMarketView />

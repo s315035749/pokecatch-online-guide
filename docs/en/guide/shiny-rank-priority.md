@@ -7,6 +7,6 @@ search: false
 
 <TopContextBar />
 
-> Shiny recommendations have moved to [Shiny Priority](/en/guide/shiny-priority).
+New rankings · [Shiny](/en/guide/shiny-priority) · [Rank-Up](/en/guide/rank-priority) · [Flavor](/en/guide/taste-priority)
 
 <PriorityGuideView />

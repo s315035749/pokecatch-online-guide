@@ -92,6 +92,16 @@ test('四种需求和条件判定表：前次落空、跨小时换速、保底�
   }
 });
 
+test('挂单预付按稀有度取值，跨 UTC 午夜显示次日日期，档位不符清除费用', async () => {
+  const now = Date.parse('2026-12-21T22:00:00Z');
+  for (const [giveId, wantId, price] of [[10, 25, '75,000'], [11, 12, '300,000'], [1, 5, '1,125,000']]) {
+    const html = await render({ now, pair: { giveId, wantId } });
+    assert.ok(html.includes('挂单预付 ' + price + ' ₽'));
+  }
+  assert.match(await render({ now }), /12-22 01:00 UTC/);
+  assert.doesNotMatch(await render({ now, pair: { giveId: 10 } }), /class="upfront"/);
+});
+
 test('第 30 分钟的判定落空后立即保底，不显示第二次等待', async () => {
   const now = Date.parse('2026-12-20T02:15:00Z');
   const pair = { giveId: 3, wantId: 1 };

@@ -1,0 +1,92 @@
+// Native 0.6.292. Expected drops conditional on a fully cleared floor.
+// Weights stay in draw order for the offline event parity harness.
+import targets from '../../data/win-targets.json' with {type:'json'};
+
+export const lootVersion='34d9d7d808';
+export const bands=[1,25,50,75,100,150,200];
+export const shardUnits=[1,1,1,1,2,2,2],guardUnits=[1,1,1,1,2,3,3];
+export const prices=[108.1388,181.388,359.8,1000,5000];
+const bonus={1:1,25:1,50:1.05,75:1.1,100:1.15,150:1.3};
+const wall={1:45000,25:40000,50:35000,75:30000,100:25000,150:10000};
+const weights={
+  money:[800,765,730,709.5,653,617,617],
+  shards:[20,20,20,20,20,20,20],
+  rare:[2,2,6,6,12,12,12],
+  small:[30,15,5,0,0,0,0],
+  medium:[0,15,15,10,5,0,0],
+  xl:[0,0,10,15,15,15,15],
+  big:[0,0,0,0,10,15,15],
+  stone:[3,3,1.5,1.5,.5,.5,.5],
+  stone2:[0,2,2,2,.7,.7,.7],
+  evo:[0,0,.25,.75,1,1,1],
+  sinnoh:[0,.3,1.4,2.6,3,3,3],
+  berry:[8,8,8,4,4,2,2],
+  berry2:[0,5,10,10,20,20,20],
+  starf:[0,0,0,.75,3,4.5,4.5],
+  geo0:[3.2,2.8,2,2,1,1,1],
+  geo1:[.6,2,2.8,3.2,2.8,2.8,2.8],
+  geo2:[0,0,1,1.6,2.8,3.4,3.4],
+  geo3:[0,0,0,0,.9,2.4,2.4],
+  geo4:[0,0,0,0,0,.1,.3],
+  fossil:[0,0,0,2,3,4,4],
+  plate:[0,.15,.6,.6,1.2,1.2,1.2]
+};
+export const band=f=>bands.findLastIndex(start=>start<=f);
+export const multiplier=start=>1.2*bonus[start];
+export const geodeValue=geodes=>geodes.reduce((v,n,i)=>v+n*prices[i],0);
+export function poolFor(i,guard,profile){
+  const pool=[];
+  for(const [key,row] of Object.entries(weights)){
+    if(!row[i]||guard&&(key==='money'||key==='shards'))continue;
+    if(['plate','geo4','fossil','stone','stone2','evo','sinnoh'].includes(key)&&profile[key]===false)continue;
+    pool.push([key,row[i]]);
+  }
+  return pool;
+}
+export function stepCost(start,alive){
+  return .83+wall[start]*[1.8,1.8,1.2,1][alive]/2800;
+}
+export const durationMs=(steps,extra)=>(Math.round(steps+extra)+1)*2800;
+
+export function lootModel(profile={}){
+  if(targets.build!==lootVersion)throw Error('LOOT_BUILD_MISMATCH');
+  // Profile defaults match the published guide. A plate still consumes a
+  // draw when the collection is complete. No milestone or plate resale.
+  function rates(i,guard){
+    const pool=poolFor(i,guard,profile),w=Object.fromEntries(pool);
+    const total=pool.reduce((s,[,p])=>s+p,0);
+    return [guard?guardUnits[i]:2*w.shards*shardUnits[i]/total,
+      ...prices.map((_,j)=>2*(w['geo'+j]??0)/total)];
+  }
+  const rows=bands.map((_,i)=>[rates(i,false),rates(i,true)]);
+  const tables=new Map();
+  function prefix(start,floor){
+    if(!tables.has(start))tables.set(start,[Array(6).fill(0)]);
+    const table=tables.get(start),n=Math.max(0,floor-start+1);
+    while(table.length<=n){
+      const f=start+table.length-1,[base,guard]=rows[band(f)];
+      table.push(table.at(-1).map((v,i)=>v+multiplier(start)*(base[i]+(f%10?0:guard[i]))));
+    }
+    return table[n];
+  }
+  return function value(start,stats){
+    const amounts=Array(6).fill(0);
+    let minutes=0;
+    for(const [key,n] of Object.entries(stats.counts)){
+      const f=Number(key);
+      prefix(start,f).forEach((x,i)=>amounts[i]+=x*n/stats.n);
+      minutes+=estimateMinutes(start,f)*n/stats.n;
+    }
+    const [shards,...geodes]=amounts,geodeEq=geodeValue(geodes);
+    return {shards,geodes,geodeEq,eq:shards+geodeEq,minutes};
+  };
+}
+
+// Planning estimate only. B1 returns a histogram, not per-floor HP/steps.
+export function estimateMinutes(start,end){
+  const count=Math.max(0,end-start+1);
+  // 36 paired scenarios: allow more battle steps deeper down, a terminal
+  // encounter even at zero clears, and a small allowance for injured parties.
+  const steps=21+count*(2.4+(start+end)/66);
+  return durationMs(steps,count*stepCost(start,3)*1.015)/60000;
+}

@@ -1,0 +1,196 @@
+import {boxKey} from './box.mjs';
+import {simulateBatch} from './winRate.mjs';
+import {orderedTeam,version} from './boxTeam/request.mjs';
+import {createScheduler} from './boxTeam/scheduler.mjs';
+import {reviewTies} from './boxTeam/tieImpact.mjs';
+import {eliteScope} from './eliteBoxGate.mjs';
+import {limits,candidates,variations,battleDetails} from './eliteBoxCandidates.mjs';
+
+const pilotSeed=3001;
+const defaultSeeds={screen:13001,verify:23001};
+const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
+const pilotRank=(x,y)=>y.sample.wins-x.sample.wins||y.sample.damage-x.sample.damage||
+  x.changes.length-y.changes.length||x.sample.turns-y.sample.turns;
+const counts=r=>({blocked:0,entered:r.n,exits:r.exits,losses:r.n-r.exits-r.wins,
+  wins:r.wins,noBall:r.wins,throws:0,caught:0});
+
+// B1 batches expose marginal counts only. Use a conservative separation rule,
+// without assuming independence between the two sides of a paired run.
+export function assess(plan){
+  const {baseline,adjusted}=plan;
+  const apply=plan.changes.length>0&&adjusted.interval[0]>baseline.interval[1];
+  const selected=apply?adjusted:baseline;
+  return {...plan,selected,changes:apply?plan.changes:[],gain:apply?plan.measuredGain:0,
+    decision:apply?'improved':adjusted?'retain':'original',counts:counts(selected)};
+}
+
+export function rankElite(plans){
+  const assessed=plans.map(assess);
+  const peak=assessed.toSorted((a,b)=>b.selected.rate-a.selected.rate)[0].selected;
+  const near=p=>peak.rate-p.selected.rate<=.0100000001&&p.selected.interval[1]>=peak.interval[0]&&
+    (peak.wins===0||p.selected.wins>0);
+  // Compare everyone to the same reference. Pairwise near-ties are not transitive.
+  return assessed.map(p=>({...p,nearBest:near(p)})).sort((a,b)=>
+    Number(b.nearBest)-Number(a.nearBest)||
+    (a.nearBest?a.changes.length-b.changes.length:0)||
+    b.selected.interval[0]-a.selected.interval[0]||
+    (peak.wins?a.selected.avgTurns-b.selected.avgTurns:b.selected.avgDamage-a.selected.avgDamage));
+}
+
+function diverse(rows,n,autoSwitch){
+  const sets=new Set(),first=[],rest=[];
+  for(const row of rows.toSorted(pilotRank)){
+    // Fixed replacement keeps the chosen lead and substitutes. Do not
+    // crowd out strong permutations with weaker, shorter parties.
+    const id=autoSwitch?row.order.toSorted().join(','):row.order.join(',');
+    (sets.has(id)?rest:first).push(row);
+    sets.add(id);
+  }
+  return [...first,...rest].slice(0,n);
+}
+
+export function createEliteSolver({workerFactory,events=globalThis.window}={}){
+  const scheduler=createScheduler({workerFactory,events});
+  let active,serial=0,stamp,disposed=false;
+  const samples=new Map();
+  function cancel(id=active?.id){
+    if(active&&id===active.id){
+      active.final?.cancel();
+      active=null;
+    }
+  }
+  function clear(){
+    cancel();scheduler.clear();samples.clear();stamp=undefined;
+  }
+  const storage=e=>{if(e.key===boxKey||e.key===null)clear()};
+  const leave=()=>cancel();
+  events?.addEventListener('storage',storage);
+  events?.addEventListener(boxKey,clear);
+  events?.addEventListener('pagehide',leave);
+  function dispose(){
+    disposed=true;clear();scheduler.dispose();
+    events?.removeEventListener('storage',storage);
+    events?.removeEventListener(boxKey,clear);
+    events?.removeEventListener('pagehide',leave);
+  }
+
+  async function search(job,input,progress){
+    const {quality='quick',seeds=defaultSeeds,maxOrders=limits[quality]?.orders}=input;
+    if(!Object.hasOwn(limits,quality)||!seeds||
+      !Number.isSafeInteger(maxOrders)||maxOrders<0||
+      ![seeds.screen,seeds.verify].every(s=>Number.isInteger(s)&&s>0&&s<=2147483647-9999)||
+      !(seeds.screen+100<=seeds.verify||seeds.verify+10000<=seeds.screen)||
+      [100,10000].some((size,i)=>{
+        const first=i?seeds.verify:seeds.screen;
+        return first<pilotSeed+10&&first+size>pilotSeed;
+      }))return {status:'invalid',reason:'INVALID_BUDGET'};
+    const checked=eliteScope(input);
+    if(checked.status!=='ready')return checked;
+    const {gate,scope,request,pool}=checked;
+    const spec=limits[quality];
+    const orderLimit=Math.min(maxOrders,spec.orders);
+    if(!orderLimit)return {status:'not-found',reason:'BUDGET_EXHAUSTED',gate,checked:0};
+    const snapshot=JSON.stringify([version,request.revision,scope.stock.members,scope.stock.autoSwitch,
+      gate.linkTo,scope.target,scope.night,request.context,pilotSeed]);
+    if(snapshot!==stamp){samples.clear();stamp=snapshot}
+    const pilot={first:pilotSeed,runs:10,computed:0,reused:0,orders:0,edits:0};
+    const start=performance.now();
+    let last=start;
+    const rows=[],cancelled={status:'cancelled'};
+    function screen(order,changes){
+      const row=orderedTeam(scope,{order,changes});
+      if(row.status!=='ready')throw Error('Unexpected elite candidate: '+row.reason);
+      const key=JSON.stringify([order,changes]);
+      let sample=samples.get(key);
+      if(sample)pilot.reused+=sample.n;
+      else{
+        sample=simulateBatch({...row.condition,team:row.team,seed:pilotSeed,runs:pilot.runs});
+        pilot.computed+=sample.n;
+        samples.set(key,sample);
+      }
+      return sample;
+    }
+    async function checkpoint(){
+      if(performance.now()-last>=10){
+        progress({phase:'pilot',...pilot});
+        await pause();
+        last=performance.now();
+      }
+      return active===job;
+    }
+    for(const row of candidates(scope,pool,orderLimit)){
+      if(row){
+        const sample=screen(row.order,[]);
+        rows.push({...row,changes:[],sample,original:sample});
+        pilot.orders++;
+      }
+      if(!await checkpoint())return cancelled;
+    }
+    if(!rows.length)return {status:'not-found',reason:'BUDGET_EXHAUSTED',gate,pilot};
+    for(const row of diverse(rows,spec.editTeams,scope.stock.autoSwitch)){
+      const original=row.sample;
+      for(const change of variations(scope,row,spec.edits)){
+        const sample=screen(row.order,[change]);
+        pilot.edits++;
+        if(sample.wins>original.wins&&sample.wins>row.sample.wins){
+          row.sample=sample;row.changes=[change];
+        }
+        if(!await checkpoint())return cancelled;
+      }
+    }
+    const finalists=diverse(rows,spec.finalists,scope.stock.autoSwitch).map(({order,changes})=>({order,changes}));
+    const screened=performance.now();
+    const coverage={inventory:scope.stock.members.length,eligible:pool.length,
+      compositions:new Set(rows.map(r=>r.order.toSorted().join(','))).size,
+      sizes:[...new Set(rows.map(r=>r.order.length))].sort(),finalists:finalists.length,
+      testedMembers:new Set(rows.flatMap(r=>r.order)).size,orderLimit,
+      orderLimitReached:pilot.orders===orderLimit};
+    progress({phase:'pilot',...pilot});
+    if(active!==job)return cancelled;
+    job.final=scheduler.start({...request,quality,seeds,candidates:finalists,metric:'rate',minGain:0},progress);
+    const report=await job.final.result;
+    if(active!==job)return cancelled;
+    if(report.status!=='complete')return {...report,gate,pilot,coverage};
+    const plans=rankElite(report.plans).map(p=>{
+      const details=battleDetails(scope,p);
+      // The simulator stops at victory. A conditional rate is known, but
+      // no ball trials or catches were observed in these encounters.
+      const counts=details.catchRate?{...p.counts,noBall:null,throws:null,caught:null}:p.counts;
+      return {...p,...details,counts};
+    });
+    const pilotBest=Math.max(...rows.map(r=>r.original.wins));
+    const reserves=rows.filter(r=>r.original.multiTieRuns&&r.original.wins>=pilotBest-1)
+      .map(r=>({order:r.order,sample:r.original,changes:[]})).sort(pilotRank);
+    const observed=new Set(rows.filter(r=>r.original.multiTieRuns||r.sample.multiTieRuns).map(r=>r.order.join(',')));
+    const review=reviewTies(scheduler,{...request,seeds,quality,metric:'rate',budget:input.budget},
+      plans,reserves,progress,observed);
+    let impact;
+    if(review){
+      job.final=review;
+      const checked=await review.result;
+      if(active!==job)return cancelled;
+      if(checked.status!=='complete')return checked;
+      impact=checked.impact;
+    }
+    const total=report.computed+report.reused;
+    const verification={cached:report.cached,computed:report.cached?0:report.computed,
+      reused:report.cached?total:report.reused};
+    return {status:'complete',quality,gate,pilot,coverage,verification,plans,
+      ...impact&&{tieImpact:impact},
+      outcome:plans[0].selected.wins?'observed-wins':'zero-wins',
+      elapsedMs:{pilot:screened-start,final:performance.now()-screened}};
+  }
+
+  function start(request,progress=()=>{}){
+    if(disposed)throw Error('Solver disposed');
+    cancel();
+    if(!request.box)clear();
+    const job=active={id:++serial};
+    const input=structuredClone(request);
+    const result=search(job,input,p=>progress({...p,jobId:job.id})).then(value=>
+      ({...active===job?value:{status:'cancelled'},jobId:job.id,revision:input.revision??0}))
+      .finally(()=>{if(active===job)active=null});
+    return {jobId:job.id,result,cancel:()=>cancel(job.id)};
+  }
+  return {start,cancel,clear,dispose};
+}

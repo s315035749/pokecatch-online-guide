@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import { withBase } from 'vitepress';
 import { useLocale } from '../utils/i18n';
 import DailyShinyRaidBanner from './DailyShinyRaidBanner.vue';
@@ -9,6 +10,8 @@ import ChapterRaidSchedule from './ChapterRaidSchedule.vue';
 import SiteFooterLine from './SiteFooterLine.vue';
 
 const { t, localePath } = useLocale();
+const market = ref<InstanceType<typeof TradeMarketBanner>>();
+const chapter = ref<InstanceType<typeof ChapterRaidSchedule>>();
 const signs = {
   '--daily-sign': `url(${withBase('/home/shiny.png')})`,
   '--safari-sign': `url(${withBase('/home/safari.png')})`,
@@ -21,6 +24,13 @@ const signs = {
   <div class="home-shell" :style="signs">
     <DailyShinyRaidBanner>
       <nav class="home-links" :aria-label="t('常用攻略', 'Quick links')">
+        <!-- Native hash links move keyboard focus to the section as well as scrolling. -->
+        <a class="vp-raw" href="#trade-market-title">
+          {{ market?.jumpLabel || t('交易市场', 'Trade market') }}<span class="vpi-arrow-down" aria-hidden="true" />
+        </a>
+        <a class="vp-raw" href="#chapter-raid-title">
+          {{ chapter?.jumpLabel || t('章节时间表', 'Chapter raids') }}<span class="vpi-arrow-down" aria-hidden="true" />
+        </a>
         <a :href="withBase(localePath('/guide/progression-teams'))">
           {{ t('地区开荒', 'Progression') }}<span class="vpi-arrow-right" aria-hidden="true" />
         </a>
@@ -31,8 +41,8 @@ const signs = {
     </DailyShinyRaidBanner>
     <FriendSafariBanner />
     <LegendaryRaidBanner />
-    <TradeMarketBanner />
-    <ChapterRaidSchedule />
+    <TradeMarketBanner ref="market" />
+    <ChapterRaidSchedule ref="chapter" />
     <SiteFooterLine />
   </div>
 </template>
@@ -87,6 +97,9 @@ const signs = {
   align-items: center;
   gap: 10px;
   width: fit-content;
+  max-width: 100%;
+  scroll-margin-top: 128px;
+  text-wrap: balance;
   margin: 0 0 4px;
   padding: 4px 36px 5px 10px;
   border: 0;
@@ -120,7 +133,7 @@ const signs = {
   display: flex;
   align-items: center;
 }
-.home-links { gap: 20px; }
+.home-links { gap: 0 20px; flex-wrap: wrap; }
 .home-links a {
   gap: 5px;
   min-height: 36px;
@@ -128,7 +141,8 @@ const signs = {
   color: var(--pc-muted);
 }
 .home-links span { color: var(--home-accent); }
-.home-links a:hover { color: var(--home-accent); }
+.home-links a[href^="#"] { color: var(--vp-c-text-1); font-weight: 700; }
+.home-links a:hover { color: var(--home-accent); text-decoration: underline; }
 .home-shell :deep(:is(a, button, summary):focus-visible) {
   outline: 2px solid var(--home-accent);
   outline-offset: 2px;
@@ -140,7 +154,16 @@ const signs = {
   .home-shell :deep(:is(h1, h2)) { padding: 4px 23px 4px 5px; gap: 5px; font-size: 20px; }
   .home-shell :deep(h1) { font-size: 22px; }
   .home-shell :deep(:is(h1, h2)::before) { width: 32px; height: 32px; }
-  .home-links { gap: 14px; font-size: 13px; }
-  .home-links a { min-height: 32px; }
+  .home-shell :deep(.feature-version.version-home) { margin-inline-start: 3px; padding-inline: 6px; }
+  .home-links { gap: 0 12px; font-size: 13px; }
+  .home-links a { min-height: 34px; gap: 3px; }
+}
+@media (max-width: 480px) {
+  .home-links { display: grid; grid-template-columns: repeat(2, auto); column-gap: 18px; }
+  .home-shell :deep(:is(h1, h2)) { font-size: 18px; }
+}
+@media (max-width: 359px) {
+  .home-shell :deep(:is(h1, h2)) { font-size: 17px; }
+  .home-shell :deep(:is(h1, h2)::before) { width: 26px; height: 26px; }
 }
 </style>

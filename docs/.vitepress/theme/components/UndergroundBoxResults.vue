@@ -1,0 +1,167 @@
+<script setup>
+import { computed } from 'vue';
+import { useLocale } from '../utils/i18n';
+import { useDomainI18n } from '../utils/domainI18n';
+import { sections, commitWave, tripMembers } from '../utils/undergroundBoxPage.mjs';
+import { boxMembers } from '../utils/box.mjs';
+import { boxTripRequest } from '../utils/undergroundSimulation.mjs';
+import TeamSimulationLink from './TeamSimulationLink.vue';
+import data from '../../data/underground-full.json';
+import PokemonSlot from './PokemonSlot.vue';
+import BoxMoveSettings from './BoxMoveSettings.vue';
+
+const props = defineProps(['report','box','revision','target','resume','night']);
+const emit = defineEmits(['record']);
+const { t, tf, pokeName } = useLocale();
+const { trUgTheme } = useDomainI18n();
+const selected = defineModel('plan', { default:'income' });
+const plan = computed(() => props.report[selected.value]);
+const stock = computed(() => ({ mons: boxMembers(props.box) }));
+const replay = computed(() => ({ night: props.night, seed: props.report.seeds.verify }));
+const now = computed(() => props.resume?.now ?? 0);
+const rows = computed(() => sections(plan.value,props.target.themes,now.value));
+const label = id => trUgTheme(data.themes.find(t => t.key === id).shortZh);
+const num = v => v.toFixed(2);
+const minutes = v => tf('{n} 分钟','{n} min',{n:v.toFixed(1)});
+const time = v => '+'+Math.ceil(v);
+const names = computed(() => ({
+  current:t('本轮可派','Dispatch now'), later:t('后续条件预案','Conditional later trips'),
+  protected:t('已派出 · 成员已保留','Already sent · members reserved')
+}));
+const comparison = computed(() => {
+  const {income,easy,difference:gap}=props.report;
+  const signed=(n,d=2)=>(n>0?'+':'')+n.toFixed(d);
+  const changes=[
+    [t('碎片等值','Shard value'),gap.eq,2],
+    [t('真碎片','Shards'),gap.shards,2],
+    [t('晶洞折价','Geode value'),income.geodeEq-easy.geodeEq,2],
+    [t('回访','Visits'),gap.visits,0],
+    [t('分钟','Minutes'),gap.minutes,1]
+  ].filter(([,value,d])=>Number(value.toFixed(d)));
+  return changes.length
+    ? [t('总收益方案比省操作方案','Yield first vs. fewer visits'),...changes.map(([name,value,d])=>name+' '+signed(value,d))].join(' · ')
+    : t('两案预计收益、回访次数和耗时相同。','Both plans have the same estimated yield, visits and duration.');
+});
+function record() {
+  emit('record',commitWave(plan.value, props.target.themes, props.revision, now.value, props.resume, replay.value));
+}
+</script>
+
+<template>
+  <section class="ug-plans" data-ug="results" :aria-label="t('本次搜索推荐','Recommended in this search')">
+    <p v-if="resume && report.pool.shortfall" class="ug-warning" data-ug="short">
+      {{ tf('派满还缺 {n} 只，先列可排趟次。', 'Short by {n} members for a full day. Showing feasible trips.', {n:report.pool.shortfall}) }}
+    </p>
+    <div class="ug-choices" role="group" :aria-label="t('选择方案','Choose a plan')">
+      <button v-for="id in ['income','easy']" :key="id" type="button" :data-plan="id" :aria-pressed="selected === id" @click="selected=id">
+        <span class="ug-line">
+          <b>{{ id==='income'?t('总收益优先','Yield first'):t('省操作优先','Fewer visits') }}</b>
+          <span>{{ tf('{n}/{max} 趟','{n}/{max} trips',{n:report[id].count,max:target.maxTrips}) }}</span>
+        </span>
+        <span class="ug-value"><strong>{{ num(report[id].eq) }}</strong> {{ t('预计碎片等值','est. shard value') }}</span>
+        <span>{{ t('真碎片','Shards') }} {{ num(report[id].shards) }} · {{ t('晶洞折价','Geode value') }} {{ num(report[id].geodeEq) }}</span>
+        <span>{{ tf('回访 {n} 次',report[id].visits===1?'1 visit':'{n} visits',{n:report[id].visits}) }} · {{ minutes(report[id].minutes) }}</span>
+      </button>
+    </div>
+    <p class="ug-gap">{{ comparison }}</p>
+    <div class="ug-schedule" aria-live="polite">
+      <b>{{ t('预计回访','Estimated visits') }}</b>
+      <span v-for="v in plan.returns" :key="v" :class="{past:v<=now}">{{ time(v) }}</span>
+      <small>{{ t('从首次派出算起，单位为分钟，含最后收队。','Minutes from first dispatch, including final collection.') }}</small>
+    </div>
+    <p class="ug-note">{{ t('按完整掉落池估算。晶洞折价不计入真碎片，稀有掉落可能改变收益排名。换洞续排后，回访次数和耗时可能变化。','Estimates use the full drop pool. Geode value is separate from shards. Rare drops may reverse the ranking. Replanning can change visits and timing.') }}</p>
+    <template v-for="section in ['current','later','protected']" :key="section">
+      <component v-if="rows[section].length || section==='current'" :is="section==='current'?'section':'details'" :data-section="section">
+        <component :is="section==='current'?'div':'summary'" class="ug-section">
+          {{ names[section] }} · {{ rows[section].length }}
+          <small v-if="section==='current' && rows.current.length">{{ t('按编号编队，每场由游戏自动选人。','Use the numbered slots. The game picks each fighter automatically.') }}</small>
+          <small v-if="section==='later'">{{ t('收队后按实际洞窟续排，暂勿派出。','Wait for collection and replan with the actual caves.') }}</small>
+        </component>
+        <p v-if="section==='current' && !rows.current.length">{{ t('先收队，再按实际主题续排。','Collect first, then replan with the revealed caves.') }}</p>
+        <article v-for="trip in rows[section]" :key="trip.order.join()" :data-trip="trip.slot">
+          <header>
+            <b>{{ tf('坑 {n}', 'Bay {n}', {n:trip.slot+1}) }} · {{ label(trip.theme) }} · {{ tf('F{n} 起','From F{n}',{n:trip.fromFloor}) }}</b>
+            <span class="ug-timing">
+              <span>{{ t('派出','Send') }} {{ time(trip.start) }}</span>
+              <span>{{ t('结束','End') }} {{ time(trip.end) }}</span>
+              <span>{{ t('收队','Collect') }} {{ time(trip.claim) }}</span>
+            </span>
+          </header>
+          <div class="ug-depth">
+            <strong>{{ tf('预计通过 {n} 层','Est. {n} floors cleared',{n:num(trip.meanFloor-trip.fromFloor+1)}) }}</strong>
+            <span v-if="trip.meanFloor<=trip.fromFloor-1" class="ug-warning">{{ t('未通过起层','Starting floor not cleared') }}</span>
+            <span v-else-if="trip.fromFloor>1">{{ tf('平均通关至 F{n}','Avg. last cleared F{n}',{n:num(trip.meanFloor)}) }}</span>
+            <small>{{ tf('模拟 {n} 场','{n} simulations',{n:trip.trials}) }}</small>
+          </div>
+          <ol :aria-label="t('编队顺序','Team slots')">
+            <li v-for="(m,i) in tripMembers(stock,trip)" :key="m.index" :data-member="m.index">
+              <span class="ug-position">{{ i+1 }}</span>
+              <PokemonSlot variant="avatar" size="sm" :id="m.id" :shiny="m.shiny" />
+              <div>
+                <b>{{ pokeName(m.id) }}{{ m.shiny?' ★':'' }}</b>
+                <small>Lv.{{ m.level }} · R{{ m.rank }}</small>
+                <strong v-if="m.source==='daycare' && section!=='protected'" class="daycare-pickup">{{ t('组队前从培育屋取回','Collect from Day Care before dispatch') }}</strong>
+                <BoxMoveSettings :ban="m.ban" :restore="m.restore" />
+              </div>
+            </li>
+          </ol>
+          <footer>
+            <span>
+              {{ t('预计真碎片','Est. shards') }} {{ num(trip.shards) }} · {{ t('晶洞折价','Geode value') }} {{ num(trip.geodeEq) }} · {{ t('合计等值','Value') }} {{ num(trip.eq) }}
+              <span v-if="trip.changes.length"> · {{ tf('其中招式调整约增加 {n} 碎片等值','Includes an estimated gain of {n} in shard value from move changes',{n:num(trip.acceptedGain)}) }}</span>
+            </span>
+            <TeamSimulationLink v-if="!trip.protected || trip.replay" :request="boxTripRequest(stock, trip, replay)" />
+            <small v-else>{{ t('这趟旧记录缺少派出时段，无法准确带入模拟。','This earlier dispatch has no time of day recorded for replay.') }}</small>
+          </footer>
+        </article>
+        <button v-if="section==='current' && rows.later.length" class="ug-next" type="button" data-ug="record" @click="record">
+          {{ rows.current.length ? t('本轮已派出，记录并准备收队','Record this dispatch and prepare to collect') : t('登记收队和新主题','Record returns and new caves') }}
+        </button>
+      </component>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.ug-plans { min-width:0; font-size:14px; line-height:1.55; color:var(--vp-c-text-1); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.ug-line, header, footer, .ug-schedule, .ug-depth { display:flex; align-items:center; gap:5px 10px; flex-wrap:wrap; }
+.ug-line, header, footer { justify-content:space-between; }
+.ug-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.ug-choices button { display:grid; text-align:start; gap:3px; padding:10px 14px; border:1px solid var(--keyline); border-radius:8px; font-size:13px; background:var(--vp-c-bg); color:var(--vp-c-text-1); }
+.ug-line b, header b { font-size:15px; }
+.ug-value strong { font-size:21px; letter-spacing:-.02em; margin-inline-end:4px; }
+.ug-choices button[aria-pressed=true] { background:var(--tint); border-color:var(--accent); box-shadow:inset 0 -3px var(--accent); }
+.ug-choices button:hover { border-color:var(--accent); }
+.ug-choices button[aria-pressed=true] b, .ug-section, .ug-position, .daycare-pickup { color:var(--accent); }
+.ug-plans :is(button,summary):focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+.ug-plans p { margin:7px 0; line-height:1.5; }
+.ug-note, small, footer, .ug-gap { font-size:13px; color:var(--vp-c-text-2); font-weight:400; }
+.ug-warning { color:var(--vp-c-warning-1); }
+.ug-schedule { margin-top:12px; }
+.ug-schedule span { background:var(--tint); color:var(--accent); padding:2px 7px; border-radius:5px; font-weight:650; }
+.ug-schedule .past { color:var(--vp-c-text-2); text-decoration:line-through; }
+.ug-section { margin:16px 0 7px; font-size:16px; font-weight:650; }
+.ug-section small { display:inline-block; margin-inline-start:6px; }
+details { border-top:1px solid var(--keyline); margin-top:12px; }
+summary.ug-section { margin:0; padding:12px 0 4px; cursor:pointer; }
+.ug-depth { margin-top:5px; font-size:13px; }
+.ug-timing { display:flex; flex-wrap:wrap; gap:2px 12px; font-size:13px; }
+.ug-timing span { white-space:nowrap; }
+.ug-timing span:last-child { color:var(--accent); font-weight:650; }
+.ug-depth strong { background:var(--tint); color:var(--accent); padding:2px 8px; border-radius:5px; }
+article { border:1px solid var(--keyline); padding:10px 14px; border-radius:8px; margin-bottom:9px; background:var(--vp-c-bg); }
+[data-section=current] article { border-inline-start:3px solid var(--accent); }
+.ug-plans ol { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:0; margin:10px 0; list-style:none; }
+.ug-plans li { margin:0; display:flex; align-items:center; gap:6px; min-width:0; }
+li > div { min-width:0; }
+li small, .daycare-pickup { display:block; font-size:13px; }
+.ug-position { font-weight:700; }
+.ug-next { background:var(--ink); color:white; border-radius:7px; padding:10px 15px; font-weight:600; }
+@container underground (max-width:690px) {
+  .ug-choices, .ug-plans ol { grid-template-columns:1fr; }
+  .ug-choices button { padding:9px 12px; gap:1px; }
+  .ug-value strong { font-size:19px; }
+  .ug-section small { display:block; margin-inline-start:0; }
+  article { padding:10px; }
+}
+</style>

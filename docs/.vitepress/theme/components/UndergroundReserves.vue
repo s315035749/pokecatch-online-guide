@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import report from '../../data/underground-reserves.json';
+import rules from '../../data/underground-party-options.json';
+import { dailyTripRequest } from '../utils/undergroundSimulation.mjs';
+import TeamSimulationLink from './TeamSimulationLink.vue';
 import pokemonIndex from '../../data/pokemon-index.json';
 import { useLocale } from '../utils/i18n';
 import { useDomainI18n } from '../utils/domainI18n';
@@ -61,6 +64,7 @@ const trio = computed(() => row.value.ids.map((id, i) => i === slot.value.positi
               <span>{{ label(id) }}</span><small>{{ category(id) }}</small>
             </div>
           </div>
+          <TeamSimulationLink :request="dailyTripRequest(row.cave, 150, trio, rules.members)" />
         </div>
         <div class="ur-head"><strong>{{ t('选择替补看站位', 'Select a substitute') }}</strong><span>{{ tf('原队每趟 {v} 等值', 'Original: {v} per trip', {v: fmt(row.eq)}) }}</span></div>
         <div class="ur-list">
@@ -88,6 +92,7 @@ const trio = computed(() => row.value.ids.map((id, i) => i === slot.value.positi
               <span>{{ label(id) }}</span><small>{{ category(id) }}</small>
             </div>
           </div>
+          <TeamSimulationLink :request="dailyTripRequest(team.cave, 150, lineup.ids[s], rules.members)" />
         </div>
         <p>{{ t('底色标出替补。按收益优先的队号和波次出发，十队各用不同个体。', 'Shaded slots are substitutes. Keep the higher-yield dispatch order. Each individual is used once.') }}</p>
       </template>

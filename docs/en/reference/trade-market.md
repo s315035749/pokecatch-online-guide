@@ -9,6 +9,4 @@ import TradeMarketView from '../../.vitepress/theme/components/TradeMarketView.v
 
 # Trade Market
 
-Market conditions change every hour for all players. Choose the Pokémon you offer and the one you want to check demand for your Shiny trade.
-
 <TradeMarketView />

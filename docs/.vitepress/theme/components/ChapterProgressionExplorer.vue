@@ -569,7 +569,7 @@ const firstBuddy = computed(() => {
 });
 
 function rankLabel(tm: TeamEntry) {
-  return tf('联盟连打默认（全 {n} 章同队）', 'League default ({n} chapters, no swaps)', {
+  return tf('联盟全程（{n} 章）', 'Full League ({n} chapters)', {
     n: tm.leagueChapterCount || 5
   });
 }
@@ -644,7 +644,14 @@ function teamKey(selKey: number) {
 
 async function copyTeam(selKey: number, tm: TeamEntry) {
   const key = teamKey(selKey);
-  const text = tm.ids.map((id, i) => `${monName(id)} Lv.${memberLevel(tm, i)}`).join(' → ');
+  const buddy = buddyPlanForTeam(tm).ranks.indexOf(1);
+  const text = [
+    `Ch.${selectedChapterNo.value} · ${regionName(activeRegion.value)}`,
+    currentItem.value?.ch.isLeague && (tm === leagueDefaultTeam.value ? rankLabel(tm) : t('仅本章参考，联盟中途不能换队', 'Single chapter only. No swaps during the League.')),
+    tm.ids.map((id, i) => `${monName(id)} Lv.${memberLevel(tm, i)}`).join(' → '),
+    buddy >= 0 && tf('首选伙伴 {name}', 'First buddy {name}', { name: monName(tm.ids[buddy]) }),
+    restrictFullText(tm)
+  ].filter(Boolean).join('\n');
   copiedKey.value = '';
   copyError.value = '';
   try {
@@ -834,8 +841,13 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
             <span>{{ t('等级上限', 'Level cap') }} Lv.{{ currentItem.br.chapterCap ?? currentItem.ch.chapterCap ?? 100 }}</span>
           </header>
 
+          <div v-if="currentItem.ch.isLeague || currentItem.ch.isPostLeague || activeRegion !== 'kanto'" class="pc-meta">
+            <strong v-if="currentItem.ch.isLeague">{{ t('联盟连打不能换队，请在首战前配齐全队。', 'Set the full team before the first League battle. No swaps during the run.') }}</strong>
+            <span v-if="currentItem.ch.isPostLeague">{{ t('联盟后可跨区配队和使用背包。', 'Post-League teams and Bag items can come from other regions.') }}</span>
+            <span v-else-if="activeRegion !== 'kanto'">{{ t('通关本区联盟前，糖果和进化道具只能用本区库存。', 'Use local candies and evolution items until you clear this League.') }}</span>
+          </div>
+
           <div class="schemes-toolbar">
-            <span class="schemes-title">{{ t('推荐配队', 'Recommended teams') }}</span>
             <span v-if="rawTeams.length" class="subtle">
               {{ onlyEasyObtain
                 ? tf('单章方案 {n}/{total} 套', '{n} of {total} single-chapter teams', { n: allTeams.length, total: rawTeams.length })
@@ -928,18 +940,14 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
 
           <details class="encounter">
             <summary>{{ t('查看路线、对手和弱点', 'Route, opponents and weaknesses') }}</summary>
+            <div class="pc-meta">{{ t('配队数据', 'Team data') }} v{{ chaptersData.gameVersion }}</div>
             <div v-if="chRoute(currentItem.ch)">{{ chRoute(currentItem.ch) }}</div>
-            <div v-if="currentItem.ch.isLeague">{{ t('联盟连打期间不能换队。', 'You cannot switch teams during a League run.') }}</div>
             <div v-if="currentItem.ch.isLeague">
               {{ t('从 v0.6.29 起，首次击败每名联盟训练家时，立即按基础金币的 1.8 倍结算。即使还没通关联盟，再次击败同一名训练家也只按 0.5 倍结算。', 'As of v0.6.29, your first win against each League trainer immediately pays 1.8× the base trainer gold. Repeat wins pay 0.5×, even before you clear the League.') }}
             </div>
             <div v-if="activeRegion === 'kalos' && currentItem.ch.isLeague">
               {{ t('从 v0.6.2 起，卡洛斯联盟训练家经验倍率从 1.5× 提高到 2.0×，与合众相同。', 'Since v0.6.2, the Kalos League trainer XP multiplier has risen from 1.5× to 2.0×, matching Unova.') }}
             </div>
-            <div v-if="activeRegion !== 'kanto' && !currentItem.ch.isPostLeague">
-              {{ t('从 v0.6.2 起，通关本区联盟前，本区和相连地区不能互用背包里的糖果和进化道具。', 'Since v0.6.2, you cannot share candies or evolution items with linked regions until you clear this region’s League.') }}
-            </div>
-            <div v-else-if="currentItem.ch.isPostLeague">{{ t('联盟后终局章可跨区配队，背包互通。', 'Post-League chapters share the Pokémon pool and Bag across regions.') }}</div>
             <div v-if="currentItem.br.weaknesses?.length" class="hero-weak">
               <span>{{ t('弱点', 'Weaknesses') }}</span>
               <span

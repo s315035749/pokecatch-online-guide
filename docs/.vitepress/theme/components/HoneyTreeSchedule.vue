@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import HoneyTreePool from './HoneyTreePool.vue';
 import schedule from '../../data/honey-tree.json';
 import { useLocale } from '../utils/i18n';
 import { nextVisits, parisDay } from '../utils/honeyTree';
@@ -10,6 +11,7 @@ const { t, tf, pokeName } = useLocale();
 const day = ref<number | null>(null);
 const visits = computed(() => day.value === null ? [] : nextVisits(schedule, day.value));
 const today = computed(() => visits.value[0]);
+const pool = ref<InstanceType<typeof HoneyTreePool>>();
 const cloaks = [
   { id: 412, zh: '草木蓑衣', en: 'Plant Cloak' },
   { id: 41201, zh: '砂土蓑衣', en: 'Sandy Cloak' },
@@ -32,8 +34,8 @@ function cloakName(id: number) {
 }
 
 // A climate restriction is not a weather observation.
-function allowsNaturalSun(spot: { en: string; allowedWeather?: { day: string[] } }) {
-  return spot.allowedWeather?.day.includes('sun');
+function allowsNaturalSun(spot: { en: string }) {
+  return schedule.locations.find(loc => loc.en === spot.en)?.allowedWeather?.day.includes('sun');
 }
 
 function refresh() { day.value = parisDay(new Date()); }
@@ -41,114 +43,98 @@ let timer: number;
 onMounted(() => {
   refresh();
   timer = window.setInterval(refresh, 30_000);
+  window.addEventListener('pageshow', refresh);
   document.addEventListener('visibilitychange', refresh);
 });
 onUnmounted(() => {
   window.clearInterval(timer);
+  window.removeEventListener('pageshow', refresh);
   document.removeEventListener('visibilitychange', refresh);
 });
 </script>
 
 <template>
   <div id="honey-schedule" class="honey-schedule">
-    <div v-if="today" class="itinerary" :class="{ split: nextDays.length }">
+    <div v-if="today" class="itinerary">
       <div class="today" aria-live="polite">
-        <div class="label">{{ t('今日蜜树轮换预测', 'Today’s predicted Honey Tree') }} · <time :datetime="today.date">{{ today.date }}</time></div>
-        <strong>Ch.{{ today.chapter }} {{ t(today.zh, today.en) }}</strong>
+        <div class="label">{{ t('今日预测 · 巴黎', 'Today’s forecast · Paris') }} <time :datetime="today.date">{{ today.date }}</time></div>
+        <strong>Ch.{{ today.chapter }} · {{ t(today.zh, today.en) }}</strong>
         <button type="button" class="burmy" @click="openQuickDex(today.cloak)">
-          <img :src="pokemonSpriteUrl(today.cloak)" alt="" width="72" height="72" />
+          <img :src="pokemonSpriteUrl(today.cloak)" alt="" width="64" height="64" />
           <span>{{ tf('结草儿（{cloak}）', 'Burmy ({cloak})', { cloak: cloakName(today.cloak) }) }}</span>
         </button>
-        <span>{{ t('解锁该地点后，在甜甜蜜图标处进行野生战斗。', 'Once you unlock this location, battle wild Pokémon at the Honey icon.') }}</span>
-        <span v-if="allowsNaturalSun(today) === false">{{ t('这里可轮到蜜树，但不会自然出现大晴天。', 'The tree can rotate here, but Sunny weather never occurs naturally.') }}</span>
-        <span v-else-if="allowsNaturalSun(today)">{{ t('此处白天遇到大晴天时，蜜树还会吸引晴天形态的樱花儿。', 'If this stop has Sunny weather during the day, the tree also attracts Sunshine Form Cherrim.') }}</span>
-        <a href="#honey-encounters">{{ t('查看宝可梦和遭遇率', 'See Pokémon and encounter rates') }} ↓</a>
+        <span>{{ t('在神奥冒险路线找到甜甜蜜图标，直接刷野生遭遇。无需买蜜或等待。', 'Find the Honey icon on the Sinnoh route and battle wild Pokémon there. No Honey or waiting required.') }}</span>
+        <span v-if="allowsNaturalSun(today) === false">{{ t('此处没有自然大晴天。想找晴天樱花儿，可在白天大晴天去 Ch.84 的 12号道路。', 'No natural Sunny weather here. For Sunshine Cherrim, try Ch.84 Route 12 on a Sunny day.') }}</span>
+        <span v-else-if="allowsNaturalSun(today)">{{ t('找晴天樱花儿要看当地天气。仅白天（含清晨）大晴天才会出现。', 'For Sunshine Cherrim, check for Sunny weather at this stop during the morning or day.') }}</span>
+        <a href="#honey-encounters" @click="pool?.preview()">{{ t('查看今日地点遭遇率', 'See rates for today’s stop') }} ↓</a>
       </div>
-      <div v-if="nextDays.length" class="next-days">
-        <strong>{{ t('接下来去哪？', 'Where to go next') }}</strong>
-        <div v-for="spot in nextDays" :key="spot.date" class="stop">
-          <time :datetime="spot.date">{{ spot.date }}</time>
-          <div>
-            <b>Ch.{{ spot.chapter }} {{ t(spot.zh, spot.en) }}</b>
-            <span>{{ cloakName(spot.cloak) }}</span>
-            <span v-if="allowsNaturalSun(spot) === false">{{ t('无自然大晴天', 'No natural Sunny weather') }}</span>
-          </div>
-          <img :src="pokemonSpriteUrl(spot.cloak)" alt="" width="44" height="44" />
+      <div class="cloaks">
+        <strong>{{ t('各蓑衣最近出现日', 'Next dates by Burmy cloak') }}</strong>
+        <div v-for="cloak in upcoming" :key="cloak.id" class="visit" :class="{ active: cloak.visit?.today }">
+          <button type="button" :aria-label="tf('查看结草儿（{cloak}）图鉴', 'View Burmy ({cloak}) in the Pokédex', { cloak: t(cloak.zh, cloak.en) })" @click="openQuickDex(cloak.id)">
+            <img :src="pokemonSpriteUrl(cloak.id)" alt="" width="46" height="46" />
+            {{ t(cloak.zh, cloak.en) }}
+          </button>
+          <a v-if="cloak.visit" href="#honey-encounters" @click="pool?.preview(cloak.visit.en)">
+            <time :datetime="cloak.visit.date">{{ cloak.visit.today ? t('今天', 'Today') : cloak.visit.date }}</time>
+            <span>Ch.{{ cloak.visit.chapter }} · {{ t(cloak.visit.zh, cloak.visit.en) }} ↓</span>
+          </a>
+          <span v-else>{{ t('表内暂未排到', 'No date in this schedule') }}</span>
         </div>
+        <span class="label">{{ t('地点决定蓑衣。点日期查看该处遭遇率。', 'The location determines the cloak. Select a date to preview its rates.') }}</span>
       </div>
     </div>
-    <p v-else-if="day !== null">{{ t('今天的轮换表暂不可用，请在游戏图鉴中查看「甜甜蜜树」。', 'No forecast is available for today. Check the Honey Tree entry in the in-game Pokédex.') }}</p>
-    <p class="reset">{{ t('日期按巴黎时间计算，每天 00:00 轮换。巴黎夏令时对应北京时间 06:00，冬令时对应 07:00。', 'All dates use Paris time. The tree rotates at midnight in Paris (06:00 in Beijing during Paris summer time, 07:00 in winter).') }}</p>
-
-    <h2 v-if="today">{{ t('每种蓑衣最近在哪天出现？', 'When can you find each Burmy cloak?') }}</h2>
-    <div v-for="cloak in today ? upcoming : []" :key="cloak.id" class="visit" :class="{ active: cloak.visit?.today }">
-      <button type="button" :aria-label="tf('查看结草儿（{cloak}）图鉴', 'View Burmy ({cloak}) in the Pokédex', { cloak: t(cloak.zh, cloak.en) })" @click="openQuickDex(cloak.id)">
-        <img :src="pokemonSpriteUrl(cloak.id)" alt="" width="48" height="48" />
-        {{ t(cloak.zh, cloak.en) }}
-      </button>
-      <template v-if="cloak.visit">
-        <time :datetime="cloak.visit.date" :class="{ current: cloak.visit.today }">
-          {{ cloak.visit.today ? t('今天', 'Today') : cloak.visit.date }}
-        </time>
-        <span>Ch.{{ cloak.visit.chapter }} {{ t(cloak.visit.zh, cloak.visit.en) }}</span>
-      </template>
-      <span v-else>{{ t('暂无日期', 'No date available') }}</span>
-    </div>
-    <details v-if="visits.length">
-      <summary>{{ t('查看各地点最近的轮换日期', 'View the next date for each location') }}</summary>
-      <div v-for="spot in visits" :key="spot.date" class="visit full">
-        <time :datetime="spot.date" :class="{ current: spot.today }">{{ spot.date }}</time>
-        <span>Ch.{{ spot.chapter }} {{ t(spot.zh, spot.en) }}
+    <p v-else-if="day !== null" role="status">{{ t('今天超出轮换表范围。请在游戏图鉴中打开小卡比兽，查看「甜甜蜜树」。', 'Today is outside the forecast. Check Honey Tree in Munchlax’s in-game Pokédex entry.') }}</p>
+    <p class="reset">{{ t('巴黎时间 00:00 换地点（北京时间夏季 06:00、冬季 07:00）。出发前用游戏图鉴中小卡比兽的「甜甜蜜树」核对。', 'Rotates at midnight in Paris. Confirm the stop in Munchlax’s in-game Pokédex entry under Honey Tree.') }}</p>
+    <details v-if="nextDays.length">
+      <summary>{{ t('未来三天与各地点最近的轮换日期', 'Next three days and the next visit to each location') }}</summary>
+      <p v-if="nextDays.length < 3" class="label">{{ t('轮换表即将到期，后续地点请查游戏图鉴。', 'The schedule ends soon. Check the in-game Pokédex for later dates.') }}</p>
+      <div v-for="spot in nextDays" :key="spot.date" class="visit full">
+        <time :datetime="spot.date">{{ spot.date }}</time>
+        <span>Ch.{{ spot.chapter }} · {{ t(spot.zh, spot.en) }}</span>
+        <span>{{ cloakName(spot.cloak) }}</span>
+      </div>
+      <strong>{{ t('各地点下次出现', 'Next visit by location') }}</strong>
+      <div v-for="spot in visits" :key="spot.en" class="visit full">
+        <time :datetime="spot.date">{{ spot.date }}</time>
+        <span>Ch.{{ spot.chapter }} · {{ t(spot.zh, spot.en) }}
           <small v-if="allowsNaturalSun(spot) === false">{{ t('无自然大晴天', 'No natural Sunny weather') }}</small>
         </span>
         <span>{{ cloakName(spot.cloak) }}</span>
       </div>
     </details>
+    <HoneyTreePool ref="pool" :visits="visits" />
   </div>
 </template>
 
 <style scoped>
 .honey-schedule { font-size: var(--pc-fs-md); line-height: 1.55; scroll-margin-top: 132px; }
-.itinerary { display: grid; gap: 18px; }
-.itinerary.split { grid-template-columns: minmax(0, 1fr) minmax(310px, 1.15fr); }
-.today {
-  display: grid; align-content: center; justify-items: start; gap: 6px;
-  padding: 16px 20px; border: 1px solid var(--keyline); border-radius: 6px;
-}
+.itinerary { display: grid; gap: 16px 24px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.today, .cloaks { display: grid; align-content: center; gap: 6px; min-width: 0; }
+.today { justify-items: start; padding: 16px 20px; border: 1px solid var(--keyline); border-radius: var(--pc-r-md); background: linear-gradient(115deg, var(--tint), transparent); }
 .today strong { font-size: var(--pc-fs-xl); line-height: 1.35; }
-.today a, .label, .stop span { font-size: var(--pc-fs-sm); }
-.today a, .honey-schedule summary { color: var(--accent); font-weight: 700; }
-.next-days { display: grid; align-content: center; }
-.next-days > strong { padding-bottom: 8px; }
-.stop {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
-  gap: 12px; border-top: 1px solid var(--keyline); padding-block: 8px;
-}
-.stop span, .full small { display: block; color: var(--pc-muted); font-size: var(--pc-fs-sm); }
-.visit.active { box-shadow: inset 3px 0 var(--accent); background: var(--tint); }
+.label, .reset, .full small { display: block; color: var(--pc-muted); font-size: var(--pc-fs-sm); }
+.honey-schedule a, .honey-schedule summary { color: var(--accent); font-weight: 700; }
 .honey-schedule :is(button, summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.honey-schedule .reset { color: var(--pc-muted); margin-block: 8px; font-size: var(--pc-fs-sm); line-height: 1.6; }
-.visit {
-  display: grid; align-items: center; grid-template-columns: 1fr 1fr 1.5fr;
-  gap: 10px; min-height: 54px; padding-inline: 8px; border-bottom: 1px solid var(--pc-border);
-}
+.honey-schedule .reset { margin: 10px 0 0; font-size: var(--pc-fs-sm); line-height: 1.6; }
+.visit { display: grid; align-items: center; grid-template-columns: 42% minmax(0, 1fr); gap: 6px; padding: 6px; border-bottom: 1px solid var(--pc-border); }
+.visit.active { box-shadow: inset 3px 0 var(--accent); background: var(--tint); }
+.visit a { display: grid; text-decoration: none; line-height: 1.5; }
+.visit a:hover { text-decoration: underline; }
+.visit a span { color: var(--vp-c-text-1); font-size: var(--pc-fs-sm); font-weight: 500; }
 .visit.full { grid-template-columns: 1fr 1.5fr 1fr; min-height: 40px; }
-.honey-schedule button { display: flex; align-items: center; gap: 6px; text-align: start; font-weight: 650; text-decoration: underline dotted; text-underline-offset: 4px; }
+.honey-schedule button { display: flex; align-items: center; gap: 4px; text-align: start; font-weight: 650; text-decoration: underline dotted; text-underline-offset: 4px; }
 .honey-schedule button:hover { color: var(--accent); }
 img { flex: none; image-rendering: pixelated; }
 time { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.stop time, .current { color: var(--accent); font-weight: 700; }
 summary { cursor: pointer; padding-block: 12px; }
-@media (max-width: 720px) {
-  .itinerary.split { grid-template-columns: 1fr; }
-  .today { padding: 14px 16px; }
-  .stop { gap: 6px; }
-  .today img { width: 62px; height: 62px; }
-  .visit, .visit.full { grid-template-columns: 44% 1fr; gap: 0 6px; padding-block: 8px; }
-  .visit > :first-child { grid-row: span 2; }
-  .visit > :last-child { grid-column: 2; }
-  .visit button { gap: 2px; }
-  .visit img { width: 40px; height: 40px; }
-  .full > :last-child { color: var(--pc-muted); font-size: var(--pc-fs-sm); }
+details > strong { display: block; margin-block: 16px 4px; }
+@media (max-width: 800px) {
+  .itinerary { grid-template-columns: minmax(0, 1fr); }
+  .today { padding: 12px 14px; }
+  .visit.full { grid-template-columns: auto 1fr; gap: 0 12px; }
+  .full > :first-child { grid-row: span 2; }
+  .full > :last-child { grid-column: 2; color: var(--pc-muted); font-size: var(--pc-fs-sm); }
+  .visit img { width: 36px; height: 36px; }
 }
 </style>

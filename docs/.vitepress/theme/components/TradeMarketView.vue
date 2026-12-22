@@ -9,6 +9,12 @@ import TradeMarketDemand from './TradeMarketDemand.vue';
 import TradeMarketRules from './TradeMarketRules.vue';
 
 const { t, localePath } = useLocale();
+// Same regional multiplier of 1 as the reference fee table.
+const fees = computed(() => [
+  { label: t('普通', 'Common'), regular: 15000, shiny: 75000, limit: '2–5' },
+  { label: t('罕见', 'Uncommon'), regular: 60000, shiny: 300000, limit: '2' },
+  { label: t('稀有', 'Rare'), regular: 225000, shiny: 1125000, limit: '1' }
+]);
 const moods = computed(() => ({
   quiet: t('市场冷清', 'Quiet'), normal: t('市场平稳', 'Steady'),
   busy: t('市场活跃', 'Busy'), rush: t('市场火爆', 'Booming')
@@ -49,10 +55,12 @@ onMounted(() => {
   tick();
   timer = setInterval(tick, 1000);
   document.addEventListener('visibilitychange', tick);
+  window.addEventListener('pageshow', tick);
 });
 onUnmounted(() => {
   clearInterval(timer);
   document.removeEventListener('visibilitychange', tick);
+  window.removeEventListener('pageshow', tick);
 });
 </script>
 
@@ -61,38 +69,37 @@ onUnmounted(() => {
     <section class="pc-panel ticker" :aria-label="t('当前市场行情', 'Current market')">
       <div class="line">
         <strong class="mood">{{ market ? moods[market.key] : t('当前市场行情', 'Current market') }}</strong>
-        <span class="meta">{{ t('市场规则预览', 'Market rules preview') }} {{ TRADE_MARKET_VERSION }} · {{ TRADE_MARKET_BUILD }}</span>
-      </div>
-      <template v-if="market">
-        <div class="line update">
-          <div class="rates">
-            <span>{{ t('系统异色报价判定', 'System Shiny offer check') }} <b>×{{ market.acceptMultiplier }}</b></span>
-            <span>{{ t('异色挂单速度', 'Shiny listing speed') }} <b>×{{ market.speedMultiplier }}</b></span>
-          </div>
+        <template v-if="market">
           <div class="change">
             {{ t('下次更新', 'Next update') }} {{ new Date(market.endsAtMs).toISOString().slice(11, 16) }} UTC<template v-if="next"> · {{ moods[next.key] }}</template>
             <span role="timer" :aria-label="t('剩余分秒', 'Minutes and seconds left')">{{ countdown }}</span>
           </div>
+        </template>
+      </div>
+      <template v-if="market">
+        <div class="rates">
+          <span>{{ t('异色挂单速度', 'Shiny listing speed') }} <b>×{{ market.speedMultiplier }}</b></span>
+          <span>{{ t('系统异色报价判定', 'Shiny offer check') }} <b>×{{ market.acceptMultiplier }}</b></span>
         </div>
         <p v-if="market.isGolden"><strong>{{ t('限时黄金时段', 'One-time golden hour') }}</strong></p>
-        <p>{{ strategy[market.key] }}</p>
       </template>
       <p v-else-if="now !== null" role="alert">{{ t('无法读取行情。请检查设备时间后刷新。', 'Market unavailable. Check the device clock and reload.') }}</p>
-      <details>
-        <summary>{{ t('比较四档行情与交换策略', 'Compare market conditions and strategies') }}</summary>
-        <div v-for="tier in TRADE_MARKET_TIERS" :key="tier.key" class="tier" :aria-current="market?.key === tier.key ? 'true' : undefined">
-          <div>
-            <b>{{ moods[tier.key] }}</b> · {{ t('权重', 'Weight') }} {{ Math.round(tier.weight * 100) }}%
-            <div class="meta">{{ t('系统判定', 'System check') }} ×{{ tier.acceptMultiplier }} · {{ t('挂单速度', 'Speed') }} ×{{ tier.speedMultiplier }}</div>
-          </div>
-          <span>{{ strategy[tier.key] }}</span>
-        </div>
-        <p>{{ t('每个 UTC 整点更新，连续两小时可能同档。仅 2026 年 12 月 19 日 15:00 至 16:00 UTC 为限时黄金时段，固定火爆，不是每日活动。', 'The market updates on the UTC hour and can stay in the same state. The only golden hour was 15:00 to 16:00 UTC on 19 December 2026. It forced a booming market once, not daily.') }}</p>
-      </details>
     </section>
 
-    <TradeMarketDemand :now="market ? now : null" :moods="moods" />
-    <TradeMarketRules />
+    <TradeMarketDemand :now="market ? now : null" :moods="moods" :fees="fees" />
+    <details>
+      <summary>{{ t('比较四档行情与交换策略', 'Compare market conditions and strategies') }}</summary>
+      <p class="meta">{{ t('市场规则预览', 'Market rules preview') }} {{ TRADE_MARKET_VERSION }} · {{ TRADE_MARKET_BUILD }}</p>
+      <div v-for="tier in TRADE_MARKET_TIERS" :key="tier.key" class="tier" :aria-current="market?.key === tier.key ? 'true' : undefined">
+        <div>
+          <b>{{ moods[tier.key] }}</b> · {{ t('权重', 'Weight') }} {{ Math.round(tier.weight * 100) }}%
+          <div class="meta">{{ t('系统判定', 'System check') }} ×{{ tier.acceptMultiplier }} · {{ t('挂单速度', 'Speed') }} ×{{ tier.speedMultiplier }}</div>
+        </div>
+        <span>{{ strategy[tier.key] }}</span>
+      </div>
+      <p>{{ t('所有玩家共享行情，每个 UTC 整点更新，可能连续同档。黄金时段只在 2026 年 12 月 19 日 15:00–16:00 UTC 生效。', 'Everyone shares the same market. It updates on the UTC hour and can repeat. The one-time golden hour ran from 15:00 to 16:00 UTC on 19 December 2026.') }}</p>
+    </details>
+    <TradeMarketRules :fees="fees" />
     <p class="collection">
       {{ t('想按进化路线补齐异色图鉴？', 'Want to fill your Shiny Dex through evolution?') }}
       <a :href="withBase(localePath('/guide/shiny-trade'))">{{ t('查看交换异色', 'Open Shiny Trades') }}</a>
@@ -117,18 +124,21 @@ onUnmounted(() => {
 .trade-market :deep(summary) { cursor: pointer; padding-block: 11px; color: var(--trade-accent); font-weight: 700; }
 .trade-market :deep(:focus-visible) { outline: 2px solid var(--trade-accent); outline-offset: 2px; }
 .trade-market :deep(.meta) { font-size: var(--pc-fs-sm); color: var(--pc-muted); }
-.ticker.pc-panel { margin: 0; padding: 16px 20px 2px; border-color: var(--trade-line); background: linear-gradient(110deg, var(--trade-tint), transparent 78%), var(--pc-surface); }
+.ticker.pc-panel { margin: 0; padding: 12px 18px; border-color: var(--trade-line); background: linear-gradient(110deg, var(--trade-tint), transparent 78%), var(--pc-surface); }
 .line, .rates, .change { display: flex; gap: 6px 18px; flex-wrap: wrap; align-items: center; }
 .line { justify-content: space-between; }
 .mood, [role=timer] { color: var(--trade-accent); font-size: var(--pc-fs-xl); font-weight: 800; }
-.update { margin-top: 6px; }
+.rates { margin: 4px 0 0; }
 .change { gap: 2px 10px; }
 .tier { display: grid; grid-template-columns: minmax(175px, 34%) 1fr; gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--pc-border); align-items: center; }
 .tier[aria-current] b { color: var(--trade-accent); text-decoration: underline; text-underline-offset: 3px; }
 .trade-market .collection { margin-top: 20px; }
 @container (max-width: 530px) {
-  .ticker.pc-panel { padding: 12px 14px 2px; }
+  .ticker.pc-panel { padding: 10px 12px; }
   .tier { grid-template-columns: 1fr; }
-  .rates { gap: 4px 12px; }
+  .rates { gap: 2px 10px; font-size: var(--pc-fs-sm); }
+  .change { font-size: var(--pc-fs-sm); gap: 2px 6px; }
+  .trade-market :deep(h2) { margin-top: 16px; }
+  .mood, [role=timer] { font-size: var(--pc-fs-lg); }
 }
 </style>

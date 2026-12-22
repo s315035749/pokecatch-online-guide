@@ -83,7 +83,7 @@ export function climbReport(input,depth,floors,stats,allies,replay){
     const result=replay(trial,(group,outcome,review)=>{
       const {floor,guard,team}=group;
       if(group.heal)fightsSinceHeal=0;
-      if(guard&&!outcome.loss){
+      if(guard&&!outcome.loss&&!outcome.exited){
         guardWins++;
         if(team[0].id===guards[0]?.id)topGuardWins++;
       }

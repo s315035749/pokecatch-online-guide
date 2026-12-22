@@ -7,6 +7,7 @@ import { pokemonSpriteUrl } from '../utils/sprite';
 
 const props = defineProps({
   label: { type: String, required: true },
+  preferredTier: Number,
   options: { type: Array, required: true },
   modelValue: { type: Number, required: true }
 });
@@ -37,7 +38,7 @@ function close() {
 async function toggle() {
   if (open.value) return close();
   query.value = '';
-  tier.value = -1;
+  tier.value = props.preferredTier ?? -1;
   open.value = true;
   await nextTick();
   search.value?.focus();
@@ -63,6 +64,7 @@ function choose(id) {
       </span>
     </button>
     <div v-if="open" class="chooser">
+      <p v-if="preferredTier !== undefined && tier === preferredTier" class="meta">{{ t('已筛选与送出方相同的稀有度。', 'Filtered to the offered Pokémon’s tier.') }}</p>
       <div class="filters">
         <input ref="search" v-model="query" type="search" class="pc-input" :aria-label="label" :placeholder="t('名称、形态或编号', 'Name, form or ID')" />
         <select v-model="tier" class="pc-select" :aria-label="t('筛选稀有度', 'Filter rarity')">

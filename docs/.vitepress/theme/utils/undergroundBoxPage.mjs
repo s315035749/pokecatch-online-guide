@@ -1,0 +1,93 @@
+import targets from '../../data/win-targets.json' with {type:'json'};
+import {tripLimit,requestContext,capacity} from './boxTeam/request.mjs';
+import {editMoves} from './boxTeam/party.mjs';
+
+export const starts=targets.underground.starts;
+const known=new Set(targets.underground.themes.map(row=>row.key));
+const importedLink=box=>box.linkTo===undefined||box.linkTo==='unknown'?'':box.linkTo==='sinnoh'?'sinnoh':'other';
+export function freshDay(box){
+  const ug=box.underground;
+  return {slots:ug?.slots??0,highest:ug?Math.max(1,ug.best):0,themes:['','','',''],
+    unlocked:false,link:importedLink(box),
+    returned:false,released:false,night:false,resume:null};
+}
+
+export function conditions(form,box){
+  const {slots,highest,night,resume}=form;
+  const imported=importedLink(box);
+  const link=imported||form.link;
+  const visible=form.themes.slice(0,slots);
+  const duplicate=visible.some((v,i)=>v&&visible.indexOf(v)!==i);
+  const levels=starts.filter(x=>x<=highest);
+  const maxTrips=tripLimit(slots);
+  const mismatch=!!box.underground&&slots!==box.underground.extra+1;
+  const ready=slots&&levels.length&&link&&(form.simulation||form.unlocked)&&!duplicate&&!mismatch&&visible.every(v=>known.has(v));
+  const context={...(form.simulation?{simulation:true}:{unlocked:form.unlocked}),snapshot:'new-day',returnedBeforeStart:form.returned,
+    ...(!imported&&link?{linkTo:link==='sinnoh'?'sinnoh':null}:{}),
+    ...(form.released?{factoryRunning:false}:{}),...(resume?{undergroundResume:resume}:{})};
+  return {target:ready?{slots,maxTrips,starts:levels,themes:visible}:null,
+    context,night,levels,maxTrips,duplicate,mismatch,imported,link};
+}
+
+// Count the shared admission decisions once per member. While the player is
+// choosing caves, eligibility is known but a trip bound is not yet available.
+export function dispatchPreview(stock,{target,context,night}){
+  const scope=requestContext({mode:'underground',target,context,night},stock);
+  if(scope.status==='locked')return {issue:'locked'};
+  if(scope.status==='invalid')return {issue:'invalid'};
+  if(scope.missing.includes('linkTo'))return {issue:'link'};
+  if(scope.missing.includes('inCandy'))return {issue:'factory'};
+  const excluded={};
+  for(const {reason} of scope.eligibility){
+    if(reason)excluded[reason]=(excluded[reason]??0)+1;
+  }
+  const total=stock.members.length;
+  const pool=scope.status==='ready'?capacity(scope):null;
+  const available=pool?.available??(total-Object.values(excluded).reduce((a,b)=>a+b,0));
+  const issue=available<3?'members':!pool?'settings':pool.possible?null:'groups';
+  return {total,excluded,available,...pool,issue};
+}
+
+// Only accepted changes belong to the dispatched lineup. Keep the original
+// order and include disabled moves carried over from the import.
+export function tripMembers(box,trip){
+  return trip.order.map(key=>{
+    const index=Number(key.split(':')[1]),member=box.mons[index];
+    const change=trip.changes.find(c=>c.key===key);
+    const final=change?editMoves(member,change):member;
+    return {...final,index,restore:change?.restore??[]};
+  });
+}
+
+// A forecast can include an unoccupied bay used later. Only a matching,
+// immediate departure may be carried over into the committed prefix.
+export function sections(plan,visible,now){
+  const out={current:[],later:[],protected:[]};
+  for(const t of plan.trips){
+    if(t.protected)out.protected.push(t);
+    else if(!t.conditional&&t.start===now&&visible[t.slot]===t.theme)out.current.push(t);
+    else out.later.push(t);
+  }
+  return out;
+}
+export function commitWave(plan,visible,revision,now,previous,replay){
+  const parts=sections(plan,visible,now);
+  // The solver can optimistically schedule a collection at "now" when a
+  // different bay was collected late. Only the player confirms prior returns.
+  const kept=previous?.trips??parts.protected;
+  // Only new departures use the current verification clock and seed.
+  const trips=[...kept,...parts.current.map(t=>({...t,protected:true,replay}))];
+  return {revision,now,trips};
+}
+
+// Players confirm only what has actually returned. The predicted end of an
+// outstanding team cannot silently free a bay or a member.
+export function afterVisit(prefix,returned,at){
+  if(!Number.isFinite(at)||at<=prefix.now||at>=1440||!returned.length)return null;
+  const trips=prefix.trips.map(t=>{
+    if(t.claim<=prefix.now)return t;
+    if(returned.includes(t.slot))return {...t,end:Math.min(t.end,at),claim:at};
+    return {...t,claim:Math.max(t.claim,at+1)};
+  });
+  return {...prefix,trips,now:at};
+}

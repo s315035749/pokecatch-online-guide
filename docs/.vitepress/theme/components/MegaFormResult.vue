@@ -48,7 +48,7 @@ function milestone(source: Route['source']) {
       <img :src="shiny ? shinySpriteUrl(form.id) : pokemonSpriteUrl(form.id)"
         width="60" height="60" alt="" loading="lazy" />
       <span class="identity">
-        <strong><span v-if="shiny" class="spark">✦ </span>{{ name }}</strong>
+        <strong><span v-if="shiny" class="spark">✦ </span>{{ name }} <small>#{{ form.id }}</small></strong>
         <span>{{ stone ? t(stone.stoneZh, stone.stoneEn) : t('直接捕获 · 无需超级石', 'Catch directly · No stone needed') }}</span>
       </span>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
@@ -73,7 +73,7 @@ function milestone(source: Route['source']) {
         <template v-else-if="source.channel === 'spot' && pickup">
           <b>{{ tf('带队拾取 · 携带{team}', 'Team pickup · Bring {team}', { team: t(pickup.teamZh, pickup.teamEn) }) }}</b>
           <span>{{ t(pickup.placeZh, pickup.placeEn) }} · {{ t(pickup.whenZh, pickup.whenEn) }}</span>
-          <span>{{ t('在此战斗，出现拾取点后拾取。', 'Battle here and collect the pickup when it appears.') }}</span>
+          <span>{{ t('在此战斗，等拾取点出现。', 'Battle here until the pickup appears.') }}</span>
         </template>
         <template v-else-if="source.channel === 'chapter_raid' && chapter">
           <b>{{ chapter.shinyOnly ? t('章节团体战 · 击败可尔妮（仅异色）', 'Chapter raid · Beat Korrina (shiny only)')
@@ -138,6 +138,7 @@ function milestone(source: Route['source']) {
 }
 .identity { flex: 1; display: grid; gap: 3px; color: var(--pc-muted); font-size: var(--pc-fs-sm); line-height: 1.4; }
 .identity strong { font-size: 1rem; color: var(--vp-c-text-1); }
+.identity small { color: var(--pc-muted); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .spark { color: light-dark(#ad6700, #ffd168); }
 .dex-head svg { color: var(--pc-muted); flex: none; }
 .dex-head:hover :is(strong, svg), .dex-head:focus-visible strong { color: var(--accent); }

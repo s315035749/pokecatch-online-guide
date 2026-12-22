@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from 'vue';
 import { withBase } from 'vitepress';
 import { data } from '../utils/corePools.data';
+import { useCorePoolLabels } from './corePoolLabels';
 import { useLocale } from '../utils/i18n';
 import { openQuickDex } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
@@ -13,7 +14,7 @@ const { isEn, t, tf, pokeName, typeName, localePath } = useLocale();
 type Member = typeof data.members[number];
 type Form = Member['forms'][number];
 type Activity = Form['modes'][number];
-type Filter = 'all' | 'endgame' | 'prerequisites';
+type Filter = 'all' | Member['role'];
 const pool = ref<Filter>('all');
 const activity = ref<Activity | 'any' | 'elite'>('any');
 const eliteDialog = ref<HTMLDialogElement | null>(null);
@@ -46,38 +47,7 @@ const activities = {
 const shortNames = {
   underground: ['地下', 'UG'], boss: ['方块', 'Boss'], factory: ['工厂', 'Factory']
 } as const;
-const formNames: Record<number, string> = {
-  487: 'Giratina (Altered Forme)', 648: 'Meloetta (Aria Forme)',
-  492: 'Shaymin (Land Forme)', 720: 'Hoopa Confined'
-};
-const gateNotes: Record<number, string> = {
-  132: 'Use regular Ditto at the Day Care to hatch 50 eggs for Xerneas.',
-  379: 'Bring regular Registeel to unlock Regigigas.',
-  480: 'Own all three lake guardians for Dialga and Palkia.',
-  481: 'Own all three lake guardians for Dialga and Palkia.',
-  482: 'Own all three lake guardians for Dialga and Palkia.',
-  492: 'Bring Land Forme Shaymin to collect the flower for Sky Forme.',
-  616: 'Bring Shelmet to evolve Karrablast into Escavalier. You keep Shelmet.',
-  640: 'Bring Virizion to unlock Keldeo.',
-  641: 'Bring Tornadus and Thundurus to unlock regular Landorus.',
-  642: 'Bring both genies for regular Landorus. Keep Thundurus for its Therian Forme.',
-  645: 'Needed for the Reveal Glass drop on Unova Route 14 and Therian Landorus.',
-  720: 'Clear Hoopa Confined Elite I for the bottle to unlock Hoopa Unbound.'
-};
-function name(form: Form) {
-  return isEn.value ? formNames[form.id] || pokeName(form.id) : form.name;
-}
-function purpose(member: Member) {
-  if (member.role === 'gate') return isEn.value ? gateNotes[member.key] : member.note;
-  if (member.key === 226) {
-    return t('异色 R5，喜涩、嫌辣。用于原始固拉多异色捕获战。',
-      'Shiny R5, likes Dry and dislikes Spicy. Used to catch Shiny Primal Groudon.');
-  }
-  const rank = member.note.match(/R\d+/)?.[0];
-  return member.note.includes('持有')
-    ? t(`普通 ${rank}，还需持有或带队解锁。`, `Regular ${rank}. Also required to unlock an encounter.`)
-    : t(`普通 ${rank}，仅出战。`, `Regular ${rank}. Battle only.`);
-}
+const { name, formNames, purpose } = useCorePoolLabels();
 const roster = data.members.map(member => {
   const modes = [...new Set(member.forms.flatMap(form => form.modes))];
   const terms = member.forms.flatMap(({ id, name }) => [name, index[id].nameZh, index[id].nameEn, formNames[id] || '']);
@@ -89,11 +59,13 @@ const gates = roster.filter(m => m.role === 'gate');
 const pools = computed(() => [
   { id: 'all', label: t('全部', 'All'), count: roster.length },
   { id: 'endgame', label: t('终局出战', 'Endgame'), count: endgame.length },
-  { id: 'prerequisites', label: t('获取前置', 'Prerequisites'), count: battles.length + gates.length }
+  { id: 'battle', label: t('前置出战', 'Unlock battles'), count: battles.length },
+  { id: 'gate', label: t('持有或带队', 'Keep or bring'), count: gates.length }
 ] as const);
+const hasProductionModes = computed(() => pool.value === 'all' || pool.value === 'endgame');
 function selectPool(next: Filter) {
   pool.value = next;
-  if (next === 'prerequisites' && activity.value !== 'elite') activity.value = 'any';
+  if (!hasProductionModes.value && activity.value !== 'elite') activity.value = 'any';
 }
 function reset() {
   selectPool('all');
@@ -104,13 +76,12 @@ const sections = computed(() => {
   const search = query.value.trim().toLowerCase();
   const id = /^#?\d+$/.test(search) ? Number(search.replace('#', '')) : null;
   const groups = [
-    { title: t('池 1 · 终局出战', 'Pool 1 · Endgame'), rows: endgame, hint: t('按适用玩法数排序', 'Most modes first') },
-    { title: t('池 2 · 前置出战', 'Pool 2 · Battle prerequisites'), rows: battles, hint: t('按获取路线标注进阶', 'Ranks for this route') },
+    { title: t('池 1 · 终局出战', 'Pool 1 · Endgame'), rows: endgame, hint: t('按玩法数排列，培养先后看队伍缺口', 'Sorted by coverage. Train for the gaps in your team.') },
+    { title: t('池 2 · 前置出战', 'Pool 2 · Battle prerequisites'), rows: battles, hint: t('按本路线的颜色和阶级备队', 'Match the listed color and rank for this route') },
     { title: t('池 2 · 只需持有或带队', 'Pool 2 · Ownership or party checks'), rows: gates, hint: t('这条获取路线无需专门培养', 'No training needed for this route') }
   ];
   return groups.map(group => ({ ...group, rows: group.rows.filter(member => {
-    if (pool.value === 'endgame' && member.role !== 'endgame') return false;
-    if (pool.value === 'prerequisites' && member.role === 'endgame') return false;
+    if (pool.value !== 'all' && member.role !== pool.value) return false;
     if (activity.value === 'elite') {
       if (!member.forms.some(form => form.elite.length)) return false;
     } else if (activity.value !== 'any' && !member.modes.includes(activity.value)) return false;
@@ -132,7 +103,7 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
       <select v-model="activity" class="pc-select" :aria-label="t('筛选玩法', 'Filter by mode')">
         <option value="any">{{ t('全部玩法', 'All modes') }}</option>
         <option value="elite">{{ t('作战 · 精英挑战', 'Elite battles') }}</option>
-        <template v-if="pool !== 'prerequisites'">
+        <template v-if="hasProductionModes">
           <option v-for="(label, key) in activities" :key="key" :value="key">{{ t(...label) }}</option>
         </template>
       </select>
@@ -140,7 +111,8 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
         :aria-label="t('搜索名称或编号', 'Search name or ID')" />
     </div>
     <div class="scope">
-      <span role="status">{{ tf('共 {n} 个成员', total === 1 ? '1 member' : '{n} members', { n: total }) }}</span>
+      <a class="ledger" :href="withBase(localePath('/guide/core-pokemon-pools'))">{{ t('对照形态与获取条件', 'Forms and unlock requirements') }} →</a>
+      <span v-if="total && (query || activity !== 'any')" role="status">{{ tf('共 {n} 个成员', total === 1 ? '1 member' : '{n} members', { n: total }) }}</span>
       <button v-if="query || activity !== 'any' || pool !== 'all'" type="button" class="reset" @click="reset">
         {{ t('重置筛选', 'Reset filters') }}
       </button>
@@ -153,17 +125,19 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
             'Regular Mega Evolutions share a slot with their base form. Separately caught legendary Megas and Primal forms count individually. The two pools cover 96 members and 100 forms. Regular and Shiny variants may require separate catches.') }}</p>
           <p>{{ t('池 2 只列这条获取路线额外用到的成员。起始阵容按 54 个普通 Lv.100、R0、未开味的成员计算。12 个出战成员中有 6 个也用于解锁，只计一次。',
             'Pool 2 covers extra prerequisites for this route, assuming a starting roster of 54 regular Lv.100 R0 Pokémon without flavor training. Six of the 12 battlers also unlock encounters and count once.') }}</p>
-          <a v-if="!isEn" :href="withBase('/guide/core-pokemon-pools')">查看完整记录</a>
           <a :href="withBase(localePath('/guide/growth-route'))">{{ t('查看养成路线', 'View Growth Route') }}</a>
         </div>
       </details>
     </div>
-    <div v-if="!total" class="empty">{{ t('没有符合条件的成员。请换个名称、编号或重置筛选。', 'No matches. Try another name or ID, or reset the filters.') }}</div>
+    <div v-if="!total" role="status" class="empty">{{ t('没有符合条件的成员。请换个名称、编号或重置筛选。', 'No matches. Try another name or ID, or reset the filters.') }}</div>
     <section v-for="group in sections" :key="group.title" :aria-label="group.title">
       <div class="pc-section-title" role="heading" aria-level="2">
         <span>{{ group.title }} <strong>{{ group.rows.length }}</strong></span>
         <span class="hint">{{ group.hint }}</span>
       </div>
+      <p v-if="group.rows.some(m => m.key === 226)" class="risk">
+        {{ t('异色巨翅飞鱼队捕获异色原始固拉多时，4,096 次试验中获胜 287 次、捕获 4 次。准备多次重试。', 'Against Shiny Primal Groudon, the Shiny Mantine team won 287 times and made 4 catches in 4,096 attempts. Plan for retries.') }}
+      </p>
       <div class="member-grid" :class="{ prerequisites: group.rows[0].role !== 'endgame' }">
         <div v-for="m in group.rows" :key="m.key" class="member" :class="{ shared: m.forms.length > 1 }">
           <span v-if="m.forms.length > 1" class="shared-note">{{ t('共用个体', 'Shared') }}</span>
@@ -172,7 +146,7 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
             <button type="button" class="dex-link" @click="openQuickDex(form.id)"
               :aria-label="tf('查看{name}图鉴', 'View {name} in Pokédex', { name: name(form) })">
               <span class="number">#{{ form.id }}</span>
-              <span v-if="m.outside" class="outside">{{ t('起始池外', 'Not in start') }}</span>
+              <span v-if="m.outside" class="outside">{{ t('需另取', 'Get separately') }}</span>
               <span class="sprite"><img :src="pokemonSpriteUrl(form.id)" width="64" height="64" alt="" loading="lazy" /></span>
               <span class="name">{{ name(form) }}</span>
               <span class="types">
@@ -209,7 +183,7 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
           `共 ${stageCount(selected.form)} 关，涉及 ${selected.form.elite.length} 个首领。`,
           `Stages: ${stageCount(selected.form)} · Bosses: ${selected.form.elite.length}`
         ) }}</p>
-        <p>{{ t('每个首领的精英 I–V 各阶和异色抓捕分别计关。同一关有多套推荐阵容，只计一次。', 'Each Elite tier and Shiny capture counts as one stage per boss, even if several teams use this form.') }}</p>
+        <p>{{ t('选阶级或异色抓捕，查看这只宝可梦参与的关卡。每关只计一次。', 'Choose a tier or Shiny capture to open the challenge. Each stage counts once.') }}</p>
         <div class="elite-list">
           <div v-for="row in selected.form.elite" :key="row.bossId" class="elite-row">
             <span class="opponent"><img :src="pokemonSpriteUrl(row.bossId)" width="36" height="36" alt="" />{{ pokeName(row.bossId) }}</span>
@@ -237,7 +211,10 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
 .controls .pc-seg-btn { padding-inline: 10px; }
 .controls .pc-seg-btn span { margin-left: 3px; }
 .scope, .hint, .number, .purpose { color: var(--vp-c-text-2); font-size: 13px; font-weight: 500; }
-.scope { margin: 10px 0 18px; gap: 6px 12px; }
+.scope { margin: 8px 0 14px; gap: 6px 12px; }
+.scope .ledger { color: var(--accent); font-weight: 650; }
+.core-growth .risk { margin: 0 0 12px; font-size: 14px; line-height: 1.55; }
+.core-growth :is(button, summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rules { margin-left: auto; }
 .rules[open] { width: 100%; padding: 10px 14px; background: var(--vp-c-bg-soft); border-radius: var(--pc-r-md); }
 .rules summary, .reset { cursor: pointer; font-weight: 650; color: var(--accent); }
@@ -245,7 +222,7 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
 .explanation a { color: var(--accent); margin-right: 16px; }
 .empty { padding: 28px 0; text-align: center; color: var(--vp-c-text-2); }
 section + section { margin-top: 26px; }
-.pc-section-title { font-size: 17px; }
+.pc-section-title { font-size: 17px; flex-wrap: wrap; gap: 4px 12px; }
 .pc-section-title strong { margin-left: 5px; color: var(--accent); }
 .member-grid {
   display: grid;
@@ -323,10 +300,12 @@ section + section { margin-top: 26px; }
   .dex-link:hover { background: var(--tint); }
   .dex-link:hover .name { color: var(--accent); text-decoration: underline; }
 }
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   .controls { gap: 8px; padding: 8px; }
-  .controls .pc-seg { display: flex; flex: 1 0 100%; }
-  .controls .pc-seg-btn { flex: 1 1 auto; padding-inline: 3px; }
+  .controls .pc-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 1 0 100%; }
+  .controls .pc-seg-btn { min-height: 38px; white-space: normal; line-height: 1.3; padding: 4px 3px; }
+  .rules { margin-left: 0; }
+  .pc-section-title { flex-direction: column; align-items: flex-start; }
   .controls .pc-select { max-width: 47%; min-width: 0; padding-inline: 7px; }
   .controls .pc-input { flex: 1 1 0; min-width: 0; font-size: 16px; padding-inline: 8px; }
   .member-grid, .member-grid.prerequisites { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }

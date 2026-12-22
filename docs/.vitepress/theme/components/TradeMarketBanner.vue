@@ -24,11 +24,13 @@ const market = computed(() => hour.value === null ? null : marketWindow(hour.val
 const current = computed(() => market.value?.current);
 const labels = computed(() => [t('市场冷清', 'Quiet market'), t('市场平稳', 'Steady market'),
   t('市场活跃', 'Busy market'), t('市场火爆', 'Market rush')]);
+const jumpLabel = computed(() => current.value && labels.value[current.value.index]);
+defineExpose({ jumpLabel });
 const tips = computed(() => [
-  t('交换效率较低，建议等市场活跃后再换。', 'Trading is slow. Consider waiting for a busier hour.'),
-  t('按平常节奏交换即可。', 'Trade at your usual pace.'),
-  t('适合集中查看异色报价。', 'A good time to check Shiny offers.'),
-  t('优先查看异色报价，处理待交换的宝可梦。', 'Prioritize Shiny offers and pending trades.')
+  t('低需求挂单可能来不及判定，建议等活跃时段。', 'Low-demand listings may expire before the first check. Wait for a busier hour.'),
+  t('先查交换需求，再决定送出哪只。', 'Check demand before choosing which Pokémon to offer.'),
+  t('先看异色报价，有需求的交换可趁早挂单。', 'Check Shiny offers and list pairs in demand early.'),
+  t('先接合适的异色报价，再用剩余额度挂单。', 'Take good Shiny offers first, then list with your remaining quota.')
 ]);
 const highlights = computed(() => [
   { label: t('下次活跃', 'Next busy hour'), slot: market.value?.busy, level: 2 },
@@ -62,9 +64,9 @@ onUnmounted(() => stop?.());
 <template>
   <section class="trade-market" aria-labelledby="trade-market-title">
     <div class="market-header">
-      <h2 id="trade-market-title">{{ t('交易市场行情', 'Trade market') }}<FeatureVersion feature="home/market" :label="t('交易市场行情', 'Trade market')"/></h2>
+      <h2 id="trade-market-title" tabindex="-1">{{ t('交易市场行情', 'Trade market') }}<FeatureVersion feature="home/market" :label="t('交易市场行情', 'Trade market')"/></h2>
       <a :href="guideLink">
-        {{ t('交易市场攻略', 'Trading guide') }}<span class="vpi-arrow-right" aria-hidden="true" />
+        {{ t('查交换需求与规则', 'Check demand and rules') }}<span class="vpi-arrow-right" aria-hidden="true" />
       </a>
     </div>
     <template v-if="market && current">
@@ -80,8 +82,11 @@ onUnmounted(() => stop?.());
         </div>
       </div>
       <div class="market-actions">
-        <div>{{ t('距切换', 'Updates in') }} <b>{{ remaining(current.endsAtMs) }}</b></div>
+        <div role="timer">{{ t('距更新', 'Updates in') }} <b>{{ remaining(current.endsAtMs) }}</b></div>
         <div>{{ t('本地时间', 'Local time') }} <time :datetime="new Date(current.endsAtMs).toISOString()">{{ localTime(current.endsAtMs) }}</time></div>
+        <div v-if="market.future.length" class="market-next" :data-level="market.future[0].index">
+          {{ t('下小时预计', 'Forecast') }} <strong>{{ labels[market.future[0].index] }}</strong>
+        </div>
         <button v-if="market.future.length" type="button" aria-controls="market-outlook" :aria-expanded="expanded" @click="expanded = !expanded">
           {{ expanded ? t('收起行情', 'Hide outlook') : t('未来 24 小时', 'Next 24 hours') }}
           <span class="vpi-chevron-down" aria-hidden="true" />
@@ -148,7 +153,7 @@ onUnmounted(() => stop?.());
 .market-wait { grid-column: 2 / -1; color: var(--pc-muted); }
 #market-outlook { grid-column: 1 / -1; }
 .highlights { gap: 8px 28px; }
-.highlights strong, li b, .gold, li small { color: var(--tone); }
+.market-next strong, .highlights strong, li b, .gold, li small { color: var(--tone); }
 .highlights time { font-weight: 700; }
 .highlights span, p { color: var(--pc-muted); font-size: var(--pc-fs-xs); }
 p { margin: 8px 0 0; }
@@ -167,7 +172,7 @@ li { display: flex; flex-direction: column; align-items: center; padding: 6px 2p
   .market-lead strong { font-size: 18px; }
   .rates { margin-top: 4px; gap: 0 12px; }
   .market-actions { display: grid; grid-template-columns: 1fr auto; text-align: left; align-items: center; }
-  .market-actions button { grid-column: 2; grid-row: 1 / 3; min-height: 44px; }
+  .market-actions button { grid-column: 2; grid-row: 1 / 4; min-height: 44px; }
   .highlights { gap: 4px; }
   .highlights > div { gap: 2px 8px; width: 100%; }
   ol { grid-template-columns: repeat(auto-fit, minmax(min(96px, 100%),1fr)); gap: 4px; }

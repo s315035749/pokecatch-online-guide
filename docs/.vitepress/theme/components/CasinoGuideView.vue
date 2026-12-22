@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { withBase } from 'vitepress';
 import casinoData from '../../data/casino.json';
 import { casinoTab } from '../utils/pageContext';
@@ -25,12 +25,10 @@ const milestones = pachinko.shinyPity.map(s => ({
 }));
 const fastest = pachinko.multipliers.reduce((a, b) => a.intervalMs < b.intervalMs ? a : b);
 const budgetInput = ref<HTMLInputElement>();
-const targetCoins = ref(0);
-const sourceLabel = ref('');
-
-// 预算速算器（单位：万金币）
-const budgetWan = ref<number>(500);
-const prizeFilter = ref<'all' | 'exclusive' | 'achieve' | 'wild'>('all');
+const targetKey = ref('');
+const budgetWan = ref<number | ''>(500);
+const ownedCoins = ref<number | ''>(0);
+const prizeFilter = ref<'all' | 'achieve' | 'other' | 'exchange'>('all');
 
 const budgetPresets = computed(() => [
   { label: t('50 万', '500k'), wan: 50 },
@@ -41,60 +39,72 @@ const budgetPresets = computed(() => [
   { label: t('1.5 亿', '150M'), wan: 15000 }
 ]);
 
-const targetCoinPresets = computed(() => [
-  { label: t('多边兽 (600 币)', 'Porygon (600 Coins)'), coins: 600 },
-  { label: t('玉虹全兑成就 (1,372 币)', 'Celadon Full Exchange (1,372 Coins)'), coins: 1372 },
-  { label: t('原 3 只独占兑换目标 (6,400 币)', 'Former 3-exclusive goal (6,400 Coins)'), coins: 6400 },
-  ...milestones.map((s, index) => ({
-    label: tf('弹珠机第 {n} 档：异色{p}（{c}）', 'Pachinko tier {n}: Shiny {p} ({c})', {
-      n: index + 1, p: isEn.value ? s.nameEn : s.nameZh, c: coinsLabel(s.at)
-    }),
-    coins: s.at
+const targetGroups = computed(() => [
+  {
+    label: t('全兑成就', 'Full exchanges'),
+    items: casinoData.casinos.filter(c => c.hasAchievement).map(c => ({
+      key: c.region, label: isEn.value ? c.nameEn : c.nameZh, coins: c.totalCoins
+    }))
+  },
+  {
+    label: t('弹珠机 · 单档投入', 'Pachinko · per tier'),
+    items: milestones.map((s, i) => ({
+      key: 'tier-' + s.id, coins: s.at,
+      label: tf('第 {n} 档 · 异色{p}', 'Tier {n} · Shiny {p}', { n: i + 1, p: isEn.value ? s.nameEn : s.nameZh })
+    }))
+  },
+  {
+    label: t('推币机 · 从零起算', 'Coin pusher · from zero'),
+    items: [{ key: 'pusher', label: t('胡地进化石首次出盘', 'First Alakazite drop onto the tray'), coins: firstDisplay * pusher.cost }]
+  },
+  ...casinoData.casinos.map(c => ({
+    label: isEn.value ? c.nameEn : c.nameZh,
+    items: c.prizes.map(p => ({
+      key: c.region + '-' + p.id, label: isEn.value ? p.nameEn : p.nameZh, coins: p.price
+    }))
   }))
 ]);
-
-const MULTS = [1, 5, 10, 50, 100, 250] as const;
-const SPEED_MAP: Record<number, number> = { 1: 1, 5: 1.5, 10: 2, 50: 3, 100: 4, 250: 5 };
-
-const calcResult = computed(() => {
-  const wan = Math.max(1, Number(budgetWan.value) || 0);
-  const gold = wan * 10000;
-  // 按「至少能转 200 次吃满 7-7-7 / BAR 大奖期望」选最高可用倍率
-  let recMult = 1;
-  for (const m of MULTS) {
-    if (Math.floor(gold / (2500 * m)) >= 200) recMult = m;
-  }
-  const spins = Math.floor(gold / (2500 * recMult));
-  const estCoins = Math.round((gold / 2500) * casinoData.slots.evCoinsPerSpin1x);
-  const speed = SPEED_MAP[recMult] || 1;
-  const skipNote = recMult >= 10
-    ? t('自动跳过皮卡丘演出', 'Auto-skips Pikachu intro')
-    : t('保留基础演出（可连点跳过）', 'Base animation (click again to skip)');
-  return { gold, recMult, spins, estCoins, speed, skipNote };
+const target = computed(() => targetGroups.value.flatMap(g => g.items).find(p => p.key === targetKey.value));
+const missing = computed(() => {
+  const owned = ownedCoins.value;
+  if (!target.value || owned === '' || !Number.isSafeInteger(owned) || owned < 0) return null;
+  return Math.max(0, target.value.coins - owned);
 });
 
-function setBudgetByTargetCoins(coins: number, label = '') {
-  sourceLabel.value = label;
-  targetCoins.value = coins;
-  budgetWan.value = Math.max(1, Math.ceil((coins * casinoData.slots.goldPerCoin) / 10000));
+// Use the fastest listed bet that still buys 200 full spins, or the base bet.
+function betFor(gold: number) {
+  return slots.budgetComparison.filter(row => gold >= 200 * row.betGold).at(-1) ?? slots.budgetComparison[0];
+}
+const suggestedWan = computed(() => {
+  if (!missing.value) return 0;
+  const baseSpins = missing.value / slots.evCoinsPerSpin1x;
+  const bet = betFor(Math.ceil(baseSpins * slots.baseBet / 10000) * 10000);
+  return Math.ceil(Math.ceil(baseSpins / bet.mult) * bet.betGold / 10000);
+});
+watch(ownedCoins, () => {
+  if (suggestedWan.value) budgetWan.value = suggestedWan.value;
+});
+const validBudget = computed(() => typeof budgetWan.value === 'number' &&
+  Number.isInteger(budgetWan.value) && budgetWan.value >= 1 && budgetWan.value <= 500000);
+const calcResult = computed(() => {
+  const gold = Number(budgetWan.value) * 10000;
+  const bet = betFor(gold);
+  const spins = Math.floor(gold / bet.betGold);
+  const estCoins = Math.round(spins * bet.mult * slots.evCoinsPerSpin1x);
+  return { gold, bet, spins, estCoins, left: gold - spins * bet.betGold };
+});
+
+function pickTarget(key: string) {
+  targetKey.value = key;
+  if (suggestedWan.value) budgetWan.value = suggestedWan.value;
 }
 
-async function estimateTarget(coins: number, label: string) {
-  setBudgetByTargetCoins(coins, label);
+async function estimateTarget(key: string) {
+  pickTarget(key);
   activeTab.value = 'slots';
   await nextTick();
   budgetInput.value?.focus({ preventScroll: true });
   budgetInput.value?.scrollIntoView({ block: 'center' });
-}
-
-function resetTarget() {
-  sourceLabel.value = '';
-  targetCoins.value = 0;
-}
-
-function useBudget(wan: number) {
-  resetTarget();
-  budgetWan.value = wan;
 }
 
 function coinsLabel(n: number) {
@@ -117,41 +127,45 @@ function shinySpriteUrl(id: number) {
   return `${import.meta.env.BASE_URL}sprites/pokemon/shiny/${id}.png`;
 }
 
+// A location entry can point back to the same exchange. Show only distinct routes.
+const casinos = casinoData.casinos.map(c => ({
+  ...c,
+  prizes: c.prizes.map(p => ({
+    ...p,
+    routes: p.altSources.flatMap((zh, i) => zh.startsWith(c.nameZh) ? [] : [{ zh, en: p.altSourcesEn[i] }])
+  }))
+}));
 const prizeFilters = computed(() => [
   { key: 'all', label: tf('全部 {n} 项', 'All {n}', { n: totals.totalCount }) },
-  { key: 'exclusive', label: t('独占或限定季', 'Exclusive or seasonal') },
-  { key: 'achieve', label: t('有全兑成就的游戏城', 'Achievement locations') },
-  { key: 'wild', label: t('野外或剧情可得', 'Wild or story') }
+  { key: 'achieve', label: t('全兑成就', 'Achievements') },
+  { key: 'other', label: t('可另行取得', 'Other sources') },
+  { key: 'exchange', label: t('仅列兑换', 'Exchange listed only') }
 ] as const);
 
-const filteredCasinos = computed(() => {
-  return casinoData.casinos
-    .map((c) => {
-      const prizes = c.prizes.filter((p) => {
-        if (prizeFilter.value === 'all') return true;
-        if (prizeFilter.value === 'exclusive') return p.tag === 'exclusive' || p.tag === 'seasonal';
-        if (prizeFilter.value === 'achieve') return c.hasAchievement;
-        return p.tag === 'wild' || p.tag === 'achieve';
-      });
-      return { ...c, prizes };
+const filteredCasinos = computed(() => casinos
+  .map(c => ({
+    ...c, prizes: c.prizes.filter(p => {
+      if (prizeFilter.value === 'all') return true;
+      if (prizeFilter.value === 'achieve') return c.hasAchievement;
+      return prizeFilter.value === 'other' ? p.routes.length > 0 : !p.routes.length;
     })
-    .filter((c) => c.prizes.length > 0);
-});
+  }))
+  .filter(c => c.prizes.length));
 
 const goldenRules = computed(() => [
   {
     title: t('倍率不影响每枚代币的平均成本', 'The average cost per Coin is the same at every multiplier'),
     desc: tf(
-      '×1 到 ×250 均为 {g} ₽/币（每 100 万 ≈ {c} 币）。',
-      '×1 to ×250 all cost {g} ₽/Coin (~{c} Coins per 1M).',
+      '×1 到 ×250 每枚代币平均约 {g} ₽，花满 100 万约得 {c} 币。未满一转的余额保留。',
+      'Each Coin costs about {g} ₽ on average. Spending 1M yields about {c} Coins. Unspent Gold stays in your wallet.',
       { g: casinoData.slots.goldPerCoin.toLocaleString(), c: casinoData.slots.coinsPer1MGold }
     )
   },
   {
     title: t('优先保证能转 200 次', 'Aim for at least 200 spins'),
     desc: t(
-      '在能转满 200 次的倍率中选最高档。转数越少，越容易错过 7-7-7 或 BAR 大奖。',
-      'Use the highest bet that allows 200 spins. Short runs are more likely to miss the 7-7-7 or BAR jackpot.'
+      '在能转满 200 次的倍率中选最高档，兼顾速度与波动。200 转也可能错过 7-7-7 或 BAR 大奖。',
+      'Pick the fastest bet that allows 200 spins. Even 200 spins can miss both the 7-7-7 and BAR jackpots.'
     )
   },
   {
@@ -177,6 +191,30 @@ const goldenRules = computed(() => [
       <section class="calculator">
         <h2 class="pc-section-title">{{ t('老虎机预算', 'Slot budget') }}</h2>
         <div class="calc-layout">
+          <div class="target-control">
+            <label for="casino-target">{{ t('想用代币换什么？', 'What are you saving for?') }}</label>
+            <select
+              id="casino-target" class="pc-select" :value="targetKey"
+              @change="pickTarget(($event.target as HTMLSelectElement).value)"
+            >
+              <option value="">{{ t('只看金币预算', 'Budget only') }}</option>
+              <optgroup v-for="group in targetGroups" :key="group.label" :label="group.label">
+                <option v-for="item in group.items" :key="item.key" :value="item.key">{{ item.label }} · {{ coinsLabel(item.coins) }}</option>
+              </optgroup>
+            </select>
+            <template v-if="target">
+              <label class="budget-row">
+                {{ t('已有代币', 'Coins on hand') }}
+                <input class="pc-input" v-model.number="ownedCoins" type="number" inputmode="numeric" min="0" step="1" />
+              </label>
+              <span v-if="missing === null" class="caution" role="alert">{{ t('请输入 0 或正整数。', 'Enter zero or a positive whole number.') }}</span>
+              <button v-else-if="missing && budgetWan !== suggestedWan" type="button" class="action" @click="budgetWan = suggestedWan">
+                {{ tf('按缺口估算 · 填入 {g} ₽', 'Use estimated budget of {g} ₽', { g: (suggestedWan * 10000).toLocaleString('en-US') }) }}
+              </button>
+              <span v-if="targetKey.startsWith('tier-')" class="muted">{{ t('仅算本档从零开始的投入，先确认前一档已领、本档已解锁。', 'This covers one tier from zero. Claim the previous reward and unlock this tier first.') }}</span>
+              <span v-if="targetKey === 'pusher'" class="muted">{{ t('两项计数从零开始且无额外暂停。出盘后还要推入第 2 或第 4 槽。', 'Both counters start at zero with no extra pauses. Push the stone into slot 2 or 4 to win.') }}</span>
+            </template>
+          </div>
           <div class="budget-controls">
             <label for="casino-budget-input">{{ t('金币预算（万 ₽）', 'Gold budget (×10,000 ₽)') }}</label>
             <div class="budget-row">
@@ -187,12 +225,15 @@ const goldenRules = computed(() => [
                 type="number"
                 min="1"
                 max="500000"
-                step="50"
+                step="1" inputmode="numeric"
                 class="pc-input"
                 aria-describedby="casino-budget-total"
-                @input="resetTarget"
+                :aria-invalid="!validBudget"
               />
-              <span id="casino-budget-total">{{ calcResult.gold.toLocaleString('en-US') }} ₽</span>
+              <span id="casino-budget-total">
+                <template v-if="validBudget">{{ calcResult.gold.toLocaleString('en-US') }} ₽</template>
+                <span v-else class="caution" role="alert">{{ t('请填 1 至 500,000 的整数。', 'Enter a whole number from 1 to 500,000.') }}</span>
+              </span>
             </div>
             <div class="pc-seg presets" role="group" :aria-label="t('快捷预算', 'Budget presets')">
               <button
@@ -202,49 +243,42 @@ const goldenRules = computed(() => [
                 class="pc-seg-btn"
                 :class="{ active: budgetWan === p.wan }"
                 :aria-pressed="budgetWan === p.wan"
-                @click="useBudget(p.wan)"
+                @click="budgetWan = p.wan"
               >{{ p.label }}</button>
             </div>
           </div>
 
           <div class="calc-result-grid" role="status" aria-atomic="true">
-            <div class="bet-line">
-              <span>{{ t('建议倍率', 'Recommended bet') }}</span>
-              <strong>×{{ calcResult.recMult }}</strong>
-              <span>{{ tf('每转 {g} ₽', '{g} ₽ per spin', { g: (slots.baseBet * calcResult.recMult).toLocaleString('en-US') }) }}</span>
+            <div v-if="target && missing !== null" class="goal">
+              <strong>{{ target.label }} · {{ coinsLabel(target.coins) }}</strong>
+              <span v-if="missing">{{ tf('还差 {n} 币', '{n} Coins short', { n: missing.toLocaleString('en-US') }) }}</span>
+              <span v-else>{{ t('已有代币足够，无需再转。', 'You have enough Coins. No more spins needed.') }}</span>
             </div>
-            <div class="returns">
-              <div>
-                {{ t('可转次数', 'Spins') }}
-                <strong>{{ calcResult.spins.toLocaleString('en-US') }}</strong>
+            <template v-if="validBudget && missing !== 0 && (!target || missing !== null)">
+              <div class="bet-line">
+                <span>{{ t('建议倍率', 'Recommended bet') }}</span>
+                <strong>×{{ calcResult.bet.mult }}</strong>
+                <span>{{ tf('每转 {g} ₽', '{g} ₽ per spin', { g: calcResult.bet.betGold.toLocaleString('en-US') }) }}</span>
               </div>
-              <div>
-                {{ t('预计代币', 'Expected Coins') }}
-                <strong>≈ {{ calcResult.estCoins.toLocaleString('en-US') }}</strong>
+              <div class="returns">
+                <div>
+                  {{ t('可转次数', 'Spins') }}
+                  <strong>{{ calcResult.spins.toLocaleString('en-US') }}</strong>
+                </div>
+                <div>
+                  {{ t('预计代币', 'Expected Coins') }}
+                  <strong>≈ {{ calcResult.estCoins.toLocaleString('en-US') }}</strong>
+                </div>
               </div>
-            </div>
-            <span v-if="calcResult.spins < 200" class="caution">
-              {{ t('不足 200 转，建议先攒到 50 万 ₽。', 'Under 200 spins. Save up to 500,000 ₽ first.') }}
-            </span>
-            <span v-else>{{ t('可转满 200 次，实际代币数仍有波动。', 'Enough for 200 spins. Actual payouts vary.') }}</span>
-            <span>{{ tf('动画 {s}×', 'Speed: {s}×', { s: calcResult.speed }) }} · {{ calcResult.skipNote }}</span>
-          </div>
-
-          <div class="target-control">
-            <label for="casino-target">{{ t('按代币目标估算预算', 'Estimate budget by Coin target') }}</label>
-            <select
-              id="casino-target"
-              class="pc-select"
-              :value="sourceLabel ? 'source' : targetCoins"
-              @change="setBudgetByTargetCoins(Number(($event.target as HTMLSelectElement).value))"
-            >
-              <option :value="0" disabled>{{ t('选择兑换或保底目标', 'Choose a prize or milestone') }}</option>
-              <option v-if="sourceLabel" value="source" disabled>{{ sourceLabel }} · {{ coinsLabel(targetCoins) }}</option>
-              <option v-for="preset in targetCoinPresets" :key="preset.coins" :value="preset.coins">{{ preset.label }}</option>
-            </select>
-            <span v-if="targetCoins" class="muted">
-              {{ tf('目标 {n} 币，按平均成本估算，不保证达标。', 'Target: {n} Coins. This average cost does not guarantee the target.', { n: targetCoins.toLocaleString('en-US') }) }}
-            </span>
+              <span v-if="missing && calcResult.estCoins < missing" class="caution">
+                {{ tf('按均值仍差约 {n} 币。', 'Still about {n} Coins short on average.', { n: (missing - calcResult.estCoins).toLocaleString('en-US') }) }}
+              </span>
+              <span v-if="calcResult.spins < 200" class="caution">{{ t('不足 200 转，收益波动较大。', 'Under 200 spins. Payouts can vary widely.') }}</span>
+              <span v-if="calcResult.left">{{ tf('剩余 {n} ₽ 不够再转一次。', '{n} ₽ left over after whole spins.', { n: calcResult.left.toLocaleString('en-US') }) }}</span>
+              <span>{{ tf('动画 {s}×', '{s}× speed', { s: calcResult.bet.speedMult }) }} · {{ calcResult.bet.skipIntro ? t('自动跳过演出', 'Intro skipped') : t('再点一次可停轮', 'Tap again to stop') }}</span>
+              <span class="muted">{{ t('代币按平均收益估算，达到目标即可停转。', 'Payouts are averages. Stop once you have enough Coins.') }}</span>
+            </template>
+            <span v-else-if="!validBudget || (target && missing === null)" class="muted">{{ t('修正输入后即可查看预算。', 'Correct the input to see the budget.') }}</span>
           </div>
         </div>
         <details class="pc-details">
@@ -259,36 +293,39 @@ const goldenRules = computed(() => [
       </section>
 
       <section>
-        <h2 id="casino-comparison" class="pc-section-title">{{ t('100 万金币的倍率对比', 'Bet comparison for 1M Gold') }}</h2>
+        <h2 id="casino-comparison" class="pc-section-title">{{ t('按当前预算比较倍率', 'Compare bets for your budget') }}</h2>
         <div class="pc-table-wrap" tabindex="0" role="region" aria-labelledby="casino-comparison">
           <table class="pc-table casino-table">
             <thead>
               <tr>
                 <th scope="col">{{ t('倍率', 'Bet') }}</th>
                 <th scope="col">{{ t('每转花费', 'Cost per spin') }}</th>
-                <th scope="col">{{ t('转数', 'Spins') }}</th>
+                <th scope="col">{{ t('可转次数', 'Spins') }}</th>
                 <th scope="col">{{ t('动画速度', 'Speed') }}</th>
-                <th scope="col">{{ t('建议起始预算', 'Suggested budget') }}</th>
+                <th scope="col">{{ t('转满 200 次需', 'Cost of 200 spins') }}</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in slots.budgetComparison" :key="row.mult">
-                <td><strong>×{{ row.mult }}</strong></td>
+              <tr v-for="row in slots.budgetComparison" :key="row.mult"
+                :aria-current="validBudget && missing !== 0 && row.mult === calcResult.bet.mult ? 'true' : undefined">
+                <th scope="row"><strong>×{{ row.mult }}</strong></th>
                 <td>{{ row.betGold.toLocaleString('en-US') }} ₽</td>
-                <td>{{ row.spinsPer1M }}</td>
+                <td>{{ validBudget ? Math.floor(calcResult.gold / row.betGold).toLocaleString('en-US') : '—' }}</td>
                 <td>{{ row.speedMult }}× {{ row.skipIntro ? t('跳过演出', 'Skip intro') : '' }}</td>
-                <td>≥ {{ fmtGold(row.safeBudgetWan * 10000) }} ₽</td>
+                <td>{{ fmtGold(row.betGold * 200) }} ₽</td>
               </tr>
             </tbody>
           </table>
         </div>
         <details class="pc-details">
           <summary id="coin-stats">{{ t('查看 100 万金币的代币分布', 'Coin payouts for 1M Gold') }}</summary>
+          <p class="muted">{{ t('每档以 100 万 ₽ 模拟 20,000 次。零代币指整笔预算一枚也没拿到。', '20,000 simulated runs per bet with 1M ₽ each. Zero payout means no Coins over the entire run.') }}</p>
           <div class="pc-table-wrap" tabindex="0" role="region" aria-labelledby="coin-stats">
             <table class="pc-table casino-table">
               <thead>
                 <tr>
                   <th scope="col">{{ t('倍率', 'Bet') }}</th>
+                  <th scope="col">{{ t('转数', 'Spins') }}</th>
                   <th scope="col">{{ t('平均代币', 'Mean Coins') }}</th>
                   <th scope="col">{{ t('中位数 (P50)', 'Median (P50)') }}</th>
                   <th scope="col">{{ t('第 10 百分位 (P10)', '10th percentile (P10)') }}</th>
@@ -298,6 +335,7 @@ const goldenRules = computed(() => [
               <tbody>
                 <tr v-for="row in slots.budgetComparison" :key="row.mult">
                   <td><strong>×{{ row.mult }}</strong></td>
+                  <td>{{ row.spinsPer1M }}</td>
                   <td>{{ row.avgCoins }}</td>
                   <td>{{ row.p50Coins }}</td>
                   <td>{{ row.p10Coins }}</td>
@@ -316,18 +354,13 @@ const goldenRules = computed(() => [
         <div class="prize-summary">
           <div>
             <strong>{{ t('全兑成就', 'Full-exchange achievements') }}</strong>
-            <span>{{ tf('玉虹 {k} 币，雷文 {u} 币', 'Celadon: {k} Coins. Nimbasa: {u} Coins.', {
+            <span>{{ tf('玉虹 {k} 币，雷文 {u} 币', 'Celadon · {k} Coins, Nimbasa · {u} Coins', {
               k: totals.kantoAchieveCoins.toLocaleString('en-US'), u: totals.unovaAchieveCoins.toLocaleString('en-US')
             }) }}</span>
           </div>
           <div>
-            <strong>{{ tf('{n} 区共 {m} 项', '{m} prizes in {n} regions', { n: casinoData.casinos.length, m: totals.totalCount }) }}</strong>
-            <span>{{ coinsLabel(totals.totalAllCoins) }} · ≈ {{ fmtGold(totals.totalAllEstGold) }} ₽</span>
-          </div>
-          <div>
-            <strong>{{ tf('游戏城独占 {n} 项', 'Game Corner exclusives: {n}', { n: totals.exclusiveCount }) }}</strong>
-            <span v-if="totals.exclusiveCount">{{ coinsLabel(totals.totalExclusiveCoins) }} · ≈ {{ fmtGold(totals.totalExclusiveEstGold) }} ₽</span>
-            <span v-else>{{ t('可先查野外或剧情来源。', 'Check wild or story sources first.') }}</span>
+            <strong>{{ t('只想补图鉴？', 'Filling your Pokédex?') }}</strong>
+            <span>{{ t('先查其他来源。「仅列兑换」表示本表缺少其他路线，可点宝可梦核对进化和获取条件。', 'Check other sources first. If only an exchange is listed here, select the Pokémon to check evolution and other ways to get it.') }}</span>
           </div>
         </div>
         <div class="prize-filter-bar pc-seg" role="group" :aria-label="t('按兑换建议筛选', 'Filter by recommendation')">
@@ -354,7 +387,8 @@ const goldenRules = computed(() => [
         </h2>
         <div class="region-info">
           <span>{{ tf('需{b}', 'Requires the {b} Badge', { b: isEn ? c.badgeEn : c.badgeZh }) }}</span>
-          <strong>{{ tf('全换 {c} 币（约 {g} ₽）', 'All prizes: {c} Coins (≈ {g} ₽)', { c: c.totalCoins.toLocaleString('en-US'), g: fmtGold(c.totalEstGold) }) }}</strong>
+          <strong>{{ tf('本店全换 {c} 币（约 {g} ₽）', 'Entire shop · {c} Coins (≈ {g} ₽)', { c: c.totalCoins.toLocaleString('en-US'), g: fmtGold(c.totalEstGold) }) }}</strong>
+          <button v-if="c.hasAchievement" type="button" class="action" @click="estimateTarget(c.region)">{{ t('估算全兑预算', 'Budget for all prizes') }}</button>
         </div>
         <div v-for="p in c.prizes" :key="p.id" class="prize-row">
           <PokemonSlot :id="p.id" :name="isEn ? p.nameEn || p.nameZh : p.nameZh" :sub-text="`Lv.${p.level}`" variant="inline" />
@@ -363,18 +397,20 @@ const goldenRules = computed(() => [
             <span>≈ {{ fmtGold(p.estGold) }} ₽</span>
           </div>
           <div class="verdict">
-            <strong :class="p.tag">{{ isEn ? p.tagLabelEn || p.tagLabel : p.tagLabel }}</strong>
-            <details v-if="p.altSources.length">
-              <summary>{{ t('查看其他来源', 'Other sources') }}</summary>
-              <div v-for="source in (isEn && p.altSourcesEn?.length ? p.altSourcesEn : p.altSources)" :key="source">{{ source }}</div>
-            </details>
-            <span v-else>{{ t('仅游戏城可得，无野外或剧情来源。', 'Only available at the Game Corner.') }}</span>
+            <template v-if="p.routes.length">
+              <span>{{ t(p.routes[0].zh, p.routes[0].en) }}</span>
+              <details v-if="p.routes.length > 1">
+                <summary>{{ t('更多来源', 'More sources') }}</summary>
+                <div v-for="source in p.routes.slice(1)" :key="source.zh">{{ t(source.zh, source.en) }}</div>
+              </details>
+            </template>
+            <span v-else>{{ t('本表仅列兑换', 'Only exchange listed here') }}</span>
           </div>
           <button
             class="action"
             type="button"
             :aria-label="tf('估算兑换{p}的预算', 'Estimate budget for {p}', { p: isEn ? p.nameEn || p.nameZh : p.nameZh })"
-            @click="estimateTarget(p.price, isEn ? p.nameEn || p.nameZh : p.nameZh)"
+            @click="estimateTarget(c.region + '-' + p.id)"
           >
             {{ t('估算预算', 'Estimate budget') }}
           </button>
@@ -388,6 +424,7 @@ const goldenRules = computed(() => [
         <div class="pachi-cost">
           <strong>{{ tf('每球 {n} 币，不返代币。', '{n} Coins per ball. No Coin refunds.', { n: pachinko.coinsPerBall }) }}</strong>
           <span>{{ isEn ? pachinko.unlockNoteEn : pachinko.unlockNote }}</span>
+          <a href="#sec-coin-pusher">{{ t('推币机 · 胡地进化石', 'Coin pusher · Alakazite') }} ↓</a>
           <span>{{ tf('各倍率每球单价相同。×{q} 最快，每次 {c} 币，发射间隔 {ms} ms。', 'The unit cost is fixed. ×{q} is fastest: {c} Coins per batch, {ms} ms between balls.', {
             q: fastest.qty, c: fastest.cost, ms: fastest.intervalMs
           }) }}</span>
@@ -412,7 +449,7 @@ const goldenRules = computed(() => [
               type="button"
               class="action"
               :aria-label="tf('估算第 {n} 档预算', 'Estimate tier {n} budget', { n: index + 1 })"
-              @click="estimateTarget(s.at, tf('弹珠机第 {n} 档', 'Pachinko tier {n}', { n: index + 1 }))"
+              @click="estimateTarget('tier-' + s.id)"
             >
               {{ t('估算预算', 'Estimate budget') }}
             </button>
@@ -435,7 +472,7 @@ const goldenRules = computed(() => [
             </div>
             <div>
               <dt>{{ t('左右碰撞靶', 'Side bumpers') }}</dt>
-              <dd>{{ t('攒满后另送经验糖果（S、M、XL、特大轮换）。', 'Fully charged bumpers grant bonus Exp. Candy (S, M, XL rotation).') }}</dd>
+              <dd>{{ t('攒满后另送经验糖果（S、M、XL、特大轮换）。', 'Fully charged bumpers grant bonus Exp. Candy (S, M, XL and Big in rotation).') }}</dd>
             </div>
             <div v-for="d in pachinko.holeDrops" :key="d.tier">
               <dt>{{ isEn ? d.tierEn || d.tier : d.tier }}</dt>
@@ -457,6 +494,9 @@ const goldenRules = computed(() => [
           'Eligible drop {n} releases Alakazite from the center and resets the counter. To win it, push the stone into the second or fourth bottom slot from the left.',
           { n: pusher.eligibleThreshold.toLocaleString('en-US') }
         ) }}</p>
+        <button class="action" type="button" @click="estimateTarget('pusher')">
+          {{ tf('从零到首次出盘约需 {n} 币 · 估算预算', 'First release from zero · {n} Coins · Estimate budget', { n: (firstDisplay * pusher.cost).toLocaleString('en-US') }) }}
+        </button>
         <details class="pc-details">
           <summary>{{ t('查看投币次数、槽宽和颜色规则', 'Drop counts, slot widths and colors') }}</summary>
           <ul>
@@ -518,7 +558,7 @@ const goldenRules = computed(() => [
   font-size: var(--pc-fs-sm);
   color: var(--pc-muted);
 }
-.casino-wrap .caution, .seasonal { color: var(--pc-warn); font-weight: 700; }
+.casino-wrap .caution { color: var(--pc-warn); font-weight: 700; }
 
 /* The result stays alongside both controls, including when the target is a long name. */
 .calc-layout {
@@ -582,7 +622,10 @@ const goldenRules = computed(() => [
 }
 .returns div + div { padding-inline-start: 14px; border-inline-start: 1px solid var(--keyline); }
 .returns strong { margin-top: 3px; color: var(--accent); }
-.casino-wrap .pc-table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.goal { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px; color: var(--accent); }
+.target-control .action { justify-self: start; text-align: start; padding-block: 3px; }
+.pachi-cost a { color: var(--accent); }
+.casino-wrap :is(button, summary, a, input, select):focus-visible, .casino-wrap .pc-table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .casino-wrap .casino-table :is(td, th) {
   text-align: right;
   white-space: nowrap;
@@ -592,15 +635,17 @@ const goldenRules = computed(() => [
 }
 .casino-wrap .casino-table :is(td, th):first-child { text-align: left; }
 .casino-table strong { color: var(--accent); }
+.casino-wrap .casino-table tr[aria-current] :is(th, td) { background: var(--tint); font-weight: 700; }
+.casino-wrap .casino-table tr[aria-current] th { box-shadow: inset 3px 0 var(--accent); }
 
 .prize-summary {
   display: grid;
-  grid-template-columns: 1.2fr 1fr 1fr;
+  grid-template-columns: 1fr 1.5fr;
   gap: 12px 18px;
   padding-block: 4px 16px;
 }
 .prize-summary > div, .price, .shiny { display: grid; gap: 2px; }
-.prize-summary strong, .price strong, .achieve { color: var(--accent); }
+.prize-summary strong, .price strong { color: var(--accent); }
 .prize-filter-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .empty { text-align: center; padding: 16px 0; }
 .region-info {
@@ -621,8 +666,6 @@ const goldenRules = computed(() => [
 .prize-row:hover, .milestones li:hover { background: var(--tint); }
 .verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
 .verdict details[open] { flex-basis: 100%; }
-.exclusive { color: var(--pc-danger); }
-.wild { color: var(--pc-ok); }
 .pachi-cost {
   padding: 12px 16px;
   border-inline-start: 3px solid var(--accent);

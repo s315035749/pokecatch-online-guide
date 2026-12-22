@@ -1,0 +1,153 @@
+import {prepare} from './winRate.mjs';
+import {editMoves,moveOptions,partyIssue} from './boxTeam/party.mjs';
+import {orderedTeam} from './boxTeam/request.mjs';
+
+export const limits={
+  quick:{orders:24,editTeams:6,edits:2,finalists:2},
+  standard:{orders:72,editTeams:14,edits:3,finalists:4},
+  deep:{orders:180,editTeams:28,edits:5,finalists:6}
+};
+
+const mean=(rows,score)=>rows.reduce((sum,r)=>sum+score(r),0)/rows.length;
+
+// Each League fight starts at full health. Give each battle equal weight
+// across its roster, including the later battles with larger parties.
+function profile(scope,m){
+  const row=orderedTeam(scope,{order:[m.key]});
+  const model=prepare({...row.condition,team:[m]});
+  const groups=model.groups.map(group=>group.monsters.map(foe=>foe.options[0]));
+  const average=score=>mean(groups,g=>mean(g,score));
+  const pairs=groups.flat();
+  return {m,value:average(p=>p.value),attack:average(p=>1/p.out.turns),
+    durability:average(p=>p.incoming.turns),speed:model.allies[0].stats.spe,
+    stages:groups.map(g=>mean(g,p=>p.value)),
+    attacks:new Set(pairs.map(p=>p.out.main.move.key)),
+    effects:new Set(pairs.flatMap(p=>p.out.effects.map(x=>x.key)))};
+}
+
+function* smallOrders(pool,legal,prefix=[]){
+  for(const p of pool){
+    const next=[...prefix,p];
+    if(!legal(next))continue;
+    yield next;
+    yield* smallOrders(pool.filter(o=>o!==p),legal,next);
+  }
+}
+
+function* expandedOrders(pool,legal){
+  const lists=['value','attack','durability','speed'].map(prop=>
+    pool.toSorted((a,b)=>b[prop]-a[prop]||b.value-a.value));
+  function fill(list,first=[]){
+    const team=[...first];
+    for(const p of list){
+      if(team.length===6)break;
+      if(legal([...team,p]))team.push(p);
+    }
+    return team;
+  }
+  const top=fill(lists[0]);
+  yield top;
+  // Give specialists for each leg a chance even in a quick search.
+  if(top[0].stages.length>1){
+    const specialists=top[0].stages.map((_,i)=>
+      lists[0].toSorted((a,b)=>b.stages[i]-a.stages[i])[0]);
+    yield fill([...specialists,...lists[0]]);
+    for(const lead of new Set(specialists))yield fill(lists[0],[lead]);
+  }
+  // Before spending the search budget on alternates, try each legal size.
+  for(let n=top.length-1;n>=1;n--)yield top.slice(0,n);
+  for(const list of lists){
+    const group=fill(list);
+    yield group;
+    yield group.toReversed();
+  }
+  // Rotate leads and also displace strong but mutually exclusive members.
+  // The four rankings cover fast attackers, endurance and high damage trades.
+  for(let i=0;i<Math.min(pool.length,36);i++){
+    for(const [j,list] of lists.entries()){
+      const lead=list[i];
+      const row=fill(lists[0],[lead]);
+      yield row;
+      if(i<6){
+        yield fill(lists[(j+1)%4],[lead]);
+        yield [...row.slice(0,1),...row.slice(1).reverse()];
+      }
+    }
+    if(i<16){
+      for(let j=0;j<top.length;j++){
+        const seed=top.filter((_,k)=>j!==k);
+        const alt=lists[0].slice(6)[i];
+        if(alt&&legal([...seed,alt]))yield [...seed,alt];
+        yield fill(lists[1],seed.slice(0,3));
+      }
+    }
+  }
+  // Larger budgets also search two forced positions. The other members
+  // come from the whole ranked list, after mutual exclusions.
+  for(const a of lists[0].slice(0,12))for(const b of lists[1].slice(0,12)){
+    if(!legal([a,b]))continue;
+    for(const list of lists)yield fill(list,[a,b]);
+  }
+}
+
+// All choices are derived from the current inventory. The iterator yields
+// checkpoints for large imports, even when almost all combinations conflict.
+export function* candidates(scope,pool,limit){
+  const profiles=new Map(),seen=new Set();
+  for(const m of pool){
+    profiles.set(m.key,profile(scope,m));
+    if(profiles.size%32===0)yield null;
+  }
+  const ranked=[...profiles.values()];
+  const legal=team=>!partyIssue('elite',team.map(p=>p.m),scope.target.encounter);
+  const stream=pool.length<=4?smallOrders(ranked,legal):expandedOrders(ranked,legal);
+  let visits=0;
+  for(const team of stream){
+    if(++visits%16===0)yield null;
+    const order=team.map(p=>p.m.key),key=order.join(',');
+    if(seen.has(key))continue;
+    seen.add(key);
+    yield {order,profiles:team};
+    if(seen.size>=limit)break;
+  }
+}
+
+// Disabling an attack can reduce recoil or favour accuracy. Status effects
+// can also waste turns. Fight samples, not this priority, decide acceptance.
+export function variations(scope,row,limit){
+  const ideas=[];
+  for(const p of row.profiles){
+    const m=p.m,allowed=new Set(moveOptions(m));
+    for(const move of new Set([...m.ban,...p.attacks,...p.effects])){
+      if(!allowed.has(move))continue;
+      const restore=m.ban.includes(move);
+      const change={key:m.key,[restore?'restore':'disable']:[move]};
+      const edited=editMoves(m,change);
+      if(!edited)continue;
+      const delta=profile(scope,edited).value-p.value;
+      const priority=restore?2+delta:p.attacks.has(move)?delta:0.1;
+      ideas.push({change,priority});
+    }
+  }
+  return ideas.toSorted((a,b)=>b.priority-a.priority).slice(0,limit).map(x=>x.change);
+}
+
+// Mirror winCombat's first selectTeam, before the active-member bonus.
+// Keep the complete ranked order for the cards, with the active count
+// separate for League battles where most members start on the bench.
+export function battleDetails(scope,row){
+  const {condition,team}=orderedTeam(scope,row);
+  const model=prepare({...condition,team});
+  const first=model.groups[0];
+  const front=first.monsters.slice(0,first.slots??1);
+  const order=team.map((_,i)=>i);
+  if(condition.autoSwitch){
+    const scores=order.map(i=>mean(front,foe=>foe.options[i].value));
+    order.sort((a,b)=>scores[b]-scores[a]);
+  }
+  return {opening:order.map(i=>team[i].key),
+    ...condition.encounter==='league'&&{openingSlots:Math.min(first.slots,team.length)},
+    ...model.catchRate>0&&{catchRate:model.catchRate}};
+}
+
+export const opening=(scope,row)=>battleDetails(scope,row).opening;

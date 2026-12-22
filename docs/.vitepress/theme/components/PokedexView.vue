@@ -393,12 +393,13 @@ function clearFilters() {
           {{ t('攻略卡片', 'Guide cards') }}
         </button>
       </div>
-      <div class="dex-scope">
-        <strong>{{ regionFilter === 'all' ? t('全部地区', 'All regions') : regionName(regionFilter) }}</strong>
-        <button v-if="regionFilter !== 'all'" type="button" class="dex-link" @click="regionFilter = 'all'">
-          {{ t('查看全部地区', 'Show all regions') }}
-        </button>
-      </div>
+      <button v-if="regionFilter !== 'all'" type="button" class="dex-link" @click="regionFilter = 'all'">
+        {{ tf('{region} · 查看全部地区', '{region} · Show all regions', { region: regionName(regionFilter) }) }}
+      </button>
+      <details class="dex-region-hint dex-search-help">
+        <summary>{{ t('按编号查形态', 'ID help') }}</summary>
+        {{ t('名称可查进化家族。输入 #550 查红条纹野蛮鲈鱼，#55001 查蓝条纹。即使地点相同，也要核对各形态的时段和天气。', 'Search by name for an evolution family. Use #550 for Red-Striped Basculin or #55001 for Blue-Striped. Check each form’s time and weather even at the same location.') }}
+      </details>
     </div>
     <div class="dex-controls" role="search" :aria-label="t('检索图鉴', 'Search Pokédex')">
       <div class="dex-search-row">
@@ -410,7 +411,7 @@ function clearFilters() {
           :placeholder="t('名称、编号、招式、道具或地点', 'Name, #, move, item or place')"
           :aria-label="t('搜索宝可梦、编号、招式、道具或地点', 'Search Pokémon, number, move, item or location')"
         />
-        <button type="button" class="dex-link" :disabled="!filtersActive && !query" @click="clearFilters">
+        <button v-if="filtersActive || query" type="button" class="dex-link" @click="clearFilters">
           {{ t('清空筛选', 'Clear filters') }}
         </button>
       </div>
@@ -557,7 +558,7 @@ function clearFilters() {
   container-type: inline-size;
 }
 
-.dex-toolbar, .dex-scope, .dex-search-row, .dex-status-bar, .dex-empty {
+.dex-toolbar, .dex-search-row, .dex-status-bar, .dex-empty {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -566,10 +567,12 @@ function clearFilters() {
 
 .dex-toolbar, .dex-status-bar { justify-content: space-between; }
 .dex-toolbar { margin-bottom: 10px; }
-.dex-status-bar, .dex-region-hint, .dex-scope { font-size: 14px; color: var(--vp-c-text-2); }
+.dex-status-bar, .dex-region-hint { font-size: 14px; color: var(--vp-c-text-2); }
 .dex-status-bar { padding-top: 12px; }
-.dex-status-bar strong, .dex-scope strong { color: var(--accent); }
-.dex-region-hint summary { cursor: pointer; color: var(--accent); padding-block: 6px; }
+.dex-search-help[open] { flex: 1 0 100%; }
+.dex-search-help summary { width: fit-content; font-weight: 650; }
+.dex-status-bar strong { color: var(--accent); }
+.dex-region-hint summary { margin: 0; cursor: pointer; color: var(--accent); padding-block: 6px; }
 .dex-empty { justify-content: center; padding-block: 24px; }
 
 .dex-link {
@@ -578,7 +581,6 @@ function clearFilters() {
   font-weight: 650;
   min-height: 38px;
 }
-.dex-link:disabled { color: var(--vp-c-text-2); cursor: default; opacity: .7; }
 .dex-link:enabled:hover { text-decoration: underline; }
 .dex-wrap button:focus-visible, .dex-region-hint summary:focus-visible {
   outline: 2px solid var(--accent);

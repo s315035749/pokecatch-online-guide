@@ -31,6 +31,7 @@ export const pokedexRegion = ref<PokedexRegionKey>('all');
 export const challengeRegion = ref<'all' | ChallengeRegionKey>('all');
 export const farmingTab = ref<FarmingTabKey>('exp');
 export const candyTier = ref<CandyTierKey>('r0');
+export const candySource = ref<'public' | 'box'>('public');
 export const worldBossPhase = ref<WorldBossPhaseKey>('shield');
 export const casinoTab = ref<CasinoTabKey>('slots');
 export const priorityTier = ref<TierFilterKey>('all');

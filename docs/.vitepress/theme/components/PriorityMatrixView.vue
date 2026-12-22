@@ -12,9 +12,9 @@ import {
   priorityTopN,
   type PriorityEndSubKey,
   type PriorityRankCostKey,
-  type PriorityRankStageKey,
   type PriorityResSubKey
 } from '../utils/pageContext';
+import { matchesPriority, priorityRanking, weeklyChange } from '../utils/priorityRanking.mjs';
 import { openQuickDex } from '../utils/quickDex';
 import { getTypeTextColor } from '../utils/typeColor';
 import { relaxScatterPoints } from '../utils/scatterRelax';
@@ -22,7 +22,7 @@ import { useLocale } from '../utils/i18n';
 import { useDomainI18n } from '../utils/domainI18n';
 import PokemonSlot from './PokemonSlot.vue';
 
-const { t, tf, isEn, pokeName, typeName } = useLocale();
+const { t, tf, pokeName, typeName } = useLocale();
 const { trTasteExpr, trGemTier, trTerm } = useDomainI18n();
 
 export type PrioritySystemKey = 'shiny' | 'taste' | 'rank';
@@ -46,7 +46,6 @@ interface PriorityItem {
   gemTier?: number;
   gemTierZh?: string;
   shardPrice?: number;
-  days15?: number;
   daysStep?: number;
   weekly?: { ug: number; bloc: number; candy: number };
   hits: {
@@ -97,114 +96,57 @@ const rankStage = priorityRankStage;
 const topN = priorityTopN;
 const marginalGroups = marginalAxis.groups as unknown as Record<string, PriorityItem[]>;
 
-const rankStageOptions = computed<{ key: PriorityRankStageKey; label: string; gems: number; step: string }[]>(() => [
-  { key: 'r0', label: t('R0→R1 (全图)', 'R0→R1 (All)'), gems: 1, step: 'R0→R1' },
-  { key: 'r1', label: 'R1→R2', gems: 2, step: 'R1→R2' },
-  { key: 'r2', label: 'R2→R3', gems: 3, step: 'R2→R3' },
-  { key: 'r3', label: 'R3→R4', gems: 4, step: 'R3→R4' },
-  { key: 'r4', label: 'R4→R5', gems: 5, step: 'R4→R5' }
-]);
-
-const activeRankStageMeta = computed(
-  () => rankStageOptions.value.find((o) => o.key === rankStage.value) || rankStageOptions.value[0]
+const rankStages = ['r0', 'r1', 'r2', 'r3', 'r4'] as const;
+const gems = computed(() => rankStages.indexOf(rankStage.value) + 1);
+const step = (i: number) => `R${i}→R${i + 1}`;
+const higherRank = computed(() => props.system === 'rank' && rankStage.value !== 'r0');
+const marginalItems = computed(() =>
+  marginalGroups[higherRank.value ? `rank/${rankStage.value}` : `start/${props.system}`]
 );
-
+const investmentById = computed(() => new Map(marginalItems.value.map(item => [item.id, item])));
 const rankedItems = computed(() => {
-  if (props.system !== 'rank') {
-    return dim.value === 'end' ? sysData.value.items : marginalGroups[`start/${props.system}`];
-  }
-  const gKey = rankStage.value === 'r0' ? 'start/rank' : `rank/${rankStage.value}`;
-  const resList = marginalGroups[gKey] || marginalGroups['start/rank'];
-  if (dim.value !== 'end') return resList;
-  if (rankStage.value === 'r0') return sysData.value.items;
-  const activeIds = new Set(resList.map((i) => i.id));
-  return sysData.value.items.filter((i) => activeIds.has(i.id));
+  if (dim.value !== 'end') return marginalItems.value;
+  if (!higherRank.value) return sysData.value.items;
+  return sysData.value.items.filter(item => investmentById.value.has(item.id));
 });
 const zoomMode = ref<'full' | 'focus'>('full');
 
 const rankCostOptions = computed<{ key: PriorityRankCostKey; label: string }[]>(() => [
-  { key: 'with-cost', label: t('计入造价', 'With Cost') },
-  { key: 'no-cost', label: t('不计造价', 'Ignore Cost') }
+  { key: 'with-cost', label: t('计入攒石时间', 'Include gem time') },
+  { key: 'no-cost', label: t('忽略攒石时间', 'Ignore gem time') }
 ]);
 
 const endSubOptions = computed<{ key: PriorityEndSubKey; label: string }[]>(() => [
   { key: 'all', label: t('全部终局', 'All Endgame') },
   { key: 'elite', label: t('精英挑战', 'Elite') },
-  { key: 'bloc', label: t('方块 Boss', 'Cube Boss') },
-  { key: 'candy', label: t('糖果工厂', 'Candy') },
+  { key: 'bloc', label: t('方块首领', 'Pokéblocks') },
+  { key: 'candy', label: t('糖果工厂', 'Factory') },
   { key: 'ug', label: t('地下通道', 'Underground') }
 ]);
 
 const resSubOptions = computed<{ key: PriorityResSubKey; label: string }[]>(() => [
   { key: 'all', label: t('综合资源', 'All Resources') },
   { key: 'ug', label: t('地下通道', 'Underground') },
-  { key: 'bloc', label: t('方块 Boss', 'Cube Boss') },
-  { key: 'candy', label: t('糖果工厂', 'Candy') }
+  { key: 'bloc', label: t('方块首领', 'Pokéblocks') },
+  { key: 'candy', label: t('糖果工厂', 'Factory') }
 ]);
 
-const useNoCost = computed(() => props.system === 'rank' && rankCost.value === 'no-cost');
-const effRes = (item: PriorityItem): number => (useNoCost.value ? (item.resNoCost ?? item.res) : item.res);
-const effCombo = (item: PriorityItem): number => (useNoCost.value ? (item.comboNoCost ?? item.combo) : item.combo);
+const query = ref('');
+const rulesOpen = ref(false);
+const chartOpen = ref(false);
+const weeklyMode = computed(() => dim.value === 'res' && resSub.value !== 'all' ? resSub.value : null);
+const showCost = computed(() => props.system === 'rank' && dim.value !== 'end' && !weeklyMode.value);
+const useNoCost = computed(() => showCost.value && rankCost.value === 'no-cost');
 
-function rowMetricValue(item: PriorityItem): number {
-  if (dim.value === 'end') return endSub.value === 'all' ? item.end : item.endDetail[endSub.value];
-  if (dim.value === 'res') return resSub.value === 'all' ? effRes(item) : item.resDetail[resSub.value];
-  return effCombo(item);
-}
-
-const useTieRanks = computed(() => dim.value === 'res' || (dim.value === 'end' && endSub.value !== 'all'));
-
-const tieRankKey = (item: PriorityItem): number => Math.round(rowMetricValue(item) * 10) / 10;
-
-const sortedItems = computed<PriorityItem[]>(() => {
-  const arr = [...rankedItems.value];
-  if (dim.value === 'res') {
-    if (resSub.value !== 'all') {
-      const sKey = resSub.value;
-      arr.sort(
-        (a, b) =>
-          (b.weekly?.[sKey] ?? b.resDetail[sKey]) - (a.weekly?.[sKey] ?? a.resDetail[sKey]) ||
-          b.resDetail[sKey] - a.resDetail[sKey] ||
-          effRes(b) - effRes(a) ||
-          a.id - b.id
-      );
-      return arr;
-    }
-    arr.sort((a, b) => effRes(b) - effRes(a) || b.end - a.end || a.id - b.id);
-    return arr;
-  }
-  if (dim.value === 'end') {
-    if (endSub.value !== 'all') {
-      const eKey = endSub.value;
-      arr.sort(
-        (a, b) =>
-          b.endDetail[eKey] - a.endDetail[eKey] ||
-          b.hits[eKey] - a.hits[eKey] ||
-          b.end - a.end ||
-          a.id - b.id
-      );
-      return arr;
-    }
-    arr.sort((a, b) => b.end - a.end || effRes(b) - effRes(a) || a.id - b.id);
-    return arr;
-  }
-  arr.sort((a, b) => effCombo(b) - effCombo(a) || b.end - a.end || effRes(b) - effRes(a) || a.id - b.id);
-  return arr;
-});
-
-const tieRanks = computed(() => {
-  const ranks = new Map<number, { place: number; count: number }>();
-  if (!useTieRanks.value) return ranks;
-  sortedItems.value.forEach((item, index) => {
-    const key = tieRankKey(item);
-    const existing = ranks.get(key);
-    if (existing) existing.count++;
-    else ranks.set(key, { place: index + 1, count: 1 });
-  });
-  return ranks;
-});
-
-const topSlice = computed<PriorityItem[]>(() => sortedItems.value.slice(0, topN.value));
+const ranking = computed(() => priorityRanking(rankedItems.value, {
+  dim: dim.value, endSub: endSub.value, resSub: resSub.value, ignoreCost: useNoCost.value
+}));
+const matches = computed(() => ranking.value.filter(({ item }) =>
+  matchesPriority(item, query.value, pokeName(item.id, item.nameZh))
+));
+const topSlice = computed(() => matches.value.slice(0, topN.value).map(row => ({
+  ...row, investment: investmentById.value.get(row.item.id)
+})));
 
 // =========================================================================
 // 二维象限坐标（860 × 440 画布，直接按真实得分放置大图标，允许自然重叠）
@@ -228,8 +170,8 @@ const bounds = computed(() => {
   if (zoomMode.value === 'full' || !topSlice.value.length) {
     return { minX: 0, maxX: 100, minY: 0, maxY: 100 };
   }
-  const xs = topSlice.value.map(effRes);
-  const ys = topSlice.value.map((i) => i.end);
+  const xs = topSlice.value.map(row => row.res);
+  const ys = topSlice.value.map(({ item }) => item.end);
   const minX = Math.max(0, Math.floor((Math.min(...xs) - 5) / 5) * 5);
   const maxX = Math.min(100, Math.ceil((Math.max(...xs) + 4) / 5) * 5);
   const minY = Math.max(0, Math.floor((Math.min(...ys) - 5) / 5) * 5);
@@ -283,10 +225,12 @@ const diagonalLine = computed(() => {
 const hoveredId = ref<number | null>(null);
 
 const plotNodes = computed(() => {
-  const raw = topSlice.value.map((item, idx) => ({
+  const raw = topSlice.value.map(({ item, rank, res, combo }) => ({
     item,
-    rank: idx + 1,
-    rawX: toPlotX(effRes(item)),
+    rank,
+    res,
+    combo,
+    rawX: toPlotX(res),
     rawY: toPlotY(item.end)
   }));
   const r = avatarPx.value * 0.48;
@@ -321,167 +265,126 @@ function ringClass(item: PriorityItem): string {
   return item.isLegend ? 'ring-leg' : 'ring-nonleg';
 }
 
-function primaryLabel(): string {
-  if (dim.value === 'end') {
-    if (endSub.value === 'elite') return t('精英', 'Elite');
-    if (endSub.value === 'bloc') return t('方块', 'Cubes');
-    if (endSub.value === 'candy') return t('糖果', 'Candy');
-    if (endSub.value === 'ug') return t('地下', 'UG');
-    return t('终局', 'Endgame');
-  }
-  if (dim.value === 'res') {
-    if (resSub.value === 'ug') return t('地下', 'UG');
-    if (resSub.value === 'bloc') return t('方块', 'Cubes');
-    if (resSub.value === 'candy') return t('糖果', 'Candy');
-    return t('资源', 'Resource');
-  }
-  return t('综合', 'Combo');
-}
+const scoreLabel = computed(() => {
+  if (dim.value === 'end' && endSub.value === 'all') return t('终局', 'Endgame');
+  if (dim.value === 'res' && resSub.value === 'all') return t('资源', 'Resource');
+  if (dim.value === 'end') return endSubOptions.value.find(o => o.key === endSub.value)!.label;
+  if (dim.value === 'res') return resSubOptions.value.find(o => o.key === resSub.value)!.label;
+  return t('综合', 'Combined');
+});
 
-function primaryScoreText(item: PriorityItem): string {
-  const val = rowMetricValue(item);
-  if (useTieRanks.value) return val.toFixed(1);
-  return String(Math.round(val));
-}
+const modes = ['ug', 'bloc', 'candy'] as const;
+const gains = computed(() => ({
+  ug: t('碎片等值', 'Shard eq.'),
+  bloc: t('基础方块', 'Blocks'),
+  candy: t('糖果经验', 'Candy XP')
+}));
+const coverage = computed(() => ({
+  elite: t('精英', 'Elite'),
+  bloc: t('方块', 'Blocks'),
+  candy: t('工厂', 'Factory'),
+  ug: t('地下', 'Underground')
+}));
+const endModes = computed(() => endSub.value === 'all' ? ['elite', 'bloc', 'candy', 'ug'] as const : [endSub.value]);
+const hitTotal = { elite: '', bloc: '/16', candy: '/18', ug: '/20' };
+const actionLabel = computed(() => {
+  if (props.system === 'shiny') return t('异色获取途径', 'Shiny source');
+  if (props.system === 'taste') return t('优先喂满的口味', 'Flavor to max');
+  return tf('{step} 所需宝石', 'Gems for {step}', { step: step(gems.value - 1) });
+});
+const conditions = computed(() => {
+  if (props.system === 'shiny') return t('非传说 · R0 普通色换异色 · 所属地区异色图鉴满档', 'Non-legendary · R0 regular to shiny · Max regional shiny Dex');
+  if (props.system === 'taste') return t('普通色 R0 · 无口味到单项满味', 'Regular R0 · No flavor to one maxed flavor');
+  return tf('普通色 · {step} 后重练至 Lv.100 · {pool}', 'Regular · {step}, retrain to Lv.100 · {pool}', {
+    step: step(gems.value - 1),
+    pool: higherRank.value ? t('仅当阶入选队员', 'Selected teams only') : t('全部候选', 'All candidates')
+  });
+});
 
 function breedingSource(item: PriorityItem) {
-  if (item.breedKind === 'no-egg') return t('不可生蛋，野外刷异色', 'Wild shiny only, no eggs');
-  if (item.breedKind === 'fossil') return t('化石复活或孵蛋', 'Fossil revival or breeding');
-  if (!item.breedLabel) return '';
-  return t(item.breedLabel, `Hatch ${trTerm(item.breedLabel.replace(/孵蛋$/, ''))}`);
-}
-
-function scoreBarColor(score: number): string {
-  if (score >= 85) return 'var(--pc-ok)';
-  if (score >= 60) return '#2563eb';
-  if (score >= 40) return '#d97706';
-  return '#64748b';
+  if (item.breedKind === 'no-egg') return t('不能孵蛋，查图鉴获取途径', 'No eggs · Check the Dex for sources');
+  if (item.breedKind === 'fossil') return t('化石复活或孵蛋', 'Revive a fossil or breed');
+  if (item.breedLabel === '任务后可孵蛋') return t('完成任务后孵蛋', 'Breed after the quest');
+  if (item.breedLabel === '培育屋孵蛋') return t('培育屋孵蛋', 'Breed at the Daycare');
+  const name = trTerm(item.breedLabel!.replace(/孵蛋$/, ''));
+  return tf('孵出异色{mon}后进化', 'Hatch a shiny {mon}, then evolve', { mon: name });
 }
 </script>
 
 <template>
   <div class="pm-wrap">
-    <!-- 进阶优先阶数切换（R0->R1 全图 / R1->R2..R4->R5 仅最优阵容登场宝可梦） -->
-    <div v-if="props.system === 'rank'" class="pm-bar-panel">
-      <div class="pm-stage">
-        <strong>{{ activeRankStageMeta.step }} · {{ activeRankStageMeta.gems }} {{ t('颗宝石', activeRankStageMeta.gems === 1 ? 'gem' : 'gems') }}</strong>
-        <span>{{ rankStage === 'r0' ? t('全图候选', 'Full pool') : t('仅含最优阵容中出场的宝可梦', 'Only Pokémon used on optimal teams') }}</span>
+    <div v-if="props.system === 'rank' || dim !== 'combo'" class="pm-settings">
+      <div v-if="props.system === 'rank'" class="pc-tabs pm-steps" role="group" :aria-label="t('进阶阶段', 'Rank step')">
+        <button v-for="(stage, i) in rankStages" :key="stage" type="button" class="pc-tab"
+          :aria-pressed="rankStage === stage" :class="{ active: rankStage === stage }" @click="rankStage = stage">
+          {{ step(i) }}
+        </button>
       </div>
-      <div class="pm-toolbar">
-        <div class="pm-ctrl-group">
-          <div class="pc-tabs" role="tablist" :aria-label="t('切换升阶阶段', 'Select Rank Step')">
-            <button
-              v-for="opt in rankStageOptions"
-              :key="opt.key"
-              type="button"
-              class="pc-tab"
-              role="tab"
-              :aria-selected="rankStage === opt.key"
-              :class="{ active: rankStage === opt.key }"
-              @click="rankStage = opt.key"
-            >
-              {{ opt.label }}
-            </button>
-          </div>
-        </div>
+      <div v-if="dim === 'end'" class="pc-tabs" role="group" :aria-label="t('终局玩法', 'Endgame mode')">
+        <button v-for="opt in endSubOptions" :key="opt.key" type="button" class="pc-tab"
+          :aria-pressed="endSub === opt.key" :class="{ active: endSub === opt.key }" @click="endSub = opt.key">
+          {{ opt.label }}
+        </button>
       </div>
-    </div>
-
-    <!-- 二维图坐标范围与图例条 -->
-    <div v-if="dim === 'combo' && props.system === 'rank'" class="pm-bar-panel">
-      <div class="pm-toolbar">
-        <div v-if="props.system === 'rank'" class="pm-ctrl-group">
-          <div class="pc-tabs" role="tablist" :aria-label="t('是否计入宝石造价', 'Toggle Rank-Up cost factor')">
-            <button
-              v-for="opt in rankCostOptions"
-              :key="opt.key"
-              type="button"
-              class="pc-tab"
-              role="tab"
-              :aria-selected="rankCost === opt.key"
-              :class="{ active: rankCost === opt.key }"
-              @click="rankCost = opt.key"
-            >
-              {{ opt.label }}
-            </button>
-          </div>
-        </div>
-
+      <div v-if="dim === 'res'" class="pc-tabs" role="group" :aria-label="t('资源玩法', 'Resource mode')">
+        <button v-for="opt in resSubOptions" :key="opt.key" type="button" class="pc-tab"
+          :aria-pressed="resSub === opt.key" :class="{ active: resSub === opt.key }" @click="resSub = opt.key">
+          {{ opt.label }}
+        </button>
+      </div>
+      <div v-if="showCost" class="pc-tabs" role="group" :aria-label="t('攒石时间', 'Gem time')">
+        <button v-for="opt in rankCostOptions" :key="opt.key" type="button" class="pc-tab"
+          :aria-pressed="rankCost === opt.key" :class="{ active: rankCost === opt.key }" @click="rankCost = opt.key">
+          {{ opt.label }}
+        </button>
       </div>
     </div>
 
-    <!-- 单维度细分切换 -->
-    <div v-else-if="dim !== 'combo'" class="pm-bar-panel">
-      <div class="pm-toolbar">
-        <div class="pm-ctrl-group">
-          <div
-            v-if="dim === 'end'"
-            class="pc-tabs"
-            role="tablist"
-            :aria-label="t('切换终局细分子榜', 'Select Endgame Breakdown')"
-          >
-            <button
-              v-for="opt in endSubOptions"
-              :key="opt.key"
-              type="button"
-              class="pc-tab"
-              role="tab"
-              :aria-selected="endSub === opt.key"
-              :class="{ active: endSub === opt.key }"
-              @click="endSub = opt.key"
-            >
-              {{ opt.label }}
-            </button>
-          </div>
-          <div
-            v-else
-            class="pc-tabs"
-            role="tablist"
-            :aria-label="t('切换资源细分子榜', 'Select Resource Breakdown')"
-          >
-            <button
-              v-for="opt in resSubOptions"
-              :key="opt.key"
-              type="button"
-              class="pc-tab"
-              role="tab"
-              :aria-selected="resSub === opt.key"
-              :class="{ active: resSub === opt.key }"
-              @click="resSub = opt.key"
-            >
-              {{ opt.label }}
-            </button>
-          </div>
-        </div>
-        <div v-if="props.system === 'rank' && dim === 'res' && resSub === 'all'" class="pm-ctrl-group">
-          <div class="pc-tabs" role="tablist" :aria-label="t('是否计入宝石造价', 'Toggle Rank-Up cost factor')">
-            <button
-              v-for="opt in rankCostOptions"
-              :key="opt.key"
-              type="button"
-              class="pc-tab"
-              role="tab"
-              :aria-selected="rankCost === opt.key"
-              :class="{ active: rankCost === opt.key }"
-              @click="rankCost = opt.key"
-            >
-              {{ opt.label }}
-            </button>
-          </div>
-        </div>
+    <div class="pm-context">
+      <div>
+        <strong v-if="dim === 'end'">{{ endSub === 'all' ? t('终局分 · 精英、方块、工厂、地下各占 25%', 'Endgame · Four modes weighted equally') : tf('按{mode}终局分排序', 'Ranked by {mode} endgame score', { mode: scoreLabel }) }}</strong>
+        <strong v-else-if="weeklyMode">{{ tf('按每周{unit}变化排序', 'Weekly change · {unit}', { unit: gains[weeklyMode] }) }}</strong>
+        <strong v-else-if="dim === 'res'">{{ t('资源分兼顾原有贡献和本次增产', 'Resource score weighs current contribution and gains') }}</strong>
+        <strong v-else>{{ t('综合分 = 终局分 × 50% + 资源分 × 50%', '50% endgame + 50% resources') }}</strong>
+        <span v-if="dim !== 'end'">{{ conditions }}</span>
+        <span v-else-if="props.system === 'rank'">{{ t('切换阶段只改变候选范围和投入，终局分不变。', 'The step changes eligibility and cost. Endgame scores stay fixed.') }}</span>
+      </div>
+      <div class="pm-more">
+        <button type="button" :aria-expanded="rulesOpen" @click="rulesOpen = !rulesOpen">{{ t('比较规则与样本', 'Rules & samples') }}</button>
+        <button v-if="dim === 'combo'" type="button" :aria-expanded="chartOpen && !!topSlice.length" :disabled="!topSlice.length" @click="chartOpen = !chartOpen">{{ t('分布图', 'Score chart') }}</button>
       </div>
     </div>
 
-    <!-- 1. 二维象限纯图标散点图（点击图标直接跳转图鉴） -->
-    <details v-if="dim === 'combo' && topSlice.length" class="pm-chart-panel">
-      <summary>{{ t('终局与资源分布', 'Endgame vs. resources') }}</summary>
+    <ul v-if="rulesOpen" class="pm-rules">
+      <li>{{ tf('终局分来自 v{version} 的精英、方块、工厂和地下推荐阵容，四项等权。出场数统计入选的挑战、首领、主题和地下方案，不代表胜场。', 'Endgame scores weight Elite, Pokéblocks, Factory and Underground equally in v{version}. Appearances count challenges, bosses, themes and Underground lineups, not wins.', { version: priority2d.gameVersion }) }}</li>
+      <li v-if="dim !== 'end'">{{ tf('每周变化取自构建 {build}，比较 Lv.100 同队只改一只的差额。每套配置地下 {ug} 次、方块 {bloc} 次、工厂 {candy} 次，覆盖 16 个首领和 18 个工厂主题。', 'Weekly changes use build {build}, changing one Pokémon on a Lv.100 team. Each setup uses {ug} Underground, {bloc} Pokéblock and {candy} Factory samples, covering 16 bosses and 18 themes.', { ...marginalAxis.samplesPerPolicy, build: marginalAxis.build }) }}</li>
+      <li v-if="dim !== 'end'">{{ t('地下按碎片等值估算，方块只算基础产量，工厂只算经验糖果。负值表示样本中减产，小幅变化可能来自波动。换队后需重新比较，不能把多只增量相加。', 'Underground uses shard equivalents, bosses count base blocks and Factory counts candy XP. Negative values are sample losses. Small changes can reflect variation. Recheck after swapping teammates and avoid adding gains across Pokémon.') }}</li>
+      <li v-if="dim !== 'end' && !weeklyMode">{{ t('资源分中原有贡献与增产分各占一半，再按本组候选换算为百分制。只有正增量计入增产分。', 'Resource scores weight existing contribution and gains equally, scaled to 100 within this pool. Only positive changes count toward the gain score.') }}</li>
+      <li v-if="props.system === 'rank'">{{ t('各榜统一采用所选阶段的宝石档位。碎片数是全额兑换价。攒石按历史每天 12 趟估算，含掉落、合成与兑换，不含重练到 Lv.100 的时间。计入时间时，攒石越慢，资源分折扣越大。', 'All views use the selected step’s gem tier. Shards show the full purchase price. Gem time assumes 12 daily trips with drops, fusion and trades, excluding retraining to Lv.100. When included, longer waits reduce the resource score more.') }}</li>
+      <li v-if="higherRank && dim !== 'end'">{{ t('高阶只比较同阶队伍的入选成员，某玩法为零也可能是这只没有入选该玩法。', 'Higher steps cover selected teams at that rank. A zero can mean the Pokémon was absent from that mode.') }}</li>
+      <li v-if="props.system === 'shiny'">{{ t('孵蛋与化石是获取线索。请在图鉴核对任务、形态和进化条件，排名不计获取时间。', 'Breeding and fossils are suggested sources. Check quests, forms and evolutions in the Dex. Acquisition time is excluded.') }}</li>
+      <li>{{ t('同榜按显示的主指标并列，搜索保留原顺位。历史估算未按你的队伍重算，投入前请核对游戏内条件。', 'Ties use the displayed primary value. Search keeps original ranks. Historical estimates use preset teams. Check in-game requirements before spending.') }}</li>
+    </ul>
+
+    <div class="pm-toolbar pm-search">
+      <input v-model="query" type="search" class="pc-input"
+        :aria-label="t('按名称或图鉴编号查全榜', 'Search all ranks by name or Dex number')"
+        :placeholder="t('名称或图鉴编号', 'Name or Dex number')" />
+      <button v-if="query" type="button" class="pc-btn pc-btn-sm" @click="query = ''">{{ t('清空', 'Clear') }}</button>
+      <span role="status">
+        {{ dim === 'end' ? t('历史终局榜', 'Historical endgame') : t('历史估算', 'Historical estimate') }}
+        · {{ tf('显示 {n} / {total}', 'Showing {n} of {total}', { n: topSlice.length, total: matches.length }) }}
+        <template v-if="query.trim()">{{ tf('（全榜 {n}）', ' ({n} total)', { n: ranking.length }) }}</template>
+      </span>
+    </div>
+    <div v-if="dim === 'combo' && chartOpen && topSlice.length" class="pm-chart-panel">
       <div class="pm-toolbar">
         <div class="pm-ctrl-group">
-          <div class="pc-tabs" role="tablist" :aria-label="t('切换坐标范围', 'Switch plot range')">
-            <button type="button" class="pc-tab" :class="{ active: zoomMode === 'full' }" role="tab" :aria-selected="zoomMode === 'full'" @click="zoomMode = 'full'">
+          <div class="pc-tabs" role="group" :aria-label="t('切换坐标范围', 'Switch plot range')">
+            <button type="button" class="pc-tab" :class="{ active: zoomMode === 'full' }" :aria-pressed="zoomMode === 'full'" @click="zoomMode = 'full'">
               {{ t('0~100 全图', '0–100 Full') }}
             </button>
-            <button type="button" class="pc-tab" :class="{ active: zoomMode === 'focus' }" role="tab" :aria-selected="zoomMode === 'focus'" @click="zoomMode = 'focus'">
+            <button type="button" class="pc-tab" :class="{ active: zoomMode === 'focus' }" :aria-pressed="zoomMode === 'focus'" @click="zoomMode = 'focus'">
               {{ t('聚焦分布区', 'Zoom Cluster') }}
             </button>
           </div>
@@ -497,7 +400,7 @@ function scoreBarColor(score: number): string {
           </template>
         </div>
       </div>
-      <div class="pm-plot-shell">
+      <div class="pm-plot-shell" tabindex="0" role="region" :aria-label="t('终局与资源分布图，可左右滚动', 'Endgame and resource scores, scroll horizontally')">
         <div class="pm-plot-canvas" :style="{ aspectRatio: `${PLOT_W} / ${PLOT_H}` }">
           <svg
             class="pm-plot-svg"
@@ -650,126 +553,103 @@ function scoreBarColor(score: number): string {
                 <strong>{{ pokeName(hoveredNode.item.id, hoveredNode.item.nameZh) }}</strong>
               </div>
               <div class="pm-tip-metrics">
-                <span>{{ t('综合', 'Combo') }} <b>{{ Math.round(effCombo(hoveredNode.item)) }}</b></span>
-                <span>{{ t('终局', 'End') }} <b>{{ Math.round(hoveredNode.item.end) }}</b></span>
-                <span>{{ t('资源', 'Res') }} <b>{{ Math.round(effRes(hoveredNode.item)) }}</b></span>
+                <span>{{ t('综合', 'Combo') }} <b>{{ hoveredNode.combo.toFixed(1) }}</b></span>
+                <span>{{ t('终局', 'End') }} <b>{{ hoveredNode.item.end.toFixed(1) }}</b></span>
+                <span>{{ t('资源', 'Res') }} <b>{{ hoveredNode.res.toFixed(1) }}</b></span>
               </div>
             </div>
           </div>
         </div>
       </div>
-    </details>
+    </div>
 
     <section class="pm-list-panel" :aria-label="t('优先养成排行榜', 'Priority Leaderboard')">
-      <div class="pm-stage" aria-live="polite">
-        <strong>{{ primaryLabel() }} · {{ tf('显示 {n} / {total} 只', 'Showing {n} of {total}', { n: topSlice.length, total: sortedItems.length }) }}</strong>
-        <span v-if="useTieRanks">{{ t('分数保留一位小数，同分并列', 'Ties use scores rounded to one decimal place') }}</span>
+      <div v-if="!topSlice.length" class="pc-empty">
+        {{ t('没有匹配项。请清空搜索或切换比较条件。', 'No matches. Clear the search or change the comparison.') }}
       </div>
-      <div v-if="!topSlice.length" class="pc-empty">{{ t('当前条件下没有排名数据。', 'No rankings for these settings.') }}</div>
-      <div class="pm-rows">
-        <div
-          v-for="(item, idx) in topSlice"
-          :key="`${props.system}-${rankStage}-${dim}-${item.id}`"
-          class="pm-row"
-          :class="{ 'is-linked': hoveredId === item.id }"
-          @mouseenter="hoveredId = item.id"
-          @mouseleave="hoveredId = null"
-          @click="openQuickDex(item.id)"
-        >
-          <div class="pm-row-left">
-            <span class="pm-row-rank" :class="{ top3: idx < 3 }">
-              #{{ useTieRanks ? tieRanks.get(tieRankKey(item))?.place : idx + 1 }}
+      <template v-else>
+        <div class="pm-head">
+          <span>{{ t('顺位与宝可梦', 'Rank & Pokémon') }}</span>
+          <span>{{ actionLabel }}</span>
+          <span>{{ weeklyMode ? t('每周变化', 'Weekly change') : tf('{label}分', '{label} score', { label: scoreLabel }) }}</span>
+          <span v-if="dim === 'end'">{{ endSub === 'all' ? t('分项得分 · 出场覆盖', 'Mode score · Appearances') : t('出场覆盖', 'Appearances') }}</span>
+          <span v-else-if="weeklyMode">{{ t('单项得分', 'Mode score') }}</span>
+          <span v-else>{{ t('分项得分 · 预计每周变化', 'Score breakdown · Weekly change') }}</span>
+        </div>
+
+        <div v-for="{ item, investment, rank, tied, value, res } in topSlice" :key="item.id"
+          class="pm-row" :class="{ 'is-linked': hoveredId === item.id }"
+          @mouseenter="hoveredId = item.id" @mouseleave="hoveredId = null">
+          <div class="pm-identity">
+            <span class="pm-place" :class="{ podium: rank <= 3 }">
+              {{ rank }}<small v-if="tied">{{ t('并列', 'Tie') }}</small>
             </span>
-            <PokemonSlot :id="item.id" :name="item.nameZh" size="sm" variant="avatar" />
-            <div class="pm-row-ident">
-              <div class="pm-row-name-line">
-                <strong class="pm-name-txt">{{ pokeName(item.id, item.nameZh) }}</strong>
-                <span
-                  v-for="(tz, ti) in item.typesZh"
-                  :key="tz"
-                  class="pc-type-pill"
-                  :data-type="item.types[ti]"
-                  :style="{
-                    backgroundColor: typeMap[item.types[ti]]?.color || '#64748b',
-                    color: getTypeTextColor(item.types[ti])
-                  }"
-                >
+            <PokemonSlot :id="item.id" :name="item.nameZh" :shiny="props.system === 'shiny'" size="sm" variant="avatar" disable-dex-link />
+            <div>
+              <button class="pm-name" type="button" @click="openQuickDex(item.id)"
+                :aria-label="tf('查看 {mon} 图鉴', 'Open {mon} in the Pokédex', { mon: pokeName(item.id, item.nameZh) })">
+                {{ pokeName(item.id, item.nameZh) }}
+              </button>
+              <div class="pm-types">
+                <span>#{{ item.num }}</span>
+                <span v-for="(tz, ti) in item.typesZh" :key="tz" class="pc-type-pill" :data-type="item.types[ti]"
+                  :style="{ backgroundColor: typeMap[item.types[ti]]?.color, color: getTypeTextColor(item.types[ti]) }">
                   {{ typeName(item.types[ti], tz) }}
                 </span>
               </div>
-              <div class="pm-row-sub">
-                <span v-if="props.system === 'shiny'">{{ breedingSource(item) }}</span>
-                <template v-else-if="props.system === 'taste'">
-                  <span>{{ trTasteExpr(item.tasteMain) }}</span>
-                </template>
-                <template v-else>
-                  <span v-if="item.shardPrice != null">
-                    {{ trGemTier(item.gemTierZh || '') }} · {{ item.shardPrice }} × {{ activeRankStageMeta.gems }} {{ t('碎片', 'shards') }}
-                  </span>
-                  <span v-if="dim !== 'end' && item.daysStep != null">{{ tf('{step} 约 {d} 天', '{step} ~{d} days', { step: activeRankStageMeta.step, d: item.daysStep.toFixed(1) }) }}</span>
-                  <span v-if="dim === 'end' && item.days15 != null">{{ tf('升至 R5 约 {d} 天', 'To R5: ~{d} days', { d: item.days15 }) }}</span>
-                </template>
-              </div>
             </div>
           </div>
 
-          <div class="pm-row-scores">
-            <div class="pm-main-score">
-              <span class="pm-score-lbl">{{ primaryLabel() }}</span>
-              <strong class="pm-score-num">{{ primaryScoreText(item) }}</strong>
-              <div class="pm-bar-track">
-                <div
-                  class="pm-bar-fill"
-                  :style="{ width: `${Math.min(100, rowMetricValue(item))}%`, backgroundColor: scoreBarColor(rowMetricValue(item)) }"
-                />
-              </div>
-            </div>
+          <div class="pm-action">
+            <strong v-if="props.system === 'shiny'">{{ breedingSource(item) }}</strong>
+            <strong v-else-if="props.system === 'taste'">{{ trTasteExpr(item.tasteMain) }}</strong>
+            <template v-else-if="investment">
+              <strong>{{ tf('{tier}宝石 × {n}', '{tier} gem × {n}', { tier: trGemTier(investment.gemTierZh!), n: gems }) }}</strong>
+              <span>{{ tf('全换 {price} 碎片 · 攒石约 {days} 天', '{price} shards to buy · ~{days} days',
+                { price: investment.shardPrice! * gems, days: investment.daysStep!.toFixed(1) }) }}</span>
+            </template>
+            <span v-else>{{ t('本阶暂无投入估算', 'No cost estimate for this step') }}</span>
+          </div>
 
-            <div v-if="dim === 'combo'" class="pm-sub-metrics">
-              <div class="pm-mini-metric">
-                <span>{{ t('终局', 'End') }} <b>{{ Math.round(item.end) }}</b></span>
-                <div class="pm-mini-track"><div class="pm-mini-fill" :style="{ width: `${item.end}%` }" /></div>
-              </div>
-              <div class="pm-mini-metric">
-                <span>{{ t('资源', 'Res') }} <b>{{ Math.round(effRes(item)) }}</b></span>
-                <div class="pm-mini-track"><div class="pm-mini-fill res" :style="{ width: `${effRes(item)}%` }" /></div>
-              </div>
-            </div>
+          <div class="pm-score">
+            <template v-if="weeklyMode">
+              <strong :class="{ loss: value < 0 }">{{ weeklyChange(weeklyMode, value) }}</strong>
+              <span>{{ gains[weeklyMode] }}{{ t('/周', '/wk') }}</span>
+            </template>
+            <template v-else>
+              <span class="pm-mobile">{{ scoreLabel }}</span>
+              <strong>{{ value.toFixed(1) }}</strong>
+              <div class="pm-track"><i :style="{ width: value + '%' }"></i></div>
+            </template>
+          </div>
 
-            <div v-else-if="dim === 'end'" class="pm-sub-chips">
-              <template v-if="endSub === 'all'">
-                <span class="pm-bd-chip">{{ t('精英', 'Elite') }} <b>{{ Math.round(item.endDetail.elite) }}</b> <i>({{ tf('{n}场', '{n}', { n: item.hits.elite }) }})</i></span>
-                <span class="pm-bd-chip">{{ t('方块', 'Cubes') }} <b>{{ Math.round(item.endDetail.bloc) }}</b> <i>({{ item.hits.bloc }}/16)</i></span>
-                <span class="pm-bd-chip">{{ t('糖果', 'Candy') }} <b>{{ Math.round(item.endDetail.candy) }}</b> <i>({{ item.hits.candy }}/18)</i></span>
-                <span class="pm-bd-chip">{{ t('地下', 'UG') }} <b>{{ Math.round(item.endDetail.ug) }}</b> <i>({{ item.hits.ug }}/20)</i></span>
-              </template>
-              <span v-else-if="endSub === 'elite'" class="pm-bd-chip highlight">{{ tf('上场 {n} 场', '{n} fights', { n: item.hits.elite }) }}</span>
-              <span v-else-if="endSub === 'bloc'" class="pm-bd-chip highlight">{{ tf('上场 {hits}/16', 'Hit {hits}/16', { hits: item.hits.bloc }) }}</span>
-              <span v-else-if="endSub === 'candy'" class="pm-bd-chip highlight">{{ tf('上场 {hits}/18', 'Hit {hits}/18', { hits: item.hits.candy }) }}</span>
-              <span v-else class="pm-bd-chip highlight">{{ tf('上场 {hits}/20', 'Hit {hits}/20', { hits: item.hits.ug }) }}</span>
+          <div v-if="dim === 'end'" class="pm-breakdown pm-hits">
+            <span v-for="mode in endModes" :key="mode">
+              {{ coverage[mode] }} <b v-if="endSub === 'all'">{{ item.endDetail[mode].toFixed(1) }}</b>
+              <small>{{ t('出场', 'Used') }} {{ item.hits[mode] }}{{ hitTotal[mode] }}</small>
+            </span>
+          </div>
+          <div v-else-if="weeklyMode" class="pm-breakdown">
+            <span>{{ scoreLabel }}{{ t('分', ' score') }} <b>{{ item.resDetail[weeklyMode].toFixed(1) }}</b></span>
+          </div>
+          <div v-else class="pm-breakdown">
+            <div v-if="dim === 'combo'" class="pm-components">
+              <span>{{ t('终局', 'Endgame') }} <b>{{ item.end.toFixed(1) }}</b></span>
+              <span>{{ t('资源', 'Resources') }} <b>{{ res.toFixed(1) }}</b></span>
             </div>
-
-            <div v-else class="pm-sub-chips">
-              <template v-if="resSub === 'all'">
-                <span v-if="item.resDetail.stockScore != null" class="pm-bd-chip highlight">{{ t('底盘', 'Stock') }} <b>{{ Math.round(item.resDetail.stockScore) }}</b></span>
-                <span v-if="item.resDetail.margScore != null" class="pm-bd-chip highlight">{{ t('增产', 'Gain') }} <b>{{ Math.round(item.resDetail.margScore) }}</b></span>
-                <span class="pm-bd-chip">{{ t('地下', 'UG') }} <b>{{ Math.round(item.resDetail.ug) }}</b> <i v-if="item.weekly">{{ isEn ? `${Math.max(0, item.weekly.ug).toFixed(1)} shard-eq/wk` : `${Math.max(0, item.weekly.ug).toFixed(1)} 碎片等值/周` }}</i></span>
-                <span class="pm-bd-chip">{{ t('方块', 'Cubes') }} <b>{{ Math.round(item.resDetail.bloc) }}</b> <i v-if="item.weekly">{{ isEn ? `${Math.max(0, item.weekly.bloc).toFixed(2)}/wk` : `${Math.max(0, item.weekly.bloc).toFixed(2)} 块/周` }}</i></span>
-                <span class="pm-bd-chip">{{ t('糖果', 'Candy') }} <b>{{ Math.round(item.resDetail.candy) }}</b> <i v-if="item.weekly">{{ isEn ? `${(Math.max(0, item.weekly.candy) / 1000).toFixed(1)}k XP/wk` : `${(Math.max(0, item.weekly.candy) / 10000).toFixed(1)} 万 XP/周` }}</i></span>
-              </template>
-              <span v-else-if="resSub === 'ug' && item.weekly" class="pm-bd-chip highlight">
-                {{ isEn ? `+${Math.max(0, item.weekly.ug).toFixed(1)} shard-eq/wk` : `+${Math.max(0, item.weekly.ug).toFixed(1)} 碎片等值/周` }}
-              </span>
-              <span v-else-if="resSub === 'bloc' && item.weekly" class="pm-bd-chip highlight">
-                {{ isEn ? `+${Math.max(0, item.weekly.bloc).toFixed(2)} cubes/wk` : `+${Math.max(0, item.weekly.bloc).toFixed(2)} 块/周` }}
-              </span>
-              <span v-else-if="item.weekly" class="pm-bd-chip highlight">
-                {{ isEn ? `+${(Math.max(0, item.weekly.candy) / 1000).toFixed(1)}k XP/wk` : `+${(Math.max(0, item.weekly.candy) / 10000).toFixed(1)} 万 XP/周` }}
+            <div v-else class="pm-components">
+              <span>{{ t('原有贡献', 'Contribution') }} <b>{{ item.resDetail.stockScore!.toFixed(1) }}</b></span>
+              <span>{{ t('增产分', 'Gain score') }} <b>{{ item.resDetail.margScore!.toFixed(1) }}</b></span>
+            </div>
+            <div class="pm-gains">
+              <span v-for="mode in modes" :key="mode">
+                {{ gains[mode] }}{{ t('/周', '/wk') }}
+                <b :class="{ loss: item.weekly![mode] < 0 }">{{ weeklyChange(mode, item.weekly![mode]) }}</b>
               </span>
             </div>
           </div>
         </div>
-      </div>
+      </template>
     </section>
   </div>
 </template>
@@ -784,24 +664,33 @@ function scoreBarColor(score: number): string {
   --pc-fs-xs: 14px;
 }
 
-.pm-stage {
+.pm-settings, .pm-context, .pm-more {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  color: var(--pc-muted);
+  align-items: center;
+  gap: 6px 16px;
+}
+.pm-settings .pc-tabs { flex-wrap: wrap; gap: 4px; margin: 0; }
+.pm-settings .pc-tab { min-height: 36px; font-size: 14px; white-space: normal; }
+.pm-context {
+  justify-content: space-between;
+  background: var(--tint);
+  border-inline-start: 3px solid var(--accent);
+  padding: 8px 12px;
   font-size: 14px;
-  padding-block: 6px;
+  line-height: 1.55;
 }
-.pm-stage strong, .pm-score-num { color: var(--accent); }
-.pm-bar-panel {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--keyline);
-}
-.pm-bar-panel .pc-tabs { flex-wrap: wrap; gap: 4px; }
-.pm-bar-panel .pc-tab { min-height: 36px; white-space: normal; font-size: 14px; }
-
+.pm-context span { display: block; color: var(--pc-muted); }
+.pm-more button { font-weight: 600; color: var(--accent); min-height: 34px; }
+.pm-more button:disabled { opacity: .6; cursor: default; }
+.pm-more button::after { content: ' ▾'; }
+.pm-more button[aria-expanded="true"]::after { content: ' ▴'; }
+.pm-more button:hover, .pm-name:hover { text-decoration: underline; }
+.pm-wrap .pm-rules { margin: 0; font-size: 14px; line-height: 1.65; }
+.pm-wrap :is(button, input, .pm-plot-shell):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pm-wrap .pm-search { justify-content: flex-start; gap: 6px 10px; font-size: 14px; color: var(--pc-muted); }
+.pm-search .pc-input { flex: 1 1 185px; min-width: 0; max-width: 330px; min-height: 38px; font-size: 15px; }
+.pm-search [role="status"] { margin-inline-start: auto; }
 .pm-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -849,13 +738,6 @@ function scoreBarColor(score: number): string {
 .pm-dot.ring-warn { border-color: #dc2626; background: rgba(220, 38, 38, 0.2); }
 
 /* 二维象限图 */
-.pm-chart-panel summary {
-  cursor: pointer;
-  padding: 10px 12px;
-  color: var(--accent);
-  background: var(--tint);
-  font-weight: 700;
-}
 .pm-chart-panel .pm-toolbar { margin-block: 10px; }
 .pm-chart-panel .pm-ctrl-group { min-width: 0; }
 .pm-chart-panel .pc-tabs { flex-wrap: wrap; }
@@ -1078,157 +960,80 @@ function scoreBarColor(score: number): string {
 }
 
 /* 榜单 */
-.pm-row {
+.pm-list-panel {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--pc-muted);
+}
+.pm-head, .pm-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  grid-template-columns: minmax(0, 1.24fr) minmax(0, 1.06fr) minmax(108px, .6fr) minmax(0, 1.68fr);
+  gap: 6px 16px;
   align-items: center;
-  gap: 10px 16px;
   padding: 12px 6px;
-  border-top: 1px solid var(--keyline);
-  cursor: pointer;
   overflow-wrap: anywhere;
 }
+.pm-head { padding-block: 5px; background: var(--pc-card-bg); font-weight: 600; }
+.pm-row { border-top: 1px solid var(--keyline); position: relative; }
 .pm-row:is(:hover, :focus-within, .is-linked) {
   background: var(--tint);
   box-shadow: inset 3px 0 var(--accent);
 }
+.pm-row :is(strong, b), .pm-name { color: var(--vp-c-text-1); }
+.pm-identity, .pm-types, .pm-components { display: flex; align-items: center; gap: 8px; }
+.pm-place { min-width: 32px; text-align: center; font-size: 17px; font-weight: 700; }
+.pm-place.podium, .pm-score strong { color: var(--accent); }
+.pm-place small { display: block; font-size: 12px; line-height: 1.1; }
+.pm-name { display: block; font-size: 16px; font-weight: 700; text-align: start; overflow-wrap: anywhere; }
+.pm-name::after { content: ''; position: absolute; inset: 0; }
+.pm-types { gap: 3px 5px; flex-wrap: wrap; margin-top: 3px; }
+.pm-action, .pm-score, .pm-breakdown { display: grid; gap: 3px; }
+.pm-action strong { font-size: 15px; }
+.pm-score strong { font-size: 19px; line-height: 1.25; }
+.pm-track { max-width: 90px; background: var(--pc-border); border-radius: 3px; }
+.pm-track i { height: 5px; background: var(--accent); border-radius: inherit; display: block; }
+.pm-mobile { display: none; }
+.pm-components { flex-wrap: wrap; gap: 0 16px; }
+.pm-gains { display: grid; grid-template-columns: 1fr .94fr 1.1fr; gap: 6px; }
+.pm-gains span { display: flex; flex-direction: column; justify-content: space-between; }
+.pm-row .loss { color: var(--pc-warn); }
+.pm-hits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pm-hits small { display: block; font-size: 13px; white-space: nowrap; }
+.pm-hits > :only-child small { display: inline; margin-inline-start: 6px; font-size: inherit; }
+.pm-hits > :only-child { grid-column: 1 / -1; }
 
-.pm-row-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.pm-row-rank {
-  min-width: 34px;
-  font-size: var(--pc-fs-sm);
-  font-weight: 700;
-  color: var(--pc-muted);
-  text-align: center;
-}
-
-.pm-row-rank.top3 {
-  color: var(--vp-c-brand-1);
-  font-size: var(--pc-fs-md);
-}
-
-.pm-row-ident {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.pm-row-name-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.pm-name-txt {
-  font-size: var(--pc-fs-md);
-  color: var(--vp-c-text-1);
-}
-
-.pm-row-sub {
-  display: grid;
-  font-size: var(--pc-fs-xs);
-  color: var(--pc-muted);
-}
-
-.pm-row-scores {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex: 1;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-}
-
-.pm-main-score {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 165px;
-}
-
-.pm-score-lbl {
-  font-size: var(--pc-fs-xs);
-  color: var(--pc-muted);
-}
-
-.pm-score-num {
-  min-width: 28px;
-  text-align: right;
-  font-size: var(--pc-fs-lg);
-}
-
-.pm-bar-track {
-  width: 84px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--pc-card-bg);
-  overflow: hidden;
-  border: 1px solid var(--pc-border);
-}
-
-.pm-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-}
-
-.pm-sub-metrics {
-  display: flex;
-  gap: 12px;
-}
-
-.pm-mini-metric {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 76px;
-  font-size: var(--pc-fs-xs);
-}
-
-.pm-mini-track {
-  width: 76px;
-  height: 5px;
-  border-radius: 999px;
-  background: var(--pc-card-bg);
-  overflow: hidden;
-}
-
-.pm-mini-fill {
-  height: 100%;
-  background: #2563eb;
-}
-
-.pm-mini-fill.res {
-  background: var(--pc-ok);
-}
-
-.pm-sub-chips {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr));
-  width: 100%;
-  gap: 4px 12px;
-  font-size: 14px;
-}
-.pm-bd-chip.highlight { color: var(--accent); }
-
-.pm-bd-chip i {
-  font-style: normal;
-  color: var(--pc-muted);
-}
-
-@container (max-width: 710px) {
+@container (max-width: 900px) {
   .pm-legend { margin-left: 0; }
-  .pm-row { grid-template-columns: minmax(0, 1fr); }
-  .pm-row-scores { justify-content: space-between; gap: 8px; }
-  .pm-main-score, .pm-bar-track { flex: 1; }
-  .pm-row-left { gap: 6px; }
+  .pm-head, .pm-track { display: none; }
+  .pm-mobile { display: block; }
+  .pm-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; }
+  .pm-action { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+  .pm-score { grid-area: 1 / 2; text-align: end; max-width: 130px; }
+  .pm-identity { gap: 6px; }
+  .pm-breakdown { grid-column: 1 / -1; }
+  .pm-gains { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (max-width: 480px) {
+  .pm-settings .pm-steps { display: grid; width: 100%; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
+  .pm-settings .pm-steps .pc-tab { padding-inline: 0; white-space: nowrap; }
+  .pm-wrap .pm-search { gap: 4px 8px; }
+  .pm-search .pc-input { max-width: 100%; font-size: 16px; }
+  .pm-search [role="status"] { margin-inline-start: 0; }
+  .pm-row { padding-inline: 2px; }
+  .pm-place { min-width: 26px; font-size: 15px; }
+  .pm-score strong { font-size: 16px; }
+  .pm-score { max-width: 104px; }
+  .pm-context { padding: 6px 10px; gap: 0; }
+  .pm-identity { gap: 4px; }
+  .pm-identity > div:last-child { min-width: 0; }
+  .pm-hits, .pm-gains { font-size: 13px; }
+  .pm-settings .pc-tab { padding-inline: 6px; }
+}
+@container (max-width: 300px) {
+  .pm-settings .pm-steps .pc-tab { font-size: 13px; }
+  .pm-identity { flex-wrap: wrap; }
+  .pm-gains { grid-template-columns: 1fr; gap: 1px; }
+  .pm-gains span { flex-direction: row; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pm-avatar-node, .pm-avatar-node img { transition: none; }

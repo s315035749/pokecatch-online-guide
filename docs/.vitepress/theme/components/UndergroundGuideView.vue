@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import ugData from '../../data/underground-full.json';
 import metaData from '../../data/meta.json';
 import pokemonIndex from '../../data/pokemon-index.json';
@@ -11,6 +11,9 @@ import { useDomainI18n } from '../utils/domainI18n';
 import { pokemonSpriteUrl } from '../utils/sprite';
 import PokemonSlot from './PokemonSlot.vue';
 import UndergroundDailyBatches from './UndergroundDailyBatches.vue';
+import UndergroundBoxPlanner from './UndergroundBoxPlanner.vue';
+import TeamSimulationLink from './TeamSimulationLink.vue';
+import { pushTripRequest } from '../utils/undergroundSimulation.mjs';
 import SupremeGeodeGuide from './SupremeGeodeGuide.vue';
 
 const { t, tf, pokeName, typeName } = useLocale();
@@ -34,7 +37,7 @@ interface StartFloorRow {
   avgFloor: number;
   avgFloorExact?: number;
   seFloor?: number;
-  runs?: number;
+  runs: number;
   maxFloor: number;
   hitMaxRate?: number;
   durationMin: number;
@@ -85,7 +88,7 @@ interface MaxPushTeam {
   avgFloor: number;
   avgFloorExact?: number;
   seFloor?: number;
-  sampleRuns?: number;
+  sampleRuns: number;
   maxFloor: number;
   hitMaxRate?: number;
   shardEq: number;
@@ -112,16 +115,9 @@ interface UgTheme {
 }
 
 const data = ugData as unknown as {
-  gameVersion?: string;
-  build?: string;
-  generatedFrom?: { gameVersion?: string };
-  verifiedAgainst?: { gameVersion?: string };
-  maxPushMeta?: {
-    startFloor: number;
-    sampleRuns: number;
-    holdoutSeedOffset?: number;
-    fixedClock?: number;
-  };
+  generatedFrom: { gameVersion: string };
+  verifiedAgainst: { gameVersion: string };
+  maxPushMeta: { r5AllShiny: boolean };
   stamina: {
     teamSize: number;
     baseSlots: number;
@@ -145,6 +141,14 @@ const pokedex = pokemonIndex as Record<string, { num?: number }>;
 
 // 三模式切换：四槽日常派队 / 单副本最高冲层（不限出场） / 懒人有啥上啥
 const viewMode = undergroundGuideMode;
+const source = ref<'public' | 'box'>('public');
+let previousMode = viewMode.value;
+watch(source, value => {
+  if (value === 'box') {
+    previousMode = viewMode.value;
+    viewMode.value = 'push';
+  } else viewMode.value = previousMode;
+});
 const guideModes = computed(() => [
   { key: 'push', label: t('今天怎么派队', 'Daily dispatch') },
   { key: 'maxpush', label: t('单副本极限冲层', 'Max push') },
@@ -214,16 +218,10 @@ const allThemeMaxPushChampions = computed(() =>
   })
 );
 
-const slotTripLabel = computed(() => {
-  const base = data.stamina.baseDailyTrips;
-  const extras = data.stamina.extraTripsPerSlot || [];
-  let acc = base;
-  const steps = [`1→${acc}`];
-  extras.forEach((add, idx) => {
-    acc += add;
-    steps.push(`${idx + 2}→${acc}`);
-  });
-  return steps.join(' · ');
+const dailyLimits = computed(() => {
+  const limits = [data.stamina.baseDailyTrips];
+  for (const extra of data.stamina.extraTripsPerSlot || []) limits.push(limits[limits.length - 1] + extra);
+  return limits.join(' / ');
 });
 
 const supremeGemEqText = computed(() => (data.stamina.supremeGemShardEq ?? 5000).toLocaleString('en-US'));
@@ -309,30 +307,20 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
 
 <template>
   <div class="ug-wrap">
+    <UndergroundBoxPlanner v-model:source="source" />
+    <div v-show="source === 'public'" class="ug-public">
     <div class="pc-seg ug-modes" role="group" :aria-label="t('派队目标', 'Dispatch goal')">
       <button v-for="mode in guideModes" :key="mode.key" type="button" class="pc-seg-btn"
         :aria-pressed="viewMode === mode.key" :class="{ active: viewMode === mode.key }" @click="viewMode = mode.key">
         {{ mode.label }}
       </button>
     </div>
-    <!-- 移动端 6 副本切换（桌面端已上移至顶栏） -->
-    <div v-if="viewMode !== 'push'" class="pc-tabs pc-mobile-only" role="tablist" :aria-label="t('选择地下通道副本', 'Select Underground Theme')">
-      <button
-        v-for="th in data.themes"
-        :key="th.key"
-        type="button"
-        role="tab"
-        :aria-selected="undergroundTheme === th.key"
-        class="pc-tab"
-        :class="{ active: undergroundTheme === th.key }"
-        @click="undergroundTheme = th.key"
-      >
-        {{ trUgTheme(th.shortZh) }}
-      </button>
-    </div>
     <div v-if="viewMode !== 'push'" class="ug-target" ref="themeHeading" tabindex="-1">
       <div class="ug-theme-title-row">
         <strong class="ug-theme-name">{{ trUgTheme(currentTheme.shortZh) }}</strong>
+        <select v-model="undergroundTheme" class="ug-cave" :aria-label="t('选择洞窟', 'Choose cave')">
+          <option v-for="th in data.themes" :key="th.key" :value="th.key">{{ trUgTheme(th.shortZh) }}</option>
+        </select>
         <div class="ug-theme-types">
           <span
             v-for="(tk, idx) in currentTheme.types"
@@ -389,38 +377,14 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
         </button>
       </div>
       <p class="ug-push-note pc-meta">
-      {{ tf('旧版参考：v{g} 生成，v{v} 原版复核（{b}）。未按 v0.6.232 复验，不当作新版极限结论。', 'Archived reference: generated on v{g}, verified on native v{v} ({b}). Not revalidated on v0.6.232.', { g: data.generatedFrom?.gameVersion || data.gameVersion || '?', v: data.verifiedAgainst?.gameVersion || data.gameVersion || '?', b: data.build || '?' }) }}
+        {{ tf('旧版参考 · v{g} 生成，v{v} 复核。当前版本的层数和收益可能不同。', 'Archived estimates from v{g}, checked on v{v}. Floors and yields may differ in the current version.', { g:data.generatedFrom.gameVersion, v:data.verifiedAgainst.gameVersion }) }}
       </p>
-      <p v-if="viewMode === 'maxpush'" class="ug-condition">{{ t('按满配 R5 的平均层数排序，不计跨队每日出场限制。每队至多 1 只 Mega。', 'Ranked by average floor at maxed R5. Daily limits across teams are ignored. One Mega per team at most.') }}</p>
-      <details class="pc-details ug-rules-fold">
-        <summary>{{ t('每日趟数、队伍限制和宝石来源', 'Daily trips, team limits and gem sources') }}</summary>
-        <p>{{ tf('每天基础 {b} 趟，满 {s} 槽可派 {m} 趟，需 {u} 只不同个体。副本上限 {f} 层。', 'Start with {b} trips per day. With {s} slots, {m} trips need {u} distinct Pokémon. The floor limit is {f}.', { b: data.stamina.baseDailyTrips, s: data.stamina.maxSlots, m: data.stamina.maxDailyTrips, u: data.stamina.maxUniqueMons, f: data.stamina.maxFloors }) }}</p>
-        <p><strong>{{ t('含刷取非传说 Mega', 'Farmed Reg. Megas') }}</strong> · {{ farmedMegaHelp }}</p>
-        <div class="ug-rules-inline">
-          <span class="ug-rule-pill">
-          {{ tf('各槽位日上限：{steps} 趟（满 {s} 槽 {u} 只 · 买槽 {c} 碎片）', 'Trips by slots: {steps}/day ({s} slots {u} unique · unlock {c} shards)', { steps: slotTripLabel, s: data.stamina.maxSlots, u: data.stamina.maxUniqueMons, c: data.stamina.slotCosts.join(' / ') }) }}
-          </span>
-          <span class="ug-rule-pill">
-          {{ t('单队至多 1 只 Mega · 跨队按 UID 每日限 1 次 · 生效地区异色图鉴（最高 +20%，Mega 按原地区）', 'Max 1 Mega/team · 1 trip/UID/day · Regional Shiny Dex bonus active (up to +20%; Shiny Megas use base species\' region)') }}
-          </span>
-          <span class="ug-rule-pill">
-          {{
-            tf(
-              '至尊宝石仅 9 属性，供 8 只传说 Mega 升阶；柜台已暂撤至尊宝石，当前仅由 150F+ 至尊晶洞与周二传说超级团体战产出。传说 3 合 1 已暂停，至尊晶洞按配置参考价 {eq} 碎片估值（通关卡洛斯联盟后超级石掉率 10%）。',
-              'Supreme Gems come in 9 types for the 8 Legendary Megas. Temporarily removed from the counter; obtained only from 150F+ Supreme Geodes and Tuesday Legendary Mega Raids. Legend fusion is paused; Supreme Geodes use the {eq}-shard config reference value (10% Mega Stone rate after Kalos League).',
-              { eq: supremeGemEqText }
-            )
-          }}
-          </span>
-          <span class="ug-rule-pill">
-          {{ t('超级沙奈朵、超级暴飞龙与超级烈咬陆鲨的超级石需先将本体升至 R5 解锁。', 'Gardevoirite, Salamencite, and Garchompite unlock after raising their base form to R5.') }}
-          </span>
-        </div>
-      </details>
+      <p v-if="viewMode === 'maxpush'" class="pc-meta">{{ t('按单队平均通关层排序。全异色 Lv.100 R5，口味与地区图鉴加成满级。不计跨队每日出场限制。', 'Ranked by average last floor cleared. All Shiny Lv.100 R5 with maxed taste and regional bonuses. Ignores daily limits across teams.') }}</p>
     </div>
 
-    <SupremeGeodeGuide />
-
+    <p v-if="viewMode !== 'pool'" class="pc-meta">
+      {{ t('带队模拟按当前规则重跑所选队伍的单趟战斗，共 1,000 场。', 'Replay the selected team for a single trip under current rules, using 1,000 simulations.') }}
+    </p>
     <!-- 视图一：四槽日常派队 -->
     <UndergroundDailyBatches v-if="viewMode === 'push'" />
 
@@ -443,12 +407,12 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
               <span>{{ teamCompLabel(tm.legendCount, tm.megaCount || 0) }}</span>
             </div>
             <div>
-              <strong>{{ tf('平均 {f} 层', 'Average {f}F', { f: formatMeanFloor(tm) }) }}</strong>
-              <span>{{ tf('最高 {f} 层', 'Max {f}F', { f: tm.maxFloor }) }}</span>
+              <strong>{{ tf('预计通过 {n} 层', 'Est. {n} floors cleared', { n: ((tm.avgFloorExact ?? tm.avgFloor)-tm.bestPushFromFloor+1).toFixed(1) }) }}</strong>
+              <span>{{ tf('平均通关至 F{f}', 'Avg. last cleared F{f}', { f: formatMeanFloor(tm) }) }}</span>
             </div>
           </header>
           <div class="ug-results">
-            <span>{{ tf('从 {f} 层起，模拟 {r} 局', 'From {f}F, {r} runs', { f: tm.bestPushFromFloor, r: tm.sampleRuns || data.maxPushMeta?.sampleRuns || 60 }) }}</span>
+            <span>{{ tf('F{f} 起 · 模拟 {r} 场', 'From F{f} · {r} simulations', { f: tm.bestPushFromFloor, r: tm.sampleRuns }) }}</span>
             <span>{{ formatDuration(tm.durationMin) }}</span>
             <span>{{ tf('约 {s} 碎片等值', 'Approx. {s} shard equivalents', { s: tm.shardEq }) }}</span>
           </div>
@@ -459,6 +423,7 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
               :id="id"
               :name="pokeName(id, shortName(tm.namesZh[idx]))"
               :slot-no="idx + 1"
+              :shiny="data.maxPushMeta.r5AllShiny"
               :badge-text="tm.isLegends[idx] ? t('传说', 'Legend') : undefined"
               badge-tone="purple"
               :sub-text="slotSubText(tm.flavors[idx], tm.hateFlavors?.[idx])"
@@ -469,6 +434,7 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
           <p v-if="tm.r5.bestFromFloor !== tm.bestPushFromFloor" class="pc-meta">
             {{ tf('单趟收益最高的起点为 {f} 层，约 {s} 碎片等值。', 'Starting at {f}F gives the most value per trip: {s} shard equivalents.', { f: tm.r5.bestFromFloor, s: tm.r5.shardEq }) }}
           </p>
+          <TeamSimulationLink :request="pushTripRequest(currentTheme.key, tm)" />
           <details v-if="tm.r5.byFromFloor?.length" class="pc-details ug-start-details">
             <summary>{{ t('对比各起点的层数和收益', 'Compare floors and rewards by starting floor') }}</summary>
             <div class="pc-table-wrap">
@@ -476,10 +442,12 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
                 <thead>
                   <tr>
                     <th>{{ t('起步', 'Start') }}</th>
-                    <th>{{ t('均/最高', 'Avg/Max') }}</th>
+                    <th>{{ t('单趟模拟', 'Single trip') }}</th>
+                    <th>{{ t('平均通关层', 'Avg. last cleared') }}</th>
+                    <th>{{ t('模拟场次','Simulations') }}</th>
                     <th>{{ t('碎片', 'Shards') }}</th>
-                    <th>{{ t('传洞', 'Leg.G') }}</th>
-                    <th>{{ t('至尊宝石', 'Supreme') }}</th>
+                    <th>{{ t('传说晶洞', 'Legendary Geodes') }}</th>
+                    <th>{{ t('至尊晶洞', 'Supreme Geodes') }}</th>
                     <th>{{ t('等值', 'Eq.') }}</th>
                     <th>{{ t('耗时', 'Time') }}</th>
                     <th>{{ t('时效', 'Eq/h') }}</th>
@@ -496,7 +464,9 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
                       <span v-if="row.fromFloor === tm.bestPushFromFloor" class="pc-badge pc-badge-ok ug-opt-tag">{{ t('基准', 'Bench') }}</span>
                       <span v-else-if="row.fromFloor === tm.r5.bestFromFloor" class="pc-badge pc-badge-neutral ug-opt-tag">{{ t('最高收益', 'Loot') }}</span>
                     </td>
-                    <td class="pc-num"><strong>{{ formatMeanFloor(row) }}</strong>/{{ row.maxFloor }}</td>
+                    <td><TeamSimulationLink :request="pushTripRequest(currentTheme.key, tm, row.fromFloor)" /></td>
+                    <td class="pc-num"><strong>F{{ formatMeanFloor(row) }}</strong></td>
+                    <td class="pc-num">{{ row.runs }}</td>
                     <td class="pc-num">{{ row.directShards }}</td>
                     <td class="pc-num">{{ row.g3 }}</td>
                     <td class="pc-num">{{ row.g4 ?? 0 }}</td>
@@ -511,24 +481,16 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
         </article>
       </div>
       <details class="pc-details">
-        <summary>{{ tf('对比 {n} 个副本的首选队伍和模拟条件', 'Compare top teams across {n} themes and review test conditions', { n: data.themes.length }) }}</summary>
-        <div class="ug-push-note pc-meta">
-            {{
-              tf(
-                '按满配 R5（Lv100 · R5 · 单味 +20% · 满异色 +20%）评估。固定 {f}F 起步，按 {r} 局独立均值排序。不计每日出场限制，单队仍须合法（至多 1 Mega、同形态组与宿敌互斥）。',
-                'Evaluated at Maxed R5 (Lv100 · R5 · +20% Taste · +20% Shiny). Ranked by {r}-run holdout mean from {f}F, ignoring daily UID limits. Single-team rules still apply: at most one Mega, no conflicting forms or rivals.',
-                { f: data.maxPushMeta?.startFloor ?? 150, r: data.maxPushMeta?.sampleRuns ?? 60 }
-              )
-            }}
-        </div>
+        <summary>{{ tf('对比 {n} 个副本的首选队伍', 'Compare top teams across {n} caves', { n: data.themes.length }) }}</summary>
         <div class="pc-table-wrap">
           <table class="pc-table ug-overview-table">
             <thead>
               <tr>
                 <th>{{ t('副本', 'Theme') }}</th>
                 <th>{{ t('最高冲层 3 人队', 'Top Push Team') }}</th>
+                <th>{{ t('单趟模拟', 'Single trip') }}</th>
                 <th>{{ t('冲层起点', 'Start') }}</th>
-                <th>{{ t('均 / 最高层', 'Avg / Max') }}</th>
+                <th>{{ t('平均通关层', 'Avg. last cleared') }}</th>
                 <th>{{ t('耗时', 'Time') }}</th>
                 <th>{{ t('期望碎片等值', 'Shard Eq.') }}</th>
               </tr>
@@ -549,11 +511,12 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
                       {{ row.champ.ids.map((id, i) => pokeName(id, shortName(row.champ!.namesZh[i]))).join(' + ') }}
                   </template>
                 </td>
+                <td @click.stop><TeamSimulationLink v-if="row.champ" :request="pushTripRequest(row.theme.key, row.champ)" /></td>
                 <td class="pc-num">
                   <span v-if="row.champ" class="pc-badge pc-badge-ok">{{ row.champ.bestPushFromFloor }}F</span>
                 </td>
                 <td class="pc-num">
-                  <strong v-if="row.champ">{{ formatMeanFloor(row.champ) }} / {{ row.champ.maxFloor }}</strong>
+                  <strong v-if="row.champ">F{{ formatMeanFloor(row.champ) }}</strong>
                 </td>
                 <td class="pc-num">
                   <template v-if="row.champ">{{ formatDuration(row.champ.durationMin) }}</template>
@@ -570,7 +533,7 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
 
     <div v-else class="ug-pool">
       <p v-if="!activePool.length" class="pc-meta">{{ t('当前条件下没有候选，请调整筛选条件。', 'No matches. Try a different filter.') }}</p>
-      <p v-else class="pc-meta">{{ t('按满配 R5 单只模拟层数排序，缺少 R5 数据时参考裸 R0。候选排名不代表组队后的层数。', 'Ranked by solo floors at maxed R5, using Bare R0 when R5 is unavailable. Solo results are not team estimates.') }}</p>
+      <p v-else class="pc-meta">{{ t('按满配 R5 单只模拟层数排序，缺少 R5 数据时参考裸 R0。单只候选没有完整编队，请从日常或冲层队伍带入模拟。', 'Ranked by solo floors at maxed R5, using Bare R0 when R5 is unavailable. To simulate a complete team, choose a daily or push lineup.') }}</p>
       <div class="ug-pool-grid">
         <article
           v-for="(m, idx) in activePool"
@@ -626,6 +589,29 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
         </article>
       </div>
     </div>
+
+    <details class="pc-details ug-rules-fold">
+      <summary>{{ t('每日趟数、队伍限制和宝石来源', 'Daily trips, team limits and gem sources') }}</summary>
+      <p>{{ tf('开启 1 至 4 坑，每日最多分别派 {n} 趟。依次扩坑需 {c} 真碎片。每趟 3 只，每只每天限派 1 次，派满 10 趟需 30 只。', 'Daily limits for 1 to 4 bays are {n} trips. Extra bays cost {c} shards in order. Send three distinct Pokémon per trip, once each per day. Ten trips require 30 Pokémon.', { n:dailyLimits, c:data.stamina.slotCosts.join(' / ') }) }}</p>
+      <p>{{ t('同队 Mega 和原始形态合计限 1 只。按编号编队，战斗由游戏自动选人。异色享受地区图鉴加成，Mega 按原地区计算。','Mega and Primal forms share one team slot. Use the numbered slots. The game picks each fighter automatically. Shiny Pokémon use regional Dex bonuses, with Megas using their base region.') }}</p>
+      <p v-if="viewMode!=='push'"><strong>{{ t('含刷取非传说 Mega', 'Farmed Reg. Megas') }}</strong> · {{ farmedMegaHelp }}</p>
+      <div class="ug-rules-inline">
+        <span class="ug-rule-pill">
+        {{
+          tf(
+            '至尊宝石仅 9 属性，供 8 只传说 Mega 升阶；柜台已暂撤至尊宝石，当前仅由 150F+ 至尊晶洞与周二传说超级团体战产出。传说 3 合 1 已暂停，至尊晶洞按配置参考价 {eq} 碎片估值（通关卡洛斯联盟后超级石掉率 10%）。',
+            'Supreme Gems come in 9 types for the 8 Legendary Megas. Temporarily removed from the counter; obtained only from 150F+ Supreme Geodes and Tuesday Legendary Mega Raids. Legend fusion is paused; Supreme Geodes use the {eq}-shard config reference value (10% Mega Stone rate after Kalos League).',
+            { eq: supremeGemEqText }
+          )
+        }}
+        </span>
+        <span class="ug-rule-pill">
+        {{ t('超级沙奈朵、超级暴飞龙与超级烈咬陆鲨的超级石需先将本体升至 R5 解锁。', 'Gardevoirite, Salamencite, and Garchompite unlock after raising their base form to R5.') }}
+        </span>
+      </div>
+    </details>
+    <SupremeGeodeGuide />
+    </div>
   </div>
 </template>
 
@@ -638,6 +624,8 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+.ug-public :is(button,summary,select):focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+.ug-rules-fold { margin-top:16px; }
 .ug-wrap p { margin: 8px 0; line-height: 1.6; }
 .ug-wrap .pc-meta, .ug-aim, .ug-results, .ug-tc-head span, .ug-mon-head { font-size: 13px; color: var(--vp-c-text-2); }
 .ug-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-block: 10px 16px; }
@@ -653,6 +641,7 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
 .ug-theme-title-row { background: var(--tint); padding: 10px 12px; border-left: 4px solid var(--accent); }
 .ug-theme-name, .ug-tc-head strong { color: var(--accent); font-size: 17px; }
 .ug-aim { margin-left: auto; }
+.ug-cave { display:none; }
 .ug-filter-switches { margin: 8px 0; gap: 0 16px; }
 .ug-switch-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; font-size: 13px; font-weight: 650; }
 .ug-switch-pill.active { color: var(--accent); }
@@ -687,8 +676,8 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
 .ug-mon-name { font-weight: 700; }
 .ug-mon-types { margin: 4px 0; }
 @container underground (max-width: 570px) {
-  .ug-wrap .pc-tabs { gap: 5px; }
-  .ug-wrap .pc-tab { flex: 1 1 30%; justify-content: center; height: auto; white-space: normal; padding: 6px 3px; }
+  .ug-theme-name { display:none; }
+  .ug-cave { display:block; max-width:100%; min-height:38px; appearance:auto; padding:5px 8px; background:var(--pc-surface); border:1px solid var(--keyline); color:var(--accent); border-radius:6px; font-weight:650; }
   .ug-aim { width: 100%; }
   .ug-team-card { padding: 10px 8px; }
   .ug-team-3 { gap: 3px; }

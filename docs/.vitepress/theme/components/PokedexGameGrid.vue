@@ -34,7 +34,8 @@ const board = ref<HTMLElement | null>(null);
 const importInput = ref<HTMLInputElement | null>(null);
 const hoveredId = ref<number>();
 const focusedId = ref<number>();
-const importStatus = ref<'ok' | 'error'>();
+const importStatus = ref<string>();
+watch(caught, () => { importStatus.value = undefined; });
 let restoreFocusTo: HTMLButtonElement | null = null;
 
 onMounted(() => {
@@ -180,10 +181,15 @@ async function uploadProgress(event: Event) {
   const file = input.files?.[0];
   if (!file) return;
   try {
-    importDexProgress(await file.text());
-    importStatus.value = 'ok';
+    const text = await file.text();
+    const before = caught.value.size;
+    importDexProgress(text);
+    await nextTick();
+    importStatus.value = tf('进度已合并，新增 {added} 个标记，共 {total} 个。', 'Progress merged. Added {added} marks, {total} in total.', {
+      added: caught.value.size - before, total: caught.value.size
+    });
   } catch {
-    importStatus.value = 'error';
+    importStatus.value = t('导入失败，请选择从图鉴导出的 JSON 文件。', 'Import failed. Choose a JSON file exported from the Pokédex.');
   } finally {
     input.value = '';
   }
@@ -252,15 +258,13 @@ function dexNumber(id: number) {
           {{ t('柔化已抓', 'Soften caught') }}
         </label>
         <details class="game-dex-progress-btns">
-          <summary>{{ t('管理进度', 'Manage progress') }}</summary>
+          <summary>{{ tf('管理进度 · {n}', 'Manage progress ({n})', { n: caught.size }) }}</summary>
           <div class="game-dex-controls">
             <button class="pc-btn pc-btn-sm" type="button" @click="downloadProgress">{{ t('导出进度', 'Export progress') }}</button>
             <button class="pc-btn pc-btn-sm" type="button" @click="importInput?.click()">{{ t('导入进度', 'Import progress') }}</button>
             <input ref="importInput" type="file" accept=".json,application/json" hidden @change="uploadProgress" />
             <button class="pc-btn pc-btn-sm" type="button" :disabled="!caught.size" @click="clearAll">{{ t('清空全部标记', 'Clear all marks') }}</button>
-            <span v-if="importStatus" class="pc-meta" role="status">
-              {{ importStatus === 'ok' ? t('进度已合并', 'Progress merged') : t('导入失败，请选择从图鉴导出的 JSON 文件。', 'Import failed. Choose a JSON file exported from the Pokédex.') }}
-            </span>
+            <span class="pc-meta" role="status">{{ importStatus }}</span>
           </div>
         </details>
       </div>
@@ -383,7 +387,7 @@ function dexNumber(id: number) {
   padding-top: 8px;
 }
 .game-dex-status strong, .game-dex-action, .game-dex-hits,
-.game-dex-progress-btns summary { color: var(--accent); font-weight: 700; }
+.game-dex-progress-btns summary { margin: 0; color: var(--accent); font-weight: 700; }
 .game-dex-action, .game-dex-progress-btns summary { padding-block: 6px; cursor: pointer; }
 .game-dex-action:hover { text-decoration: underline; }
 .game-dex-pages { margin-inline-start: auto; font-size: 13px; }

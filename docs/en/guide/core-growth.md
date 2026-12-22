@@ -4,12 +4,9 @@ description: Find endgame Pokémon, compare battle forms across modes and check 
 ---
 
 <script setup>
-import SiteFooterLine from '../../.vitepress/theme/components/SiteFooterLine.vue'
 import CoreGrowthView from '../../.vitepress/theme/components/CoreGrowthView.vue'
 </script>
 
 # Core Training {#core-training}
-
-<SiteFooterLine at-heading />
 
 <CoreGrowthView />

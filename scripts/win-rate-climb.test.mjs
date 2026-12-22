@@ -13,6 +13,18 @@ const floodedTeam=[[598,4,8],[64601,1,0],[103,5,12]].map(([id,rank,shinyBonus])=
 }));
 const climb={mode:'underground',target:'flooded',date:'2026-12-21',seed:1260000,runs:100,night:false,team:[solo],fromFloor:1};
 
+test('Tower cancels a pending action when a switched ally returns in the same round',()=>{
+  // Chrome 159 and the game VM agree in both playback orders. In round 3,
+  // Parasect on F55 and Spiritomb on F56 leave before acting, then re-enter.
+  const team=[248,94,212,47,442,130,445,149].map(id=>defaultMember(id));
+  const q={mode:'tower',target:'normal',date:'2026-12-21',night:false,fromFloor:51,autoSwitch:true,team};
+  for(const [seed,last,bp] of [[951022,54,20],[951027,56,30]]){
+    const result=fight(prepare({...q,seed}),randomStream(seed));
+    const floor=q.fromFloor-1+result.stage;
+    assert.deepEqual([floor,towerBP(floor,q),result.exits],[last,bp,0],String(seed));
+  }
+});
+
 test('Factory rewards use actual clears, including reward-only floors and changes in candy size',()=>{
   const rewards=factoryRewards();
   const q={...climb,mode:'candy',target:'fire',seed:2026};
@@ -161,10 +173,22 @@ test('Underground replays distinguish lost actions at full HP from entering worn
 });
 
 test('Burn can end a run on a knockout when a trainer still has reserves',()=>{
-  // 0.6.29 replay. White Kyurem starts floor 2 burned at 640 HP and takes
-  // 248 damage after each of the first three knockouts in a single battle.
+  // The VM seed starts floor 2 burned at 640 HP. The browser game enters
+  // a double battle without burn on that seed and clears both floors.
   const q={...climb,mode:'candy',target:'fire',toFloor:2,seed:1270077};
-  const r=fight(prepare(q),randomStream(q.seed));
+  const model=prepare(q);
+  const clear=fight(model,randomStream(q.seed),model.groups,(group,result,review)=>{
+    if(group.floor===2)assert.deepEqual([review.entryHp,review.statuses,review.slots],[1946,[],2]);
+  });
+  assert.equal(clear.stage,2);
+
+  // Browser replay: 666, 418, 170 HP, then burn on the third knockout.
+  const r=fight(model,randomStream(1270240),model.groups,(group,result,review)=>{
+    if(group.floor===2){
+      assert.deepEqual([review.entryHp,review.statuses,review.slots],[666,['burn'],1]);
+      assert.deepEqual(review.finish,{cause:'burn',victim:64602});
+    }
+  });
   assert.equal(r.failure,'#2');
   assert.equal(r.stage,1);
   assert.equal(r.cleared,9);

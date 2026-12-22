@@ -10,7 +10,7 @@ import { createPartyPlanner } from '../utils/undergroundAlternatives.mjs';
 
 type Metrics = { min:number; floor:number; eq:number };
 type Option = { code:number; token:string; stats?:Metrics };
-const props = defineProps<{ teamId: string; selections: Record<string,string> }>();
+const props = defineProps<{ teamId: string; fromFloor: number; selections: Record<string,string> }>();
 const emit = defineEmits<{ choose: [key: string] }>();
 const { t, tf, pokeName, isEn } = useLocale();
 const { trFlavor } = useDomainI18n();
@@ -77,7 +77,7 @@ function badge(code:number) {
       <template v-if="stats">
         <strong>{{ tf('约 {v} 碎片等值','≈ {v} shard value',{v:number(stats.eq)}) }}</strong>
         <span v-if="selections[teamId]">{{ difference(stats.eq) }}</span>
-        <span>{{ tf('平均 {f} 层','Avg. {f}F',{f:stats.floor.toFixed(1)}) }} · {{ duration(stats.min) }} · {{ tf('模拟 {n} 局','{n} runs',{n:data.runs}) }}</span>
+        <span>{{ tf('预计通过 {n} 层 · 平均通关至 F{f}','Est. {n} floors cleared · Avg. last cleared F{f}',{n:(stats.floor-fromFloor+1).toFixed(1),f:stats.floor.toFixed(1)}) }} · {{ duration(stats.min) }} · {{ tf('模拟 {n} 场','{n} simulations',{n:data.runs}) }}</span>
       </template>
       <strong v-else>{{ t('这套组合尚未实测，暂无收益数据','This lineup has no measured yield yet.') }}</strong>
     </header>

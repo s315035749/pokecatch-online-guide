@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import farmingData from '../../data/farming-0.6.29.json';
 import { farmingTab, syncFarmingTabFromUrl } from '../utils/pageContext';
 import { useLocale } from '../utils/i18n';
@@ -155,6 +155,16 @@ const leaders = computed(() => {
 const selected = computed(()=>ranked.value.find(r=>r.id===picked.value)
   ?? leaders.value.find(r=>r.chapter===mapChoice.value) ?? leaders.value[0]);
 function selectMap(r:Route){mapChoice.value=r.chapter;picked.value='';}
+const selection = ref<HTMLElement>();
+async function selectFromChart(r:Route) {
+  selectTeam(r);
+  await nextTick();
+  const panel = selection.value!;
+  if (panel.getBoundingClientRect().top < 160) {
+    panel.focus({ preventScroll: true });
+    panel.scrollIntoView({ block: 'start' });
+  }
+}
 function chooseView(next: View){
   // A single-metric chart ranks each chapter by its best matching team.
   // Keep the chapter in focus, without pinning a lower-yield team as its leader.
@@ -211,7 +221,7 @@ const compareNote=computed(()=>{
   const gain=(ratio:number)=>num(Math.abs(ratio-1)*100,1)+'%';
   if(a.partyXp.mean<=0)return '';
   const total=a.partyXp.mean/b.partyXp.mean,each=b.xp.mean/a.xp.mean;
-  if(total>1 && each>1)return tf('{lead}单带，全队经验多 {total}；双带，每只经验多 {each}。','Solo {lead}: {total} more party XP. Two carries: {each} more XP per trainee.',{lead:mon(solo.ids[0]),total:gain(total),each:gain(each)});
+  if(total>1 && each>1)return tf('{lead} 单带时全队经验多 {total}，双带时每只多 {each}。','Solo {lead} gives {total} more party XP. Two carries give {each} more XP per trainee.',{lead:mon(solo.ids[0]),total:gain(total),each:gain(each)});
   if(total<=1 && each>1)return tf('双带的单只经验多 {each}，全队经验多 {total}。','Two carries give {each} more XP per trainee and {total} more party XP.',{each:gain(each),total:gain(1/total)});
   return '';
 });
@@ -256,7 +266,8 @@ const featured = computed(() => {
   return shortlist.map(r => focus && r.chapter === focus.chapter ? focus : r);
 });
 const sorted = computed(() => leaders.value.slice(0,limit));
-const outsideChart = computed(() => view.value==='both' && selected.value && !featured.value.some(r => r.chapter===selected.value?.chapter));
+const outsideChart = computed(() => !(view.value==='both' ? featured.value : sorted.value)
+  .some(r => r.id === selected.value?.id));
 const left = computed(() => small.value ? 56 : 70);
 const tagWidth = computed(() => isEn.value ? (small.value ? 120 : 138) : (small.value ? 108 : 116));
 const tagHeight = 58;
@@ -359,7 +370,18 @@ const displayAmount=(r:Route)=>compact(value(r),2);
 const displayLeader=computed(()=>sorted.value[0]);
 const preOdds=computed(()=>farmingData.routes.find(r=>r.preClear && r.region==='kanto' && r[mode.value].odds>0)?.[mode.value].odds);
 const endOdds=computed(()=>farmingData.routes.find(r=>!r.preClear && r.region==='kanto' && r[mode.value].odds>0)?.[mode.value].odds);
-const modeLabel = computed(()=>mode.value==='offline'?t('离线','Offline'):mode.value==='fast'?t('快速模拟 · 650 ms','Fast model · 650 ms'):t('在线模拟 · 1120 ms','Online model · 1120 ms'));
+const sampleSize = (r:Route) => tf('{n} 组 × 1 小时','{n} × 1 h',{n:r[mode.value].n});
+function teamSummary(r:Route) {
+  const m = r[mode.value];
+  return [
+    name(r), sampleSize(r),
+    view.value==='money' ? '' : t('单只经验 /h','XP each /h') + ' ' + num(m.xp.mean),
+    view.value==='money' ? '' : t('全队经验 /h','Party XP /h') + ' ' + num(m.partyXp.mean),
+    view.value==='resource' ? '' : money.value + ' /h ' + num(x(r)),
+    showRate.value ? rateLabel.value + ' ' + rateText(r) : ''
+  ].filter(Boolean).join(' · ');
+}
+const chapterLabel = (r:Route) => tf('第 {ch} 章','Ch. {ch}',{ch:r.chapter===r.end?r.chapter:r.chapter+'–'+r.end});
 const labelFor = (r:Route) => [name(r),view.value==='resource'?'':`${money.value} ${num(x(r))}`,view.value==='money'?'':`${resource.value} ${num(y(r),drops.value?2:0)}`].filter(Boolean).join(' · ');
 const extent = (v: Range) => `${num(v.min,2)}–${num(v.max,2)}`;
 const clockLabel=(n:number)=>`${String(n).padStart(2,'0')}:00`;
@@ -393,37 +415,89 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
         </div>
       </details>
     </div>
-    <p v-if="mode==='fast'" class="condition">{{ t('650 ms 仅用于模拟，游戏内没有这个固定档位。','650 ms is a model assumption, not a selectable game speed.') }}</p>
-    <p v-if="gold" class="condition">{{ t('全区通关后按稳定收益排名。联盟训练家首胜 1.8 倍，重打 0.5 倍。道具需自行出售。','Endgame ranks use repeat income. League trainers pay 1.8× once, then 0.5×. Sell items to realize their value.') }}</p>
-    <p v-if="exp" class="condition">{{ t('在 0.6.292 中，已进阶的成员不会因抓到高等级重复个体直接追平等级。低等级重复捕获提供的家族经验也可能减少，培育屋孵化不受此限制。下表沿用 0.6.29 的带练实测。', 'In 0.6.292, ranked Pokémon no longer jump to a higher-level duplicate’s level. Low-level duplicate catches can give less family XP. Daycare hatches are exempt from this XP cap. The training figures below were measured in 0.6.29.') }}</p>
-    <p v-if="exp && pre && mode==='offline'" class="condition">{{ t('未通关时，关闭循环可在当前联盟章节带练；败退仍可能回到首章。勾选联盟循环可能直接回首章。','Before clearing, disable looping to train in the current League chapter. Defeats or League looping can send you back to the first chapter.') }}</p>
-    <p v-if="exp && pre && mode!=='fast'" class="condition">{{ t('未通关联盟按已领过首次奖励的存档测算，只列整小时未首通的样本。','League results use full hours with first rewards already collected.') }}</p>
-    <details v-if="(gold || exp) && mode!=='fast'" class="pc-details region-pay">
-      <summary>{{ t('分地区对比：稳定金币与带练经验','Regional comparison: repeat gold and training XP') }}</summary>
-      <label>{{ t('比较进度','Compare progress') }}
-        <select v-model="scope">
-          <option value="pre">{{ t('本区未通关 · R0','Before local clear · R0') }}</option>
-          <option value="local">{{ t('本区已通关 · R0','After local clear · R0') }}</option>
-          <option value="low100">{{ t('全区通关 · R0','All cleared · R0') }}</option>
-          <option value="end">{{ t('全区通关 · R5 六人队','All cleared · full team R5') }}</option>
-        </select>
-      </label>
-      <p>{{ scope==='end' ? t('满级六人队没有带练位。','The max-level team has no trainee slots.') : t('本表独立比较各区固定三带三队伍。前两档主力从 Lv.83 起，全区通关档从 Lv.100 起。','This table compares fixed regional teams of three carries and three trainees. Carries start at Lv.83 locally or Lv.100 after all clears.') }}</p>
-      <div class="regional-grid" v-for="row in ranking" :key="row.region">
-        <strong>{{ area(row.region) }}</strong>
-        <span v-for="v in row.winners" :key="v.metric">
-          <small>{{ v.metric==='direct' ? t('到账 /h','Wallet /h') : v.metric==='total' ? t('含道具 /h','With items /h') : t('全队经验 /h','Team XP /h') }}</small>
-          {{ spot(v) }} · <b>{{ compact(v.value) }}</b> <small>{{ v.n }} h</small>
-        </span>
-        <small v-if="scope==='pre'">{{ leagueOpportunity(row.region, row.winners.find(v=>v.metric==='direct')?.value ?? 0) }}</small>
-        <small>{{ row.ids.map(mon).join(t('、',', ')) }} · {{ t('各项分别取实测最高值','Best measured route per metric') }}</small>
-      </div>
-      <p>{{ t('按本表固定队伍和进度比较，不跟随图表培养筛选。在线按每步 1120 ms，离线用游戏原版结算。从联盟首章开始，仅勾联盟循环。仅计完整一小时，首通样本不参与排名。','These comparisons use fixed teams and progress, independent of chart investment filters. Online: 1120 ms per step. Offline: original settlement. League runs start in chapter one with only League looping. Only full hours without first clears qualify.') }}</p>
-    </details>
-    <p v-if="berry" class="condition">{{ t('集齐本区 8 枚徽章后，刷城镇事件。','Farm town events after the eighth regional badge.') }}</p>
-    <p v-if="ghosts" class="condition">{{ tf('先收服指定的 {n} 种幽灵，再打神奥野生幽灵。','Catch the {n} required Ghost types, then defeat wild Ghosts in Sinnoh.',{n:soul.caught.length}) }}</p>
     <div ref="chart" class="chart">
       <template v-if="selected && stats">
+        <section ref="selection" class="pc-panel selection" tabindex="-1" aria-live="polite"
+          :aria-label="t('当前挂机方案','Selected farming route')">
+          <div class="choice">
+            <label class="map-picker">
+              <strong>{{ mapName(selected) }}</strong>
+              <select :value="selected.chapter" :aria-label="t('切换地点','Choose map')" @change="chooseChapter">
+                <option v-for="r in leaders" :key="r.chapter" :value="r.chapter">{{ chapterLabel(r) }} · {{ locationLabel(r) }}</option>
+              </select>
+            </label>
+            <label v-if="alternatives.length>1" class="map-picker team-picker">
+              {{ t('切换方案','Change setup') }}
+              <select :value="selected.id" @change="chooseAlternative">
+                <option v-for="r in alternatives" :key="r.id" :value="r.id">{{ teamLabel(r) }}</option>
+              </select>
+            </label>
+          </div>
+          <div class="setup">
+            <span>{{ chapterLabel(selected) }}</span>
+            <span v-if="selected.chapter===selected.end">{{ selected.daytime==='night' ? night : day }}</span>
+            <span>{{ pre ? t('本区联盟前','Pre-League') : t('全区通关','All Leagues cleared') }}</span>
+            <span>Lv.{{ selected.level }} · {{ tier(selected) }}</span>
+            <span v-if="selected.trainees.length">{{ t('带练位','Trainees') }} Lv.5</span>
+            <span v-if="safari">{{ tf('{n} 种属性平均','Average over {n} types',{n:rules.safariTypes.length}) }}</span>
+            <span v-if="sameHours" class="sample">{{ sampleSize(selected) }}</span>
+          </div>
+          <template v-if="compare.length>1">
+            <div class="team-grid" :class="[view, { 'no-rate': !showRate }]">
+              <div class="team-head">
+                <span>{{ t('主力','Carries') }}</span>
+                <span v-if="view!=='money'">{{ t('单只经验 /h','XP each /h') }}</span>
+                <span v-if="view!=='money'">{{ t('全队经验 /h','Party XP /h') }}</span>
+                <span v-if="view!=='resource'">{{ t('含道具金币 /h','Gold incl. items /h') }}</span>
+                <span v-if="showRate" class="clear-rate">{{ rateLabel }}</span>
+              </div>
+              <button v-for="r in compare" :key="r.id" type="button" :aria-pressed="selected.id===r.id" :title="name(r)" :aria-label="teamSummary(r)" @click="selectTeam(r)">
+                <span class="team-name"><img v-for="id in r.ids" :key="id" :src="pokemonSpriteUrl(id)" alt="" width="32" height="32" />
+                  <span>{{ coreName(r) }}<small>{{ slots(r) }}<template v-if="!sameHours"> · {{ sampleSize(r) }}</template></small></span>
+                  <small v-if="showRate" class="inline-rate">{{ rateLabel }} {{ rateText(r) }}</small>
+                </span>
+                <span v-if="view!=='money'" :class="{best:!alt && !byMoney}">{{ compact(r[mode].xp.mean) }}</span>
+                <span v-if="view!=='money'" :class="{best:alt && !byMoney}">{{ compact(r[mode].partyXp.mean) }}</span>
+                <span v-if="view!=='resource'" :class="{best:byMoney}">{{ compact(x(r),2) }}</span>
+                <span v-if="showRate" class="clear-rate" :data-caption="rateLabel+' '">{{ rateText(r) }}</span>
+              </button>
+            </div>
+            <p v-if="compareNote" class="tradeoff">{{ compareNote }}</p>
+          </template>
+          <template v-else>
+            <div class="lineup"><span v-for="id in selected.ids" :key="id"><img :src="pokemonSpriteUrl(id)" alt="" width="32" height="32" />{{ mon(id) }}</span><small v-if="selected.trainees.length">{{ slots(selected) }}</small></div>
+            <dl class="measures">
+              <div v-if="view!=='money'"><dt>{{ resource }} /h</dt><dd>{{ compact(y(selected),2) }}</dd></div>
+              <div v-if="drops && view!=='money'"><dt>{{ alt?t('期望产量','Expected drops'):t('实际掉落','Observed drops') }} /h</dt><dd>{{ num(berry ? (alt?stats.berryExpected.mean:stats.berry.mean) : (alt?stats.soulExpected?.mean??0:stats.souls.mean),2) }}</dd></div>
+              <div v-if="view!=='resource'"><dt>{{ money }} /h</dt><dd>{{ compact(x(selected),2) }}</dd></div>
+              <div v-if="view!=='resource' && !(gold && view==='both') && stats.sales"><dt>{{ t('到账金币','Wallet gold') }} /h</dt><dd>{{ compact(stats.direct.mean,2) }}</dd></div>
+              <div v-if="view!=='resource' && stats.sales"><dt>{{ t('可售道具折价','Item resale value') }} /h</dt><dd>{{ compact(stats.sales,2) }}</dd></div>
+            </dl>
+            <p v-if="(league || safari) && clearRate(selected) != null" class="condition">{{ rateLabel }} {{ rateText(selected) }}</p>
+          </template>
+          <div class="instructions">
+            <span v-if="mode==='fast'">{{ t('650 ms 仅用于模拟，游戏内没有此固定档位。','650 ms is a simulation setting only.') }}</span>
+            <span v-if="league && pre">{{ t('从联盟首章开始，只开联盟循环。仅统计已领首胜且整小时未首通的样本。','Start at the first League chapter and loop only the League. Samples cover full hours after first rewards and before a clear.') }}</span>
+            <span v-else-if="selected.end>selected.chapter">{{ t('从联盟首章开始，只开联盟循环。','Start at the first League chapter and loop only the League.') }}</span>
+            <span v-else-if="berry">{{ t('集齐本区 8 枚徽章后，循环本章刷城镇事件。','Collect all eight regional badges, then loop this chapter for town events.') }}</span>
+            <span v-else-if="ghosts">{{ tf('先收服指定的 {n} 种幽灵，再击败神奥野生幽灵。','Catch the {n} required Ghost types, then defeat wild Ghosts in Sinnoh.',{n:soul.caught.length}) }}</span>
+            <span v-else-if="!safari">{{ t('只勾选本章循环。','Loop only this chapter.') }}</span>
+            <span v-if="compare.length>1 && view!=='resource' && stats.sales">{{ tf('每小时到账 {cash}，道具折价 {items}。','Per hour you get {cash} wallet gold and {items} in item value.',{cash:compact(stats.direct.mean,2),items:compact(stats.sales,2)}) }}</span>
+            <span v-if="view!=='resource' && stats.sales">{{ t('道具出售后才到账。','Sell items to collect their value.') }}</span>
+            <span v-if="ghosts && view!=='money' && y(selected)>0">{{ tf('按此速度集齐 {n} 颗约需 {h} 小时。','At this rate, {n} souls take about {h} hours.',{n:soul.need,h:num(soul.need/y(selected),1)}) }}</span>
+            <span v-if="outsideChart">{{ t('下图未列出当前方案。','The chart below excludes this selection.') }}</span>
+          </div>
+          <details v-if="ghosts" class="pc-details">
+            <summary>{{ t('前置图鉴与夜间捕获','Required catches and the night encounter') }}</summary>
+            <p>{{ tf('集齐 {n} 颗后，夜间（{time}）到灵魂之塔遇见 Lv.{lv} 花岩怪。满额或已领到花岩怪后停止掉落。','With {n} souls, visit Hallowed Tower at night ({time}) for Lv.{lv} Spiritomb. Drops stop at the cap or after claiming Spiritomb.',{n:soul.need,time:night,lv:soul.level}) }}</p>
+            <div class="lineup"><PokemonSlot v-for="id in soul.caught" :key="id" :id="id" :name="mon(id)" variant="avatar" size="sm" /></div>
+          </details>
+        </section>
+        <p class="version-note">
+          {{ tf('实测版本 {version}','Measured in {version}',{version:source.version}) }}
+          <template v-if="exp"> · {{ t('0.6.292 已调整重复捕获经验，实际升级速度可能变化。','Duplicate XP changed in 0.6.292. Leveling speed may vary.') }}</template>
+          <template v-else-if="gold"> · {{ t('按重复挂机统计，不含一次性首胜奖励。','Repeat income excludes first-win bonuses.') }}</template>
+        </p>
         <template v-if="showBoth">
           <div class="yield-map">
           <div class="scale-tools">
@@ -453,7 +527,7 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
               </g>
               <g v-for="p in points" :key="'dot-'+p.r.id" class="trace" :class="{chosen:p.r.id===selected.id, lit:highlighted(p)}">
                 <circle :cx="p.rawX" :cy="p.rawY" :r="p.r.id===selected.id ? p.selectedRadius : p.radius" :stroke-width="p.stroke" class="pin" />
-                <circle :cx="p.rawX" :cy="p.rawY" :r="p.hit" class="target" @click="selectMap(p.r)"
+                <circle :cx="p.rawX" :cy="p.rawY" :r="p.hit" class="target" @click="selectFromChart(p.r)"
                   @mouseenter="hoverMap=p.r.id" @mouseleave="hoverMap=''" />
               </g>
             </svg>
@@ -461,7 +535,7 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
               :aria-pressed="p.r.id===selected.id" :title="labelFor(p.r)" :aria-label="labelFor(p.r)"
               :style="markerStyle(p)" @mouseenter="hoverMap=p.r.id" @mouseleave="hoverMap=''"
               @focus="focusMap = p.r.id" @blur="focusMap=''"
-              @click="selectMap(p.r)">
+              @click="selectFromChart(p.r)">
               <span class="marker-place">
                 <span class="map-title">{{ locationLabel(p.r) }}</span>
                 <small v-if="showOtherTeam(p.r)" class="map-alt" :title="teamHint(p.r)">{{ markerTeam(p.r) }}</small>
@@ -474,118 +548,85 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
         </template>
         <div v-else class="ranking">
           <div class="axis-label"><b>{{ byMoney ? money : resource }} /h</b><span>{{ t('从高到低','Highest first') }}</span></div>
-          <button v-for="r in sorted" :key="r.id" type="button" :aria-pressed="r.chapter===selected.chapter" :aria-label="labelFor(r)" @click="selectMap(r)">
+          <button v-for="r in sorted" :key="r.id" type="button" :aria-pressed="r.id===selected.id" :aria-label="labelFor(r)" @click="selectFromChart(r)">
             <span class="row-name">{{ mapName(r) }}<small>{{ r.ids.length === 1 ? mon(r.ids[0]) : slots(r) }} · {{ r.tier==='full' ? 'R5' : 'R0' }}</small></span>
             <span class="track"><i :style="{width:(100*value(r)/(value(displayLeader)||1))+'%'}"></i></span><b>{{ displayAmount(r) }}</b>
           </button>
         </div>
-        <div class="selection" aria-live="polite">
-          <div class="choice">
-            <label class="map-picker">
-              <strong>{{ mapName(selected) }}<small v-if="outsideChart"> · {{ t('未入前十','Outside top 10') }}</small></strong>
-              <select :value="selected.chapter" :aria-label="t('切换地点','Choose map')" @change="chooseChapter">
-                <option v-for="r in leaders" :key="r.chapter" :value="r.chapter">{{ mapName(r) }}</option>
-              </select>
-            </label>
-            <span><template v-if="safari">{{ tf('{n} 种属性平均','Average over {n} types',{n:rules.safariTypes.length}) }} · </template>Lv.{{ selected.level }} · {{ tier(selected) }}</span>
-          </div>
-          <template v-if="compare.length>1">
-            <div class="team-grid" :class="[view, { 'no-rate': !showRate }]">
-              <div class="team-head">
-                <span>{{ t('主力','Carries') }}</span>
-                <span v-if="view!=='money'">{{ t('单只经验 /h','XP each /h') }}</span>
-                <span v-if="view!=='money'">{{ t('全队经验 /h','Party XP /h') }}</span>
-                <span v-if="view!=='resource'">{{ t('含道具金币 /h','Gold incl. items /h') }}</span>
-                <span v-if="showRate" class="clear-rate">{{ rateLabel }}</span>
-              </div>
-              <button v-for="r in compare" :key="r.id" type="button" :aria-pressed="selected.id===r.id" :title="name(r)" @click="selectTeam(r)">
-                <span class="team-name"><img v-for="id in r.ids" :key="id" :src="pokemonSpriteUrl(id)" :alt="mon(id)" width="32" height="32" />
-                  <span>{{ r.ids.length===1?mon(r.ids[0]):coreName(r) }}<small>{{ slots(r) }}</small></span>
-                </span>
-                <span v-if="view!=='money'" :class="{best:!alt && !byMoney}">{{ compact(r[mode].xp.mean) }}</span>
-                <span v-if="view!=='money'" :class="{best:alt && !byMoney}">{{ compact(r[mode].partyXp.mean) }}</span>
-                <span v-if="view!=='resource'" :class="{best:byMoney}">{{ compact(x(r),2) }}</span>
-                <span v-if="showRate" class="clear-rate" :data-caption="rateLabel+' '">{{ rateText(r) }}</span>
-              </button>
-            </div>
-            <p v-if="compareNote" class="tradeoff">{{ compareNote }}</p>
-          </template>
-          <template v-else>
-            <div class="lineup"><span v-for="id in selected.ids" :key="id"><img :src="pokemonSpriteUrl(id)" alt="" width="32" height="32" />{{ mon(id) }}</span><small v-if="selected.trainees.length">{{ slots(selected) }}</small></div>
-            <dl class="measures">
-              <div v-if="view!=='money'"><dt>{{ resource }} /h</dt><dd>{{ compact(y(selected),2) }}</dd></div>
-              <div v-if="view!=='resource'"><dt>{{ money }} /h</dt><dd>{{ compact(x(selected),2) }}</dd></div>
-              <div v-if="drops && view!=='money'"><dt>{{ alt?t('期望','Expected'):t('实掉','Observed') }} /h</dt><dd>{{ num(berry ? (alt?stats.berryExpected.mean:stats.berry.mean) : (alt?stats.soulExpected?.mean??0:stats.souls.mean),2) }}</dd></div>
-            </dl>
-            <p v-if="(league || safari) && clearRate(selected) != null" class="condition">{{ rateLabel }} {{ rateText(selected) }}</p>
-          </template>
-        </div>
         <details class="pc-details notes">
-          <summary>{{ t('数据说明与其他方案','Details and alternatives') }}</summary>
-          <div class="filter-row">
-            <label v-if="alternatives.length>1">{{ t('队伍','Team') }}<select :value="selected.id" @change="chooseAlternative"><option v-for="r in alternatives" :key="r.id" :value="r.id">{{ teamLabel(r) }}</option></select></label>
-          </div>
-          <p>{{ labelFor(selected) }}</p>
-          <p v-if="showBoth">{{ t('先取主指标前 6 名，再按另一项收益从高到低补足 10 个地点。相近名次可能随样本波动。放大模式按非等距刻度显示，比较倍数请切换到等距。','The top six by the main metric qualify first. The other metric fills the remaining places up to ten. Close ranks may vary by sample. Switch to Linear to compare ratios.') }}</p>
-          <p v-if="(league || safari) && clearRate(selected) != null">{{ t('通关率按已结束的轮次计算，整轮通关次数除以通关与败退次数之和。','Clear rate counts completed runs divided by completed runs plus retreats. Unfinished runs are excluded.') }}</p>
-          <p v-if="exp">{{ t('带练位从 Lv.5 起步。单只取带练位平均实收，全队合计六只实收。','Trainees start at Lv.5. Per-trainee XP is their average; party XP totals all six.') }}</p>
-          <p v-if="view !== 'resource'">{{ tf('每小时到账 {cash}，新增可售道具按售价折算 {items}，合计 {total} 金币。道具需自行出售。','Per hour: {cash} wallet gold + {items} in new sellable items = {total} gold. Sell the items to receive that amount.',{cash:compact(stats.direct.mean,2),items:compact(stats.sales,2),total:compact(stats.total.mean,2)}) }}</p>
-          <p v-if="ghosts">{{ tf('每小时有效判定 {n} 次，每次掉率 {p}%。','{n} eligible rolls per hour, {p}% chance each.',{n:num(stats.rolls??0,1),p:soul.rate*100}) }} <template v-if="y(selected)>0">{{ tf('按当前时段估算，集齐 {n} 颗约需 {h} 小时。','At this pace, {n} souls take about {h} hours.',{n:soul.need,h:num(soul.need/y(selected),1)}) }}</template></p>
-          <p v-if="berry">{{ tf('每小时 {n} 次城镇事件，单次掉率约 {p}%。','{n} town events per hour, {p}% chance each.',{n:num(stats.towns,1),p:num(stats.odds*100,2)}) }}</p>
-        <details class="pc-details">
-          <summary>{{ t('样本范围与战斗记录','Sample range and battles') }}</summary>
-          <p v-if="(exp || gold) && stats.lossPct != null">{{ tf('战斗占用约 {min} 分钟/小时，已结束战斗的败退率为 {pct}%。','Active battle steps: about {min} min/h. Defeat rate across finished battles: {pct}%.',{min:num(stats.battleMs/60000,1),pct:num(stats.lossPct,2)}) }}</p>
-          <p>{{ modeLabel }} · {{ tf('{n} 组，每组 1 小时。','{n} one-hour samples.',{n:stats.n}) }} {{ t('区间为最低值至最高值。','Ranges show observed minima and maxima.') }}</p>
-          <p v-if="view!=='money'">{{ resource }}：{{ extent(yMetric(selected)) }}</p>
-          <p v-if="view!=='resource'">{{ money }}：{{ extent(xMetric(selected)) }}</p>
-          <p v-if="stats.winRate!=null">{{ tf('战斗胜率 {p}%。','Battle win rate: {p}%.',{p:num(stats.winRate*100,2)}) }} <template v-if="stats.skips!=null">{{ tf('共跳过首领 {n} 次。','Boss skips: {n}.',{n:stats.skips}) }}</template></p>
-          <p>{{ tf('每小时击败 {n} 只。','{n} KOs per hour.',{n:num(stats.ko)}) }} <template v-if="stats.turns!=null">{{ tf('每小时出手步数 {n}。','Attack steps per hour: {n}.',{n:num(stats.turns)}) }}</template></p>
-          <p v-if="exp && view!=='money'">{{ selected.trainees.map((id,i)=>`${mon(id)} ${num(stats.slotXp[i])}`).join(' · ') }}</p>
+          <summary>{{ t('收益范围与计算规则','Yield ranges and calculation rules') }}</summary>
+          <p>{{ t('每小时实测范围','Observed range per hour') }}
+            <template v-if="view!=='money'"> · {{ resource }} {{ extent(yMetric(selected)) }}</template>
+            <template v-if="view!=='resource'"> · {{ money }} {{ extent(xMetric(selected)) }}</template>
+          </p>
+          <p v-if="exp">{{ t('单只经验取带练位平均实收，全队经验合计六只实收。0.6.292 中，已进阶成员不能靠高等级重复捕获直接追平。低等级重复捕获的家族经验可能减少，孵化不受此限制。','XP per trainee averages the trainee slots. Party XP sums all six. In 0.6.292, ranked Pokémon no longer match the level of higher-level duplicates. Low-level duplicates can award less family XP. Daycare hatches are exempt.') }}</p>
+          <p v-if="exp && view!=='money'">{{ t('带练位经验 /h','Trainee XP /h') }} · {{ selected.trainees.map((id,i)=>`${mon(id)} ${num(stats.slotXp[i])}`).join(' · ') }}</p>
           <p v-if="drops">{{ t('期望按有效次数乘掉率计算，实掉按背包净增统计。','Expected drops use eligible events × probability. Observed drops are net bag gains.') }}</p>
+          <p v-if="ghosts">{{ tf('每小时有效判定 {n} 次，每次掉率 {p}%。','{n} eligible rolls per hour, {p}% chance each.',{n:num(stats.rolls??0,1),p:soul.rate*100}) }}</p>
+          <p v-if="berry">{{ tf('每小时 {n} 次城镇事件，单次掉率约 {p}%。','{n} town events per hour, {p}% chance each.',{n:num(stats.towns,1),p:num(stats.odds*100,2)}) }}</p>
+          <p v-if="showBoth">{{ t('图中先列主指标前 6 个地点，再按另一项补至 10 个。比较倍数时选等距刻度。','The chart shows up to six locations by the main metric, then fills up to ten by the other. Use Linear to compare ratios.') }}</p>
+          <p v-if="(league || safari) && clearRate(selected) != null">{{ t('通关率按已结束的轮次计算，整轮通关次数除以通关与败退次数之和。','Clear rate counts completed runs divided by completed runs plus retreats. Unfinished runs are excluded.') }}</p>
+          <p v-if="stats.winRate!=null">{{ tf('战斗胜率 {p}%，仅计已结束战斗。','Battle win rate is {p}% across finished battles.',{p:num(stats.winRate*100,2)}) }} <template v-if="stats.skips">{{ tf('共跳过首领 {n} 次。','Boss skips: {n}.',{n:stats.skips}) }}</template></p>
+          <p>{{ tf('每小时击败 {n} 只。','{n} KOs per hour.',{n:num(stats.ko)}) }} <template v-if="stats.battleMs!=null">{{ tf('战斗占用约 {min} 分钟/小时。','About {min} min/h spent in battle.',{min:num(stats.battleMs/60000,1)}) }}</template></p>
+          <p class="meta">{{ t('挂机模拟版本','Farming engine') }} {{ source.version }} · Build {{ source.build }}</p>
         </details>
-    <details v-if="ghosts" class="pc-details">
-      <summary>{{ t('前置图鉴与夜间捕获','Required catches and the night encounter') }}</summary>
-      <p>{{ tf('集齐 {n} 颗后，夜间（{time}）到灵魂之塔遇见 Lv.{lv} 花岩怪。满额或已领到花岩怪后停止掉落。','With {n} souls, visit Hallowed Tower at night ({time}) for Lv.{lv} Spiritomb. Drops stop at the cap or after claiming Spiritomb.',{n:soul.need,time:night,lv:soul.level}) }}</p>
-      <div class="lineup"><PokemonSlot v-for="id in soul.caught" :key="id" :id="id" :name="mon(id)" variant="avatar" size="sm" /></div>
-    </details>
-    <details v-if="gold || exp" class="pc-details">
-      <summary>{{ t('联盟首胜奖励与重复挂机','First wins and repeat League rewards') }}</summary>
-      <p>{{ t('每章按训练家位置记录首胜。未通关时首胜 1.8 倍，此后 0.5 倍；通关后也为 0.5 倍。首领按独立记录结算：基础奖励先乘 1.25，首次全额，未通关重打取 50%，通关后重打取 10%。','First wins are tracked per trainer slot in each chapter. Before clearing, trainers pay 1.8× once, then 0.5×. After clearing they pay 0.5×. Bosses have separate records: base × 1.25, then 100% on first win, 50% on pre-clear repeats, 10% after clearing.') }}</p>
-      <p>{{ t('下列为各区联盟首章四位训练家合计，不含首领、增益或跨区折扣。只把首次多出的部分加到开荒预算一次。','Totals below cover the four trainers in the first League chapter, excluding bosses, buffs and regional discounts. Add only the extra amount once to a progression budget.') }}</p>
-      <p v-if="firstPay.length && firstPay.every(x=>x.first===firstPay[0].first && x.repeat===firstPay[0].repeat)">{{ tf('每区首章：首次 {first}，重复 {repeat}，一次性多得 {extra}。','First chapter in each region: {first} on first wins, {repeat} on repeats, {extra} extra once.',{first:num(firstPay[0].first),repeat:num(firstPay[0].repeat),extra:num(firstPay[0].first-firstPay[0].repeat)}) }}</p>
-      <template v-else>
-      <p v-for="row in firstPay" :key="row.region">{{ area(row.region) }} · {{ t('首次','First') }} {{ num(row.first) }} · {{ t('重复','Repeat') }} {{ num(row.repeat) }} · {{ t('一次性差额','One-time extra') }} +{{ num(row.first-row.repeat) }}</p>
-      </template>
-      <p>{{ t('离线不会主动挑战首领。未通关且未开循环时，遇到首领会回当前章节；只勾联盟时，循环目标可能是联盟首章。另选普通章节会参与轮换。已通关则依次推进联盟各章。','Offline play skips boss challenges. Before clearing, meeting a boss without looping restarts the current chapter. League-only looping may target its first chapter. Adding a normal chapter enables rotation. After clearing, the League advances chapter by chapter.') }}</p>
-    </details>
-    <details v-if="exp && mode==='offline' && offlineExamples.length" class="pc-details">
-      <summary>{{ t('从联盟中途离线，带练速度会变吗？','Does starting midway through a League change offline XP?') }}</summary>
-      <p v-if="offlineExamples.length">{{ t('关都和合众未通关时，Lv.83 地区队伍三带三，从联盟首章开始、只勾联盟循环，两版离线单只经验相同。','Before clearing Kanto or Unova, the regional Lv.83 team with three carries earned the same offline XP per trainee in both versions from the first League chapter with only the League selected.') }}</p>
-      <p>{{ t('以下为本区未通关、关闭循环、Lv.83 满口味焰白酋雷姆一带五的独立对照。每版各 10 个一小时样本，败退按实际路径结算。','Before a local clear, looping off, Lv.83 max-taste White Kyurem with five trainees. Ten one-hour runs per version, including resets from defeats.') }}</p>
-      <p v-for="row in offlineExamples" :key="row.region">{{ area(row.region) }} · {{ tf('第 {n} 章起步','Start in chapter {n}',{n:row.chapter}) }} · {{ t('单只经验 /h','XP each /h') }} {{ compact(row.before,2) }} → {{ compact(row.after,2) }} ({{ num(row.change,2) }}%)</p>
-    </details>
-    <details v-if="exp && pre" class="pc-details">
-      <summary>{{ t('首次挑战联盟：15 分钟内通关率','First League attempt: clear rate within 15 minutes') }}</summary>
-      <p>{{ t('在线每步 1,120 毫秒，每组最多 15 分钟。耗时、到账金币和单只经验取首通成功样本的平均值。到账金币含首胜奖励，不计入挂机时薪。','Online at 1,120 ms per step, up to 15 minutes per run. Time, wallet gold and XP per trainee are averages of successful first clears. Gold includes one-time rewards and is excluded from hourly rankings.') }}</p>
-      <p v-for="r in first" :key="r.id">{{ area(r.region) }} · {{ tier(r) }} · Lv.{{ r.level }} · {{ r.ids.map(mon).join(t('、',', ')) }}：{{ r.runs ? num(100*r.success/r.runs,2)+'%' : '—' }}<template v-if="r.ms != null && r.xp != null"> · {{ num(r.ms/60000,1) }} min<template v-if="r.gold != null"> · {{ tf('到账 {gold} 金币','{gold} wallet gold',{gold:num(r.gold)}) }}</template> · {{ num(r.xp) }} XP</template></p>
-    </details>
-    <details v-if="activeTab === 'belue'" class="pc-details">
-      <summary>{{ t('靛莓果的用途和其他来源','Using Belue Berries and other sources') }}</summary>
-      <p>{{ tf('城镇事件最短刷新间隔 {s} 秒。昼夜和天气影响通关速度，掉率随道具池变化。','Town events have a {s} s cooldown. Time and weather can affect speed. Odds depend on the item pool.',{s:rules.townCooldown}) }}</p>
-      <p v-if="preOdds && endOdds">{{ tf('关都联盟前单次掉率约 {a}%，全区通关后约 {b}%。','Kanto: {a}% before the League and {b}% after clearing all regions.',{a:num(preOdds*100,2),b:num(endOdds*100,2)}) }}</p>
-      <p>{{ t('培育屋每颗蛋消耗 1 颗，异色概率翻倍，最多预存 4 颗。解锁合众且对战塔纪录达到 75 层后，商店每颗 250 BP。弹珠台第 4 档也可获得，权重 2.5。','The Day Care uses one berry per egg to double shiny odds. Store up to four. After unlocking Unova and reaching Battle Tower floor 75, pay 250 BP per berry. Pinball also offers it in tier 4 at weight 2.5.') }}</p>
-    </details>
-    <details class="pc-details">
-      <summary>{{ t('队伍、时段和离线结算','Teams, timing and offline rewards') }}</summary>
-      <ul>
-        <li>{{ tf('主力非异色，无伙伴或树果增益。满口味为 {n} 点，烈空坐和固拉多加物攻、减特攻，其余相反。','Non-shiny carries with no buddy or berry boosts. Max taste: {n}. Rayquaza and Groudon boost Atk at the cost of Sp. Atk. Others do the reverse.',{n:rules.taste}) }}</li>
-        <li>{{ tf('昼 {day}，夜 {night}，均按游戏当地时间。在线两档是固定步长模拟，实际速度受设备、页面和动画影响。','Day {day}, night {night}, in local game time. Online estimates use fixed step times. Actual speed depends on device, screen and animations.',{day,night}) }}</li>
-        <li>{{ tf('离线最多 {h} 小时，每步 {ms} 毫秒，每次捕捉事件多用 {s} 秒。经验和道具倍率均为 1。单次升级数不限，仍受地区和 Lv.100 上限约束。离线不会主动挑战首领。','Offline: up to {h} h, {ms} ms per step plus {s} s per capture event. XP and items both use 1×. No separate level-gain limit; regional caps and Lv.100 still apply. Offline play skips boss challenges.',{h:rules.offlineHours,ms:rules.stepMs.offline,s:rules.captureMs/1000}) }}</li>
-        <li>{{ tf('全区通关按卡洛斯进度。落后 1、2、3 个及以上地区的金币系数依次为 {rates}。朋友狩猎场取 {n} 种属性的等权均值。','Endgame uses Kalos progress. Gold multipliers for one, two or three or more regions behind: {rates}. Friend Safari averages all {n} types equally.',{rates:rules.behindMoney.join(' / '),n:rules.safariTypes.length}) }}</li>
-        <li>{{ t('胜率按胜场与败退合计计算，未结束的战斗不计。出手步数指至少出现一次攻击的步数。','Win rate uses victories and losses, excluding unfinished battles. Attack steps contain at least one attack.') }}</li>
-      </ul>
-    </details>
-    <p class="meta">{{ t('挂机模拟版本','Farming engine') }} {{ source.version }} · Build {{ source.build }}</p>
+        <details v-if="(gold || exp) && mode!=='fast'" class="pc-details region-pay">
+          <summary>{{ t('各地区固定队伍的金币与带练经验','Gold and XP with fixed regional teams') }}</summary>
+          <label>{{ t('比较进度','Compare progress') }}
+            <select v-model="scope">
+              <option value="pre">{{ t('本区未通关 · R0','Before local clear · R0') }}</option>
+              <option value="local">{{ t('本区已通关 · R0','After local clear · R0') }}</option>
+              <option value="low100">{{ t('全区通关 · R0','All cleared · R0') }}</option>
+              <option value="end">{{ t('全区通关 · R5 六人队','All cleared · full team R5') }}</option>
+            </select>
+          </label>
+          <p>{{ scope==='end' ? t('满级六人队没有带练位。','The max-level team has no trainee slots.') : t('本表独立比较各区固定三带三队伍。前两档主力从 Lv.83 起，全区通关档从 Lv.100 起。','This table compares fixed regional teams of three carries and three trainees. Carries start at Lv.83 locally or Lv.100 after all clears.') }}</p>
+          <div class="regional-grid" v-for="row in ranking" :key="row.region">
+            <strong>{{ area(row.region) }}</strong>
+            <span v-for="v in row.winners" :key="v.metric">
+              <small>{{ v.metric==='direct' ? t('到账 /h','Wallet /h') : v.metric==='total' ? t('含道具 /h','With items /h') : t('全队经验 /h','Team XP /h') }}</small>
+              {{ spot(v) }} · <b>{{ compact(v.value) }}</b> <small>{{ v.n }} h</small>
+            </span>
+            <small v-if="scope==='pre'">{{ leagueOpportunity(row.region, row.winners.find(v=>v.metric==='direct')?.value ?? 0) }}</small>
+            <small>{{ row.ids.map(mon).join(t('、',', ')) }}</small>
+          </div>
+          <p>{{ t('按本表固定队伍和进度比较，不跟随图表培养筛选。在线按每步 1120 ms，离线用游戏原版结算。从联盟首章开始，仅勾联盟循环。仅计完整一小时，首通样本不参与排名。','These comparisons use fixed teams and progress, independent of chart investment filters. Online: 1120 ms per step. Offline: original settlement. League runs start in chapter one with only League looping. Only full hours without first clears qualify.') }}</p>
+        </details>
+        <details v-if="gold || exp" class="pc-details">
+          <summary>{{ t('联盟首胜奖励与重复挂机','First wins and repeat League rewards') }}</summary>
+          <p>{{ t('每章按训练家位置记录首胜。未通关时首胜 1.8 倍，此后 0.5 倍；通关后也为 0.5 倍。首领按独立记录结算：基础奖励先乘 1.25，首次全额，未通关重打取 50%，通关后重打取 10%。','First wins are tracked per trainer slot in each chapter. Before clearing, trainers pay 1.8× once, then 0.5×. After clearing they pay 0.5×. Bosses have separate records: base × 1.25, then 100% on first win, 50% on pre-clear repeats, 10% after clearing.') }}</p>
+          <p>{{ t('下列为各区联盟首章四位训练家合计，不含首领、增益或跨区折扣。只把首次多出的部分加到开荒预算一次。','Totals below cover the four trainers in the first League chapter, excluding bosses, buffs and regional discounts. Add only the extra amount once to a progression budget.') }}</p>
+          <p v-if="firstPay.length && firstPay.every(x=>x.first===firstPay[0].first && x.repeat===firstPay[0].repeat)">{{ tf('每区首章：首次 {first}，重复 {repeat}，一次性多得 {extra}。','First chapter in each region: {first} on first wins, {repeat} on repeats, {extra} extra once.',{first:num(firstPay[0].first),repeat:num(firstPay[0].repeat),extra:num(firstPay[0].first-firstPay[0].repeat)}) }}</p>
+          <template v-else>
+          <p v-for="row in firstPay" :key="row.region">{{ area(row.region) }} · {{ t('首次','First') }} {{ num(row.first) }} · {{ t('重复','Repeat') }} {{ num(row.repeat) }} · {{ t('一次性差额','One-time extra') }} +{{ num(row.first-row.repeat) }}</p>
+          </template>
+          <p>{{ t('离线不会主动挑战首领。未通关且未开循环时，遇到首领会回当前章节；只勾联盟时，循环目标可能是联盟首章。另选普通章节会参与轮换。已通关则依次推进联盟各章。','Offline play skips boss challenges. Before clearing, meeting a boss without looping restarts the current chapter. League-only looping may target its first chapter. Adding a normal chapter enables rotation. After clearing, the League advances chapter by chapter.') }}</p>
+        </details>
+        <details v-if="exp && pre && mode==='offline' && offlineExamples.length" class="pc-details">
+          <summary>{{ t('从联盟中途离线，带练速度会变吗？','Does starting midway through a League change offline XP?') }}</summary>
+          <p>{{ t('想在未通关联盟的中间章节离线带练，先关闭循环。败退仍可能回到首章。','Turn looping off to train offline midway through an uncleared League. A loss can still reset you to the first chapter.') }}</p>
+          <p>{{ tf('Lv.83 满口味焰白酋雷姆一带五，关闭循环，每版各 10 组 × 1 小时。下列为 {a} → {b}。','Lv.83 White Kyurem with max taste and five trainees, looping off. 10 × 1 h per version, {a} → {b}.',{a:source.control,b:source.version}) }}</p>
+          <p v-for="row in offlineExamples" :key="row.region">{{ area(row.region) }} · {{ tf('第 {n} 章起步','Start in chapter {n}',{n:row.chapter}) }} · {{ t('单只经验 /h','XP each /h') }} {{ compact(row.before,2) }} → {{ compact(row.after,2) }} ({{ num(row.change,2) }}%)</p>
+        </details>
+        <details v-if="exp && pre" class="pc-details">
+          <summary>{{ t('首次挑战联盟的 15 分钟通关率','First League clears within 15 minutes') }}</summary>
+          <p>{{ t('在线每步 1,120 毫秒，每组最多 15 分钟。耗时、到账金币和单只经验取首通成功样本的平均值。到账金币含首胜奖励，不计入挂机时薪。','Online at 1,120 ms per step, up to 15 minutes per run. Time, wallet gold and XP per trainee are averages of successful first clears. Gold includes one-time rewards and is excluded from hourly rankings.') }}</p>
+          <p v-for="r in first" :key="r.id">{{ area(r.region) }} · {{ tier(r) }} · Lv.{{ r.level }} · {{ r.ids.map(mon).join(t('、',', ')) }} · {{ r.runs ? num(100*r.success/r.runs,2)+'%' : '—' }} ({{ r.success }}/{{ r.runs }})<template v-if="r.ms != null && r.xp != null"> · {{ num(r.ms/60000,1) }} min<template v-if="r.gold != null"> · {{ tf('到账 {gold} 金币','{gold} wallet gold',{gold:num(r.gold)}) }}</template> · {{ num(r.xp) }} XP</template></p>
+        </details>
+        <details v-if="activeTab === 'belue'" class="pc-details">
+          <summary>{{ t('靛莓果的用途和其他来源','Using Belue Berries and other sources') }}</summary>
+          <p>{{ tf('城镇事件最短刷新间隔 {s} 秒。昼夜和天气影响通关速度，掉率随道具池变化。','Town events have a {s} s cooldown. Time and weather can affect speed. Odds depend on the item pool.',{s:rules.townCooldown}) }}</p>
+          <p v-if="preOdds && endOdds">{{ tf('关都联盟前单次掉率约 {a}%，全区通关后约 {b}%。','Kanto: {a}% before the League and {b}% after clearing all regions.',{a:num(preOdds*100,2),b:num(endOdds*100,2)}) }}</p>
+          <p>{{ t('培育屋每颗蛋消耗 1 颗，异色概率翻倍，最多预存 4 颗。解锁合众且对战塔纪录达到 75 层后，商店每颗 250 BP。弹珠台第 4 档也可获得，权重 2.5。','The Day Care uses one berry per egg to double shiny odds. Store up to four. After unlocking Unova and reaching Battle Tower floor 75, pay 250 BP per berry. Pinball also offers it in tier 4 at weight 2.5.') }}</p>
+        </details>
+        <details class="pc-details">
+          <summary>{{ t('队伍、时段和离线结算','Teams, timing and offline rewards') }}</summary>
+          <ul>
+            <li>{{ tf('主力非异色，无伙伴或树果增益。满口味为 {n} 点，烈空坐和固拉多加物攻、减特攻，其余相反。','Non-shiny carries with no buddy or berry boosts. Max taste: {n}. Rayquaza and Groudon boost Atk at the cost of Sp. Atk. Others do the reverse.',{n:rules.taste}) }}</li>
+            <li>{{ tf('昼 {day}，夜 {night}，均按游戏当地时间。在线两档是固定步长模拟，实际速度受设备、页面和动画影响。','Day {day}, night {night}, in local game time. Online estimates use fixed step times. Actual speed depends on device, screen and animations.',{day,night}) }}</li>
+            <li>{{ tf('离线最多 {h} 小时，每步 {ms} 毫秒，每次捕捉事件多用 {s} 秒。经验和道具倍率均为 1。单次升级数不限，仍受地区和 Lv.100 上限约束。离线不会主动挑战首领。','Offline: up to {h} h, {ms} ms per step plus {s} s per capture event. XP and items both use 1×. No separate level-gain limit; regional caps and Lv.100 still apply. Offline play skips boss challenges.',{h:rules.offlineHours,ms:rules.stepMs.offline,s:rules.captureMs/1000}) }}</li>
+            <li>{{ tf('全区通关按卡洛斯进度。落后 1、2、3 个及以上地区的金币系数依次为 {rates}。朋友狩猎场取 {n} 种属性的等权均值。','Endgame uses Kalos progress. Gold multipliers for one, two or three or more regions behind: {rates}. Friend Safari averages all {n} types equally.',{rates:rules.behindMoney.join(' / '),n:rules.safariTypes.length}) }}</li>
+          </ul>
         </details>
       </template>
       <p v-else>{{ t('没有匹配的实测方案。','No matching samples.') }} <button type="button" class="text-link" @click="reset">{{ t('清除筛选','Reset filters') }}</button></p>
@@ -595,7 +636,8 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
 <style scoped>
 .farm-wrap { --ink: var(--vp-c-text-1); --muted: var(--vp-c-text-2); --paper: var(--vp-c-bg); --line: var(--vp-c-divider); --mark: var(--accent, var(--vp-c-brand-1)); --soft: color-mix(in srgb,var(--mark) 8%,var(--paper)); container-type: inline-size; min-width: 0; color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; line-height: 1.55; overflow-wrap: anywhere; }
 .farm-controls,.filter-row,.switch,.lineup,.lineup span,.choice,.axis-label { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; }
-.farm-controls { margin: 8px 0 6px; gap: 8px; }
+.farm-controls { margin:8px 0 6px; gap:8px; }
+.farm-controls .more-filters { margin:0; }
 .farm-wrap :is(button,select,summary) { color:inherit; font:inherit; cursor:pointer; }
 .farm-wrap :is(button,select,summary):focus-visible { outline: 2px solid var(--mark); outline-offset: 3px; }
 .farm-wrap select { appearance:auto; min-width:0; max-width:100%; background:var(--paper); border:1px solid var(--line); border-radius:7px; min-height:38px; padding:5px 7px; text-overflow:ellipsis; }
@@ -637,7 +679,7 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
 .yield-map .axis-label.bottom b { padding:3px 8px; font-size:13px; background:var(--haze); border-radius:6px; }
 .map-picker { position:relative; display:inline-flex; gap:9px; align-items:center; max-width:100%; }
 .map-picker::after { content:''; width:6px; height:6px; border:solid var(--mark); border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg); }
-.map-picker:focus-within { outline:2px solid var(--mark); outline-offset:4px; }
+.map-picker:focus-within { outline:2px solid var(--mark); outline-offset:2px; }
 .farm-wrap .map-picker select { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
 .plot {
   position:relative; isolation:isolate; width:100%;
@@ -703,9 +745,22 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
 @media (prefers-reduced-motion:no-preference) {
   .marker,.trace { transition:color .14s ease; }
 }
-.selection { padding:4px 0 2px; }
+.farm-wrap .selection {
+  padding:14px 18px; margin:12px 0 0; border-color:var(--keyline);
+  scroll-margin-top:calc(var(--vp-nav-height,64px) + 106px);
+}
+.selection:focus-visible { outline:2px solid var(--mark); outline-offset:2px; }
+.farm-wrap .team-picker { padding:0 12px; min-height:36px; border-radius:6px; font-weight:650; background:var(--soft); font-size:13px; }
+.team-picker:hover { box-shadow:inset 0 0 0 1px var(--keyline); }
+.team-grid .inline-rate { display:none; }
+.setup { display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 12px; margin:5px 0 10px; color:var(--muted); font-size:13px; }
+.sample { margin-left:auto; }
+.instructions { display:flex; flex-wrap:wrap; gap:2px 8px; margin-top:8px; color:var(--ink); }
+.instructions:empty { display:none; }
+.farm-wrap .version-note { margin:6px 0 12px; font-size:13px; line-height:1.5; color:var(--muted); }
 .farm-wrap .choice { align-items:center; }
-.choice strong { font-size:17px; }
+.choice strong { font-size:19px; }
+.map-picker { min-height:38px; color:var(--mark); }
 .lineup { gap:4px 16px; margin-top:6px; }
 .lineup span { gap:4px; }
 .farm-wrap .measures { display:flex; flex-wrap:wrap; gap:8px 32px; margin:8px 0; }
@@ -717,8 +772,14 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
 .regional-grid b { white-space:nowrap; }
 @media(max-width:760px){ .regional-grid { grid-template-columns:1fr; } .regional-grid > small { grid-column:1; } .regional-grid span small { display:inline-block; min-width:7em; } }
 .farm-wrap dd { font-size:18px; font-weight:650; }
+.measures dd { white-space:nowrap; }
 .farm-wrap .measures div:first-child dd { color:var(--mark); }
-.farm-wrap .pc-details { padding-block:3px; margin:6px 0; }
+.farm-wrap .selection .tradeoff { margin:6px 0; color:var(--mark); }
+.farm-wrap .pc-details { padding:0; margin:0; background:transparent; border:0; border-top:1px solid var(--line); border-radius:0; }
+.farm-wrap .pc-details summary { padding:12px 0; margin:0; color:var(--ink); }
+.farm-wrap .pc-details summary:hover { color:var(--mark); }
+.farm-wrap .selection .pc-details { margin-top:8px; }
+.farm-wrap .selection .pc-details summary { padding:8px 0 0; color:var(--mark); }
 .farm-wrap .pc-details p { margin:6px 0; line-height:1.6; }
 .farm-wrap .condition,.farm-wrap .tradeoff { font-size:14px; color:var(--muted); margin:6px 0 10px; line-height:1.5; }
 .team-grid { display:grid; grid-template-columns:minmax(165px,2fr) repeat(2,minmax(75px,1fr)) minmax(115px,1.35fr) minmax(76px,1fr); margin:10px 0 8px; }
@@ -738,8 +799,6 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
 .team-name img+img { margin-left:-9px; }
 .team-name small { display:block; color:var(--muted); font-size:13px; }
 .notes { border-top:1px solid var(--line); }
-.notes .filter-row label { max-width:100%; white-space:nowrap; }
-.notes .filter-row select { flex:1 1 auto; }
 .clear-rate { font-variant-numeric:tabular-nums; }
 .team-grid button .clear-rate { color:color-mix(in srgb,var(--ink) 55%,#0a9287); font-weight:650; }
 .team-grid .team-head { background:color-mix(in srgb,var(--vp-c-bg-soft) 65%,transparent); border-radius:6px 6px 0 0; }
@@ -764,8 +823,14 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
   .yield-map .axis-label.bottom { padding:0 7px 8px; }
   .yield-map::before { height:10%; background-size:190% 290%; background-position:55% bottom; }
   .map-picker strong { font-size:16px; }
-  .selection { padding:10px 0; }
-  .team-grid.both,.team-grid.both.no-rate { grid-template-columns:minmax(75px,1.3fr) repeat(3,minmax(0,1fr)); }
+  .farm-wrap .selection { padding:10px; }
+  .setup { gap:2px 10px; margin-top:8px; }
+  .sample { margin:0; }
+  .farm-wrap .measures { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .farm-wrap dt, .instructions { font-size:13px; }
+  .farm-wrap .lineup { gap:2px 10px; }
+  .map-picker { min-height:32px; }
+  .team-grid.both,.team-grid.both.no-rate { grid-template-columns:minmax(65px,1.3fr) repeat(3,minmax(0,1fr)); }
   .team-grid.resource,.team-grid.resource.no-rate { grid-template-columns:minmax(92px,1.4fr) 1fr 1fr; }
   .team-grid.money,.team-grid.money.no-rate { grid-template-columns:minmax(96px,1.5fr) 1fr; }
   .team-grid > * { padding:7px 4px; font-size:13px; gap:3px; }
@@ -783,6 +848,18 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
   .farm-wrap .measures { gap:8px 12px; }
   .farm-wrap dd { font-size:16px; }
   .ranking button { grid-template-columns:minmax(102px,36%) 1fr minmax(70px,auto); gap:8px; padding-inline:3px; }
+}
+@container (max-width:480px) {
+  .team-grid.both,.team-grid.both.no-rate { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .team-grid.resource,.team-grid.resource.no-rate { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .team-grid.money,.team-grid.money.no-rate { grid-template-columns:minmax(0,1fr); }
+  .team-grid .team-head > :first-child,.team-grid > button > .clear-rate { display:none; }
+  .team-grid > * { padding:7px; gap:4px 6px; text-align:center; line-height:1.3; }
+  .team-grid .team-name { grid-column:1/-1; flex-wrap:wrap; gap:0 6px; font-weight:650; }
+  .team-grid button .team-name small { display:inline-block; font-size:12px; font-weight:500; margin:0 0 0 6px; }
+  .team-grid button .team-name .inline-rate { margin:0 0 0 auto; }
+  .team-grid > button > span:not(.team-name) { white-space:nowrap; }
+  .team-grid button .best { font-weight:700; }
 }
 @supports not (grid-template-columns:subgrid) {
   .team-grid { display:block; }

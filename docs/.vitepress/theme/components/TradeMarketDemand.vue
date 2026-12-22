@@ -5,7 +5,7 @@ import index from '../../data/pokemon-index.json';
 import { getTradeDemand, getTradeOfferStages, TRADE_SPECIES } from '../../../../shared/trade-market.mjs';
 import TradeMarketPicker from './TradeMarketPicker.vue';
 
-const props = defineProps({ now: Number, moods: { type: Object, required: true } });
+const props = defineProps({ now: Number, fees: { type: Array, required: true }, moods: { type: Object, required: true } });
 const { t, tf } = useLocale();
 const candidates = TRADE_SPECIES.filter(row => row.shinyAllowed && index[row.id])
   .map(row => ({ ...row, num: index[row.id].num, nameZh: index[row.id].nameZh, nameEn: index[row.id].nameEn }))
@@ -31,6 +31,7 @@ const invalid = computed(() => {
 });
 const pair = computed(() => ({ giveId: giveId.value, wantId: wantId.value, ivs: custom.value ? ivs.value : null }));
 const demand = computed(() => invalid.value ? null : getTradeDemand(pair.value));
+const fee = computed(() => demand.value && props.fees[demand.value.tier]);
 const roll = ref(0.5);
 const schedule = computed(() => {
   if (!demand.value || props.now === null) return null;
@@ -49,8 +50,8 @@ const labels = computed(() => ({
   medium: t('有需求', 'Moderate demand'), high: t('需求高', 'High demand')
 }));
 const hint = computed(() => ({
-  none: t('没有判定机会。换个目标或提高送出方的价值。', 'No checks for this pair. Change the request or offer a more valuable Pokémon.'),
-  low: t('没有保底。首次等待过长时，整张挂单可能没有判定机会。', 'No guarantee. A long first wait may leave no time for a check.'),
+  none: t('建议换目标或提高送出方价值。这个组合即使在火爆时段也没有判定机会。', 'Change the target or offer a more valuable Pokémon. Even a booming market gives this pair no checks.'),
+  low: t('没有保底。想缩短等待，可提高送出方价值或选择更快的行情。', 'No guarantee. Offer a more valuable Pokémon or post in a faster market to shorten the wait.'),
   medium: t('没有保底。超过第 90 分钟后，单次阈值降至原来的四分之一。', 'No guarantee. After 90 minutes, each threshold drops to a quarter of its usual value.'),
   high: t('满足结算条件时保证成交，最长等待 30 分钟。', 'Guaranteed within 30 minutes if the listing remains eligible.')
 }));
@@ -62,6 +63,9 @@ const firstWindow = computed(() => {
   const [a, b] = schedule.value.firstWindowMs.map(elapsed);
   return a === b ? a : `${a}–${b}`;
 });
+function utcTime(ms) {
+  return new Date(ms).toISOString().slice(5, 16).replace('T', ' ') + ' UTC';
+}
 const percent = threshold => `${Number((threshold * 100).toFixed(2))}%`;
 </script>
 
@@ -75,7 +79,7 @@ const percent = threshold => `${Number((threshold * 100).toFixed(2))}%`;
           <path d="M3 7h17l-5-5M21 17H4l5 5" />
         </svg>
       </button>
-      <TradeMarketPicker v-model="wantId" :options="targets" :label="t('希望获得', 'You want')" />
+      <TradeMarketPicker v-model="wantId" :options="targets" :preferred-tier="give?.tier" :label="t('希望获得', 'You want')" />
     </div>
     <p v-if="give && !give.canRequest">{{ t('这个花纹不能指定为目标，无法互换。', 'This pattern cannot be requested, so the pair cannot be reversed.') }}</p>
     <p v-if="give?.quest || want?.quest" class="warning">{{ t('有一方涉及任务，请先确认任务已解锁。', 'Check quest unlocks for this pair before posting.') }}</p>
@@ -85,11 +89,36 @@ const percent = threshold => `${Number((threshold * 100).toFixed(2))}%`;
         <input v-model.number="ivs[i]" class="pc-input" type="number" inputmode="numeric" min="0" max="31" step="1" />
       </label>
     </div>
-    <div role="status" class="result">
-      <strong v-if="invalid" class="warning">{{ invalid }}</strong>
-      <template v-else-if="demand">
-        <strong>{{ labels[demand.key] }}</strong>
-        <span>{{ hint[demand.key] }}</span>
+    <div class="result">
+      <div role="status" class="verdict">
+        <strong v-if="invalid" class="warning">{{ invalid }}</strong>
+        <template v-else-if="demand">
+          <strong>{{ labels[demand.key] }}</strong>
+          <b v-if="fee" class="upfront">{{ t('挂单预付', 'Upfront fee') }} {{ fee.shiny.toLocaleString('en-US') }} ₽</b>
+        </template>
+      </div>
+      <template v-if="demand">
+        <div class="terms">
+          <div>
+            <span>{{ t('预留异色额度', 'Shiny quota reserved') }}</span>
+            <b>{{ tf('{tier} 1 次 / 每日 {limit} 次', '1 {tier} / {limit} daily', { tier: fee.label, limit: fee.limit }) }}</b>
+          </div>
+          <div v-if="schedule?.firstWindowMs">
+            <span>{{ t('现在挂单，首次判定范围（分:秒）', 'Post now · first check window (min:sec)') }}</span>
+            <b>{{ firstWindow }}</b>
+          </div>
+        </div>
+        <p>{{ hint[demand.key] }}</p>
+        <p v-if="schedule?.firstWindowMs && schedule.firstWindowMs[1] > schedule.cutoffAtMs" class="warning">
+          {{ schedule.firstWindowMs[0] > schedule.cutoffAtMs
+            ? t('即使首次等待最短，也会错过第 175 分钟的截止时间。请先换组合或等行情变快。', 'Even the shortest wait misses the 175-minute cutoff. Change the pair or wait for a faster market.')
+            : t('首次等待若超过 175 分钟，整单将没有判定。', 'A first wait over 175 minutes leaves no chance of a check.') }}
+        </p>
+        <p v-if="schedule" class="deadline">
+          <template v-if="schedule.guaranteedByMs">{{ t('现在发单，符合条件时最迟成交', 'Post now · eligible match by') }} <b>{{ utcTime(schedule.guaranteedByMs) }}</b></template>
+          <template v-else>{{ t('现在发单，到期时间', 'Post now · expires') }} <b>{{ utcTime(schedule.expiresAtMs) }}</b></template>
+        </p>
+        <p class="risk">{{ t('费用按地区倍率 ×1 估算。提前撤单不退费，到期未成交退回宝可梦和手续费。', 'Fee assumes a regional multiplier of ×1. Early withdrawal forfeits the fee. An unmatched listing returns both the Pokémon and fee at expiry.') }}</p>
       </template>
     </div>
     <template v-if="demand">
@@ -97,12 +126,6 @@ const percent = threshold => `${Number((threshold * 100).toFixed(2))}%`;
         {{ t('（按 1 级计，未填个体值按中性估算）', '(Lv. 1, neutral IVs unless specified)') }}</p>
       <template v-if="demand.key !== 'none'">
         <template v-if="schedule?.firstWindowMs">
-          <p><b>{{ t('现在挂单，首次判定范围（分:秒）', 'Post now: first check window (min:sec)') }}</b> {{ firstWindow }}</p>
-          <p v-if="schedule.firstWindowMs[1] > schedule.cutoffAtMs" class="warning">
-            {{ schedule.firstWindowMs[0] > schedule.cutoffAtMs
-              ? t('即使首次等待最短，也会错过第 175 分钟的截止时间。', 'Even the shortest first wait misses the 175-minute cutoff.')
-              : t('这是理论范围。超过第 175 分钟的部分不会触发判定。', 'This is a theoretical range. Times beyond 175 minutes do not trigger a check.') }}
-          </p>
           <details class="timing">
             <summary>{{ t('查看分阶段等待与单次阈值', 'See wait times and individual thresholds') }}</summary>
             <label class="scenario">{{ t('首次等待浮动情景', 'First wait scenario') }}
@@ -140,7 +163,7 @@ const percent = threshold => `${Number((threshold * 100).toFixed(2))}%`;
         <p v-else-if="now !== null" role="alert">{{ t('暂时无法计算等待时间。请检查设备时间。', 'Wait times unavailable. Check the device clock.') }}</p>
       </template>
     </template>
-    <p>{{ t('仅估算指定目标的需求。还需满足普通登记、地区联通、任务和额度要求。', 'This estimate is for a named target. Regular registration, region access, quests and quota still apply.') }}</p>
+    <p>{{ t('发单前确认目标形态或本体已有普通登记，并核对地区联通、任务、剩余额度和挂单位。', 'Before posting, check regular registration for the requested form or base, linked regions, quests, remaining quota and an open slot.') }}</p>
   </section>
 </template>
 
@@ -149,12 +172,19 @@ const percent = threshold => `${Number((threshold * 100).toFixed(2))}%`;
 .swap { width: 44px; height: 44px; display: grid; place-items: center; margin: 27px auto 0; border-radius: 50%; color: var(--trade-accent); background: var(--trade-tint); }
 .swap:disabled { cursor: not-allowed; opacity: 0.5; }
 .swap:not(:disabled):hover { background: var(--trade-accent); color: var(--vp-c-bg); }
-.iv-toggle, .result, .scenario { display: flex; gap: 4px 10px; align-items: center; flex-wrap: wrap; min-height: 44px; }
+.iv-toggle, .verdict, .scenario { display: flex; gap: 4px 10px; align-items: center; flex-wrap: wrap; min-height: 44px; }
 .iv-toggle { width: fit-content; cursor: pointer; }
 .iv-toggle input { width: 17px; height: 17px; appearance: auto; accent-color: var(--trade-accent); }
 .stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
 .stats .pc-input { width: 100%; min-width: 0; display: block; height: 42px; font-size: var(--pc-fs-lg); }
 .result { background: var(--trade-tint); padding: 10px 14px; border-inline-start: 4px solid var(--trade-accent); }
+.verdict { min-height: 32px; }
+.upfront { margin-inline-start: auto; }
+.terms { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-block: 10px; border-block: 1px solid var(--trade-line); padding-block: 10px; }
+.terms span, .result .risk { font-size: var(--pc-fs-sm); color: var(--pc-muted); }
+.terms b { display: block; font-size: var(--pc-fs-lg); }
+.result .risk { margin-bottom: 0; }
+.deadline b { white-space: nowrap; }
 .result strong { color: var(--trade-accent); font-size: var(--pc-fs-xl); }
 .warning, .result .warning { color: var(--pc-warn); font-size: inherit; }
 .scenario .pc-select { max-width: 100%; height: 42px; }
@@ -169,6 +199,12 @@ const percent = threshold => `${Number((threshold * 100).toFixed(2))}%`;
 }
 @container (max-width: 640px) {
   .pair { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .terms { grid-template-columns: 1fr; gap: 4px; margin-block: 6px; padding-block: 6px; }
+  .verdict { justify-content: space-between; }
+  .upfront { margin-inline-start: 0; }
+  .result { padding: 8px 10px; }
+  .terms div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 6px; }
+  .terms b { font-size: var(--pc-fs-md); }
   .swap { margin-top: 0; transform: rotate(90deg); }
   .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

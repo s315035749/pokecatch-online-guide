@@ -1,0 +1,132 @@
+import db from '../../data/win-rules.json' with {type:'json'};
+import {unit} from './winCombat.mjs';
+import {available} from './winModes.mjs';
+import {beingOf,moveOptions,partyIssue} from './boxTeam/party.mjs';
+
+export const searchLimits={
+  quick:{heads:4,variants:3,starts:1,width:32,edits:1},
+  standard:{heads:7,variants:6,starts:2,width:80,edits:2},
+  deep:{heads:12,variants:10,starts:5,width:180,edits:4}
+};
+const factor=(t,types)=>types.reduce((v,k)=>v*(db.chart[t]?.[k]??1),1);
+const legal=party=>!partyIssue('underground',party);
+const keys=party=>party.map(m=>m.key);
+const orders=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+const sum=a=>a.reduce((x,y)=>x+y,0);
+
+// Only cheap shortlisting uses damage proxies. No precomputed guide teams.
+function rate(m){
+  const a=unit(m,0,db.hpBoost),s=a.stats;
+  const scores={};
+  for(const {id,types} of available.underground){
+    scores[id]=sum(types.map(t=>{
+      const attack=Math.max(1,...a.moves.map(v=>(v.power||0)*(v.accuracy??1)*
+        (v.cat==='phys'?s.atk:s.spa)*factor(v.type,[t])*(a.types.includes(v.type)?1.5:1)));
+      return attack*Math.sqrt(a.max*(s.def+s.spd)/(1+factor(t,a.types)))*(1+s.spe/600);
+    }));
+  }
+  return {m,scores,mean:sum(Object.values(scores))/6};
+}
+function fill(sorted,taken,first){
+  const party=first?[first]:[];
+  for(const m of sorted){
+    if(taken.has(m.key)||!legal([...party,m]))continue;
+    party.push(m);
+    if(party.length===3)return party;
+  }
+}
+function pack(ranked,limit){
+  const left=new Set(ranked.map(t=>t.m)),out=[];
+  for(let i=0;i<limit;i++){
+    const freq=new Map();
+    for(const m of left)freq.set(beingOf(m),(freq.get(beingOf(m))??0)+1);
+    const sorted=[...left].sort((a,b)=>freq.get(beingOf(b))-freq.get(beingOf(a)));
+    const p=fill(sorted,new Set());
+    if(!p)break;
+    out.push(p);
+    for(const m of p)left.delete(m);
+  }
+  return out;
+}
+
+// Counting every combination is reserved for a small inventory. A negative
+// result for a truncated list is not an impossibility certificate.
+export function candidateRows(members,limit,starts,topics,quality){
+  const config=searchLimits[quality],ranked=members.map(rate).sort((a,b)=>b.mean-a.mean);
+  const packed=pack(ranked,limit),small=members.length<=9;
+  const exhaustive=[];
+  if(small||!packed.length){
+    const pool=small?members:members.slice(0,40);
+    for(let i=0;i<pool.length;i++)for(let j=i+1;j<pool.length;j++)for(let k=j+1;k<pool.length;k++){
+      const p=[pool[i],pool[j],pool[k]];
+      if(legal(p))exhaustive.push(p);
+    }
+  }
+  const rows=[],covered=new Set(),usedHeads=new Set();
+  const levels=[...new Set(starts)].sort((a,b)=>a-b);
+  for(const theme of topics){
+    const order=[...ranked].sort((a,b)=>b.scores[theme]-a.scores[theme]);
+    const sorted=order.map(t=>t.m),seen=new Set();
+    const add=(party,fromFloor,packed=false)=>{
+      const order=keys(party),key=order.join(',')+'/'+fromFloor;
+      if(seen.has(key))return;
+      seen.add(key);
+      rows.push({order,theme,fromFloor,packed});
+      order.forEach(k=>covered.add(k));
+    };
+    const pos=new Map(sorted.map((m,i)=>[m.key,i]));
+    const arrange=p=>[...p].sort((a,b)=>pos.get(a.key)-pos.get(b.key));
+    for(const p of packed)add(arrange(p),levels[0],true);
+    const top=[];
+    const taken=new Set();
+    for(let j=0;j<limit;j++){
+      const p=fill(sorted,taken);
+      if(!p)break;
+      p.forEach(m=>taken.add(m.key));
+      top.push(p);
+      add(p,levels[0]);
+    }
+    for(const m of sorted.slice(0,config.heads)){
+      const p=fill(sorted,new Set(),m);
+      if(p){usedHeads.add(m.key);top.push(p);add(p,levels[0]);}
+    }
+    if(!top.length&&exhaustive.length)top.push(exhaustive[0]);
+    for(const p of top.slice(0,config.variants)){
+      for(const perm of orders.slice(1,quality==='deep'?6:quality==='standard'?3:2))
+        add(perm.map(i=>p[i]),levels[0]);
+      const alternatives=levels.slice(1).sort((a,b)=>Math.abs(a-50)-Math.abs(b-50));
+      for(const start of alternatives.slice(0,config.starts))add(p,start);
+    }
+    if(small){
+      const tiny=members.length<=6;
+      for(const p of exhaustive.slice(0,tiny?exhaustive.length:config.variants)){
+        const base=arrange(p);
+        const count=tiny?(quality==='deep'?6:quality==='standard'?3:1):1;
+        for(const perm of orders.slice(0,count))add(perm.map(i=>base[i]),levels[0]);
+      }
+    }
+  }
+  return {rows,provedEmpty:small&&!exhaustive.length,
+    coverage:{eligible:members.length,ranked:ranked.length,screenedMembers:covered.size,
+      distinctHeads:usedHeads.size,orderedRows:rows.length,packed:packed.length,
+      legalTrios:small?exhaustive.length:null,topics,availableStarts:levels,
+      testedStarts:[...new Set(rows.map(r=>r.fromFloor))]}};
+}
+
+export function moveTrials(team,limit){
+  const restore=[],disable=[];
+  for(const m of team){
+    const options=moveOptions(m);
+    for(const k of options){
+      const action=m.ban.includes(k)?'restore':'disable';
+      const row={key:m.key,[action]:[k]};
+      if(action==='restore')restore.push(row);
+      else disable.push(row);
+    }
+  }
+  const power=k=>{const v=db.moves[k];return (v.power||0)*(v.accuracy??1);};
+  restore.sort((a,b)=>power(b.restore[0])-power(a.restore[0]));
+  // Prefer inaccurate moves for a disable trial; editMoves checks legality.
+  disable.sort((a,b)=>(db.moves[a.disable[0]].accuracy??1)-(db.moves[b.disable[0]].accuracy??1));
+  return [...restore.slice(0,limit),...disable.slice(0,limit)];
+}

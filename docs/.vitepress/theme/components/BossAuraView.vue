@@ -120,23 +120,11 @@ const questions = computed(() => [
 
 <template>
   <div class="ba">
-    <p>{{ t('只有部分首领战会按参战队员的等级、阶级和异色状态提高首领血量和伤害系数。普通队员升阶可能让首领变强，异色队员升阶不会额外增强首领光环。', 'In some battles, the boss’s HP and damage coefficient scale with your team’s levels, ranks and Shiny status. Ranking up a regular Pokémon can strengthen the boss. Ranking up a Shiny Pokémon never increases the aura.') }}</p>
-    <dl class="ba-examples">
-      <div>
-        <dt>{{ t('刷超级暴鲤龙进化石', 'Farming Gyaradosite from Mega Gyarados') }}</dt>
-        <dd><strong>{{ t('有首领光环', 'Aura active') }}</strong> · {{ t('章节超级团体战，包括异色首领', 'Chapter Mega Raid, including a Shiny boss') }}</dd>
-      </div>
-      <div>
-        <dt>{{ t('挑战原始盖欧卡', 'Challenging Primal Kyogre') }}</dt>
-        <dd><strong>{{ t('无首领光环', 'No aura') }}</strong> · {{ t('周二传说超级团体战，包括独立普通捕获', 'Tuesday Legendary Mega Raid, including Normal Capture') }}</dd>
-      </div>
-    </dl>
-    <p class="ba-meta ba-version">
-      <a href="#scope">{{ tf('查看 {count} 种玩法的光环规则', 'Check aura rules for {count} battle types', { count: modes.length }) }}</a>
-      <span>{{ tf('适用版本：v{version} · 构建号 {build}', 'Game version: v{version} · Build {build}', { version: rules.version, build: rules.build }) }}</span>
-    </p>
-
-    <h2 id="calculator">{{ t('首领光环计算器', 'Boss Aura calculator') }}</h2>
+    <nav id="calculator" class="ba-links" :aria-label="t('光环规则', 'Aura rules')">
+      <a href="#scope">{{ tf('适用范围（{count} 种）', '{count} battle types', { count: modes.length }) }}</a>
+      <a href="#formula">{{ t('计算公式', 'Formulas') }}</a>
+      <a href="#elite">{{ t('超阶衰减', 'Elite ranks') }}</a>
+    </nav>
     <BossAuraCalculator :en="isEn" />
 
     <h2 id="scope">{{ t('哪些战斗会触发首领光环？', 'Which battles use Boss Aura?') }}</h2>
@@ -166,10 +154,11 @@ const questions = computed(() => [
       </section>
     </div>
 
+    <p class="ba-meta">{{ tf('适用版本 v{version} · Build {build}', 'Game v{version} · Build {build}', { version: rules.version, build: rules.build }) }}</p>
     <p class="ba-meta">{{ t('世界首领的破盾和捕获分开计算。活动条目只涵盖本版已核实的战斗，不代表所有限时活动。', 'Shield damage and capture are separate World Boss phases. The event entries cover only the battles verified in this build.') }}</p>
 
     <h2 id="formula">{{ t('首领光环怎么算？', 'How is Boss Aura calculated?') }}</h2>
-    <p>{{ t('先对实际参战队员的光环贡献值取平均。当前版本中，平均值就是首领血量倍率，平均值的平方就是首领伤害系数倍率。', 'Average the aura contributions of the Pokémon actually in battle. In this version, the average multiplies boss HP and its square multiplies the boss’s damage coefficient.') }}</p>
+    <p>{{ t('普通队员升阶可能增强光环，异色队员升阶不会。实际参战队员的平均贡献值就是首领血量倍率，取平方得到伤害系数倍率。', 'Ranking up a regular Pokémon can strengthen the aura. Shiny ranks never do. Average the contributions of the active team for the boss HP multiplier. Square that average for the damage coefficient multiplier.') }}</p>
     <details class="ba-detail">
       <summary>{{ t('查看光环公式、参数和参战规则', 'Show formulas, parameters and team rules') }}</summary>
       <p>{{ tf('等级上限为 {levelCap}，每阶属性倍率为 {rankStat}，光环指数为 {exponent}。C 表示单只队员的光环贡献值，A 表示队伍光环倍率。', 'The level cap is {levelCap}, each rank multiplies stats by {rankStat}, and the aura exponent is {exponent}. C is one Pokémon’s contribution. A is the team aura multiplier.', { levelCap, rankStat, exponent }) }}</p>
@@ -287,23 +276,20 @@ const questions = computed(() => [
 .ba > h2 { scroll-margin-top: 160px; }
 .ba p, .ba ul { margin: 8px 0 12px; font-size: inherit; line-height: inherit; }
 .ba p.ba-meta, .ba-label, .ba-gain { font-size: var(--pc-fs-sm); color: var(--pc-muted); }
-.ba-version { display: flex; flex-wrap: wrap; gap: 2px 18px; justify-content: space-between; }
+.ba-links { display: flex; flex-wrap: wrap; gap: 0 18px; margin-bottom: 8px; scroll-margin-top: 160px; }
+.ba .ba-links a { color: var(--accent); display: inline-flex; align-items: center; min-height: 36px; font-size: var(--pc-fs-sm); font-weight: 650; }
 .ba dl { margin: 10px 0; }
 .ba dt { font-weight: 700; }
 .ba dd { margin: 0; }
-.ba-examples, .ba-math {
+.ba-math {
   background: var(--tint, var(--vp-c-bg-soft));
   border-left: 4px solid var(--accent, var(--vp-c-brand-1));
   padding: 0 14px;
 }
-.ba-examples { display: grid; grid-template-columns: 1fr 1fr; }
-.ba-examples > div { min-width: 0; padding-block: 10px; }
-.ba-examples > div + div { padding-left: 14px; border-left: 1px solid var(--keyline, var(--pc-border)); }
-.ba-examples > div:first-child { padding-right: 14px; }
-.ba-examples strong, .ba-advice dt { color: var(--accent, var(--vp-c-brand-1)); }
+.ba-advice dt { color: var(--accent, var(--vp-c-brand-1)); }
 .ba-math > div, .ba-advice > div { display: grid; grid-template-columns: 26% 1fr; gap: 3px 16px; padding: 9px 0; }
 .ba-math > div + div, .ba-advice > div + div, .ba-detail { border-top: 1px solid var(--pc-border); }
-.ba-detail summary { padding: 10px 0; font-weight: 650; cursor: pointer; line-height: 1.6; }
+.ba-detail summary { margin: 0; padding: 10px 0; font-weight: 650; cursor: pointer; line-height: 1.6; }
 .ba-detail[open] summary, .ba-detail summary:hover { color: var(--accent, var(--vp-c-brand-1)); }
 .ba-detail p { margin-top: 0; }
 .ba .pc-table { table-layout: fixed; line-height: 1.5; }
@@ -391,9 +377,7 @@ const questions = computed(() => [
 .ba-elite th:first-child { width: 30%; }
 .ba-elite th:last-child { width: 18%; }
 @container aura (max-width: 560px) {
-  .ba-examples, .ba-math > div, .ba-advice > div { grid-template-columns: 1fr; }
-  .ba-examples > div:first-child { padding-right: 0; }
-  .ba-examples > div + div { border-left: 0; border-top: 1px solid var(--keyline, var(--pc-border)); padding-left: 0; }
+  .ba-math > div, .ba-advice > div { grid-template-columns: 1fr; }
   .ba-numbers .pc-table :is(th, td) { padding: 8px 4px; font-size: var(--pc-fs-sm); }
   .ba-numbers .pc-table tbody th { font-size: var(--pc-fs-sm); }
   .ba-ranks .pc-table, .ba-ranks thead, .ba-ranks tbody { display: block !important; }

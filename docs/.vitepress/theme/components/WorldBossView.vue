@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import worldBossData from '../../data/world-boss.json';
 import { worldBossPhase } from '../utils/pageContext';
 import PokemonSlot from './PokemonSlot.vue';
@@ -333,7 +333,9 @@ function calcTeamExpectedDmg(powers: number[], boost: number): { sum: number; du
   return { sum, dur, dmg };
 }
 
-function loadCurrentIntoCustom() {
+const customSummary = ref<HTMLElement>();
+
+async function loadCurrentIntoCustom() {
   customPicks.splice(0, customPicks.length);
   const rankMap = new Map(data.shield.powerRanking.map((r) => [r.id, r]));
   const rVal =
@@ -361,6 +363,8 @@ function loadCurrentIntoCustom() {
     });
   }
   customOpen.value = true;
+  await nextTick();
+  customSummary.value?.focus();
 }
 
 function toggleCustomPick(row: PowerRankRow) {
@@ -592,42 +596,70 @@ function trMoveNote(noteZh?: string) {
   return noteZh;
 }
 
+const copyError = ref('');
+const copyFailed = computed(() => t('复制失败，请检查剪贴板权限', 'Copy failed. Check clipboard access.'));
+
+watch([shieldPool, shieldTier, shieldBoost, customPicks], () => {
+  copiedKey.value = copyError.value = '';
+});
+
+function memberText(id: number, name: string, shiny: boolean, build: string) {
+  return [pokeName(id, shortName(name)), shiny && t('异色', 'Shiny'), build].filter(Boolean).join(' ');
+}
+
+function shieldNames(team: ShieldTeam) {
+  const rank = shieldTier.value === 's0' ? 'R0' : shieldTier.value.toUpperCase();
+  return team.ids.map((id, i) => memberText(id, team.namesZh[i], isShieldSlotShiny(team, i), rank)).join(' / ');
+}
+
 async function copyText(key: string, text: string) {
   try {
+    copiedKey.value = copyError.value = '';
     await navigator.clipboard.writeText(text);
     copiedKey.value = key;
     setTimeout(() => {
       if (copiedKey.value === key) copiedKey.value = '';
     }, 1500);
   } catch {
-    // 忽略无剪贴板权限
+    copyError.value = key;
   }
 }
 
-function copyTeamNames(key: string, label: string, ids: number[], namesZh: string[]) {
-  const line = ids.map((id, i) => pokeName(id, shortName(namesZh[i]))).join(' / ');
-  copyText(key, `${label}: ${line}`);
+const captureBasis = computed(() => t('Lv.100 · 地区异色图鉴 +20%', 'Lv.100 · Regional Shiny Dex +20%'));
+
+function copyFrontier(entry: (typeof activeFrontier.value)[number]) {
+  const names = entry.ids.map((id, i) => {
+    const build = entry.monBuilds[i];
+    return memberText(id, entry.namesZh[i], !!build.s, formatBuildLabel(build));
+  });
+  copyText('fr-' + frontierPool.value + '-' + entry.rank, [tf('阿尔宙斯第 {n} 档', 'Arceus tier {n}', { n: entry.rank }), captureBasis.value, names.join(' / ')].join(' · '));
+}
+
+function copySpeed() {
+  const group = activeSpeedGroup.value;
+  const names = group.ids.map((id, i) => memberText(id, group.namesZh[i], isSpeedSlotShiny(group, i), speedMonCaption(group, i)));
+  copyText('spd-' + speedPool.value + '-' + speedTier.value, t('阿尔宙斯速刷', 'Arceus speed farm') + ' · ' + captureBasis.value + ' · ' + names.join(' / '));
 }
 
 function copyAllShieldRounds() {
   const lines = activeShieldLineup.value.teams.map((tm) => {
-    const names = tm.ids.map((id, i) => pokeName(id, shortName(tm.namesZh[i]))).join(' / ');
+    const names = shieldNames(tm);
     return tf('第 {n} 轮：{names}', 'Round {n}: {names}', { n: tm.teamNo, names });
   });
-  copyText('shield-all', lines.join('\n'));
+  copyText('shield-all', [t('护盾', 'Shield') + ' ×' + shieldBoost.value, ...lines].join('\n'));
 }
 
 function copyCustomSplit() {
   if (!customSplitResult.value) return;
   const lines = customSplitResult.value.teams.map((tm, i) => {
-    const names = tm.members.map((m) => pokeName(m.id, shortName(m.nameZh))).join(' / ');
+    const names = tm.members.map((m) => memberText(m.id, m.nameZh, m.shiny, 'R' + m.rank)).join(' / ');
     return tf('第 {n} 轮（{d}）：{names}', 'Round {n} ({d}): {names}', {
       n: i + 1,
       d: tm.stat.dmg.toLocaleString(),
       names
     });
   });
-  copyText('custom-split', lines.join('\n'));
+  copyText('custom-split', [t('自选', 'Custom') + ' ×' + shieldBoost.value, ...lines].join('\n'));
 }
 </script>
 
@@ -647,7 +679,7 @@ function copyCustomSplit() {
           <span>{{ tf('单队战力约 {power} 时，时长达到上限 {s} 秒。', 'At about {power} team power, duration caps at {s}s.', { power: Math.round(mechanics.capPowerThreshold).toLocaleString(), s: mechanics.maxS }) }}</span>
         </div>
         <div class="wb-result" aria-live="polite">
-          <span>{{ t('每日预期伤害', 'Expected daily damage') }}</span>
+          <span>{{ t('推荐队每日预期伤害', 'Preset daily damage') }} · ×{{ shieldBoost }}</span>
           <strong>{{ scaledTotalDmg(activeShieldLineup).toLocaleString() }}</strong>
           <span>{{ scaledMinDmg(activeShieldLineup).toLocaleString() }} ~ {{ scaledMaxDmg(activeShieldLineup).toLocaleString() }} (±{{ mechanics.spread * 100 }}%)</span>
         </div>
@@ -680,8 +712,8 @@ function copyCustomSplit() {
           <strong>{{ t('伤害计算', 'Damage formula') }}</strong>{{ t('：', ': ') }}
           {{
             t(
-              '按 Lv.100 计算，战力为 (2 × 物攻和特攻中的较高值 + 5) × 异色系数 × 1.15^宝石阶，结果向下取整。异色固定加 10%，不受地区异色图鉴影响。口味、招式、属性克制、速度和双防不生效。异色战槌龙和请假王的战力高于多数传说。把超过时长上限的战力分给未达上限的队伍，有机会提高每日总伤害。',
-              'At Lv. 100, power is (2 × max(Atk, SpA) + 5) × Shiny multiplier × 1.15^Rank, rounded down. Shinies get a fixed 10% bonus. Regional Shiny Dex, Taste, moves, type matchups, Speed and defenses do not count. Shiny Rampardos and Slaking outrank most Legendaries. Moving excess power to uncapped teams can raise daily damage.'
+              '战力为 (2 × 物攻和特攻中的较高值 + 5) × 异色系数 × 1.15^宝石阶，结果向下取整。异色固定加 10%，不受地区异色图鉴影响。口味、招式、属性克制、速度和双防不生效。异色战槌龙和请假王的战力高于多数传说。把超过时长上限的战力分给未达上限的队伍，有机会提高每日总伤害。',
+              'Power is (2 × max(Atk, SpA) + 5) × Shiny multiplier × 1.15^Rank, rounded down. Shinies get a fixed 10% bonus. Regional Shiny Dex, Taste, moves, type matchups, Speed and defenses do not count. Shiny Rampardos and Slaking outrank most Legendaries. Moving excess power to uncapped teams can raise daily damage.'
             )
           }}
         </div>
@@ -693,22 +725,22 @@ function copyCustomSplit() {
           <span>{{ t('护盾配队', 'Shield teams') }}</span>
           <div class="wb-controls">
             <div class="pc-seg" role="group" :aria-label="t('切换选将池', 'Select Pool')">
-              <button type="button" class="pc-seg-btn" :class="{ active: shieldPool === 'legend' }" @click="shieldPool = 'legend'">
-                {{ t('含传说', 'With Legendaries') }}
+              <button type="button" class="pc-seg-btn" :class="{ active: shieldPool === 'legend' }" :aria-pressed="shieldPool === 'legend'" @click="shieldPool = 'legend'">
+                {{ t('允许传说', 'Legendaries allowed') }}
               </button>
-              <button type="button" class="pc-seg-btn" :class="{ active: shieldPool === 'nonLegend' }" @click="shieldPool = 'nonLegend'">
+              <button type="button" class="pc-seg-btn" :class="{ active: shieldPool === 'nonLegend' }" :aria-pressed="shieldPool === 'nonLegend'" @click="shieldPool = 'nonLegend'">
                 {{ t('纯非传说', '0-Legendary') }}
               </button>
-              <button type="button" class="pc-seg-btn" :class="{ active: shieldPool === 'sinnohNonLegend' }" @click="shieldPool = 'sinnohNonLegend'">
-                {{ t('仅神奥及以前', 'Sinnoh & Earlier') }}
+              <button type="button" class="pc-seg-btn" :class="{ active: shieldPool === 'sinnohNonLegend' }" :aria-pressed="shieldPool === 'sinnohNonLegend'" @click="shieldPool = 'sinnohNonLegend'">
+                {{ t('神奥及以前 · 非传说', 'Sinnoh & earlier · No legends') }}
               </button>
             </div>
 
             <div class="pc-seg" role="group" :aria-label="t('切换追赶倍率', 'Boost Multiplier')">
               <span class="wb-boost-label">{{ t('追赶倍率', 'Catch-up') }}</span>
               <button type="button" class="pc-seg-btn" :class="{ active: shieldBoost === 1 }" :aria-pressed="shieldBoost === 1" @click="shieldBoost = 1">×1</button>
-              <button type="button" class="pc-seg-btn" :class="{ active: shieldBoost === 1.5 }" @click="shieldBoost = 1.5">×1.5</button>
-              <button type="button" class="pc-seg-btn" :class="{ active: shieldBoost === 2 }" @click="shieldBoost = 2">×2</button>
+              <button type="button" class="pc-seg-btn" :class="{ active: shieldBoost === 1.5 }" :aria-pressed="shieldBoost === 1.5" @click="shieldBoost = 1.5">×1.5</button>
+              <button type="button" class="pc-seg-btn" :class="{ active: shieldBoost === 2 }" :aria-pressed="shieldBoost === 2" @click="shieldBoost = 2">×2</button>
             </div>
           </div>
         </div>
@@ -720,7 +752,7 @@ function copyCustomSplit() {
               :key="tl.key"
               type="button"
               class="pc-seg-btn"
-              :class="{ active: shieldTier === tl.key }"
+              :class="{ active: shieldTier === tl.key }" :aria-pressed="shieldTier === tl.key"
               @click="shieldTier = tl.key"
             >
               {{ trTierLabel(tl.label) }}
@@ -728,14 +760,18 @@ function copyCustomSplit() {
           </div>
           <div class="wb-tier-actions">
             <button type="button" class="pc-btn pc-btn-sm" @click="loadCurrentIntoCustom">
-              {{ t('导入自选试算', 'Load into Optimizer') }}
+              {{ t('导入自选试算', 'Load into custom teams') }}
             </button>
             <button type="button" class="pc-btn pc-btn-sm" @click="copyAllShieldRounds">
-              {{ copiedKey === 'shield-all' ? t('已复制全 3 轮', 'Copied 3 Rounds') : t('复制全 3 轮', 'Copy All 3 Rounds') }}
+              {{ copyError === 'shield-all' ? copyFailed : copiedKey === 'shield-all' ? t('已复制全 3 轮', 'Copied 3 Rounds') : t('复制全 3 轮', 'Copy All 3 Rounds') }}
             </button>
           </div>
         </div>
 
+        <div class="pc-meta">
+          v{{ data.gameVersion }} · {{ t('按 Lv.100 计算，传说使用普通色。', 'Assumes Lv.100 and non-Shiny legendaries.') }}
+          {{ t('导入会替换自选队伍。', 'Loading a preset replaces your custom picks.') }}
+        </div>
         <details class="wb-fold wb-balance">
           <summary>
             {{ activeShieldLineup.rebalanceGain > 0
@@ -795,16 +831,9 @@ function copyCustomSplit() {
               <button
                 type="button"
                 class="pc-btn pc-btn-sm"
-                @click="
-                  copyTeamNames(
-                    `wb-r-${team.teamNo}`,
-                    tf('世界首领护盾第{n}轮', 'World Boss Shield R{n}', { n: team.teamNo }),
-                    team.ids,
-                    team.namesZh
-                  )
-                "
+                @click="copyText(`wb-r-${team.teamNo}`, tf('护盾第 {n} 轮', 'Shield round {n}', { n: team.teamNo }) + ' ×' + shieldBoost + ' · ' + shieldNames(team))"
               >
-                {{ copiedKey === `wb-r-${team.teamNo}` ? t('已复制', 'Copied') : t('复制本轮', 'Copy Round') }}
+                {{ copyError === `wb-r-${team.teamNo}` ? copyFailed : copiedKey === `wb-r-${team.teamNo}` ? t('已复制', 'Copied') : t('复制本轮', 'Copy Round') }}
               </button>
             </div>
 
@@ -828,14 +857,14 @@ function copyCustomSplit() {
 
       <!-- 自选 18 人自动最优分 3 队试算器 -->
       <details class="wb-fold wb-custom" :open="customOpen" @toggle="customOpen = ($event.target as HTMLDetailsElement).open">
-        <summary>{{ tf('自选分队试算（已选 {n}/18）', 'Custom teams ({n}/18 selected)', { n: customPicks.length }) }}</summary>
+        <summary ref="customSummary">{{ tf('自选分队试算（已选 {n}/18）', 'Custom teams ({n}/18 selected)', { n: customPicks.length }) }}</summary>
         <div class="wb-custom-actions">
           <div class="wb-controls">
             <button type="button" class="pc-btn pc-btn-sm" @click="loadCurrentIntoCustom">
               {{ t('载入推荐队伍', 'Load preset teams') }}
             </button>
             <button v-if="customPicks.length" type="button" class="pc-btn pc-btn-sm" @click="copyCustomSplit">
-              {{ copiedKey === 'custom-split' ? t('已复制排班', 'Copied Split') : t('复制排班', 'Copy Split') }}
+              {{ copyError === 'custom-split' ? copyFailed : copiedKey === 'custom-split' ? t('已复制排班', 'Copied Split') : t('复制排班', 'Copy Split') }}
             </button>
             <button v-if="customPicks.length" type="button" class="pc-btn pc-btn-sm" @click="clearCustomPicks">
               {{ t('清空自选', 'Clear') }}
@@ -891,7 +920,7 @@ function copyCustomSplit() {
 
           <!-- 自动最优分 3 队结果 -->
           <div v-if="customSplitResult" class="wb-custom-out">
-            <div class="wb-custom-summary">
+            <div class="wb-custom-summary" aria-live="polite">
               <span class="pc-badge pc-badge-ok">
                 {{ tf('{n} 轮预期总伤害：{d}', 'Expected damage across {n} round(s): {d}', { n: customSplitResult.teams.length, d: customSplitResult.totalDmg.toLocaleString() }) }}
               </span>
@@ -946,6 +975,7 @@ function copyCustomSplit() {
               type="button"
               class="pc-btn pc-btn-sm"
               :class="{ 'wb-btn-active': rankNonLegendOnly }"
+              :aria-pressed="rankNonLegendOnly"
               @click="rankNonLegendOnly = !rankNonLegendOnly"
             >
               {{ t('仅非传说', '0-Legend') }}
@@ -954,6 +984,7 @@ function copyCustomSplit() {
               type="button"
               class="pc-btn pc-btn-sm"
               :class="{ 'wb-btn-active': rankSinnohOnly }"
+              :aria-pressed="rankSinnohOnly"
               @click="rankSinnohOnly = !rankSinnohOnly"
             >
               {{ t('仅神奥及以前', 'Sinnoh & Earlier') }}
@@ -1062,8 +1093,8 @@ function copyCustomSplit() {
           <strong>{{ t('对策要点', 'Tactical Note') }}</strong>{{ t('：', ': ') }}
           {{
             t(
-              '阿尔宙斯掌握预知未来（超能力）、大地之力（地面）与制裁光砾（一般全体狂暴）。面对幽灵免疫时，狂暴会自动改用预知未来或大地之力；反击也会优先挑选克制招式。开荒建议用耐久格斗与肉盾位搭配单味和满地区异色图鉴（+20%）稳过。R2 以上再换高爆发格斗队压缩百胜回合。',
-              'Arceus uses Future Sight (Psychic), Earth Power (Ground), and Judgment (Normal AOE Burst). Against Ghost immunities, Burst switches to Future Sight or Earth Power, and counters dynamically pick super-effective moves. Low-cost clears pair bulky Fighting/tank picks with single-flavor Taste and maxed Region Shiny Dex (+20%), while R2+ Fighting teams minimize turns per 100 wins.'
+              '面对幽灵时，狂暴会改用预知未来或大地之力，反击也会优先挑选克制招式。低练度优先用耐久格斗和肉盾，R2 以上可试高爆发格斗队。',
+              'Against Ghost types, Burst switches to Future Sight or Earth Power. Counters favor super-effective moves. Start with bulky Fighting types and tanks, then try high-damage Fighting teams at R2 or above.'
             )
           }}
         </div>
@@ -1074,18 +1105,19 @@ function copyCustomSplit() {
         <div class="pc-section-title">
           <span>{{ t('低成本配队（每档 100 局）', 'Low-cost teams (100 battles per tier)') }}</span>
           <div class="pc-seg" role="group" :aria-label="t('切换低成本池', 'Select Frontier Pool')">
-            <button type="button" class="pc-seg-btn" :class="{ active: frontierPool === 'legend' }" @click="frontierPool = 'legend'">
-              {{ t('含传说（≤1）', '≤1 Legendary') }}
+            <button type="button" class="pc-seg-btn" :class="{ active: frontierPool === 'legend' }" :aria-pressed="frontierPool === 'legend'" @click="frontierPool = 'legend'">
+              {{ t('最多 1 只传说', '≤1 Legendary') }}
             </button>
-            <button type="button" class="pc-seg-btn" :class="{ active: frontierPool === 'nonLegend' }" @click="frontierPool = 'nonLegend'">
+            <button type="button" class="pc-seg-btn" :class="{ active: frontierPool === 'nonLegend' }" :aria-pressed="frontierPool === 'nonLegend'" @click="frontierPool = 'nonLegend'">
               {{ t('纯非传说', '0-Legendary') }}
             </button>
-            <button type="button" class="pc-seg-btn" :class="{ active: frontierPool === 'sinnohNonLegend' }" @click="frontierPool = 'sinnohNonLegend'">
-              {{ t('仅神奥及以前', 'Sinnoh & Earlier') }}
+            <button type="button" class="pc-seg-btn" :class="{ active: frontierPool === 'sinnohNonLegend' }" :aria-pressed="frontierPool === 'sinnohNonLegend'" @click="frontierPool = 'sinnohNonLegend'">
+              {{ t('神奥及以前 · 非传说', 'Sinnoh & earlier · No legends') }}
             </button>
           </div>
         </div>
 
+        <div class="pc-meta">v{{ data.gameVersion }} · {{ captureBasis }}</div>
         <div class="wb-frontier-list">
           <details
             v-for="entry in activeFrontier"
@@ -1109,16 +1141,9 @@ function copyCustomSplit() {
               <button
                 type="button"
                 class="pc-btn pc-btn-sm"
-                @click="
-                  copyTeamNames(
-                    `fr-${frontierPool}-${entry.rank}`,
-                    tf('阿尔宙斯第 {n} 档配队', 'Arceus Frontier Tier {n}', { n: entry.rank }),
-                    entry.ids,
-                    entry.namesZh
-                  )
-                "
+                @click="copyFrontier(entry)"
               >
-                {{ copiedKey === `fr-${frontierPool}-${entry.rank}` ? t('已复制', 'Copied') : t('复制阵容', 'Copy Team') }}
+                {{ copyError === `fr-${frontierPool}-${entry.rank}` ? copyFailed : copiedKey === `fr-${frontierPool}-${entry.rank}` ? t('已复制', 'Copied') : t('复制阵容', 'Copy Team') }}
               </button>
             </div>
 
@@ -1143,32 +1168,25 @@ function copyCustomSplit() {
       <!-- 24 小时极速刷球队（4 档参考练度） -->
       <div class="wb-section">
         <div class="pc-section-title">
-          <span>{{ t('24 小时极速刷球配队', '24h Speed-Farm Teams') }}</span>
+          <span>{{ t('速刷配队（每档 100 局）', 'Speed farm (100 battles per tier)') }}</span>
           <div class="wb-controls">
             <div class="pc-seg" role="group" :aria-label="t('切换速刷池', 'Select Speed Pool')">
-              <button type="button" class="pc-seg-btn" :class="{ active: speedPool === 'legend' }" @click="speedPool = 'legend'">
-                {{ t('含传说顶配', 'With Legendaries') }}
+              <button type="button" class="pc-seg-btn" :class="{ active: speedPool === 'legend' }" :aria-pressed="speedPool === 'legend'" @click="speedPool = 'legend'">
+                {{ t('允许传说', 'Legendaries allowed') }}
               </button>
-              <button type="button" class="pc-seg-btn" :class="{ active: speedPool === 'nonLegend' }" @click="speedPool = 'nonLegend'">
+              <button type="button" class="pc-seg-btn" :class="{ active: speedPool === 'nonLegend' }" :aria-pressed="speedPool === 'nonLegend'" @click="speedPool = 'nonLegend'">
                 {{ t('纯非传说', '0-Legendary') }}
               </button>
-              <button type="button" class="pc-seg-btn" :class="{ active: speedPool === 'sinnohNonLegend' }" @click="speedPool = 'sinnohNonLegend'">
-                {{ t('仅神奥及以前', 'Sinnoh & Earlier') }}
+              <button type="button" class="pc-seg-btn" :class="{ active: speedPool === 'sinnohNonLegend' }" :aria-pressed="speedPool === 'sinnohNonLegend'" @click="speedPool = 'sinnohNonLegend'">
+                {{ t('神奥及以前 · 非传说', 'Sinnoh & earlier · No legends') }}
               </button>
             </div>
             <button
               type="button"
               class="pc-btn pc-btn-sm"
-              @click="
-                copyTeamNames(
-                  `spd-${speedPool}`,
-                  t('阿尔宙斯极速刷球队', 'Arceus Speed-Farm Team'),
-                  activeSpeedGroup.ids,
-                  activeSpeedGroup.namesZh
-                )
-              "
+              @click="copySpeed"
             >
-              {{ copiedKey === `spd-${speedPool}` ? t('已复制', 'Copied') : t('复制速刷队', 'Copy Speed Team') }}
+              {{ copyError === `spd-${speedPool}-${speedTier}` ? copyFailed : copiedKey === `spd-${speedPool}-${speedTier}` ? t('已复制', 'Copied') : t('复制速刷队', 'Copy Speed Team') }}
             </button>
           </div>
         </div>
@@ -1180,13 +1198,14 @@ function copyCustomSplit() {
               :key="tl.key"
               type="button"
               class="pc-seg-btn"
-              :class="{ active: speedTier === tl.key }"
+              :class="{ active: speedTier === tl.key }" :aria-pressed="speedTier === tl.key"
               @click="speedTier = tl.key"
             >
               {{ trTierLabel(tl.label) }}
             </button>
           </div>
-          <div class="wb-speed-badges">
+          <div class="pc-meta">v{{ data.gameVersion }} · {{ captureBasis }}</div>
+          <div class="wb-speed-badges" aria-live="polite">
             <span class="pc-badge" :class="winRateBadgeClass(activeSpeedStat.winRate)">
               {{ tf('胜率 {wr}%', '{wr}% Win', { wr: activeSpeedStat.winRate }) }}
             </span>
@@ -1221,7 +1240,7 @@ function copyCustomSplit() {
             <thead>
               <tr>
                 <th>{{ t('练度档位', 'Build Tier') }}</th>
-                <th>{{ t('100 局胜率', 'Win Rate') }}</th>
+                <th>{{ t('100 局胜率', 'Win rate (100 battles)') }}</th>
                 <th>{{ t('平均回合', 'Avg Turns') }}</th>
                 <th>{{ t('最快 ~ 最慢', 'Min – Max') }}</th>
                 <th>{{ t('场均倒下', 'Avg KO') }}</th>
@@ -1249,14 +1268,14 @@ function copyCustomSplit() {
         <summary>{{ tf('捕获战替补（{n}）', 'Capture substitutes ({n})', { n: filteredCounters.length }) }}</summary>
         <div class="wb-custom-actions">
           <div class="pc-seg" role="group" :aria-label="t('筛选替补池', 'Filter Substitutes')">
-            <button type="button" class="pc-seg-btn" :class="{ active: counterFilter === 'all' }" @click="counterFilter = 'all'">
+            <button type="button" class="pc-seg-btn" :class="{ active: counterFilter === 'all' }" :aria-pressed="counterFilter === 'all'" @click="counterFilter = 'all'">
               {{ t('全部', 'All') }}
             </button>
-            <button type="button" class="pc-seg-btn" :class="{ active: counterFilter === 'nonLegend' }" @click="counterFilter = 'nonLegend'">
+            <button type="button" class="pc-seg-btn" :class="{ active: counterFilter === 'nonLegend' }" :aria-pressed="counterFilter === 'nonLegend'" @click="counterFilter = 'nonLegend'">
               {{ t('纯非传说', '0-Legend') }}
             </button>
-            <button type="button" class="pc-seg-btn" :class="{ active: counterFilter === 'sinnoh' }" @click="counterFilter = 'sinnoh'">
-              {{ t('仅神奥及以前', 'Sinnoh & Earlier') }}
+            <button type="button" class="pc-seg-btn" :class="{ active: counterFilter === 'sinnoh' }" :aria-pressed="counterFilter === 'sinnoh'" @click="counterFilter = 'sinnoh'">
+              {{ t('神奥及以前 · 非传说', 'Sinnoh & earlier · No legends') }}
             </button>
           </div>
         </div>

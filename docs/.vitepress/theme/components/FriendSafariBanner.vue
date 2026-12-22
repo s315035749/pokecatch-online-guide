@@ -152,6 +152,7 @@ function updateClock() {
   const date = parisCalendar.format(now);
   if (date !== parisToday.value) {
     parisToday.value = date;
+    selectDay(0);
     nextReset = nextParisMidnight(now, date);
   }
   const seconds = Math.max(0, Math.ceil((nextReset - now) / 1000));
@@ -189,7 +190,7 @@ onUnmounted(() => {
       </div>
       <div v-if="countdown" class="safari-calendar-actions">
         <div class="safari-reset" role="timer">
-          {{ t('距属性轮换', 'Next rotation in') }}
+          {{ t('距属性轮换', 'Rotates in') }}
           <strong>{{ countdown }}</strong>
         </div>
         <button
@@ -199,7 +200,7 @@ onUnmounted(() => {
           :aria-expanded="calendarExpanded"
           @click="calendarExpanded = !calendarExpanded"
         >
-          {{ calendarExpanded ? t('收起 18 天日历', 'Collapse 18-day calendar') : t('展开完整 18 天日历', 'Show full 18-day calendar') }}
+          {{ calendarExpanded ? t('收起日历', 'Hide calendar') : t('展开 18 天日历', '18-day calendar') }}
           <span class="safari-chevron" aria-hidden="true" />
         </button>
       </div>
@@ -208,7 +209,7 @@ onUnmounted(() => {
     <div v-if="selectedDay" class="safari-status">
       <span class="safari-date-label">
         <template v-if="selectedDay.offset === 0">
-          {{ t('今天', 'Today') }}
+          {{ t('今天（巴黎）', 'Today (Paris)') }}
         </template>
         <template v-else>
           {{ selectedDay.shortDate }} · {{ selectedDay.weekday }}
@@ -265,6 +266,7 @@ onUnmounted(() => {
             type="button"
             class="safari-filter-btn"
             :class="{ 'is-active': condFilter === 'all' }"
+            :aria-pressed="condFilter === 'all'"
             @click="condFilter = 'all'"
           >
             {{ tf('全部 ({n})', 'All ({n})', { n: filterCounts.all }) }}
@@ -274,6 +276,7 @@ onUnmounted(() => {
             type="button"
             class="safari-filter-btn"
             :class="{ 'is-active': condFilter === 'always' }"
+            :aria-pressed="condFilter === 'always'"
             @click="condFilter = 'always'"
           >
             {{ tf('全天常驻 ({n})', 'Always ({n})', { n: filterCounts.always }) }}
@@ -283,6 +286,7 @@ onUnmounted(() => {
             type="button"
             class="safari-filter-btn"
             :class="{ 'is-active': condFilter === 'time' }"
+            :aria-pressed="condFilter === 'time'"
             @click="condFilter = 'time'"
           >
             {{ tf('昼夜限定 ({n})', 'Day / Night ({n})', { n: filterCounts.time }) }}
@@ -292,6 +296,7 @@ onUnmounted(() => {
             type="button"
             class="safari-filter-btn"
             :class="{ 'is-active': condFilter === 'weather' }"
+            :aria-pressed="condFilter === 'weather'"
             @click="condFilter = 'weather'"
           >
             {{ tf('天气限定 ({n})', 'Weather ({n})', { n: filterCounts.weather }) }}
@@ -305,7 +310,7 @@ onUnmounted(() => {
           :aria-expanded="poolExpanded"
           @click="poolExpanded = !poolExpanded"
         >
-          {{ poolExpanded ? t('收起宝可梦列表', 'Hide Pokémon list') : t('展开宝可梦列表', 'Show Pokémon list') }}
+          {{ poolExpanded ? t('收起宝可梦列表', 'Hide Pokémon list') : t('查看宝可梦与出没条件', 'View Pokémon and conditions') }}
           <span class="safari-chevron" aria-hidden="true" />
         </button>
       </div>
@@ -649,9 +654,7 @@ onUnmounted(() => {
   font-weight: 700;
   color: var(--vp-c-text-1);
   line-height: 1.25;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .safari-mon-name small {
@@ -735,10 +738,15 @@ onUnmounted(() => {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+@media (max-width: 560px) {
+  .safari-title-wrap { grid-column: 1 / -1; }
+  .safari-calendar-actions { grid-area: 2 / 2; }
+  .safari-status { gap: 3px 6px; }
+}
 @media (max-width: 374px) {
   .safari-calendar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .safari-banner { grid-template-columns: minmax(0, 1fr); }
-  .safari-calendar-actions { grid-area: auto; align-items: flex-start; }
+  .safari-calendar-actions { grid-area: auto; max-width: none; flex-flow: row wrap; justify-content: space-between; gap: 0 6px; }
   .safari-status { grid-area: auto; }
 }
 </style>

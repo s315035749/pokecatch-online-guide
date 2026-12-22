@@ -1,12 +1,14 @@
 import {computed,onBeforeUnmount,onMounted,shallowRef,ref} from 'vue';
 import {boxKey,readBox,boxMembers} from './box.mjs';
 import {useLocale} from './i18n';
+import {boxRevision} from './boxTeam/session';
 
 export function useBox(){
   const {t}=useLocale();
-  const box=shallowRef(null),error=ref('');
+  const box=shallowRef(null),error=ref(''),revision=ref(0);
   const members=computed(()=>box.value?boxMembers(box.value):[]);
   function refresh(){
+    revision.value=boxRevision();
     try{
       box.value=readBox();
       error.value='';
@@ -20,17 +22,25 @@ export function useBox(){
   }
   function save(next){
     try{
-      if(next)localStorage.setItem(boxKey,JSON.stringify(next));
+      if(next)localStorage.setItem(boxKey,JSON.stringify({...next,importId:Math.max(Date.now(),boxRevision()+1)}));
       else localStorage.removeItem(boxKey);
     }catch{
       error.value=t('写入失败，请检查本机存储权限和剩余空间。','Could not save. Check storage permissions and space.');
       return false;
     }
-    box.value=next;
-    error.value='';
+    // The storage event is only delivered to other documents. Notify local
+    // consumers even if a second import contains byte-for-byte identical data.
+    window.dispatchEvent(new Event(boxKey));
     return true;
   }
-  onMounted(()=>{refresh();window.addEventListener('storage',changed);});
-  onBeforeUnmount(()=>window.removeEventListener('storage',changed));
-  return {box,members,error,save};
+  onMounted(()=>{
+    refresh();
+    window.addEventListener('storage',changed);
+    window.addEventListener(boxKey,refresh);
+  });
+  onBeforeUnmount(()=>{
+    window.removeEventListener('storage',changed);
+    window.removeEventListener(boxKey,refresh);
+  });
+  return {box,members,error,revision,save};
 }

@@ -75,14 +75,19 @@ export function towerFloor(floor,date=referenceDay){
   return {theme,names:boss?null:namePool(ids,schedule()),team:ids.map((id,i)=>({id,level,rank:Math.floor(ranks/ids.length)+Number(i<ranks%ids.length),
     statMult:1+cfg.over*Math.max(0,points-ranks)}))};
 }
-export function candyFloor(floor,date,type){
+function candyEncounter(floor,date,type){
   const cfg=data.candy,pool=cfg.pools[type];
-  if(floor%cfg.reward===0)return [];
+  if(floor%cfg.reward===0)return {team:[]};
   const rand=calendarRandom('candy|'+date+'|'+floor);
   const rank=Math.max(0,Math.min(5,1+Math.floor((floor-cfg.rankFrom)/cfg.every)));
   const level=Math.min(100,curve(cfg.curve,floor));
   const statMult=1+cfg.over*Math.max(0,floor-cfg.rankFrom-4*cfg.every);
-  return Array.from({length:cfg.size},()=>({id:pool[Math.floor(rand()*pool.length)],level,rank,statMult}));
+  const team=Array.from({length:cfg.size},()=>({id:pool[Math.floor(rand()*pool.length)],level,rank,statMult}));
+  // Class selection uses the calendar stream. Drawing the actual name uses battle RNG.
+  return {team,names:namePool(team.map(m=>m.id),rand())};
+}
+export function candyFloor(floor,date,type){
+  return candyEncounter(floor,date,type).team;
 }
 // The underground has an actual last floor. The other two use a simulator cutoff.
 export const floorLimit=mode=>mode==='underground'?data.underground.cap:data.scheduledLimit;
@@ -118,7 +123,9 @@ export function* floorPlan(q,row,variant){
       out[0].names=row.names;
     }
     else if(q.mode==='candy'){
-      add(candyFloor(floor,date,q.target));
+      const row=candyEncounter(floor,date,q.target);
+      add(row.team);
+      out[0].names=row.names;
       heal=floor%data.candy.camp===0;
     }else{
       const c=data.underground, r=c.ranks;

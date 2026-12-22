@@ -422,7 +422,6 @@ const isV5 = data.schemaVersion >= 5;
 const isV6 = data.schemaVersion >= 6;
 const isV7 = data.schemaVersion >= 7;
 const normalizeVer = (ver?: string | null) => (ver ? (String(ver).startsWith('v') ? String(ver) : `v${ver}`) : '');
-const routeVersionLabel = data.schemaVersion != null ? `v${data.schemaVersion}` : 'v1';
 const routeGameVersion = normalizeVer(data.gameVersion);
 const siteGameVersion = normalizeVer((metaData as any).gameVersion);
 const routeGeneratedDate = typeof data.generatedAt === 'string' ? data.generatedAt.slice(0, 10) : '';
@@ -452,6 +451,7 @@ const prerequisites = data.prerequisites as Prerequisites | undefined;
 const PREREQ_STORAGE_KEY = 'pco-growth-prereq-lv100-v1';
 const markedPrereqIds = ref<Set<number>>(new Set());
 const hideMarkedPrereq = ref(false);
+const marksSaved = ref(true);
 
 function prereqModesOf(member: PrerequisiteMon, groupKey: string): string[] {
   if (member.modes?.length) return member.modes;
@@ -478,8 +478,9 @@ function saveMarkedPrereqs(next: Set<number>) {
   try {
     if (typeof window === 'undefined') return;
     window.localStorage.setItem(PREREQ_STORAGE_KEY, JSON.stringify([...next]));
+    marksSaved.value = true;
   } catch {
-    // ignore storage errors in private mode
+    marksSaved.value = false;
   }
 }
 
@@ -775,8 +776,8 @@ function retryBand(winRate: number): 'high' | 'mid' | 'low' {
 
 function retryBandLabel(band: 'high' | 'mid' | 'low') {
   if (band === 'high') return isEn.value ? 'Higher odds' : '较高胜率';
-  if (band === 'mid') return isEn.value ? 'Light retries' : '轻度凹脸';
-  return isEn.value ? 'Low odds' : '低胜率凹脸';
+  if (band === 'mid') return isEn.value ? 'Expect retries' : '需多次尝试';
+  return isEn.value ? 'Very low odds' : '胜率很低，预留重试时间';
 }
 
 function windowLabel(w?: { when: string | null; moon: string | null }) {
@@ -987,10 +988,25 @@ const chapterOpener = computed(() => {
   return '';
 });
 
-function showChapterSteps() {
-  const section = document.getElementById('chapter-flow-section');
+function focusSection(id: string) {
+  const section = document.getElementById(id);
   section?.focus({ preventScroll: true });
   section?.scrollIntoView({ block: 'start' });
+}
+
+const chapterFirstFight = computed(() => {
+  const first = activeV7Stage.value?.steps[0];
+  return first?.type === 'battle_wave' ? stepClearsList(first)[0] : undefined;
+});
+
+async function showChapterSteps() {
+  const chapter = activeV7Stage.value!;
+  const first = chapter.steps[0];
+  if (chapterFirstFight.value && !isStepExpanded(chapter.id, first.stepNo)) {
+    toggleStepExpanded(chapter.id, first.stepNo);
+    await nextTick();
+  }
+  focusSection('chapter-flow-section');
 }
 
 const stageChoices = computed(() => {
@@ -1058,9 +1074,7 @@ const resourceHeading = computed(() => {
     }
     const st = activeV7Stage.value;
     if (st) {
-      return chapterSnapMode.value === 'before'
-        ? (isEn.value ? `Chapter ${st.number} — Before Chapter` : `章节 ${st.number}——章节前状态`)
-        : (isEn.value ? `Chapter ${st.number} — After Chapter` : `章节 ${st.number}——完成后状态`);
+      return isEn.value ? `Chapter ${st.number} · Yields and teams` : `第 ${st.number} 章 · 收益与阵容`;
     }
   }
   let label = activeStageLabel.value;
@@ -1110,10 +1124,15 @@ const activeProgressNode = computed<TrackNode | null>(() => {
   return viewedStage.value?.endNode ?? null;
 });
 
-const ugMilestoneStatus = computed(() => ugMilestones.map(milestone => ({
-  floor: milestone.floor,
-  reached: milestone.achieved && milestone.atCol != null && milestone.atCol <= (activeProgressNode.value?.col ?? 0)
-})));
+const ugMilestoneStatus = computed(() => {
+  const col = activeProgressNode.value?.col ?? 0;
+  const milestones = ugMilestones.map(m => ({
+    floor: m.floor,
+    reached: m.achieved && m.atCol != null && m.atCol <= col
+  }));
+  // Show the last floor reached and the next objective.
+  return milestones.filter((m, i) => m.reached ? !milestones[i + 1]?.reached : !i || milestones[i - 1].reached);
+});
 
 const weekendCount = data.baseline.blocDetails.filter((boss: any) => boss.weekendR5Pct >= 80).length;
 const formatXp = (xp: number) => (isEn.value ? `${(xp / 1e6).toFixed(2)}M` : `${(xp / 1e4).toFixed(0)}万`);
@@ -1540,13 +1559,14 @@ const chapterDeltaBadges = computed(() => {
   const st = activeV7Stage.value;
   if (!st) return [];
   const list: { key: string; label: string; tone?: string }[] = [];
-  const ugDiff = st.afterKpi.ugDailyShards - st.beforeKpi.ugDailyShards;
-  list.push({
-    key: 'ug',
-    label: isEn.value
-      ? `UG ${st.beforeKpi.ugDailyShards.toLocaleString()}→${st.afterKpi.ugDailyShards.toLocaleString()} eq./d${ugDiff > 0 ? ` (+${ugDiff.toLocaleString()})` : ''}`
-      : `地下 ${st.beforeKpi.ugDailyShards.toLocaleString()}→${st.afterKpi.ugDailyShards.toLocaleString()} 等效/日${ugDiff > 0 ? ` (+${ugDiff.toLocaleString()})` : ''}`
-  });
+  const before = st.beforeKpi.ugDailyRealShards;
+  const after = st.afterKpi.ugDailyRealShards;
+  if (before != null && after != null) {
+    list.push({
+      key: 'ug',
+      label: isEn.value ? `Real shards/day ${before} → ${after}` : `地下真碎片 ${before} → ${after} 枚/日`
+    });
+  }
   const r5Before = st.beforeKpi.blocSteadyR5Count;
   const r5After = st.afterKpi.blocSteadyR5Count;
   if (r5After > r5Before) {
@@ -1771,9 +1791,7 @@ async function jumpToV7Chapter(stageNo: number) {
   const st = v7Stages.find(s => s.number === stageNo);
   if (!st) return;
   await selectStage(st.id);
-  nextTick(() => {
-    document.getElementById('chapter-flow-section')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  });
+  focusSection('chapter-flow-section');
 }
 
 async function jumpToPrepNode(afterUid: string | null) {
@@ -1815,10 +1833,10 @@ async function jumpToPrepNode(afterUid: string | null) {
 
 function bpConversion(kpi: NodeKpi) {
   const parts: string[] = [];
-  if (kpi.bpWeeklyCubes != null) {
+  if (kpi.bpWeeklyCubes) {
     parts.push(isEn.value ? `${kpi.bpWeeklyCubes} mono blocks` : `${kpi.bpWeeklyCubes} 颗单色方块`);
   }
-  if (kpi.bpWeeklyCandy != null) {
+  if (kpi.bpWeeklyCandy) {
     parts.push(isEn.value ? `${kpi.bpWeeklyCandy} Mystery Candy` : `${kpi.bpWeeklyCandy} 颗神秘糖果`);
   }
   return parts.length ? (isEn.value ? `BP/week → ${parts.join(' · ')}` : `周 BP → ${parts.join(' · ')}`) : '';
@@ -2212,7 +2230,7 @@ function selectStep(node: TrackNode) {
 }
 
 function scrollToYields() {
-  document.getElementById('resource-squads')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  focusSection('resource-squads');
 }
 
 async function focusStageClear(form: number) {
@@ -2292,7 +2310,7 @@ onMounted(() => {
       }
     }
   } catch {
-    // ignore invalid storage payload
+    marksSaved.value = false;
   }
   updateScrollHints();
   document.addEventListener('pointerdown', closePickersOnOutside);
@@ -2310,18 +2328,17 @@ onUnmounted(() => {
 <template>
   <div class="gr-wrap">
     <div class="gr-version-note" :class="{ 'is-mismatch': routeVersionMismatch }">
-      <strong>{{ isEn ? `Route ${routeVersionLabel}` : `路线 ${routeVersionLabel}` }}</strong>
+      <strong>{{ isEn ? `Game ${routeGameVersion}` : `适用游戏 ${routeGameVersion}` }}</strong>
       <span v-if="routeVersionMismatch">
         {{ isEn
-          ? `For game ${routeGameVersion} only. The site covers ${siteGameVersion}. Changes since v0.6.0, including Mega Evolution, are not included.`
-          : `仅适用于游戏 ${routeGameVersion}。本站版本为 ${siteGameVersion}，路线尚未适配 v0.6.0 起的超级进化等改动，仅供参考。` }}
+          ? `The site covers ${siteGameVersion}. This route predates Mega Evolution and other changes in v0.6.0. Check current teams before spending.`
+          : `本站游戏版本 ${siteGameVersion}。本路线未适配 v0.6.0 起的超级进化等改动，投入前请核对当前配队。` }}
       </span>
-      <span v-else-if="routeGameVersion">{{ isEn ? `Game ${routeGameVersion}` : `游戏 ${routeGameVersion}` }}</span>
-      <span v-if="routeGeneratedDate" class="pc-meta">{{ isEn ? `Generated ${routeGeneratedDate}` : `生成于 ${routeGeneratedDate}` }}</span>
     </div>
 
+    <div class="gr-prep">
     <details class="gr-opening-notes">
-      <summary>{{ isEn ? 'Starting conditions, resources and guides' : '开局条件、结余与相关指南' }}</summary>
+      <summary>{{ isEn ? 'Starting inventory and rules' : '开局库存与规则' }}</summary>
       <div class="gr-eligibility">
       <div v-if="isV7 && opening">
         <strong>{{ isEn ? 'Requirements' : '适用条件' }}</strong> ·
@@ -2359,7 +2376,10 @@ onUnmounted(() => {
           <span aria-hidden="true">{{ openingClearExpanded ? '▴' : '▾' }}</span>
         </button>
       </div>
+      <span v-if="routeGeneratedDate" class="pc-meta">{{ isEn ? 'Route data from' : '路线生成于' }} {{ routeGeneratedDate }}</span>
       <nav class="gr-related-links" :aria-label="isEn ? 'Related guides' : '相关指南'">
+        <a :href="withBase(localePath('/guide/core-growth'))">{{ isEn ? 'Core Training' : '核心养成' }}</a>
+        <span aria-hidden="true">·</span>
         <a :href="withBase(localePath('/guide/shiny-priority'))">{{ isEn ? 'Shiny Picks' : '异色推荐' }}</a>
         <span aria-hidden="true">·</span>
         <a :href="withBase(localePath('/guide/legendary-challenges'))">{{ isEn ? 'Elite Challenges' : '精英挑战' }}</a>
@@ -2434,7 +2454,7 @@ onUnmounted(() => {
 
     <details v-if="prerequisites" class="gr-card gr-prerequisites">
       <summary>
-        <strong>{{ isEn ? 'Lv. 100 checklist' : '开局前置 · 满级清单' }}</strong>
+        <strong>{{ isEn ? 'Lv. 100 starters' : '开局满级清单' }}</strong>
         <span class="gr-prereq-progress">
           {{ isEn ? `${markedTotalCount}/${prereqTotalCount} marked` : `已标记 ${markedTotalCount}/${prereqTotalCount}` }}
         </span>
@@ -2446,6 +2466,11 @@ onUnmounted(() => {
           ? `Train ${prerequisites.regularCount} regular Pokémon to Lv. 100 (${markedRegularCount} marked). Catch ${prerequisites.legendCount + prerequisites.benchLegendCount} at Lv. 100: ${prerequisites.legendCount} starters and ${prerequisites.benchLegendCount} Battle Tower reserves.`
           : `先把 ${prerequisites.regularCount} 只常规宝可梦练到 Lv.100（已标记 ${markedRegularCount} 只）。另需捕获 ${prerequisites.legendCount + prerequisites.benchLegendCount} 只满级传说与形态，其中 ${prerequisites.legendCount} 只上阵，${prerequisites.benchLegendCount} 只作对战塔替补。` }}
       </p>
+      <p class="gr-checklist-intro" :class="{ 'gr-storage-warning': !marksSaved }" role="status">
+        {{ marksSaved
+          ? (isEn ? 'Mark your own progress here. Marks stay in this browser and do not change the route.' : '按实际进度手动勾选。标记保存在本机，不改变路线。')
+          : (isEn ? 'Local marks are unavailable. Keep a separate record before leaving.' : '无法读写本机标记，请在离开前另行记录。') }}
+      </p>
       <div class="gr-prereq-toolbar">
         <div class="gr-prereq-actions">
           <button
@@ -2455,7 +2480,7 @@ onUnmounted(() => {
             :aria-pressed="hideMarkedPrereq"
             @click="hideMarkedPrereq = !hideMarkedPrereq"
           >
-            {{ isEn ? 'Hide Marked' : '仅看未练' }}
+            {{ isEn ? 'Hide marked' : '仅看未标记' }}
           </button>
           <button
             v-if="markedTotalCount > 0"
@@ -2519,6 +2544,8 @@ onUnmounted(() => {
       </section>
     </details>
 
+    </div>
+
     <section class="gr-card gr-stage-picker" :class="{ 'is-v7-picker': useChapterFlow }">
       <div class="gr-stage-picker-row">
         <h2 id="growth-milestones" class="gr-title gr-stage-heading">
@@ -2546,7 +2573,6 @@ onUnmounted(() => {
               <span v-if="activeStageChoice.towerFloors.length" class="gr-tower-badge">
                 {{ towerLabel(activeStageChoice.towerFloors) }}
               </span>
-              <span v-if="activeStageChoice.status" class="gr-stage-status">{{ activeStageChoice.status }}</span>
             </span>
             <svg class="gr-stage-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
@@ -2603,25 +2629,32 @@ onUnmounted(() => {
       </nav>
       <div v-if="activeV7Stage" class="gr-itinerary">
         <button type="button" class="gr-neighbor" @click="selectStage(prevV7Stage?.id ?? 'opening')">
-          <strong>{{ prevV7Stage ? (isEn ? `Previous · ${prevV7Stage.number}` : `上一步 · 第 ${prevV7Stage.number} 章`) : (isEn ? 'Prerequisites' : '开局前置') }}</strong>
+          <strong>{{ prevV7Stage ? (isEn ? `Previous · ${prevV7Stage.number}` : `上一章 · 第 ${prevV7Stage.number} 章`) : (isEn ? 'Opening teams' : '查看开局阵容') }}</strong>
           <span v-if="prevV7Stage">{{ stageTitle(prevV7Stage) }}</span>
           <span v-if="prevV7Stage && activeV7Stage.beforeKpi.eliteZoneCleared != null && activeV7Stage.beforeKpi.eliteLeagueCleared != null" class="gr-entry-state">
             {{ isEn
               ? `At entry: ${activeV7Stage.beforeKpi.eliteZoneCleared} zone and ${activeV7Stage.beforeKpi.eliteLeagueCleared} league clears`
               : `本章起点：区域首通 ${activeV7Stage.beforeKpi.eliteZoneCleared} 场，联盟首通 ${activeV7Stage.beforeKpi.eliteLeagueCleared} 场` }}
           </span>
-          <span v-if="!prevV7Stage && opening">{{ isEn ? `${opening.boxCount} at Lv. 100 · Bare R0` : `${opening.boxCount} 只满级 · 裸 R0` }}</span>
+          <span v-if="!prevV7Stage && opening">{{ isEn ? `${opening.boxCount} regular Lv. 100, R0 · No flavors` : `${opening.boxCount} 只满级 · 普通色 R0 · 无口味` }}</span>
           <span v-else-if="!prevV7Stage">{{ stageChoices[0].label }}</span>
         </button>
         <div class="gr-current-action" aria-live="polite">
           <strong>{{ isEn ? `Chapter ${activeV7Stage.number} · First step` : `当前第 ${activeV7Stage.number} 章 · 第一步` }}</strong>
           <span>{{ chapterOpener || stageTitle(activeV7Stage) }}</span>
-          <button type="button" @click="showChapterSteps">
-            {{ isEn ? `View all ${activeV7Stage.steps.length} steps` : `查看本章 ${activeV7Stage.steps.length} 步` }}
-          </button>
+          <span v-if="chapterFirstFight" class="gr-entry-state" :class="{ 'gr-low-odds': chapterFirstFight.winRate < 5 }">
+            {{ isEn ? 'Win rate' : '胜率' }} {{ chapterFirstFight.winRate }}% ({{ chapterFirstFight.wins }}/{{ chapterFirstFight.trials }})
+            <template v-if="chapterFirstFight.winRate < 5"> · {{ isEn ? 'Allow for retries' : '预留重试时间' }}</template>
+          </span>
+          <div class="gr-actions">
+            <button type="button" @click="showChapterSteps">
+              {{ chapterFirstFight ? (isEn ? 'See first team' : '查看首战阵容') : (isEn ? 'View chapter steps' : '查看本章步骤') }}
+            </button>
+            <button type="button" class="gr-compare" @click="scrollToYields">{{ isEn ? 'Compare yields' : '对比收益' }}</button>
+          </div>
         </div>
         <button type="button" class="gr-neighbor" @click="selectStage(nextV7Stage?.id ?? 'all')">
-          <strong>{{ nextV7Stage ? (isEn ? `Next · ${nextV7Stage.number}` : `下一步 · 第 ${nextV7Stage.number} 章`) : (isEn ? 'End of route' : '路线终点') }}</strong>
+          <strong>{{ nextV7Stage ? (isEn ? `Next · ${nextV7Stage.number}` : `下一章 · 第 ${nextV7Stage.number} 章`) : (isEn ? 'End of route' : '路线终点') }}</strong>
           <span>{{ nextV7Stage ? stageTitle(nextV7Stage) : (isEn ? 'View the full route' : '查看全程总览') }}</span>
         </button>
       </div>
@@ -2635,322 +2668,6 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <section id="resource-squads" class="gr-card gr-base-card">
-      <div class="gr-section-head">
-        <h2 class="gr-title">{{ resourceHeading }}</h2>
-        <div
-          v-if="useChapterFlow && activeV7Stage"
-          class="pc-seg gr-snap-toggle"
-          role="group"
-          :aria-label="isEn ? 'Chapter state snapshot' : '章节前后状态切换'"
-        >
-          <button
-            type="button"
-            class="pc-seg-btn"
-            :class="{ active: chapterSnapMode === 'before' }"
-            :aria-pressed="chapterSnapMode === 'before'"
-            @click="chapterSnapMode = 'before'"
-          >{{ isEn ? 'Before Chapter' : '章节前状态' }}</button>
-          <button
-            type="button"
-            class="pc-seg-btn"
-            :class="{ active: chapterSnapMode === 'after' }"
-            :aria-pressed="chapterSnapMode === 'after'"
-            @click="chapterSnapMode = 'after'"
-          >{{ isEn ? 'After Chapter' : '完成后状态' }}</button>
-        </div>
-      </div>
-
-      <div class="gr-kpi-grid" :class="{ 'has-tower': progressSnapshot.kpi.towerAvgFloor != null && !isV7, 'has-elite': isV7 }">
-        <div class="gr-kpi">
-          <div class="gr-kpi-lbl">{{ isEn ? 'Daily Shard-Equiv' : '地下日等效碎片' }}</div>
-          <div class="gr-kpi-val">
-            {{ progressSnapshot.kpi.ugDailyShards.toLocaleString() }}
-            <span v-if="progressSnapshot.kpi.ugDailyShards > progressSnapshot.baseKpi.ugDailyShards" class="gr-kpi-delta">
-              +{{ (progressSnapshot.kpi.ugDailyShards - progressSnapshot.baseKpi.ugDailyShards).toLocaleString() }}<template v-if="ugDeltaPct"> (+{{ ugDeltaPct }}%)</template>
-            </span>
-          </div>
-          <div v-if="progressSnapshot.realShards != null" class="gr-kpi-sub">
-            {{ progressSnapshot.kpi.ugDailyRealShards == null ? '≈' : '' }}{{ progressSnapshot.realShards.toLocaleString(isEn ? 'en-US' : 'zh-CN', { maximumFractionDigits: 1 }) }}
-            {{ isEn ? 'actual shards/day' : '真实碎片/日' }}
-            <template v-if="isV7 && progressSnapshot.kpi.ugSlots != null">
-              · {{ isEn
-                ? `${progressSnapshot.kpi.ugSlots} slots (${progressSnapshot.kpi.ugDailyTripCap} trips/d)`
-                : `${progressSnapshot.kpi.ugSlots} 槽 · ${progressSnapshot.kpi.ugDailyTripCap} 趟/日` }}
-            </template>
-          </div>
-          <div v-if="isV7 && progressSnapshot.kpi.ugSlots === 3 && data.baseline.ugFullCapacityDailyShards" class="gr-kpi-sub">
-            {{ isEn
-              ? `12-team capacity: ${data.baseline.ugFullCapacityDailyShards.toLocaleString()} eq./d`
-              : `12 队满槽参考：${data.baseline.ugFullCapacityDailyShards.toLocaleString()} 等效/日` }}
-          </div>
-          <div v-if="ugMilestoneStatus.length" class="gr-kpi-badges">
-            <span
-              v-for="milestone in ugMilestoneStatus"
-              :key="milestone.floor"
-              class="gr-tower-badge"
-              :class="{ 'gr-ug-pending': !milestone.reached }"
-            >{{ milestone.floor }}F · {{ milestone.reached ? (isEn ? 'Reached' : '已达成') : (isEn ? 'Pending' : '未达成') }}</span>
-          </div>
-        </div>
-        <div class="gr-kpi">
-          <div class="gr-kpi-lbl">{{ isEn ? 'Bloc Weekday Steady Stage 5' : '方块工作日稳拿第 5 段' }}</div>
-          <div class="gr-kpi-val">
-            {{ progressSnapshot.kpi.blocSteadyR5Count }} / {{ data.baseline.blocTotalCount }}
-            <span v-if="progressSnapshot.kpi.blocSteadyR5Count > progressSnapshot.baseKpi.blocSteadyR5Count" class="gr-kpi-delta">
-              +{{ progressSnapshot.kpi.blocSteadyR5Count - progressSnapshot.baseKpi.blocSteadyR5Count }}
-            </span>
-          </div>
-        </div>
-        <div class="gr-kpi">
-          <div class="gr-kpi-lbl">{{ isEn ? 'Daily Blocks (Mono / Rainbow)' : '方块日均掉落（单色 / 彩虹）' }}</div>
-          <div class="gr-kpi-val">
-            {{ progressSnapshot.kpi.blocDailyCubes }} / {{ progressSnapshot.kpi.blocDailyRainbow }}
-            <span
-              v-if="progressSnapshot.kpi.blocDailyCubes > progressSnapshot.baseKpi.blocDailyCubes || progressSnapshot.kpi.blocDailyRainbow > progressSnapshot.baseKpi.blocDailyRainbow"
-              class="gr-kpi-delta"
-            >
-              +{{ (progressSnapshot.kpi.blocDailyCubes - progressSnapshot.baseKpi.blocDailyCubes).toFixed(1) }}
-              / +{{ (progressSnapshot.kpi.blocDailyRainbow - progressSnapshot.baseKpi.blocDailyRainbow).toFixed(2) }}
-            </span>
-          </div>
-          <div v-if="activeBpConversion" class="gr-kpi-sub">{{ activeBpConversion }}</div>
-        </div>
-        <div class="gr-kpi">
-          <div class="gr-kpi-lbl">{{ isEn ? 'Candy Factory Avg Daily XP' : '糖果工厂日均经验' }}</div>
-          <div class="gr-kpi-val">
-            {{ formatXp(progressSnapshot.kpi.candyDailyXp) }}
-            <span v-if="progressSnapshot.kpi.candyDailyXp > progressSnapshot.baseKpi.candyDailyXp" class="gr-kpi-delta">
-              +{{ formatXp(progressSnapshot.kpi.candyDailyXp - progressSnapshot.baseKpi.candyDailyXp) }}
-            </span>
-          </div>
-        </div>
-        <div v-if="progressSnapshot.kpi.towerAvgFloor != null" class="gr-kpi">
-          <div class="gr-kpi-lbl">{{ isEn ? 'Battle Tower Avg Floor' : '对战塔预期层数' }}</div>
-          <div class="gr-kpi-val">
-            {{ progressSnapshot.kpi.towerAvgFloor.toFixed(1) }}{{ isEn ? 'F' : ' 层' }}
-            <span v-if="towerDelta >= 0.05" class="gr-kpi-delta">+{{ towerDelta.toFixed(1) }}</span>
-          </div>
-          <div class="gr-kpi-badges">
-            <span v-if="progressSnapshot.kpi.towerWeeklyBp != null" class="gr-tower-badge">
-              {{ progressSnapshot.kpi.towerWeeklyBp.toLocaleString(isEn ? 'en-US' : 'zh-CN') }} {{ isEn ? 'BP/wk' : 'BP/周' }}
-            </span>
-            <span v-if="progressSnapshot.kpi.towerEggs != null" class="gr-tower-badge">
-              {{ towerEggLabel(progressSnapshot.kpi.towerEggs) }}
-            </span>
-          </div>
-        </div>
-        <div v-if="isV7 && eliteClears.length" class="gr-kpi gr-kpi-elite">
-          <div class="gr-kpi-lbl">{{ isEn ? 'Elite First-Clear Harvest' : '精英首通收割' }}</div>
-          <div class="gr-kpi-val">
-            +{{ progressSnapshot.kpi.eliteGemsEarned ?? 0 }}
-            <span class="gr-kpi-unit">{{ isEn ? 'Free T3 Gems' : '免费传说宝石' }}</span>
-          </div>
-          <div class="gr-kpi-sub">
-            {{ isEn
-              ? `Zones ${progressSnapshot.kpi.eliteZoneCleared ?? 0}/${progressSnapshot.kpi.eliteZoneTotal ?? 212} (${progressSnapshot.kpi.eliteZoneGemClears ?? 0} gem) · Leagues ${progressSnapshot.kpi.eliteLeagueCleared ?? 0}/${progressSnapshot.kpi.eliteLeagueTotal ?? 25}`
-              : `神兽 ${progressSnapshot.kpi.eliteZoneCleared ?? 0}/${progressSnapshot.kpi.eliteZoneTotal ?? 212}（宝石 ${progressSnapshot.kpi.eliteZoneGemClears ?? 0}） · 联盟 ${progressSnapshot.kpi.eliteLeagueCleared ?? 0}/${progressSnapshot.kpi.eliteLeagueTotal ?? 25}` }}
-          </div>
-          <div class="gr-kpi-badges">
-            <button type="button" class="gr-kpi-jump" @click="openEliteDrawerFromKpi">
-              {{ isEn ? 'View Clears' : '查看首通明细' }}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div class="gr-preview-bar">
-        <h3 id="growth-team-preview" class="gr-preview-label">{{ isEn ? 'Team Preview' : '副本阵容预览' }}</h3>
-        <button
-          type="button"
-          class="gr-preview-toggle"
-          aria-controls="growth-preview-panels"
-          :aria-expanded="previewExpanded"
-          @click="togglePreview"
-        >
-          {{ previewExpanded ? (isEn ? 'Collapse ▴' : '收起 ▴') : (isEn ? 'Expand ▾' : '展开 ▾') }}
-        </button>
-        <div class="pc-seg gr-resource-tabs" role="tablist" aria-labelledby="growth-team-preview">
-          <button
-            v-for="(tab, index) in resourceTabs"
-            :id="`resource-tab-${tab.key}`"
-            :key="tab.key"
-            type="button"
-            role="tab"
-            class="pc-seg-btn"
-            :class="{ active: baselineTab === tab.key }"
-            :aria-selected="baselineTab === tab.key"
-            aria-controls="growth-resource-panel"
-            :tabindex="baselineTab === tab.key ? 0 : -1"
-            @click="showResourceTab(tab.key)"
-            @keydown="onResourceTabKeydown($event, index)"
-          >
-            <span class="gr-resource-tab-name">{{ isEn ? tab.en : tab.zh }}</span>
-            <span class="gr-resource-tab-meta">
-              ({{ isEn ? tab.countEn : tab.countZh }})
-              <span
-                v-if="progressSnapshot.updates[tab.key]"
-                class="gr-tab-update"
-                :title="isEn ? `${progressSnapshot.updates[tab.key]} updated` : `${progressSnapshot.updates[tab.key]} 项更新`"
-              >+{{ progressSnapshot.updates[tab.key] }}</span>
-            </span>
-          </button>
-        </div>
-      </div>
-
-      <div v-show="previewExpanded" id="growth-preview-panels">
-        <div
-          id="growth-resource-panel"
-          class="gr-detail-panel"
-          role="tabpanel"
-          :aria-labelledby="`resource-tab-${baselineTab}`"
-        >
-          <template v-if="previewExpanded">
-            <div ref="resourceControls" class="gr-stage-controls">
-              <button
-                ref="resourceTrigger"
-                type="button"
-                role="combobox"
-                class="gr-stage-trigger"
-                :aria-labelledby="`resource-tab-${baselineTab} growth-current-resource`"
-                aria-controls="growth-resource-menu"
-                :aria-expanded="resourceMenuOpen"
-                :aria-activedescendant="resourceMenuOpen ? `growth-resource-option-${highlightedResourceIndex}` : undefined"
-                @click="resourcePicker.toggle"
-                @keydown="resourcePicker.onKeydown"
-                @blur="resourcePicker.close"
-              >
-                <span id="growth-current-resource" class="gr-stage-trigger-text gr-resource-choice">
-                  <img v-if="activeResource.bossId" :src="spriteUrl(activeResource.bossId)" alt="" />
-                  <strong v-if="baselineTab !== 'candy'">{{ activeResource.label }}</strong>
-                  <span
-                    v-for="type in activeResource.types"
-                    :key="type"
-                    class="pc-type-pill"
-                    :data-type="type"
-                    :style="{ backgroundColor: typeMap[type].color, color: getTypeTextColor(type) }"
-                  >{{ typeName(type) }}</span>
-                  <span class="gr-resource-summary">{{ activeResource.summary }}</span>
-                  <span v-if="activeResource.updated" class="gr-upd-pill">{{ isEn ? 'Updated' : '已换队' }}</span>
-                </span>
-                <svg class="gr-stage-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </button>
-              <ul
-                v-show="resourceMenuOpen"
-                id="growth-resource-menu"
-                ref="resourceMenu"
-                class="gr-stage-menu"
-                role="listbox"
-                :aria-labelledby="`resource-tab-${baselineTab}`"
-              >
-                <li
-                  v-for="(option, index) in resourceOptions"
-                  :id="`growth-resource-option-${index}`"
-                  :key="option.key"
-                  class="gr-stage-option"
-                  role="option"
-                  :aria-selected="activeResource.key === option.key"
-                  :class="{ 'is-highlighted': highlightedResourceIndex === index }"
-                  @mousedown.prevent
-                  @click="resourcePicker.choose(index)"
-                >
-                  <span class="gr-stage-check" aria-hidden="true">{{ activeResource.key === option.key ? '✓' : '' }}</span>
-                  <span class="gr-resource-choice">
-                    <img v-if="option.bossId" :src="spriteUrl(option.bossId)" alt="" loading="lazy" />
-                    <strong v-if="baselineTab !== 'candy'">{{ option.label }}</strong>
-                    <span
-                      v-for="type in option.types"
-                      :key="type"
-                      class="pc-type-pill"
-                      :data-type="type"
-                      :style="{ backgroundColor: typeMap[type].color, color: getTypeTextColor(type) }"
-                    >{{ typeName(type) }}</span>
-                    <span class="gr-resource-summary">{{ option.summary }}</span>
-                  </span>
-                  <span v-if="option.updated" class="gr-upd-pill">{{ isEn ? 'Updated' : '已换队' }}</span>
-                </li>
-              </ul>
-            </div>
-
-            <div :key="activeResource.key" class="gr-mini-card" :class="{ 'gr-card-updated': activeResource.updated }">
-              <div v-if="activeResource.bossId" class="gr-mini-top">
-                <button type="button" class="gr-boss-link" @click="openQuickDex(activeResource.bossId)">
-                  <img :src="spriteUrl(activeResource.bossId)" alt="" />
-                  <strong>{{ activeResource.label }}</strong>
-                </button>
-                <span class="gr-st-pill" :class="activeResource.bossStatus">{{ activeResource.summary }}</span>
-                <span class="gr-mini-meta">{{ activeResource.loot }}</span>
-              </div>
-              <div :class="{ 'gr-cavern-teams': baselineTab === 'ug' }">
-                <div
-                  v-for="(team, index) in activeResource.teams"
-                  :key="index"
-                  :class="{ 'gr-cavern-slot': baselineTab === 'ug', 'is-slot-updated': team.updated }"
-                >
-                  <div v-if="team.detail" class="gr-slot-meta">
-                    <span class="gr-slot-label">{{ isEn ? `Team ${index + 1}` : (index === 0 ? '一队' : '二队') }}</span>
-                    <span class="gr-slot-stat">{{ team.detail }}</span>
-                  </div>
-                  <div class="gr-team-grid" :class="`gr-team-grid-${baselineTab}`">
-                    <button
-                      v-for="member in team.team"
-                      :key="member.id"
-                      type="button"
-                      class="gr-mon-card"
-                      :class="{ 'gr-arrival': member.isNew }"
-                      @click="openQuickDex(member.id)"
-                    >
-                      <span class="gr-mon-sprite">
-                        <img :src="spriteUrl(member.id)" alt="" loading="lazy" />
-                      </span>
-                      <strong class="gr-mon-name">{{ monDisplayName(member.id, member.nameZh) }}</strong>
-                      <span class="gr-mon-tags">
-                        <span v-for="tag in member.training" :key="tag" class="gr-mon-tag">{{ tag }}</span>
-                        <span v-if="member.isNew" class="gr-new-tag">{{ isEn ? 'New' : '新' }}</span>
-                      </span>
-                    </button>
-                  </div>
-                  <div v-if="team.updated" class="gr-replaced-line">
-                    <span v-if="team.replaced.length">{{ isEn ? 'Replaced:' : '换下：' }} {{ team.replaced.map(id => monDisplayName(id)).join(isEn ? ', ' : '、') }}</span>
-                    <span v-if="team.unlockedBy" class="gr-unlock-tag">
-                      {{ isEn ? `After unlocking ${monDisplayName(team.unlockedBy)}` : `解锁 ${monDisplayName(team.unlockedBy)} 触发` }}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div v-if="baselineTab === 'ug' && stageBreakthroughs.length" class="gr-bt-strip">
-              <div class="gr-bt-head">
-                <strong>{{ isEn ? 'Single-Trip Depth Breakthroughs' : '地下单趟深度突破记录' }}</strong>
-                <span class="gr-kpi-sub">{{ isEn ? 'Borrow top 3 for 1 trip to unlock deeper start floors' : '单日借调最强 3 宠冲层，拉高后续起始层数' }}</span>
-              </div>
-              <div class="gr-bt-list">
-                <div v-for="bt in stageBreakthroughs" :key="bt.eventIndex" class="gr-bt-item">
-                  <span class="gr-bt-meta">
-                    <strong>W{{ bt.week }} D{{ bt.day }}</strong> · {{ cavernShortName(bt.theme) }} {{ bt.start }}→{{ bt.target }}F
-                  </span>
-                  <span class="gr-bt-squad">
-                    <button v-for="id in bt.ids" :key="id" type="button" class="gr-mini-mon" @click="openQuickDex(id)">
-                      <img :src="spriteUrl(id)" alt="" loading="lazy" />
-                      <span>{{ monDisplayName(id) }}</span>
-                    </button>
-                  </span>
-                  <span class="gr-bt-outcome" :class="bt.succeeded ? 'is-ok' : 'is-miss'">
-                    {{ isEn
-                      ? `Est. ${bt.probHitTarget}% · ${bt.reachedFloor != null ? `Reached ${bt.reachedFloor}F` : 'Pending'}`
-                      : `预估 ${bt.probHitTarget}% · ${bt.reachedFloor != null ? `实达 ${bt.reachedFloor}F` : '待结算'}` }}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </template>
-        </div>
-      </div>
-    </section>
-
     <section
       v-if="useChapterFlow && activeStageKey === 'opening'"
       id="chapter-flow-section"
@@ -2958,7 +2675,7 @@ onUnmounted(() => {
     >
       <div class="gr-section-head">
         <h2 class="gr-title">{{ isEn ? 'Baseline Opening State' : '开局基线状态' }}</h2>
-        <button type="button" class="gr-flow-primary-btn" @click="selectStage(v7Stages[0].id)">
+        <button type="button" class="gr-flow-primary-btn" @click="jumpToV7Chapter(v7Stages[0].number)">
           {{ isEn ? `Start Chapter 1: ${v7Stages[0].titleEn} →` : `进入章节 1：${v7Stages[0].titleZh} →` }}
         </button>
       </div>
@@ -2977,10 +2694,7 @@ onUnmounted(() => {
     >
       <div class="gr-section-head">
         <h2 class="gr-title">
-          {{ isEn ? 'Chapter steps' : '本章步骤' }}
-          <span class="gr-title-context">
-            · {{ isEn ? `Chapter ${activeV7Stage.number}: ${activeV7Stage.titleEn}` : `章节 ${activeV7Stage.number} · ${activeV7Stage.titleZh}` }}
-          </span>
+          {{ isEn ? `Chapter ${activeV7Stage.number} · Steps` : `第 ${activeV7Stage.number} 章 · 执行顺序` }}
         </h2>
         <span class="gr-flow-count">
           {{ isEn
@@ -3065,7 +2779,7 @@ onUnmounted(() => {
               >
                 <img v-if="entry.foeId" :src="spriteUrl(entry.foeId)" alt="" loading="lazy" />
                 <strong>{{ shortClearTitle(entry) }}</strong>
-                <span class="gr-odds-dot" :class="`is-${retryBand(entry.winRate)}`">{{ entry.winRate }}%</span>
+                <span class="gr-odds-dot" :class="`is-${retryBand(entry.winRate)}`">{{ entry.winRate }}% ({{ entry.wins }}/{{ entry.trials }})</span>
                 <span
                   v-if="entry.gemType"
                   class="gr-wave-chip-gem"
@@ -3084,6 +2798,7 @@ onUnmounted(() => {
                     type="button"
                     class="gr-prereq-action"
                     :class="{ 'is-active': getStepFilter(activeV7Stage.id, step.stepNo).mode === m }"
+                    :aria-pressed="getStepFilter(activeV7Stage.id, step.stepNo).mode === m"
                     @click="setStepFilter(activeV7Stage.id, step.stepNo, { mode: m })"
                   >
                     {{ m === 'all'
@@ -3100,15 +2815,19 @@ onUnmounted(() => {
                     type="button"
                     class="gr-prereq-action"
                     :class="{ 'is-active': getStepFilter(activeV7Stage.id, step.stepNo).odds === opt }"
+                    :aria-pressed="getStepFilter(activeV7Stage.id, step.stepNo).odds === opt"
                     @click="setStepFilter(activeV7Stage.id, step.stepNo, { odds: opt })"
                   >
                     {{ opt === 'all'
                       ? (isEn ? 'All Odds' : '全部胜率')
-                      : opt === 'high' ? '≥20%' : opt === 'mid' ? '5–20%' : '1–5%' }}
+                      : opt === 'high' ? '≥20%' : opt === 'mid' ? '5–<20%' : '<5%' }}
                   </button>
                 </div>
               </div>
 
+              <div v-if="!filteredWaveClears(activeV7Stage.id, step).length" class="gr-flow-count" role="status">
+                {{ isEn ? 'No teams match. Try all battles and all win rates.' : '暂无匹配的阵容，请切回全部战斗和全部胜率。' }}
+              </div>
               <div class="gr-wave-rows">
                 <div v-for="entry in filteredWaveClears(activeV7Stage.id, step)" :key="entry.key" class="gr-elite-row">
                   <div class="gr-elite-row-top">
@@ -3410,7 +3129,9 @@ onUnmounted(() => {
         >
           ← {{ isEn ? `Ch ${prevV7Stage.number}: ${prevV7Stage.titleEn}` : `上一章（章节 ${prevV7Stage.number}）：${prevV7Stage.titleZh}` }}
         </button>
-        <span v-else />
+        <button type="button" class="gr-chapter-nav-btn" @click="scrollToYields">
+          {{ isEn ? 'Check yields and teams' : '核对收益与阵容' }} ↓
+        </button>
         <button
           v-if="nextV7Stage"
           type="button"
@@ -3422,13 +3143,324 @@ onUnmounted(() => {
       </nav>
     </section>
 
+    <section id="resource-squads" tabindex="-1" class="gr-card gr-base-card">
+      <div class="gr-section-head">
+        <h2 class="gr-title">{{ resourceHeading }}</h2>
+        <div
+          v-if="useChapterFlow && activeV7Stage"
+          class="pc-seg gr-snap-toggle"
+          role="group"
+          :aria-label="isEn ? 'Chapter state snapshot' : '章节前后状态切换'"
+        >
+          <button
+            type="button"
+            class="pc-seg-btn"
+            :class="{ active: chapterSnapMode === 'before' }"
+            :aria-pressed="chapterSnapMode === 'before'"
+            @click="chapterSnapMode = 'before'"
+          >{{ isEn ? 'Before Chapter' : '章节前状态' }}</button>
+          <button
+            type="button"
+            class="pc-seg-btn"
+            :class="{ active: chapterSnapMode === 'after' }"
+            :aria-pressed="chapterSnapMode === 'after'"
+            @click="chapterSnapMode = 'after'"
+          >{{ isEn ? 'After Chapter' : '完成后状态' }}</button>
+        </div>
+      </div>
+
+      <div class="gr-kpi-grid" :class="{ 'has-tower': progressSnapshot.kpi.towerAvgFloor != null && !isV7, 'has-elite': isV7 }">
+        <div class="gr-kpi">
+          <div class="gr-kpi-lbl">{{ isEn ? 'Daily Shard-Equiv' : '地下日等效碎片' }}</div>
+          <div class="gr-kpi-val">
+            {{ progressSnapshot.kpi.ugDailyShards.toLocaleString() }}
+            <span v-if="progressSnapshot.kpi.ugDailyShards > progressSnapshot.baseKpi.ugDailyShards" class="gr-kpi-delta">
+              +{{ (progressSnapshot.kpi.ugDailyShards - progressSnapshot.baseKpi.ugDailyShards).toLocaleString() }}<template v-if="ugDeltaPct"> (+{{ ugDeltaPct }}%)</template>
+            </span>
+          </div>
+          <div v-if="progressSnapshot.realShards != null" class="gr-kpi-sub">
+            {{ progressSnapshot.kpi.ugDailyRealShards == null ? '≈' : '' }}{{ progressSnapshot.realShards.toLocaleString(isEn ? 'en-US' : 'zh-CN', { maximumFractionDigits: 1 }) }}
+            {{ isEn ? 'actual shards/day' : '真实碎片/日' }}
+            <template v-if="isV7 && progressSnapshot.kpi.ugSlots != null">
+              · {{ isEn
+                ? `${progressSnapshot.kpi.ugSlots} slots (${progressSnapshot.kpi.ugDailyTripCap} trips/d)`
+                : `${progressSnapshot.kpi.ugSlots} 槽 · ${progressSnapshot.kpi.ugDailyTripCap} 趟/日` }}
+            </template>
+          </div>
+          <div v-if="ugMilestoneStatus.length" class="gr-kpi-badges">
+            <span
+              v-for="milestone in ugMilestoneStatus"
+              :key="milestone.floor"
+              class="gr-tower-badge"
+              :class="{ 'gr-ug-pending': !milestone.reached }"
+            >{{ milestone.floor }}F · {{ milestone.reached ? (isEn ? 'Reached' : '已达成') : (isEn ? 'Next target' : '下一目标') }}</span>
+          </div>
+        </div>
+        <div class="gr-kpi">
+          <div class="gr-kpi-lbl">{{ isEn ? 'Bloc Weekday Steady Stage 5' : '方块工作日稳拿第 5 段' }}</div>
+          <div class="gr-kpi-val">
+            {{ progressSnapshot.kpi.blocSteadyR5Count }} / {{ data.baseline.blocTotalCount }}
+            <span v-if="progressSnapshot.kpi.blocSteadyR5Count > progressSnapshot.baseKpi.blocSteadyR5Count" class="gr-kpi-delta">
+              +{{ progressSnapshot.kpi.blocSteadyR5Count - progressSnapshot.baseKpi.blocSteadyR5Count }}
+            </span>
+          </div>
+        </div>
+        <div class="gr-kpi">
+          <div class="gr-kpi-lbl">{{ isEn ? 'Daily Blocks (Mono / Rainbow)' : '方块日均掉落（单色 / 彩虹）' }}</div>
+          <div class="gr-kpi-val">
+            {{ progressSnapshot.kpi.blocDailyCubes }} / {{ progressSnapshot.kpi.blocDailyRainbow }}
+            <span
+              v-if="progressSnapshot.kpi.blocDailyCubes > progressSnapshot.baseKpi.blocDailyCubes || progressSnapshot.kpi.blocDailyRainbow > progressSnapshot.baseKpi.blocDailyRainbow"
+              class="gr-kpi-delta"
+            >
+              +{{ (progressSnapshot.kpi.blocDailyCubes - progressSnapshot.baseKpi.blocDailyCubes).toFixed(1) }}
+              / +{{ (progressSnapshot.kpi.blocDailyRainbow - progressSnapshot.baseKpi.blocDailyRainbow).toFixed(2) }}
+            </span>
+          </div>
+          <div v-if="activeBpConversion" class="gr-kpi-sub">{{ activeBpConversion }}</div>
+        </div>
+        <div class="gr-kpi">
+          <div class="gr-kpi-lbl">{{ isEn ? 'Candy Factory Avg Daily XP' : '糖果工厂日均经验' }}</div>
+          <div class="gr-kpi-val">
+            {{ formatXp(progressSnapshot.kpi.candyDailyXp) }}
+            <span v-if="progressSnapshot.kpi.candyDailyXp > progressSnapshot.baseKpi.candyDailyXp" class="gr-kpi-delta">
+              +{{ formatXp(progressSnapshot.kpi.candyDailyXp - progressSnapshot.baseKpi.candyDailyXp) }}
+            </span>
+          </div>
+        </div>
+        <div v-if="progressSnapshot.kpi.towerAvgFloor != null" class="gr-kpi">
+          <div class="gr-kpi-lbl">{{ isEn ? 'Battle Tower Avg Floor' : '对战塔预期层数' }}</div>
+          <div class="gr-kpi-val">
+            {{ progressSnapshot.kpi.towerAvgFloor.toFixed(1) }}{{ isEn ? 'F' : ' 层' }}
+            <span v-if="towerDelta >= 0.05" class="gr-kpi-delta">+{{ towerDelta.toFixed(1) }}</span>
+          </div>
+          <div class="gr-kpi-badges">
+            <span v-if="progressSnapshot.kpi.towerWeeklyBp != null" class="gr-tower-badge">
+              {{ progressSnapshot.kpi.towerWeeklyBp.toLocaleString(isEn ? 'en-US' : 'zh-CN') }} {{ isEn ? 'BP/wk' : 'BP/周' }}
+            </span>
+            <span v-if="progressSnapshot.kpi.towerEggs != null" class="gr-tower-badge">
+              {{ towerEggLabel(progressSnapshot.kpi.towerEggs) }}
+            </span>
+          </div>
+        </div>
+        <div v-if="isV7 && eliteClears.length" class="gr-kpi gr-kpi-elite">
+          <div class="gr-kpi-lbl">{{ isEn ? 'Elite first clears' : '精英首通奖励' }}</div>
+          <div class="gr-kpi-val">
+            +{{ progressSnapshot.kpi.eliteGemsEarned ?? 0 }}
+            <span class="gr-kpi-unit">{{ isEn ? 'T3 gems' : '传说宝石' }}</span>
+          </div>
+          <div class="gr-kpi-sub">
+            {{ isEn
+              ? `Zones ${progressSnapshot.kpi.eliteZoneCleared ?? 0}/${progressSnapshot.kpi.eliteZoneTotal ?? 212} (${progressSnapshot.kpi.eliteZoneGemClears ?? 0} gem) · Leagues ${progressSnapshot.kpi.eliteLeagueCleared ?? 0}/${progressSnapshot.kpi.eliteLeagueTotal ?? 25}`
+              : `神兽 ${progressSnapshot.kpi.eliteZoneCleared ?? 0}/${progressSnapshot.kpi.eliteZoneTotal ?? 212}（宝石 ${progressSnapshot.kpi.eliteZoneGemClears ?? 0}） · 联盟 ${progressSnapshot.kpi.eliteLeagueCleared ?? 0}/${progressSnapshot.kpi.eliteLeagueTotal ?? 25}` }}
+          </div>
+          <div class="gr-kpi-badges">
+            <button type="button" class="gr-kpi-jump" @click="openEliteDrawerFromKpi">
+              {{ isEn ? 'View Clears' : '查看首通明细' }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="gr-preview-bar">
+        <h3 id="growth-team-preview" class="gr-preview-label">{{ isEn ? 'Team Preview' : '副本阵容预览' }}</h3>
+        <button
+          type="button"
+          class="gr-preview-toggle"
+          aria-controls="growth-preview-panels"
+          :aria-expanded="previewExpanded"
+          @click="togglePreview"
+        >
+          {{ previewExpanded ? (isEn ? 'Collapse ▴' : '收起 ▴') : (isEn ? 'Expand ▾' : '展开 ▾') }}
+        </button>
+        <div class="pc-seg gr-resource-tabs" role="tablist" aria-labelledby="growth-team-preview">
+          <button
+            v-for="(tab, index) in resourceTabs"
+            :id="`resource-tab-${tab.key}`"
+            :key="tab.key"
+            type="button"
+            role="tab"
+            class="pc-seg-btn"
+            :class="{ active: baselineTab === tab.key }"
+            :aria-selected="baselineTab === tab.key"
+            aria-controls="growth-resource-panel"
+            :tabindex="baselineTab === tab.key ? 0 : -1"
+            @click="showResourceTab(tab.key)"
+            @keydown="onResourceTabKeydown($event, index)"
+          >
+            <span class="gr-resource-tab-name">{{ isEn ? tab.en : tab.zh }}</span>
+            <span class="gr-resource-tab-meta">
+              ({{ isEn ? tab.countEn : tab.countZh }})
+              <span
+                v-if="progressSnapshot.updates[tab.key]"
+                class="gr-tab-update"
+                :title="isEn ? `${progressSnapshot.updates[tab.key]} updated` : `${progressSnapshot.updates[tab.key]} 项更新`"
+              >+{{ progressSnapshot.updates[tab.key] }}</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div v-show="previewExpanded" id="growth-preview-panels">
+        <div
+          id="growth-resource-panel"
+          class="gr-detail-panel"
+          role="tabpanel"
+          :aria-labelledby="`resource-tab-${baselineTab}`"
+        >
+          <template v-if="previewExpanded">
+            <div ref="resourceControls" class="gr-stage-controls">
+              <button
+                ref="resourceTrigger"
+                type="button"
+                role="combobox"
+                class="gr-stage-trigger"
+                :aria-labelledby="`resource-tab-${baselineTab} growth-current-resource`"
+                aria-controls="growth-resource-menu"
+                :aria-expanded="resourceMenuOpen"
+                :aria-activedescendant="resourceMenuOpen ? `growth-resource-option-${highlightedResourceIndex}` : undefined"
+                @click="resourcePicker.toggle"
+                @keydown="resourcePicker.onKeydown"
+                @blur="resourcePicker.close"
+              >
+                <span id="growth-current-resource" class="gr-stage-trigger-text gr-resource-choice">
+                  <img v-if="activeResource.bossId" :src="spriteUrl(activeResource.bossId)" alt="" />
+                  <strong v-if="baselineTab !== 'candy'">{{ activeResource.label }}</strong>
+                  <span
+                    v-for="type in activeResource.types"
+                    :key="type"
+                    class="pc-type-pill"
+                    :data-type="type"
+                    :style="{ backgroundColor: typeMap[type].color, color: getTypeTextColor(type) }"
+                  >{{ typeName(type) }}</span>
+                  <span class="gr-resource-summary">{{ activeResource.summary }}</span>
+                  <span v-if="activeResource.updated" class="gr-upd-pill">{{ isEn ? 'Updated' : '已换队' }}</span>
+                </span>
+                <svg class="gr-stage-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+              <ul
+                v-show="resourceMenuOpen"
+                id="growth-resource-menu"
+                ref="resourceMenu"
+                class="gr-stage-menu"
+                role="listbox"
+                :aria-labelledby="`resource-tab-${baselineTab}`"
+              >
+                <li
+                  v-for="(option, index) in resourceOptions"
+                  :id="`growth-resource-option-${index}`"
+                  :key="option.key"
+                  class="gr-stage-option"
+                  role="option"
+                  :aria-selected="activeResource.key === option.key"
+                  :class="{ 'is-highlighted': highlightedResourceIndex === index }"
+                  @mousedown.prevent
+                  @click="resourcePicker.choose(index)"
+                >
+                  <span class="gr-stage-check" aria-hidden="true">{{ activeResource.key === option.key ? '✓' : '' }}</span>
+                  <span class="gr-resource-choice">
+                    <img v-if="option.bossId" :src="spriteUrl(option.bossId)" alt="" loading="lazy" />
+                    <strong v-if="baselineTab !== 'candy'">{{ option.label }}</strong>
+                    <span
+                      v-for="type in option.types"
+                      :key="type"
+                      class="pc-type-pill"
+                      :data-type="type"
+                      :style="{ backgroundColor: typeMap[type].color, color: getTypeTextColor(type) }"
+                    >{{ typeName(type) }}</span>
+                    <span class="gr-resource-summary">{{ option.summary }}</span>
+                  </span>
+                  <span v-if="option.updated" class="gr-upd-pill">{{ isEn ? 'Updated' : '已换队' }}</span>
+                </li>
+              </ul>
+            </div>
+
+            <div :key="activeResource.key" class="gr-mini-card" :class="{ 'gr-card-updated': activeResource.updated }">
+              <div v-if="activeResource.bossId" class="gr-mini-top">
+                <button type="button" class="gr-boss-link" @click="openQuickDex(activeResource.bossId)">
+                  <img :src="spriteUrl(activeResource.bossId)" alt="" />
+                  <strong>{{ activeResource.label }}</strong>
+                </button>
+                <span class="gr-st-pill" :class="activeResource.bossStatus">{{ activeResource.summary }}</span>
+                <span class="gr-mini-meta">{{ activeResource.loot }}</span>
+              </div>
+              <div :class="{ 'gr-cavern-teams': baselineTab === 'ug' }">
+                <div
+                  v-for="(team, index) in activeResource.teams"
+                  :key="index"
+                  :class="{ 'gr-cavern-slot': baselineTab === 'ug', 'is-slot-updated': team.updated }"
+                >
+                  <div v-if="team.detail" class="gr-slot-meta">
+                    <span class="gr-slot-label">{{ isEn ? `Team ${index + 1}` : (index === 0 ? '一队' : '二队') }}</span>
+                    <span class="gr-slot-stat">{{ team.detail }}</span>
+                  </div>
+                  <div class="gr-team-grid" :class="`gr-team-grid-${baselineTab}`">
+                    <button
+                      v-for="member in team.team"
+                      :key="member.id"
+                      type="button"
+                      class="gr-mon-card"
+                      :class="{ 'gr-arrival': member.isNew }"
+                      @click="openQuickDex(member.id)"
+                    >
+                      <span class="gr-mon-sprite">
+                        <img :src="spriteUrl(member.id)" alt="" loading="lazy" />
+                      </span>
+                      <strong class="gr-mon-name">{{ monDisplayName(member.id, member.nameZh) }}</strong>
+                      <span class="gr-mon-tags">
+                        <span v-for="tag in member.training" :key="tag" class="gr-mon-tag">{{ tag }}</span>
+                        <span v-if="member.isNew" class="gr-new-tag">{{ isEn ? 'New' : '新' }}</span>
+                      </span>
+                    </button>
+                  </div>
+                  <div v-if="team.updated" class="gr-replaced-line">
+                    <span v-if="team.replaced.length">{{ isEn ? 'Replaced:' : '换下：' }} {{ team.replaced.map(id => monDisplayName(id)).join(isEn ? ', ' : '、') }}</span>
+                    <span v-if="team.unlockedBy" class="gr-unlock-tag">
+                      {{ isEn ? `After unlocking ${monDisplayName(team.unlockedBy)}` : `解锁 ${monDisplayName(team.unlockedBy)} 触发` }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="baselineTab === 'ug' && stageBreakthroughs.length" class="gr-bt-strip">
+              <div class="gr-bt-head">
+                <strong>{{ isEn ? 'Single-Trip Depth Breakthroughs' : '地下单趟深度突破记录' }}</strong>
+                <span class="gr-kpi-sub">{{ isEn ? 'Borrow top 3 for 1 trip to unlock deeper start floors' : '单日借调最强 3 宠冲层，拉高后续起始层数' }}</span>
+              </div>
+              <div class="gr-bt-list">
+                <div v-for="bt in stageBreakthroughs" :key="bt.eventIndex" class="gr-bt-item">
+                  <span class="gr-bt-meta">
+                    <strong>W{{ bt.week }} D{{ bt.day }}</strong> · {{ cavernShortName(bt.theme) }} {{ bt.start }}→{{ bt.target }}F
+                  </span>
+                  <span class="gr-bt-squad">
+                    <button v-for="id in bt.ids" :key="id" type="button" class="gr-mini-mon" @click="openQuickDex(id)">
+                      <img :src="spriteUrl(id)" alt="" loading="lazy" />
+                      <span>{{ monDisplayName(id) }}</span>
+                    </button>
+                  </span>
+                  <span class="gr-bt-outcome" :class="bt.succeeded ? 'is-ok' : 'is-miss'">
+                    {{ isEn
+                      ? `Est. ${bt.probHitTarget}% · ${bt.reachedFloor != null ? `Reached ${bt.reachedFloor}F` : 'Pending'}`
+                      : `预估 ${bt.probHitTarget}% · ${bt.reachedFloor != null ? `实达 ${bt.reachedFloor}F` : '待结算'}` }}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </section>
+
     <section class="gr-card" :class="{ 'gr-collapsible-card': useChapterFlow }">
       <div class="gr-section-head">
         <h2 class="gr-title">
-          {{ useChapterFlow ? (isEn ? 'Full 5-Track Resource Overview' : '全路线 5 轨资源总览') : (isEn ? 'Training Order' : '养成顺序') }}
+          {{ useChapterFlow ? (isEn ? 'Training by resource' : '按资源查看养成顺序') : (isEn ? 'Training Order' : '养成顺序') }}
           <span v-if="!useChapterFlow" class="gr-title-context">· {{ activeStageLabel }}</span>
           <span v-else class="gr-title-context">
-            · {{ isEn ? `${allTrackNodes.length} upgrades · ${trackLayout.colCount} causal cols` : `${allTrackNodes.length} 项养成 · ${trackLayout.colCount} 因果列` }}
+            · {{ isEn ? `${allTrackNodes.length} upgrades` : `${allTrackNodes.length} 项养成` }}
           </span>
         </h2>
         <div class="gr-nav-btns">
@@ -3689,7 +3721,7 @@ onUnmounted(() => {
           <h2 class="gr-title gr-stage-heading">
             {{ useChapterFlow
               ? (isEn ? `All ${eliteClears.length} Elite First Clears` : `全 ${eliteClears.length} 场精英首通总表`)
-              : (isEn ? 'Elite First-Clear Harvest' : '精英首通收割明细') }}
+              : (isEn ? 'Elite first clears' : '精英首通明细') }}
           </h2>
           <span class="gr-elite-count-pill">
             {{ isEn
@@ -3779,8 +3811,8 @@ onUnmounted(() => {
                   : opt === 'high'
                     ? (isEn ? '≥20%' : '较高 ≥20%')
                     : opt === 'mid'
-                      ? (isEn ? '5–20%' : '轻度 5–20%')
-                      : (isEn ? '1–5%' : '凹脸 1–5%') }}
+                      ? (isEn ? '5–<20%' : '5–<20%')
+                      : (isEn ? '<5%' : '低于 5%') }}
               </button>
             </div>
           </div>
@@ -3942,7 +3974,7 @@ onUnmounted(() => {
     <details v-if="isV7 && arceusBranch?.latest" class="gr-card gr-arceus-branch">
       <summary>
         <strong>{{ isEn ? 'Optional Side-Track: Arceus World Boss' : '可选支线：阿尔宙斯世界首领' }}</strong>
-        <span class="gr-arceus-tag">{{ isEn ? 'Read-only · Excluded from main Box' : '只读评估 · 不计入主线 Box' }}</span>
+        <span class="gr-arceus-tag">{{ isEn ? 'Not required for this route' : '主线无需捕获' }}</span>
         <span class="gr-arceus-stat">
           {{ isEn
             ? `W${arceusBranch.latest.week}: ${(arceusBranch.latest.winRate * 100).toFixed(1)}% win · ~${Math.round(arceusBranch.latest.expectedStarts)} starts expected`
@@ -3966,8 +3998,8 @@ onUnmounted(() => {
             </span>
             <span class="gr-trace-chip">
               {{ isEn
-                ? `Starts P50 / Avg / P90 / P95: ${arceusBranch.latest.p50Starts} / ${Math.round(arceusBranch.latest.expectedStarts)} / ${arceusBranch.latest.p90Starts} / ${arceusBranch.latest.p95Starts}`
-                : `开战次数 P50 / 均值 / P90 / P95：${arceusBranch.latest.p50Starts} / ${Math.round(arceusBranch.latest.expectedStarts)} / ${arceusBranch.latest.p90Starts} / ${arceusBranch.latest.p95Starts}` }}
+                ? `Allow about ${arceusBranch.latest.p90Starts} starts for a 90% catch chance at this rate.`
+                : `按此概率估算，约需 ${arceusBranch.latest.p90Starts} 战才有 90% 机会捕获。` }}
             </span>
           </div>
           <a :href="withBase(localePath('/guide/world-boss'))" class="gr-elite-link">
@@ -3990,12 +4022,6 @@ onUnmounted(() => {
               <span v-if="member.taste > 0" class="gr-mon-tag">{{ clearTastePcts[member.taste] }}</span>
             </span>
           </button>
-        </div>
-
-        <div class="gr-arceus-history">
-          <span v-for="h in arceusBranch.history" :key="h.week" class="gr-arceus-week-pill">
-            W{{ h.week }} · {{ (h.winRate * 100).toFixed(1) }}% ({{ h.wins }}/{{ h.trials }}) · {{ isEn ? `Avg ${Math.round(h.expectedStarts)} / P90 ${h.p90Starts}` : `均 ${Math.round(h.expectedStarts)} / P90 ${h.p90Starts}` }}
-          </span>
         </div>
 
         <p class="gr-arceus-note">
@@ -4021,6 +4047,22 @@ onUnmounted(() => {
   color: var(--vp-c-text-1);
 }
 .gr-version-note.is-mismatch strong { color: var(--pc-warn); }
+.gr-wrap :is(button, a, summary, section[tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.gr-wrap .gr-prep {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.gr-prep > details { margin: 0; padding: 0; border: 0; background: transparent; }
+.gr-prep > details[open] { flex-basis: 100%; }
+.gr-prep > details[open] > summary { margin-bottom: 8px; }
+.gr-prep .gr-prerequisites { flex: 1 1 auto; min-width: 0; }
+.gr-prep > details > summary { margin: 0; min-height: 36px; line-height: 1.55; }
+.gr-prep .gr-prerequisites > summary { padding: 6px 10px; border-radius: var(--pc-r-md); background: var(--tint); }
 .gr-opening-notes > summary {
   color: var(--accent);
   font-weight: 700;
@@ -4029,7 +4071,16 @@ onUnmounted(() => {
   cursor: pointer;
 }
 .gr-checklist-intro { font-size: var(--pc-fs-sm); }
-.gr-wrap .gr-card.gr-prerequisites { padding: 10px 14px; }
+.gr-wrap .gr-card.gr-prerequisites { padding: 0; box-shadow: none; }
+.gr-storage-warning, .gr-low-odds { color: var(--pc-warn); }
+.gr-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.gr-current-action .gr-compare { color: var(--accent); background: var(--pc-surface); box-shadow: inset 0 0 0 1px var(--keyline); }
+.gr-current-action .gr-compare:hover { background: var(--pc-surface); text-decoration: underline; }
+@media (max-width: 700px) {
+  .gr-prep > details { flex-basis: 100%; }
+  .gr-actions { width: 100%; }
+  .gr-actions button { flex: 1 1 100px; }
+}
 .gr-wrap .gr-title { padding-inline-start: 14px !important; letter-spacing: 0; }
 
 .gr-eligibility {
@@ -4054,7 +4105,7 @@ onUnmounted(() => {
 .gr-wrap {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   margin-top: 12px;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -4070,7 +4121,7 @@ onUnmounted(() => {
 }
 
 .gr-base-card {
-  scroll-margin-top: calc(var(--vp-nav-height) + 24px);
+  scroll-margin-top: calc(var(--vp-nav-height) + 56px);
 }
 
 .gr-section-head {
@@ -5886,20 +5937,10 @@ onUnmounted(() => {
   gap: 8px;
 }
 
-.gr-arceus-metrics,
-.gr-arceus-history {
+.gr-arceus-metrics {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.gr-arceus-week-pill {
-  padding: 2px 8px;
-  border: 1px solid var(--pc-border);
-  border-radius: var(--pc-r-sm);
-  background: var(--vp-c-bg-soft);
-  font-size: var(--pc-fs-xs);
-  font-variant-numeric: tabular-nums;
 }
 
 .gr-arceus-note {
@@ -6099,7 +6140,7 @@ onUnmounted(() => {
 }
 
 .gr-flow-card {
-  scroll-margin-top: calc(var(--vp-nav-height) + 20px);
+  scroll-margin-top: calc(var(--vp-nav-height) + 56px);
 }
 
 .gr-flow-count {

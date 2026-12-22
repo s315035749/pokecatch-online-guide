@@ -7,6 +7,6 @@ search: false
 
 <TopContextBar />
 
-> 异色推荐已迁至新版专题：[异色推荐](/guide/shiny-priority)。
+新版分榜　[异色推荐](/guide/shiny-priority) · [进阶优先](/guide/rank-priority) · [口味优先](/guide/taste-priority)
 
 <PriorityGuideView />

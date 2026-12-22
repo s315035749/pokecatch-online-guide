@@ -1,4 +1,6 @@
 import * as eliteHelpers from '../shared/elite-release.mjs';
+import * as guideHelpers from '../docs/.vitepress/theme/utils/eliteBoxView.mjs';
+import * as challengeForms from '../docs/.vitepress/theme/utils/challengeForms.mjs';
 import * as dexHelpers from '../shared/capture-dex-101.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -106,6 +108,9 @@ function view(ctx, normal = sample(), elite = sample(), chroma = sample(), megaR
     '../../../../shared/challenge-recommendations.mjs': recommendations,
     '../../data/legend-challenges.json': { bosses: snapshot?.bosses ?? bosses },
     '../../../../shared/elite-release.mjs': eliteHelpers,
+    '../utils/boxTeam/session': {readSetting:()=>undefined,saveSetting:()=>{}},
+    '../utils/eliteBoxView.mjs': guideHelpers,
+    '../utils/challengeForms.mjs': challengeForms,
     '../../../../shared/capture-dex-101.mjs': dexHelpers,
     '../../data/capture-dex-101.json?raw': JSON.stringify(snapshot?.dexRelease ?? null),
     '../../data/capture-union-v1.json?raw': JSON.stringify(snapshot?.captureUnion ?? { normal: {}, shiny: {} }),
@@ -221,8 +226,9 @@ test('every Tuesday raid defaults to capture and preserves explicit Elite and Sh
         if (raid.capture?.squads?.length) {
           const { union, misses } = raid.capture.repeat;
           const rendered = await html();
-          assert.ok(rendered.includes(`阵容来源：共 ${union.combined.teams} 队、${union.combined.variants} 套配置`));
-          for (const miss of misses) assert.ok(rendered.includes(miss.label));
+          assert.doesNotMatch(rendered, /阵容来源：共|未达标的限制组合|置信区间/);
+          assert.deepEqual(vm.repeatRaid.union, union);
+          assert.deepEqual(vm.repeatRaid.misses, misses);
           assert.equal(vm.featuredBuild.costScore, raid.capture.minCostScore);
           assert.equal(vm.resolvedSquads.length, raid.capture.squads.length);
           assert.equal(vm.resolvedSquads.flatMap(row => row.eligibleVariants).length,
@@ -230,7 +236,7 @@ test('every Tuesday raid defaults to capture and preserves explicit Elite and Sh
         }
       } else {
         assert.equal(vm.repeatRaid, undefined);
-        assert.equal(vm.repeatSource({ sources: ['preferred'] }), '');
+        assert.doesNotMatch(await html(), /专项搜索|常规算法/);
         if (key !== '1') assert.equal(vm.currentBucket, key === 'chroma' ? chroma : raid.elites[key]);
         else if (raid.eliteReward) {
           assert.ok((await html()).includes(`精英 I 首通奖励：${raid.eliteReward.zh}`));
@@ -298,16 +304,13 @@ test('capture evidence follows each build, and Elite I shows its own first-clear
   assert.equal(vm.repeatRaid.minRate, 80);
   const zh = await html();
   assert.match(zh, /重复挑战：通关率 ≥80%/);
-  assert.match(zh, /95% 置信区间下限/);
-  assert.match(zh, /95% 置信区间 89.40%–90.57%/);
+  assert.doesNotMatch(zh, /置信区间|阵容来源：|筛选后最高|本轮独立复测最高/);
+  assert.match(zh, /<summary[^>]*>游戏规则<\/summary>/);
   assert.match(zh, /普通捕获支持离线补算/);
   assert.match(zh, /每胜投 1 球，捕获率为 1%/);
   assert.match(zh, /超过 R1 的星级加成只计 10%，没有阶级光环/);
   assert.doesNotMatch(zh, /击败精英 I 后|重打 I 阶|精英 I 首通奖励|lc-recommendation/);
-  const union = raid.capture.repeat.union;
-  assert(zh.includes('阵容来源：共 '+union.combined.teams+' 队、'+union.combined.variants+' 套配置'));
-  assert(zh.includes('常规算法 '+union.regular.teams+' 队，核心偏好算法 '+union.preferred.teams+' 队'));
-  assert(zh.includes('两边重叠 '+union.shared+' 队，去重后 '+union.dual.teams+' 队'));
+  assert.deepEqual(vm.repeatRaid.union, raid.capture.repeat.union);
   assert.equal(vm.featuredBuild.costScore, raid.capture.minCostScore);
   assert.equal(vm.qualifiedBuild({winRate: 99}), false);
   assert.equal(vm.qualifiedBuild({winRate: 80, evidence:{n:10000,wins:8000,ci95:[79.2,80.8]}}), false);
@@ -318,8 +321,7 @@ test('capture evidence follows each build, and Elite I shows its own first-clear
       const row = vm.resolvedSquads.find(r => r.squad.compKey === squad.compKey);
       assert.deepEqual([...row.squad.ids], v.orderIds ?? squad.ids);
       assert.equal(row.activeVariant.costScore, v.costScore);
-      const labels = { regular: '常规算法', preferred: '核心偏好算法', special: '专项搜索' };
-      assert.equal(vm.repeatSource(row.activeVariant), v.sources.map(k => labels[k]).join(' / '));
+      assert.deepEqual(row.activeVariant.sources, v.sources);
       assert.deepEqual(row.activeVariant.monBuilds, v.monBuilds);
       assert.deepEqual(row.activeVariant.evidence, v.evidence);
       assert(vm.repeatEvidence(row.activeVariant).includes((100*v.evidence.n/v.evidence.wins).toFixed(1)));
@@ -327,19 +329,19 @@ test('capture evidence follows each build, and Elite I shows its own first-clear
   }
   vm.isEn = true;
   const en = await html();
+  assert.doesNotMatch(en, /Best matching (win|clear) rate|lc-peak/);
   assert.match(en, /Repeat battles: ≥80% clear rate/);
   assert.match(en, /Normal Capture supports offline progress/);
   assert.match(en, /one throw per win, with a 1% catch chance/);
   assert.match(en, /above R1 count at 10%. There is no rank aura/);
-  assert(en.includes('Team sources: '+union.combined.teams+' teams, '+union.combined.variants+' builds'));
-  assert(en.includes('Core preference: '+union.preferred.teams+' teams.'));
-  assert.equal(vm.repeatSource({sources:['regular','preferred','special']}), 'Standard search / Core preference / Targeted search');
-  assert.match(en, /95% CI/);
-  assert.match(en, /Core preference \/ Targeted search/);
+  assert.doesNotMatch(en, /Team sources:|95% CI|confidence interval/);
+  assert.doesNotMatch(en, /Standard search|Core preference|Targeted search/);
+  assert.match(en, /attempts per catch on average/);
+  assert.ok(vm.resolvedSquads.some(r => r.activeVariant.sources.join('/') === 'preferred/special'));
   vm.onlyZeroShiny = true;
   await vue.nextTick();
-  assert.equal(vm.bestWinRate, 90);
-  assert.equal(vm.repeatSource(vm.resolvedSquads[0].activeVariant), 'Standard search');
+  assert.equal(maxEligibleRate(vm), 90);
+  assert.deepEqual(vm.resolvedSquads[0].activeVariant.sources, ['regular']);
   vm.toggleMemberConstraint(8, 'missing');
   await vue.nextTick();
   assert.equal(vm.resolvedSquads.length, 0);
@@ -530,21 +532,25 @@ test('all six groups reserve the fastest team and refill after member exclusions
   assert.equal(vm.featuredBuild.avgTurns, 2);
 });
 
+function maxEligibleRate(vm) {
+  return Math.max(0, ...vm.matchedSquads.flatMap(s => s.variants.map(v => v.winRate)));
+}
+
 test('filtered peak follows all eligible builds, never the manually selected tier', async ctx => {
   const a = squad(1, variant(1, 10, 81, 9), variant(2, 20, 98, 7), variant(3, 30, 100, 6, 1));
   const { vm } = view(ctx, { squads: [a], top10: [] });
   await vue.nextTick();
-  assert.equal(vm.bestWinRate, 100);
+  assert.equal(maxEligibleRate(vm), 100);
   vm.onlyZeroShiny = true;
   await vue.nextTick();
-  assert.equal(vm.bestWinRate, 98);
+  assert.equal(maxEligibleRate(vm), 98);
   assert.equal(vm.featuredBuild.winRate, 81);
   vm.selectVariant(a.compKey, 2);
-  assert.equal(vm.bestWinRate, 98);
+  assert.equal(maxEligibleRate(vm), 98);
   vm.selectVariant(a.compKey, 1);
-  assert.equal(vm.bestWinRate, 98);
+  assert.equal(maxEligibleRate(vm), 98);
   vm.toggleMemberConstraint(1, 'missing');
-  assert.equal(vm.bestWinRate, 0);
+  assert.equal(maxEligibleRate(vm), 0);
   assert.equal(vm.resolvedSquads.length, 0);
 });
 
@@ -608,8 +614,8 @@ if (process.env.CHALLENGE_VIEW_PILOT) {
         totals.groups++;
         const cards = rows.flatMap(r => r.eligibleVariants);
         assert.ok(cards.every(match), label);
-        assert.equal(vm.bestWinRate, Math.max(...all.map(v => v.winRate)), label);
-        assert.equal(Math.max(...cards.map(v => v.winRate)), vm.bestWinRate, label);
+        assert.equal(maxEligibleRate(vm), Math.max(...all.map(v => v.winRate)), label);
+        assert.equal(Math.max(...cards.map(v => v.winRate)), maxEligibleRate(vm), label);
         const min = (vs, t) => Math.min(...vs.filter(v => v.winRate >= t).map(v => v.costScore));
         assert.equal(min(cards, floor), min(all, floor), label);
         for (const t of recommendations.WIN_RATE_TARGETS) {
@@ -687,7 +693,7 @@ test('Elite v1 keeps the measured order and training, skips one-win or substitut
   const text = await html();
   assert.match(text, /v1\.0\.0/);
   assert.match(text, /0\.6\.232/);
-  assert.match(text, /常规算法 \/ 核心偏好算法/);
+  assert.doesNotMatch(text,/常规算法|核心偏好算法/);
   vm.selectDifficulty('0');
   assert.doesNotMatch(await html(), /0\.6\.232/);
 });
@@ -753,10 +759,10 @@ test('dual capture replaces legacy data, keeps both sources and measured order, 
     const row=vm.resolvedSquads[0];
     assert.equal(vm.resolvedSquads.length,1);
     assert.equal(row.eligibleVariants.length,2);
-    assert.equal(vm.repeatSource({sources:['history']}),'旧阵容复测');
+    assert.deepEqual(row.activeVariant.sources, sq.variants[1].sources);
     assert.deepEqual([...row.squad.ids],sq.variants[1].orderIds);
     assert.deepEqual(row.activeVariant.monBuilds,sq.variants[1].monBuilds);
-    assert.match(await html(),/常规算法 \/ 核心偏好算法/);
+    assert.doesNotMatch(await html(),/常规算法|核心偏好算法/);
   }
   vm.selectBoss(150);
   await vue.nextTick();
@@ -804,20 +810,21 @@ test('real Hoopa pilot displays every qualifying capture roster and its verified
     assert.equal(rows.length,bucket.union.displayVariants);
     const text=await html();
     assert.match(text,/0\.6\.247/);
-    assert.match(text,/核心偏好算法/);
+    assert.doesNotMatch(text,/核心偏好算法/);
     if (bucket.union.history?.builds) {
       const historical = vm.resolvedSquads.find(s=>s.eligibleVariants.some(v=>v.sources.includes('history')));
       assert.ok(historical,mode+' must keep qualified history');
       const variant=historical.eligibleVariants.find(v=>v.sources.includes('history'));
       vm.selectVariant(historical.squad.compKey,variant.variantIdx);
       await vue.nextTick();
-      assert.match(await html(),/旧阵容复测/);
+      assert.ok(vm.resolvedSquads.find(r=>r.squad.compKey===historical.squad.compKey).activeVariant.sources.includes('history'));
+      assert.doesNotMatch(await html(),/旧阵容复测/);
     }
     const both=vm.resolvedSquads.find(r=>r.eligibleVariants.some(v=>v.sources.includes('regular')&&v.sources.includes('preferred')));
     if (both) {
       vm.selectVariant(both.squad.compKey,both.eligibleVariants.find(v=>v.sources.includes('regular')&&v.sources.includes('preferred')).variantIdx);
       await vue.nextTick();
-      assert.match(await html(),/常规算法 \/ 核心偏好算法/);
+      assert.doesNotMatch(await html(),/常规算法|核心偏好算法/);
     }
   }
 });

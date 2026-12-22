@@ -114,6 +114,11 @@ function estimate(value: Field, multiplier: number) {
         </strong>
         <span>{{ battle.rule }}</span>
       </div>
+      <div class="team-source">
+        <strong>{{ currentPreset < 0 ? t('自定义队伍', 'Custom team') : t('预设队伍', 'Preset team') }}</strong>
+        <span v-if="currentPreset >= 0">Lv.{{ rules.levelCap }} · {{ presetName(currentPreset, en) }}</span>
+        <span v-else>{{ t('按下方勾选的队员计算', 'Uses the members checked below') }}</span>
+      </div>
       <div class="comparison">
         <div class="total">
           <span>{{ t('队伍光环倍率', 'Team aura') }}</span>
@@ -333,6 +338,7 @@ function estimate(value: Field, multiplier: number) {
 .fill { height: 100%; background: var(--pc-ok); transform-origin: left; }
 .damage .fill { background: var(--pc-warn); }
 .baseline { position: absolute; inset: 0 auto 0 0; border-inline-end: 2px solid var(--pc-surface); background: var(--pc-border-strong); }
+.team-source { display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--vp-c-text-2); }
 .impact, .empty { border-top: 1px solid var(--line); padding-top: 10px; }
 .impact strong, .top .contribution strong, .example summary { color: var(--ink); }
 .empty, .aura-calc .error { color: var(--pc-warn); }

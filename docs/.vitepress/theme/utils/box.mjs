@@ -21,7 +21,18 @@ export function pickBox(s){
   for(const slot of s.under?.slots??[])for(const m of slot.mons??[])add(m,'under');
   for(const item of s.pension?.mons??[])add(item.mon,'daycare');
   const shinyDex=Object.keys(s.dex??{}).filter(id=>s.dex[id]?.shiny).map(Number);
-  return {format:'pc-box-1',mons,shinyDex,autoSwitch:s.autoSwitch!==false};
+  // Retain capacity and progression only. A fresh day never needs the send log.
+  const under=s.under;
+  const underground=under&&{
+    extra:under.extra??0,slots:Math.max(1+(under.extra??0),under.slots?.length??0),
+    best:under.best??0
+  };
+  // A running factory stores the source UID. Keep only original Box offsets.
+  const run=s.candy?.run;
+  const factoryIndices=run&&s.mons.flatMap((m,i)=>
+    m.uid!=null&&run.mons.some(entry=>entry.src===m.uid)?[i]:[]);
+  return {format:'pc-box-1',mons,shinyDex,autoSwitch:s.autoSwitch!==false,
+    linkTo:s.link?.to??null,...underground&&{underground},...run&&{factoryIndices}};
 }
 
 function downloadBox(select){
@@ -43,6 +54,10 @@ const int=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max;
 export function parseBox(text){
   const input=JSON.parse(text);
   check(input && Array.isArray(input.mons) && (input.mons.length||input.under?.slots?.length||input.pension?.mons?.length));
+  if(input.format===undefined){
+    // Project raw saves only. A truncated export would lose its source and away flags.
+    check(!('shinyDex' in input)&&input.mons.every(m=>m&&typeof m==='object'&&!('source' in m||'away' in m)));
+  }
   const box=input.format===undefined?pickBox(input):input;
   check(box.format==='pc-box-1'&&Array.isArray(box.shinyDex)&&box.shinyDex.every(Number.isInteger)&&
     typeof box.autoSwitch==='boolean'&&box.mons.length);
@@ -56,7 +71,22 @@ export function parseBox(text){
       Array.isArray(ban)&&ban.every(k=>typeof k==='string'&&Object.hasOwn(db.moves,k)));
     return {id,level,rank,shiny,source,away,up,h,ban:[...new Set(ban)]};
   });
-  return {format:box.format,autoSwitch:box.autoSwitch,shinyDex,mons};
+  const result={format:box.format,autoSwitch:box.autoSwitch,shinyDex,mons};
+  if(box.factoryIndices!==undefined){
+    check(Array.isArray(box.factoryIndices)&&box.factoryIndices.every(i=>
+      Number.isInteger(i)&&mons[i]?.source==='box'));
+    result.factoryIndices=[...new Set(box.factoryIndices)];
+  }
+  if(box.linkTo!==undefined&&box.linkTo!=='unknown'){
+    check(box.linkTo===null||Object.hasOwn(rules.pools,box.linkTo));
+    result.linkTo=box.linkTo;
+  }
+  if(box.underground!==undefined){
+    const {extra,slots,best}=box.underground??{};
+    check(int(extra,3)&&int(slots,4)&&slots>=1+extra&&int(best,targets.underground.cap));
+    result.underground={extra,slots,best};
+  }
+  return result;
 }
 
 export function boxMembers(box){

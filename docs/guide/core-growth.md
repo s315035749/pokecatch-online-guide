@@ -4,12 +4,9 @@ description: 对照终局出战和获取前置，查看核心宝可梦的出战�
 ---
 
 <script setup>
-import SiteFooterLine from '../.vitepress/theme/components/SiteFooterLine.vue'
 import CoreGrowthView from '../.vitepress/theme/components/CoreGrowthView.vue'
 </script>
 
 # 核心养成 {#核心养成}
-
-<SiteFooterLine at-heading />
 
 <CoreGrowthView />

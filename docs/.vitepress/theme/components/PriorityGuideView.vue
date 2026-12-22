@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import priorityData from '../../data/priority.json';
+import { matchesPriority } from '../utils/priorityRanking.mjs';
 import { priorityTier } from '../utils/pageContext';
 import { useLocale } from '../utils/i18n';
 import { useDomainI18n } from '../utils/domainI18n';
 import PokemonSlot from './PokemonSlot.vue';
 
-const { t, tf, isEn, pokeName } = useLocale();
+const { t, tf, isEn, pokeName, typeName } = useLocale();
 const { trTerm, trSceneTag, trTargetBuild } = useDomainI18n();
 
 const GROWTH_ITEM_EN: Record<string, string> = {
@@ -98,15 +99,18 @@ const sharedBreedNote = computed(() => {
   return topCnt >= Math.ceil(src.length * 0.5) ? topNote : '';
 });
 
-const currentList = computed(() => {
+const fullList = computed(() => {
   const src = effectiveListType.value === 'regular' ? priorityData.regularPriority : priorityData.legendPriority;
+  return src.map((item, i) => ({ ...item, place: i + 1 }));
+});
+const currentList = computed(() => {
   const q = query.value.trim().toLowerCase();
-  return src.filter((item) => {
+  return fullList.value.filter((item) => {
     if (tierFilter.value !== 'all' && item.tier !== tierFilter.value) return false;
     if (!q) return true;
+    if (matchesPriority(item, q, pokeName(item.id, item.nameZh))) return true;
+    if (/^#?\d+$/.test(q)) return false;
     return (
-      item.nameZh.toLowerCase().includes(q) ||
-      pokeName(item.id, item.nameZh).toLowerCase().includes(q) ||
       item.reasons.some((r) => r.toLowerCase().includes(q) || trSceneTag(r).toLowerCase().includes(q)) ||
       item.targetBuild.toLowerCase().includes(q) ||
       trTargetBuild(item.targetBuild).toLowerCase().includes(q)
@@ -122,39 +126,35 @@ function clearFilters() {
 
 <template>
   <div class="prio-wrap">
-    <!-- 顶部核心结论 KPI -->
     <div class="guide-content">
       <!-- 仅旧汇总页显示 3 个 Tab -->
-      <div v-if="mode === 'all'" class="pc-tabs" role="tablist" :aria-label="t('养成优先级榜单切换', 'Switch priority tab')">
+      <div v-if="mode === 'all'" class="pc-tabs" role="group" :aria-label="t('养成优先级榜单切换', 'Switch priority tab')">
         <button
           type="button"
-          role="tab"
-          :aria-selected="activeTab === 'regular'"
+          :aria-pressed="activeTab === 'regular'"
           class="pc-tab"
           :class="{ active: activeTab === 'regular' }"
           @click="activeTab = 'regular'"
         >
-          {{ tf('非传说（{n}）', 'Non-legendary ({n})', { n: priorityData.regularPriority.length }) }}
+          {{ t('非传说', 'Non-legendary') }}
         </button>
         <button
           type="button"
-          role="tab"
-          :aria-selected="activeTab === 'legend'"
+          :aria-pressed="activeTab === 'legend'"
           class="pc-tab"
           :class="{ active: activeTab === 'legend' }"
           @click="activeTab = 'legend'"
         >
-          {{ tf('传说与幻兽（{n}）', 'Legendary and Mythical ({n})', { n: priorityData.legendPriority.length }) }}
+          {{ t('传说与幻兽', 'Legendary & Mythical') }}
         </button>
         <button
           type="button"
-          role="tab"
-          :aria-selected="activeTab === 'growth'"
+          :aria-pressed="activeTab === 'growth'"
           class="pc-tab"
           :class="{ active: activeTab === 'growth' }"
           @click="activeTab = 'growth'"
         >
-          {{ t('收益与孵蛋', 'Gains and breeding') }}
+          {{ t('收益与孵蛋规则', 'Stats & breeding') }}
         </button>
       </div>
 
@@ -165,12 +165,12 @@ function clearFilters() {
             v-model="query"
             class="pc-input"
             type="search"
-            :placeholder="t('搜索宝可梦或用途，例如：精英', 'Search Pokémon or role, e.g. Elite')"
-            :aria-label="t('搜索宝可梦或用途', 'Search Pokémon or role')"
+            :placeholder="t('名称、图鉴编号、用途或练度', 'Name, Dex number, role or build')"
+            :aria-label="t('搜索名称、图鉴编号、用途或练度', 'Search by name, Dex number, role or build')"
           />
 
           <span class="pc-meta" role="status">
-            {{ tf('匹配 {n} 只', 'Matches: {n}', { n: currentList.length }) }}{{ tierFilter !== 'all' ? ` (${tierFilter})` : '' }}
+            {{ tf('显示 {n} / {total}', 'Showing {n} of {total}', { n: currentList.length, total: fullList.length }) }}{{ tierFilter !== 'all' ? ` (${tierFilter})` : '' }}
           </span>
 
           <button v-if="tierFilter !== 'all' || query" type="button" class="pc-btn pc-btn-sm" @click="clearFilters">
@@ -179,9 +179,11 @@ function clearFilters() {
         </div>
 
         <div v-if="currentList.length" class="shared-note">
-          <strong v-if="effectiveListType === 'regular'">{{ t('先给主力加满单项口味（最高 +20%），同时孵异色蛋（全属性 +10%）。', 'Max one taste on key team members (up to +20% in one stat) and breed for shinies (+10% to all stats).') }}</strong>
-          <strong v-else>{{ t('先升至 R1 或 R2，常用主力再升至 R3 至 R5。每阶全属性 ×1.15。', 'Start at R1 or R2. Take regular team members to R3 through R5. Each rank multiplies all stats by 1.15.') }}</strong>
-          <div v-if="sharedBreedNote && currentList.some(item => item.breedNote === sharedBreedNote)">{{ trBreedNoteText(sharedBreedNote) }}{{ t('，例外见各条目。', '. Exceptions are listed below.') }}</div>
+          <strong>v{{ priorityData.gameVersion }}</strong>
+          {{ t('按各组旧版得分排序，筛选保留原顺位。', 'Ranked by historical score within each group. Filters keep original ranks.') }}
+          <span v-if="sharedBreedNote && currentList.some(item => item.breedNote === sharedBreedNote)">
+            {{ effectiveListType === 'regular' ? t('本组可孵蛋。', 'This group can breed.') : t('本组无法通过孵蛋获取本体。', 'This group cannot hatch from eggs.') }}
+          </span>
         </div>
 
         <div v-if="!currentList.length" class="pc-empty">
@@ -196,18 +198,22 @@ function clearFilters() {
             :class="`tier-${item.tier.toLowerCase()}`"
           >
             <div class="prio-left">
-              <span class="tier-badge" :class="`tb-${item.tier.toLowerCase()}`">{{ item.tier }}</span>
+              <div class="prio-place">
+                <strong>{{ item.place }}</strong>
+                <span class="tier-badge" :class="`tb-${item.tier.toLowerCase()}`">{{ item.tier }}</span>
+              </div>
               <PokemonSlot
                 :id="item.id"
                 :name="pokeName(item.id, item.nameZh)"
-                :sub-text="item.typesZh.map((tz) => trTerm(tz)).join(' / ')"
+                :sub-text="`#${item.num} · ${item.typesZh.map((tz, i) => typeName(item.types[i], tz)).join(' / ')}`"
                 variant="inline"
               />
+              <span class="prio-score">{{ t('旧版分', 'Score') }} <b>{{ item.priorityScore.toFixed(1) }}</b></span>
             </div>
 
             <div class="prio-mid">
               <div class="build-line">
-                <span class="build-label">{{ t('目标练度：', 'Target: ') }}</span>
+                <span class="build-label">{{ t('旧版目标', 'Target') }}</span>
                 <strong>{{ trTargetBuild(item.targetBuild) }}</strong>
               </div>
               <div class="reasons">{{ item.reasons.map(r => trSceneTag(r)).join(' · ') }}</div>
@@ -222,7 +228,7 @@ function clearFilters() {
       <!-- 进阶优先专属补充：全养成数值收益表 -->
       <div v-if="mode === 'rank' || effectiveListType === 'growth'" class="pc-section-box">
         <div class="pc-section-title">
-          <span>{{ t('全养成系统数值收益对照', 'Progression Multiplier Reference') }}</span>
+          <span>v{{ priorityData.gameVersion }} · {{ t('养成增益对照', 'Stat gains') }}</span>
         </div>
         <div class="pc-table-wrap">
           <table class="pc-table growth-table">
@@ -273,14 +279,27 @@ function clearFilters() {
 .guide-content .pc-tabs { flex-wrap: wrap; gap: 4px; }
 .guide-content .pc-tab { white-space: normal; min-height: 40px; }
 .guide-content .pc-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.guide-content .pc-input { flex: 1 1 250px; min-width: 0; max-width: 100%; min-height: 40px; }
-.shared-note { background: var(--tint); border-inline-start: 3px solid var(--accent); line-height: 1.65; padding: 10px 14px; margin-bottom: 8px; }
-.shared-note strong { color: var(--accent); }
-.shared-note div, .reasons, .build-label, .breed-note { font-size: 14px; color: var(--pc-muted); }
-.prio-card { display: grid; grid-template-columns: minmax(190px, 30%) minmax(0, 1fr); gap: 6px 20px; padding: 14px 6px; align-items: center; border-bottom: 1px solid var(--keyline); }
+.guide-content .pc-input { flex: 1 1 250px; min-width: 0; max-width: min(100%, 380px); min-height: 40px; }
+.shared-note {
+  background: var(--tint);
+  border-inline-start: 3px solid var(--accent);
+  line-height: 1.6;
+  padding: 8px 12px;
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+.shared-note strong { color: var(--accent); margin-inline-end: 6px; }
+.reasons, .build-label, .breed-note, .prio-score { font-size: 14px; color: var(--pc-muted); }
+.build-label { margin-inline-end: 8px; }
+.prio-card { display: grid; grid-template-columns: minmax(300px, 37%) minmax(0, 1fr); gap: 6px 22px; padding: 12px 4px; align-items: center; border-bottom: 1px solid var(--keyline); }
 .prio-card:is(:hover, :focus-within) { background: var(--tint); }
 .prio-left { min-width: 0; display: flex; align-items: center; gap: 10px; }
-.tier-badge { font-size: 16px; font-weight: 800; color: var(--accent); }
+.prio-place { display: grid; text-align: center; line-height: 1.4; min-width: 26px; }
+.prio-place strong { font-size: 17px; color: var(--vp-c-text-1); }
+.tier-badge { font-size: 14px; font-weight: 700; color: var(--accent); }
+.prio-score { margin-inline-start: auto; display: grid; text-align: end; flex-shrink: 0; }
+.prio-score b { font-size: 16px; color: var(--accent); }
+.guide-content :deep(:is(button, input, summary):focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tb-t1 { color: var(--vp-c-text-1); }
 .tb-t2 { color: var(--pc-muted); }
 .build-line { font-size: 16px; margin-bottom: 3px; }
@@ -290,7 +309,12 @@ function clearFilters() {
 .growth-table .gain, .guide-content summary { color: var(--accent); font-weight: 700; }
 .guide-content summary { cursor: pointer; }
 .mech-list { line-height: 1.65; max-width: 65ch; }
-@container (max-width: 620px) {
+@container (max-width: 730px) {
+  .guide-content .pc-input { font-size: 16px; }
+  .guide-content .pc-controls { gap: 4px 8px; }
+  .guide-content .pc-tab { flex: 1 1 0; min-width: 0; font-size: 14px; line-height: 1.3; min-height: 36px; padding: 5px 3px; }
+  .prio-left { gap: 6px; }
+  .prio-left :deep(.ps-avatar-name-text) { white-space: normal; overflow-wrap: anywhere; }
   .prio-card { grid-template-columns: minmax(0, 1fr); }
   .guide-content .growth-table, .growth-table tbody { display: block; }
   .growth-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }

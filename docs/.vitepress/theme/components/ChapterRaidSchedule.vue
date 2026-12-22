@@ -1,35 +1,53 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { withBase } from 'vitepress';
 import megaGuide from '../../data/mega-guide.json';
 import { chapterRaidSchedule } from '../utils/chapterRaidSchedule';
 import { useLocale } from '../utils/i18n';
 import { openQuickDex } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
 
-const { t, tf } = useLocale();
+const { t, tf, localePath } = useLocale();
 const week = ref(false);
+const showPast = ref(false);
 const now = ref<number | null>(null);
 const schedule = computed(() => now.value === null ? null : chapterRaidSchedule(
   megaGuide.chapterRaids, megaGuide.mechanics.chapterWindowThreshold, now.value, week.value ? 7 : 1
 ));
-const featured = computed(() => {
+const remainingRows = computed(() => {
   const data = schedule.value;
-  return data?.rows.find(row => row.cells[0] && row.cells[0].start >= data.currentHour);
+  return data?.rows.filter(row => row.cells[0] && row.cells[0].start >= data.currentHour) ?? [];
 });
+const featured = computed(() => remainingRows.value[0]);
+const pastCount = computed(() => (schedule.value?.rows.length ?? 0) - remainingRows.value.length);
+const agenda = computed(() => showPast.value ? schedule.value?.rows : remainingRows.value);
 const ridge = `url(${import.meta.env.BASE_URL}home/ridge.png)`;
 const spotlight = computed(() => {
   if (now.value === null || !schedule.value) return null;
   const current = featured.value?.cells[0];
-  if (current) return {
-    ...current,
-    time: featured.value!.time,
-    label: current.start === schedule.value.currentHour ? t('进行中', 'In progress') : t('下一场', 'Up next')
-  };
+  if (current) {
+    const active = current.start === schedule.value.currentHour;
+    return {
+      ...current, time: featured.value.time,
+      label: active ? t('进行中', 'In progress') : t('下一场', 'Up next'),
+      jumpLabel: active ? t('章节团战进行中', 'Chapter raid live') :
+        tf('章节团战 {time}', 'Chapter raids {time}', { time: featured.value.time })
+    };
+  }
   const tomorrow = new Date(now.value);
   tomorrow.setDate(tomorrow.getDate() + 1);
   const first = chapterRaidSchedule(megaGuide.chapterRaids, megaGuide.mechanics.chapterWindowThreshold, tomorrow.getTime(), 1).rows[0];
   if (!first?.cells[0]) return null;
-  return { ...first.cells[0], time: first.time, label: t('明天首场', 'Tomorrow') };
+  return {
+    ...first.cells[0], time: first.time, label: t('明天首场', 'Tomorrow'),
+    jumpLabel: tf('明日团战 {time}', 'Raids tomorrow {time}', { time: first.time })
+  };
+});
+defineExpose({ jumpLabel: computed(() => spotlight.value?.jumpLabel) });
+const showLucarioNote = computed(() => {
+  const hasLucario = (raid: { key: string }) => raid.key === 'lucarionite';
+  const rows = week.value ? schedule.value?.rows : agenda.value;
+  return spotlight.value?.raids.some(hasLucario) || rows?.some(row => row.cells.some(cell => cell?.raids.some(hasLucario)));
 });
 const dateFormat = computed(() => new Intl.DateTimeFormat(t('zh-CN', 'en-US'), {
   month: 'numeric', day: 'numeric', weekday: 'short'
@@ -37,6 +55,9 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(t('zh-CN', 'en-US'), {
 
 function chapterLabel(chapter: number) {
   return tf('第 {n} 章', 'Ch. {n}', { n: chapter });
+}
+function teamLink(id: number) {
+  return withBase(localePath(`/guide/legendary-challenges?mode=chapter-mega-raid&boss=${id}`));
 }
 
 let timer: number;
@@ -63,12 +84,12 @@ onUnmounted(() => {
   <section class="chapter-raids" aria-labelledby="chapter-raid-title">
     <div class="raid-header">
       <div>
-        <h2 id="chapter-raid-title">{{ t('章节团体战', 'Chapter Mega Raids') }}<FeatureVersion feature="home/chapter" :label="t('章节团体战', 'Chapter Mega Raids')"/></h2>
-        <div class="raid-meta">{{ t('本地时间 · 每场 1 小时', 'Local time · 1 hour per raid') }}</div>
+        <h2 id="chapter-raid-title" tabindex="-1">{{ t('章节团体战', 'Chapter Mega Raids') }}<FeatureVersion feature="home/chapter" :label="t('章节团体战', 'Chapter Mega Raids')"/></h2>
+        <div class="raid-meta">{{ t('本地时间 · 每场 1 小时 · 需通关卡洛斯联盟', 'Local time · 1h raids · Clear the Kalos League first') }}</div>
       </div>
       <div class="raid-range" role="group" :aria-label="t('显示范围', 'Date range')">
         <button type="button" :aria-pressed="!week" @click="week = false">{{ t('今天', 'Today') }}</button>
-        <button type="button" :aria-pressed="week" @click="week = true">{{ t('最近七天', 'Next 7 days') }}</button>
+        <button type="button" :aria-pressed="week" @click="week = true">{{ t('未来七天', 'Next 7 days') }}</button>
       </div>
     </div>
 
@@ -78,16 +99,26 @@ onUnmounted(() => {
         <time :datetime="new Date(spotlight.start).toISOString()">{{ spotlight.time }}</time>
       </div>
       <div class="summit-stage">
-        <button v-for="raid in spotlight.raids" :key="raid.key" type="button"
-          :title="t(raid.placeZh, raid.placeEn)" @click="openQuickDex(raid.megaId)">
-          <img :src="pokemonSpriteUrl(raid.megaId)" width="96" height="96" alt="" />
-          <span>{{ t(raid.nameZh, raid.nameEn) }}</span>
-          <small>{{ chapterLabel(raid.chapter) }}</small>
-        </button>
+        <div v-for="raid in spotlight.raids" :key="raid.key" class="summit-boss">
+          <button type="button" :title="t(raid.placeZh, raid.placeEn)" @click="openQuickDex(raid.megaId)">
+            <img :src="pokemonSpriteUrl(raid.megaId)" width="96" height="96" alt="" />
+            <span>{{ t(raid.nameZh, raid.nameEn) }}</span>
+          </button>
+          <a :href="teamLink(raid.megaId)"
+            :aria-label="tf('查看{name}配队', 'Teams for {name}', { name: t(raid.nameZh, raid.nameEn) })">
+            {{ chapterLabel(raid.chapter) }} · {{ t('配队', 'Teams') }} <span class="vpi-arrow-right" aria-hidden="true" />
+          </a>
+        </div>
       </div>
     </div>
+    <div v-if="!week && schedule?.rows.length" class="agenda-options">
+      <strong>{{ remainingRows.length ? tf('今日还剩 {n} 个时段', 'Slots left today · {n}', { n: remainingRows.length }) : t('今日场次已结束', 'No more raids today') }}</strong>
+      <button v-if="pastCount" type="button" :aria-pressed="showPast" @click="showPast = !showPast">
+        {{ showPast ? t('隐藏已结束时段', 'Hide past slots') : tf('查看已结束时段 ({n})', 'Show past slots ({n})', { n: pastCount }) }}
+      </button>
+    </div>
     <ol v-if="!week && schedule?.rows.length" class="raid-agenda" :aria-label="t('今日刷新时间表', 'Today’s schedule')">
-      <li v-for="row in schedule.rows" :key="row.time + row.repeated" :class="{ 'is-featured': row === featured }">
+      <li v-for="row in agenda" :key="row.time + row.repeated" :class="{ 'is-featured': row === featured }">
         <time :datetime="row.time">{{ row.time }}<small v-if="row.repeated">{{ t('第二次', 'Second') }}</small></time>
         <div>
           <button v-for="raid in row.cells[0]?.raids" :key="raid.key" type="button" class="raid-mon"
@@ -137,10 +168,9 @@ onUnmounted(() => {
       </table>
     </div>
     <p v-else-if="schedule">{{ t('这段时间没有章节团体战。', 'No chapter raids in this period.') }}</p>
-    <details class="raid-note">
-      <summary>{{ t('开放条件', 'Unlock requirements') }}</summary>
-      <p>{{ t('通关卡洛斯联盟后开放。获得路卡利欧的闪光进化石后，超级路卡利欧不再出现。', 'Unlocks after clearing the Kalos League. Mega Lucario stops appearing once you obtain Shiny Lucarionite.') }}</p>
-    </details>
+    <p v-if="showLucarioNote" class="raid-note">
+      {{ t('获得路卡利欧的闪光进化石后，超级路卡利欧不再出现。', 'Mega Lucario stops appearing once you obtain Shiny Lucarionite.') }}
+    </p>
   </section>
 </template>
 
@@ -170,34 +200,53 @@ onUnmounted(() => {
 .summit-clock strong { color: #ffdc95; font-size: 16px; }
 .summit-clock time { display: block; font-weight: 850; font-size: 40px; line-height: 1.2; }
 .summit-stage { display: flex; align-items: flex-start; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 4px 8px 8px; }
-.summit-stage button {
+.summit-boss, .summit-boss button {
   display: grid;
   justify-items: center;
   align-content: start;
-  min-width: 100px;
+  min-width: 0;
   color: white;
   line-height: 1.35;
   font-weight: 750;
   text-shadow: 0 1px 3px #0a0a21, 1px 0 2px #0a0a21, -1px 0 2px #0a0a21;
 }
-.summit-stage button:hover { color: #ffdf8e; }
+.summit-boss { padding: 0 4px; text-align: center; }
+.summit-boss button:hover, .summit-boss a { color: #ffdf8e; }
+.summit-boss a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 7px;
+  margin-top: 3px;
+  font-size: 13px;
+  background: #171330db;
+  border-radius: 5px;
+}
+.summit-boss a:hover { text-decoration: underline; }
+.summit-boss :is(a, button):focus-visible { outline-color: white; }
 .summit-stage img { width: 96px; height: 96px; image-rendering: pixelated; filter: drop-shadow(0 2px 1px #1b154284); }
-.summit-stage small { font-size: 13px; color: #f1efff; }
 @media (max-width: 720px) {
   .raid-summit { grid-template-columns: 31% minmax(0, 1fr); min-height: 128px; }
   .summit-clock { padding: 8px; }
   .summit-clock strong { font-size: 13px; }
   .summit-clock time { font-size: 26px; }
   .summit-stage { gap: 6px 2px; padding: 6px 4px; }
-  .summit-stage button { width: 48%; min-width: 0; font-size: 13px; }
+  .summit-boss { padding: 0; width: 48%; font-size: 13px; overflow-wrap: anywhere; }
+  .summit-boss:only-child { width: 100%; }
+  .summit-boss a { padding: 7px 4px; }
   .summit-stage img { width: 76px; height: 76px; }
-  .summit-stage:has(:nth-child(3)) { padding-block: 10px; }
-  .summit-stage:has(:nth-child(3)) button { width: 32%; }
-  .summit-stage:has(:nth-child(3)) img { width: 60px; height: 60px; }
-  .summit-stage:has(:nth-child(3)) span { overflow-wrap: anywhere; }
-  .raid-summit:has(.summit-stage :nth-child(4)) { grid-template-columns: 1fr; }
-  .raid-summit:has(.summit-stage :nth-child(4)) .summit-clock { display: flex; align-items: center; gap: 12px; }
+  .raid-summit:has(.summit-boss:nth-child(3)) { grid-template-columns: 1fr; }
+  .raid-summit:has(.summit-boss:nth-child(3)) .summit-clock { display: flex; align-items: center; gap: 12px; }
+  .summit-stage:has(.summit-boss:nth-child(3)) .summit-boss { width: 32%; }
 }
+@media (max-width: 480px) {
+  .raid-summit:has(.summit-boss:nth-child(2)) { grid-template-columns: 1fr; }
+  .raid-summit:has(.summit-boss:nth-child(2)) .summit-clock { display: flex; align-items: center; gap: 10px; padding-bottom: 0; }
+  .summit-stage:has(.summit-boss:nth-child(3)) .summit-boss { width: 48%; }
+}
+.agenda-options { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.agenda-options button { color: var(--home-accent); font-weight: 600; min-height: 36px; }
+.agenda-options button:hover { text-decoration: underline; }
 .raid-agenda {
   padding: 0;
   margin: 0;
@@ -249,8 +298,6 @@ onUnmounted(() => {
   gap: 12px;
   margin-bottom: 14px;
 }
-.raid-note summary { cursor: pointer; width: fit-content; padding: 6px 0; }
-.raid-note p { margin: 0; }
 .raid-meta, .raid-note {
   color: var(--pc-muted);
   line-height: 1.6;
@@ -260,7 +307,7 @@ onUnmounted(() => {
   gap: 2px 14px;
   flex-wrap: wrap;
 }
-.raid-note { margin: 12px 0 0; }
+.raid-note { margin: 12px 0 0; font-size: var(--pc-fs-xs); }
 .raid-meta strong, .chapter-raids .is-today { color: var(--vp-c-brand-1); }
 .raid-range {
   padding: 3px;

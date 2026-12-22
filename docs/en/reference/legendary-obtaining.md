@@ -130,7 +130,7 @@ aside: false
 
 ## Legendary Mega Raids (8 forms)
 
-| Pok?mon | Acquisition |
+| Pokémon | Acquisition |
 | --- | --- |
 | Mega Mewtwo X (#71501) | Clear the Kalos League and own Mewtwo. On Tuesday (Paris time), check the event page for this boss before joining the Legendary Mega Raid at Cerulean Cave. Win the separate normal-form capture battle (Elite I battle stats) for one throw with a 1% catch rate. Retry the capture battle after a miss. Only a successful catch unlocks Elite I. Defeat Elite V to unlock the Shiny capture battle. |
 | Mega Mewtwo Y (#71502) | Clear the Kalos League and own Mewtwo. On Tuesday (Paris time), check the event page for this boss before joining the Legendary Mega Raid at Cerulean Cave. Win the separate normal-form capture battle (Elite I battle stats) for one throw with a 1% catch rate. Retry the capture battle after a miss. Only a successful catch unlocks Elite I. Defeat Elite V to unlock the Shiny capture battle. |

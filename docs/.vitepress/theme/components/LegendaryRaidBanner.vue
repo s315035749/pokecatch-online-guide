@@ -70,10 +70,11 @@ onUnmounted(() => {
             <span>{{ t('官方日历', 'Official calendar') }}</span>
             <time :datetime="schedule.week">{{ schedule.week }}</time>
           </span>
-          <strong>{{ t(featured.nameZh, featured.nameEn) }} <span class="vpi-arrow-right" aria-hidden="true" /></strong>
+          <strong>{{ t(featured.nameZh, featured.nameEn) }}</strong>
           <span class="legend-types">
             <span v-for="key in featured.types" :key="key" class="pc-type-pill" :data-type="key"
               :style="{ backgroundColor: types[key].color, color: getTypeTextColor(key) }">{{ typeName(key) }}</span>
+            <span class="legend-team">{{ t('查看配队', 'View teams') }} <span class="vpi-arrow-right" aria-hidden="true" /></span>
           </span>
         </span>
       </a>
@@ -125,7 +126,8 @@ onUnmounted(() => {
 .legend-scene img { filter: drop-shadow(0 3px 0 #10193470); }
 .legend-info { display: grid; min-width: 0; gap: 5px; }
 .legend-info strong { font-size: 20px; line-height: 1.3; font-weight: 800; }
-.legend-info .vpi-arrow-right { font-size: 14px; color: var(--home-accent); }
+.legend-team { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--home-accent); }
+.legend-boss:hover .legend-team { text-decoration: underline; }
 .legend-types, .legend-date { flex-wrap: wrap; }
 .legend-date { font-size: var(--pc-fs-xs); }
 .legend-date b, a:hover strong, .legend-actions button { color: var(--home-accent); }
@@ -137,7 +139,7 @@ onUnmounted(() => {
 #legend-official-picks { grid-column: 1 / -1; }
 .legend-wait { font-size: 18px; color: var(--vp-c-text-1); }
 .legend-source { font-size: var(--pc-fs-xs); color: var(--pc-muted); }
-@media (max-width: 1020px) {
+@media (max-width: 1159px) {
   .legend-raids { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
   .legend-intro { grid-column: 1 / -1; }
 }

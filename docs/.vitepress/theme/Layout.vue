@@ -22,7 +22,7 @@ const artwork = {
 
 <template>
   <Layout :data-atlas="atlas" :style="artwork">
-    <template #doc-before>
+    <template #doc-after>
       <nav
         v-if="atlas === 'guide/legendary-route' || atlas === 'reference/legendary-obtaining' || atlas === 'guide/legendary-challenges'"
         class="aura-related"
@@ -33,8 +33,6 @@ const artwork = {
           {{ t('精英挑战的超阶衰减', 'Excess ranks in Elite battles') }}
         </a>
       </nav>
-    </template>
-    <template #doc-after>
       <SiteFooterLine />
     </template>
     <template #layout-bottom>
@@ -48,7 +46,7 @@ const artwork = {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 18px;
-  margin-bottom: 12px;
+  margin-top: 20px;
   font-size: var(--pc-fs-sm);
 }
 .aura-related a {

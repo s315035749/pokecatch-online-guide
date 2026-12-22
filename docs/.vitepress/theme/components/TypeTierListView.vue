@@ -303,13 +303,12 @@ const maxListSurv = computed(() => Math.max(0.1, ...activeList.value.map((i) => 
   <div class="tt-wrap">
     <!-- 18 属性选择条 -->
     <div class="tt-type-panel">
-      <div class="tt-type-grid" role="tablist" :aria-label="t('切换宝可梦属性', 'Select Pokémon type')">
+      <div class="tt-type-grid" role="group" :aria-label="t('切换宝可梦属性', 'Select Pokémon type')">
         <button
           v-for="tg in rawData.types"
           :key="tg.key"
           type="button"
-          role="tab"
-          :aria-selected="selectedType === tg.key"
+          :aria-pressed="selectedType === tg.key"
           class="tt-type-btn"
           :class="{ active: selectedType === tg.key }"
           :style="
@@ -326,21 +325,19 @@ const maxListSurv = computed(() => Math.max(0.1, ...activeList.value.map((i) => 
       </div>
     </div>
 
-    <!-- 控制条（坐标缩放与图例） -->
-    <div class="tt-bar-panel">
-      <div class="tt-toolbar">
-        <div class="tt-legend">
-          <span class="tt-leg-item"><i class="tt-dot ring-leg" />{{ t('传说 / 幻兽', 'Legendary / Mythical') }}</span>
-          <span class="tt-leg-item"><i class="tt-dot ring-nonleg" />{{ t('非传说', 'Non-Legendary') }}</span>
-          <span class="tt-leg-meta">{{ build === 'max' ? t('非传说异色+单味+R5 / 传说单味+R5', 'Non-Leg: Shiny+Flavor+R5 / Leg: Flavor+R5') : t('裸 R0 · Lv.100', 'Base R0 · Lv.100') }}</span>
-        </div>
-      </div>
+    <div class="tt-basis">
+      <span>{{ build === 'max' ? t('Lv.100 · 单味 R5 · 仅非传说用异色', 'Lv.100 · Single flavor R5 · Shiny for non-legendaries only') : t('Lv.100 · 裸 R0', 'Lv.100 · Base R0') }}</span>
+      <span>{{ t('无天气', 'No weather') }} · {{ typeTiersData.roundsPerPair }} {{ t('回合/对局', 'rounds per matchup') }} · v{{ typeTiersData.gameVersion }}</span>
     </div>
 
     <!-- 1. 二维纯图标散点图（X=输出 DPR, Y=生存回合，点击图标直接跳转图鉴） -->
     <details v-if="dim === 'combo' && activeList.length" class="tt-chart-panel">
       <summary>{{ t('输出与生存分布', 'Damage and survival distribution') }}</summary>
-        <div v-if="dim === 'combo'" class="tt-ctrl-group">
+        <div class="tt-ctrl-group">
+          <div class="tt-legend">
+            <span class="tt-leg-item"><i class="tt-dot ring-leg" />{{ t('传说 / 幻兽', 'Legendary / Mythical') }}</span>
+            <span class="tt-leg-item"><i class="tt-dot ring-nonleg" />{{ t('非传说', 'Non-Legendary') }}</span>
+          </div>
           <div class="pc-tabs" role="tablist" :aria-label="t('切换坐标范围', 'Switch plot range')">
             <button type="button" class="pc-tab" :class="{ active: zoomMode === 'full' }" role="tab" :aria-selected="zoomMode === 'full'" @click="zoomMode = 'full'">
               {{ t('全图分布', 'Full Range') }}
@@ -529,6 +526,7 @@ const maxListSurv = computed(() => Math.max(0.1, ...activeList.value.map((i) => 
             <PokemonSlot :id="item.mon.id" :name="item.mon.nameZh" size="sm" variant="avatar" />
             <div class="tt-row-ident">
               <div class="tt-row-name-line">
+                <span class="pc-meta">№{{ item.mon.num }}</span>
                 <strong class="tt-name-txt">{{ pokeName(item.mon.id, item.mon.nameZh) }}</strong>
                 <span
                   v-for="(tz, ti) in item.mon.typesZh"
@@ -659,31 +657,19 @@ const maxListSurv = computed(() => Math.max(0.1, ...activeList.value.map((i) => 
   font-variant-numeric: tabular-nums;
 }
 
-.tt-bar-panel {
-  padding: 10px 14px;
-}
-
-.tt-toolbar {
+.tt-basis {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 14px;
+  gap: 2px 16px;
+  color: var(--pc-muted);
+  font-size: 14px;
 }
 
-.tt-ctrl-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.tt-legend {
+.tt-ctrl-group, .tt-legend {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  margin-left: auto;
   font-size: var(--pc-fs-xs);
   color: var(--pc-muted);
 }
@@ -694,9 +680,6 @@ const maxListSurv = computed(() => Math.max(0.1, ...activeList.value.map((i) => 
   gap: 5px;
 }
 
-.tt-leg-meta {
-  opacity: 0.85;
-}
 
 .tt-dot {
   width: 10px;
@@ -976,9 +959,12 @@ const maxListSurv = computed(() => Math.max(0.1, ...activeList.value.map((i) => 
   .tt-type-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tt-row { grid-template-columns: minmax(0, 1fr); }
   .tt-legend { margin: 0; gap: 4px 12px; }
-  .tt-bar-panel { padding: 0; }
 }
-@container (max-width: 340px) {
+@container (min-width: 300px) and (max-width: 380px) {
+  .tt-type-btn { padding-inline: 4px; gap: 2px; }
+  .tt-type-dot { display: none; }
+}
+@container (max-width: 299px) {
   .tt-type-btn { display: grid; grid-template-columns: auto 1fr; padding: 4px; gap: 2px; }
   .tt-type-cnt { grid-column: 2; }
 }

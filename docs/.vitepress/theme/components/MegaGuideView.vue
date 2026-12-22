@@ -461,13 +461,14 @@ const farmPhase = ref('all');
 const farmWeather = ref('all');
 const stoneCategory = ref('all');
 const lookupQuery = ref('');
+const lookupInput = ref<HTMLInputElement>();
+const conditionsOpen = ref(false);
 const selectedColor = ref<boolean>();
 const query = computed(() => splitMegaQuery(lookupQuery.value));
 const color = computed(() => query.value.shiny ?? selectedColor.value);
 const chapter = computed(() => chapterNumber(normalizeQuery(query.value.text)));
 const sharedRoutes = [...megaGuide.multiStoneRoutes].sort((a, b) => a.chapter - b.chapter);
 const sharedChapter = computed(() => sharedRoutes.find(r => r.chapter === chapter.value));
-
 function setColor(value?: boolean) {
   selectedColor.value = value;
   lookupQuery.value = query.value.text;
@@ -538,6 +539,7 @@ function resetFilters() {
   stoneCategory.value = 'all';
   farmPhase.value = 'all';
   farmWeather.value = 'all';
+  conditionsOpen.value = false;
 }
 
 // --- Raids & Geodes ---
@@ -556,6 +558,18 @@ const FARM_WEATHERS = [...CHAPTER_WEATHERS,
   { key: 'fog', zh: '浓雾', en: 'Fog' },
   { key: 'sun', zh: '烈日', en: 'Sun' }
 ];
+
+const conditionSummary = computed(() => {
+  const weather = FARM_WEATHERS.find(w => w.key === farmWeather.value)!;
+  return [
+    sharedChapter.value && 'Ch.' + sharedChapter.value.chapter,
+    farmPhase.value === 'night' ? t('夜间', 'Night') : farmPhase.value === 'day' ? t('白天（含早晨）', 'Day & morning') : '',
+    weather.key === 'all' ? '' : weather.key === 'none' ? t('不限天气', 'No weather required') : t(weather.zh, weather.en)
+  ].filter(Boolean).join(' · ');
+});
+watch(conditionSummary, (summary) => {
+  if (summary) conditionsOpen.value = true;
+});
 
 const filteredChapterRaids = computed(() => {
   if (chapterWeatherFilter.value === 'all') return chapterRules;
@@ -1340,9 +1354,9 @@ function fmtDiff(v: number): string {
       <section id="sec-lookup" class="mega-sec lookup">
         <div id="sec-stone-finder" class="mega-sec finder">
           <div class="finder-search">
-            <input id="mega-lookup" v-model="lookupQuery" type="search" class="pc-input"
+            <input id="mega-lookup" ref="lookupInput" v-model="lookupQuery" type="search" class="pc-input"
               :aria-label="t('搜索超级进化与超级石', 'Search Mega forms and stones')"
-              :placeholder="t('搜宝可梦、石名、地点、章节或谜面…', 'Search Pokémon, stones, places, chapters or hints…')" />
+              :placeholder="t('名称、编号、石名、地点、章节或谜面', 'Name, #, stone, place, chapter or hint')" />
             <div class="colors" role="group" :aria-label="t('目标颜色', 'Target color')">
               <button type="button" :aria-pressed="color === undefined" @click="setColor()">{{ t('全部', 'All') }}</button>
               <button type="button" :aria-pressed="color === false" @click="setColor(false)">{{ t('普通', 'Normal') }}</button>
@@ -1355,31 +1369,38 @@ function fmtDiff(v: number): string {
                 {{ t(cat.zh, cat.en) }}{{ cat.key === 'open' && now !== null ? ' (' + openKeys.size + ')' : '' }}
               </option>
             </select>
-            <select class="pc-input pc-select" :aria-label="t('同刷章节', 'Multi-stone chapters')" :value="sharedChapter?.chapter ?? ''" @change="pickRoute">
-              <option value="">{{ t('同刷章节', 'Shared routes') }}</option>
-              <option v-for="route in sharedRoutes" :key="route.chapter" :value="route.chapter">
-                Ch.{{ route.chapter }} · {{ tf('同刷 {n} 种', '{n} at once', { n: route.maxStones }) }}
-              </option>
-            </select>
-            <select v-model="farmPhase" class="pc-input pc-select" :aria-label="t('刷取时段', 'Time of day')">
-              <option value="all">{{ t('全部时段', 'All times') }}</option>
-              <option value="day">{{ t('白天（含早晨）', 'Day & morning') }}</option>
-              <option value="night">{{ t('夜间', 'Night') }}</option>
-            </select>
-            <select v-model="farmWeather" class="pc-input pc-select" :aria-label="t('天气要求', 'Weather requirement')">
-              <option v-for="w in FARM_WEATHERS" :key="w.key" :value="w.key">{{ w.key === 'all' ? t('全部天气', 'All weather') : w.key === 'none' ? t('不限天气', 'No weather required') : t(w.zh, w.en) }}</option>
-            </select>
+            <button class="conditions-toggle" type="button" aria-controls="mega-conditions"
+              :aria-expanded="conditionsOpen" @click="conditionsOpen = !conditionsOpen">
+              {{ conditionsOpen ? t('收起条件', 'Hide filters') : conditionSummary || t('章节、时段与天气', 'Chapter, time & weather') }}
+              <span aria-hidden="true">{{ conditionsOpen ? '−' : '+' }}</span>
+            </button>
+            <div id="mega-conditions" :class="{ expanded: conditionsOpen }">
+              <select class="pc-input pc-select" :aria-label="t('同刷章节', 'Multi-stone chapters')" :value="sharedChapter?.chapter ?? ''" @change="pickRoute">
+                <option value="">{{ t('同刷章节', 'Shared routes') }}</option>
+                <option v-for="route in sharedRoutes" :key="route.chapter" :value="route.chapter">
+                  Ch.{{ route.chapter }} · {{ tf('同刷 {n} 种', '{n} at once', { n: route.maxStones }) }}
+                </option>
+              </select>
+              <select v-model="farmPhase" class="pc-input pc-select" :aria-label="t('刷取时段', 'Time of day')">
+                <option value="all">{{ t('全部时段', 'All times') }}</option>
+                <option value="day">{{ t('白天（含早晨）', 'Day & morning') }}</option>
+                <option value="night">{{ t('夜间', 'Night') }}</option>
+              </select>
+              <select v-model="farmWeather" class="pc-input pc-select" :aria-label="t('天气要求', 'Weather requirement')">
+                <option v-for="w in FARM_WEATHERS" :key="w.key" :value="w.key">{{ w.key === 'all' ? t('全部天气', 'All weather') : w.key === 'none' ? t('不限天气', 'No weather required') : t(w.zh, w.en) }}</option>
+              </select>
+            </div>
           </div>
           <div class="finder-info">
             <span role="status">{{ isEn && lookupResults.length === 1 ? '1 form' : tf('共 {n} 种形态', '{n} forms', { n: lookupResults.length }) }}</span>
-            <button v-if="hasFilters" type="button" @click="resetFilters">{{ t('重置筛选', 'Reset') }}</button>
+            <button v-if="hasFilters" type="button" @click="resetFilters(); lookupInput?.focus()">{{ t('重置筛选', 'Reset') }}</button>
             <button v-if="sharedChapter" type="button" @click="goTo('lookup', 'farm-route-' + sharedChapter.chapter)">
               {{ t('同刷条件与树果', 'Conditions & berries') }} →
             </button>
             <button v-else-if="stoneCategory === 'chapter_raid' || stoneCategory === 'open'" type="button" @click="chapterWeatherFilter = 'all'; goTo('lookup', 'sec-chapter-raids')">
               {{ t('全部开战条件', 'All raid conditions') }} →
             </button>
-            <span>{{ t('除剧情外，需通关卡洛斯联盟。点头像看图鉴。', 'Clear the Kalos League for non-story sources. Tap a portrait for the Pokédex.') }}</span>
+            <span v-if="lookupResults.length && stoneCategory !== 'story'">{{ t('除剧情赠送外，需先通关卡洛斯联盟。', 'Clear the Kalos League first, except for story gifts.') }}</span>
           </div>
         </div>
         <div id="sec-stone-list" class="mega-sec card-grid">
@@ -1961,6 +1982,8 @@ function fmtDiff(v: number): string {
 .finder-search { display: flex; gap: 10px; }
 .finder .pc-input { width: 100%; max-width: none; font-size: var(--pc-fs-md); }
 .finder-search input { flex: 1; min-width: 0; }
+.conditions-toggle { display: none; }
+#mega-conditions { display: contents; }
 .finder-filters { display: grid; gap: 8px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .colors {
   display: flex;
@@ -1982,6 +2005,24 @@ function fmtDiff(v: number): string {
 @media (max-width: 720px) {
   .finder-search { display: grid; gap: 8px; }
   .finder-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .finder-search input { font-size: 16px; }
+  .conditions-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 4px 8px;
+    color: var(--accent);
+    font-size: var(--pc-fs-sm);
+    font-weight: 650;
+    line-height: 1.35;
+    background: var(--tint);
+    border: 1px solid var(--keyline);
+    border-radius: var(--pc-r-md);
+  }
+  .conditions-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #mega-conditions:not(.expanded) { display: none; }
+  #mega-conditions select:first-child { grid-column: 1 / -1; }
   .finder select.pc-input { padding-inline: 8px 24px; background-position: right 5px center; text-overflow: ellipsis; }
   .finder-info span:last-child { margin: 0; }
   .colors button { min-height: 40px; }

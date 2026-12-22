@@ -1189,15 +1189,16 @@ const query = ref('');
 const activeCategory = secretCategory;
 const revealed = ref<Record<string, number>>({});
 
-const normalizedQuery = computed(() => query.value.trim().toLowerCase());
+const searchInput = ref<HTMLInputElement>();
+const searchTerms = computed(() => query.value.toLowerCase().split(/\s+/).filter(Boolean));
 
 const visibleGroups = computed(() => {
-  const q = normalizedQuery.value;
+  const terms = searchTerms.value;
   return CATEGORIES.filter((cat) => activeCategory.value === 'all' || activeCategory.value === cat.key)
     .map((cat) => {
       const items = SECRETS.filter((item) => {
         if (item.category !== cat.key) return false;
-        if (!q) return true;
+        if (!terms.length) return true;
         const haystack = [
           item.title,
           item.titleEn,
@@ -1205,7 +1206,10 @@ const visibleGroups = computed(() => {
           item.regionEn,
           item.location,
           item.locationEn,
-          ...item.pokemonIds.map(id => `#${id}`),
+          ...item.pokemonIds.flatMap(id => {
+            const mon = (pokemonIndex as Record<number, { nameZh: string; nameEn: string }>)[id];
+            return [`#${id}`, mon.nameZh, mon.nameEn];
+          }),
           ...(item.id === 'col-arceus' ? plateForms.flatMap(p => [`#${p.id}`, p.nameZh, p.nameEn]) : []),
           ...(item.id === 'world-trade' ? [item.linkLabel || '', item.linkLabelEn || '',
             ...offerGroups.flatMap(({ title }) => title ? [title.zh, title.en] : [])] : []),
@@ -1223,18 +1227,24 @@ const visibleGroups = computed(() => {
         ]
           .join(' ')
           .toLowerCase();
-        return haystack.includes(q);
+        return terms.every(term => haystack.includes(term));
       }).map(item => ({
         ...item,
+        titleMatch: terms.some(term => (item.title + ' ' + item.titleEn).toLowerCase().includes(term)),
         steps: isEn.value ? item.methodEn : item.method,
         shown: revealed.value[item.id] ?? 0
       }));
+      items.sort((a, b) => Number(b.titleMatch) - Number(a.titleMatch));
       return { ...cat, items };
     })
-    .filter((g) => g.items.length > 0);
+    .filter((g) => g.items.length > 0)
+    .sort((a, b) => Number(b.items[0].titleMatch) - Number(a.items[0].titleMatch));
 });
 
 const resultCount = computed(() => visibleGroups.value.reduce((sum, group) => sum + group.items.length, 0));
+
+const showBraille = computed(() => visibleGroups.value.some(group =>
+  group.items.some(item => item.cipherTypeEn === 'Braille')));
 
 const route = useRoute();
 const requestedId = ref<number>();
@@ -1277,19 +1287,20 @@ function clearSearch() {
     <div class="pc-panel secrets-toolbar">
       <div class="search-row" role="search">
         <input
+          ref="searchInput"
           v-model="query"
           type="search"
           class="pc-input"
-          :placeholder="t('搜索宝可梦、地区、密文、道具或机关', 'Search Pokémon, regions, ciphers, items or mechanisms')"
+          :placeholder="t('名称、编号、地区、密文或道具', 'Name, #, region, cipher or item')"
           :aria-label="t('搜索解密方法', 'Search secrets and puzzles')"
         />
-        <button v-if="query || activeCategory !== 'all'" type="button" @click="clearSearch">
+        <button v-if="query || activeCategory !== 'all'" type="button" @click="clearSearch(); searchInput?.focus()">
           {{ t('重置筛选', 'Reset filters') }}
         </button>
       </div>
       <div class="search-tools">
         <span role="status">{{ tf('找到 {n} 项', 'Results: {n}', { n: resultCount }) }}</span>
-        <details class="braille-ref">
+        <details v-if="showBraille" class="braille-ref">
           <summary>{{ t('盲文对照表 A–Z', 'Braille A–Z') }}</summary>
           <div class="braille-content">
             {{ t('简体中文界面的石碑也按英文拼写转写盲文。', 'Tablets use English spelling even in Simplified Chinese.') }}
@@ -1304,14 +1315,14 @@ function clearSearch() {
     </div>
 
     <div v-if="!resultCount" class="secrets-empty">
-      {{ t('没有匹配的目标。请换个关键词或重置筛选。', 'No matching goals. Try another keyword or reset the filters.') }}
-      <button type="button" @click="clearSearch">
-        {{ tf('查看全部 {n} 项', 'View all {n} entries', { n: SECRETS.length }) }}
+      {{ t('没有匹配的目标。', 'No matching entries.') }}
+      <button type="button" @click="clearSearch(); searchInput?.focus()">
+        {{ tf('清空筛选，查看全部 {n} 项', 'Clear filters and show all {n} entries', { n: SECRETS.length }) }}
       </button>
     </div>
 
     <section v-for="group in visibleGroups" :key="group.key">
-      <h2 class="pc-section-title">
+      <h2 v-if="visibleGroups.length > 1" class="pc-section-title">
         {{ isEn ? group.titleEn : group.title }}
         <span>{{ tf('{n} 项', 'Entries: {n}', { n: group.items.length }) }}</span>
       </h2>
@@ -1329,7 +1340,7 @@ function clearSearch() {
         </header>
         <div class="sc-prereq">
           <strong>{{ t('前置条件', 'Requirements') }}</strong>
-          <div>{{ isEn ? item.prereqEn : item.prereq }}</div>
+          <span>{{ isEn ? item.prereqEn : item.prereq }}</span>
           <strong v-if="item.statusTag" :class="item.statusTag.tone">
             {{ isEn ? item.statusTag.labelEn : item.statusTag.label }}
           </strong>
@@ -1390,21 +1401,22 @@ function clearSearch() {
           <button
             v-if="item.steps.length"
             type="button"
-            class="reveal"
+            :class="{ reveal: item.shown > 0 || item.steps.length === 1 }"
             :aria-controls="`${item.id}-steps`"
             :aria-expanded="item.shown > 0"
             @click="revealed[item.id] = item.shown < item.steps.length ? item.shown + 1 : 0"
           >
             {{ item.shown < item.steps.length
-              ? tf('揭晓第 {n} 步', 'Reveal step {n}', { n: item.shown + 1 })
+              ? tf('揭晓 {n}/{total} 步', 'Reveal {n}/{total}', { n: item.shown + 1, total: item.steps.length })
               : t('收起步骤', 'Hide steps') }}
           </button>
           <button
             v-if="item.shown < item.steps.length - 1"
             type="button"
+            :class="{ reveal: !item.shown }"
             :aria-controls="`${item.id}-steps`"
             @click="revealed[item.id] = item.steps.length"
-          >{{ tf('查看全部 {n} 步', 'Show all {n} steps', { n: item.steps.length }) }}</button>
+          >{{ t('查看完整解法', 'Show solution') }}</button>
           <button v-if="item.shown && item.shown < item.steps.length" type="button" @click="revealed[item.id] = 0">
             {{ t('收起步骤', 'Hide steps') }}
           </button>
@@ -1456,7 +1468,7 @@ function clearSearch() {
 }
 .secrets-wrap button { flex: none; max-width: 100%; }
 .secrets-wrap :is(button, summary, a):hover { text-decoration: underline; text-underline-offset: 3px; }
-.secrets-wrap summary { width: fit-content; }
+.secrets-wrap summary { margin: 0; width: fit-content; }
 .braille-ref[open] { flex: 1 0 100%; }
 .secrets-toolbar:has(.braille-ref[open]) { grid-template-columns: minmax(0, 1fr); }
 .search-tools:has(details[open]) { gap: 0; }
@@ -1508,11 +1520,12 @@ function clearSearch() {
 .location { margin-top: 4px; }
 .sc-mons { gap: 4px; }
 .sc-prereq { border-inline-start: 2px solid var(--keyline); padding-inline-start: 12px; }
-.sc-prereq strong { color: var(--accent); font-size: var(--pc-fs-sm); }
+.sc-prereq strong { margin-inline-end: 6px; color: var(--accent); font-size: var(--pc-fs-sm); }
 .sc-prereq .warn { color: var(--pc-warn); }
 .sc-prereq .ok { color: var(--pc-ok); }
 .sc-prereq .purple { color: var(--pc-purple); }
 .sc-prereq .neutral { color: var(--pc-muted); }
+.secrets-wrap :is(a, summary, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sc-cipher, .solution, .step-actions { grid-column: 1 / -1; }
 .sc-cipher {
   margin-top: 12px;
@@ -1563,6 +1576,8 @@ function clearSearch() {
 @container (max-width: 700px) {
   .secrets-toolbar, .secret-card { grid-template-columns: minmax(0, 1fr); }
   .secrets-toolbar { padding: 10px 10px 0; }
+  .secrets-toolbar .search-row .pc-input { font-size: 16px; }
+  .search-tools { min-height: 36px; }
   .braille-grid { grid-template-columns: repeat(auto-fit, minmax(39px, 1fr)); }
   .secret-card { padding: 12px 12px 8px; }
   .secret-card:has(.sc-steps) { padding-inline-start: 10px; }

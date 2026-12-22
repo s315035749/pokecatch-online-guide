@@ -107,11 +107,37 @@ function lossText(end){
       <b>{{ t('本周首次通过这些楼层','First clears this week') }}</b>
       <span>{{ t('预计获得 ','Expected ') }}{{ number(report.bp) }} BP</span>
       <span>{{ t('平均击败 '+number(report.bosses)+' 名首领',number(report.bosses)+' bosses beaten on average') }}</span>
-      <small>{{ t(`全部挑战共战胜 ${result.stage-result.exits} 场，僵局退出 ${result.exits} 次（首领 ${result.bossExits} 次）。退出仍通过该层并结算奖励。`,`Total battles won ${result.stage-result.exits} · stalemate exits ${result.exits} (${result.bossExits} on boss floors). Exits still count for progress and rewards.`) }}</small>
-      <small>{{ t('含每 10 层的首次奖励，假设起始层之前已领。重打只发超过本周最佳的新楼层 BP 和未领档位奖励。','Includes first-time bonuses every 10 floors. Earlier floors are assumed paid. Repeat runs earn BP for new weekly highs and unclaimed milestones only.') }}</small>
+      <small>{{ t('重打只发超过本周最佳的新楼层 BP 和未领档位奖励。','Repeat runs only pay for new weekly highs and unclaimed milestones.') }}</small>
+      <small v-if="result.exits">{{ t(`僵局退出 ${count(result.exits)} 次，其中首领战 ${count(result.bossExits)} 次。退出仍通过该层并结算奖励。`,`Stalemate exits · ${count(result.exits)} (${count(result.bossExits)} on boss floors). Exits count for progress and rewards.`) }}</small>
     </div>
-    <small class="note">{{ t('平均打到 '+floor(d.reached)+'，战败层不算通过。常见范围取第 10 至 90 百分位。','Runs reached floor '+number(d.reached)+' on average. The failed floor is excluded from clears. The range spans the 10th to 90th percentiles. ') }}{{ rule }}</small>
+    <small class="note">{{ t('平均打到 '+floor(d.reached)+'，战败层不算通过。','Runs reached floor '+number(d.reached)+' on average. The failed floor is excluded from clears.') }}</small>
     <p v-if="fromFloor>1" class="note">{{ t('从第 '+fromFloor+' 层出发，首层战败记为通过至第 '+(fromFloor-1)+' 层。','Starting at floor '+fromFloor+' means a first-floor loss counts as clearing through floor '+(fromFloor-1)+'.') }}</p>
+
+    <div class="caption"><b>{{ t('挑战结束原因','How runs ended') }}</b></div>
+    <div class="segments" aria-hidden="true">
+      <i :style="{flex:primary}"></i><i :style="{flex:secondary}"></i><i class="level" :style="{flex:result.levelStops}"></i><i :style="{flex:result.wins}"></i>
+    </div>
+    <div class="legend">
+      <span v-if="primary">{{ labels[0] }} <b>{{ pct(primary/result.n) }}</b> · {{ runs(primary) }}</span>
+      <span v-if="secondary" class="wild">{{ labels[1] }} <b>{{ pct(secondary/result.n) }}</b> · {{ runs(secondary) }}</span>
+      <span v-if="result.levelStops" class="level">{{ t('无人达到下一层等级要求','No one met the next level requirement') }} <b>{{ pct(result.levelStops/result.n) }}</b> · {{ runs(result.levelStops) }}</span>
+      <span v-if="result.wins" class="cleared">{{ underground?t('通关','Cleared'):t('达到模拟上限','Reached the cutoff') }} <b>{{ pct(result.rate) }}</b> · {{ runs(result.wins) }}</span>
+    </div>
+    <div v-if="!underground && report.stops.length" class="stop-list">
+      <div class="caption"><b>{{ t('最常止步的楼层','Most common stopping floors') }}</b>
+        <small>{{ t('战败率按进入该层的场次计算','Loss rate among runs that entered each floor') }}</small>
+      </div>
+      <div v-for="s in report.stops" :key="s.floor" class="stop-row">
+        <b>{{ floor(s.floor) }}</b>
+        <span>{{ stopLabel(s) }}</span>
+        <span>{{ t('进入 '+count(s.entered)+' 场，战败 '+count(s.n)+' 场',count(s.entered)+' entered · '+count(s.n)+' lost') }}</span>
+        <b>{{ pct(s.n/s.entered) }}</b>
+      </div>
+    </div>
+    <div v-if="underground && report.guards.length" class="guards">
+      <small>{{ t('最常败给的守卫','Most frequent guard losses') }}</small>
+      <span v-for="g in report.guards.slice(0,3)" :key="g.id">{{ pokeName(g.id) }} · {{ runs(g.n) }}</span>
+    </div>
 
     <div class="caption">
       <b>{{ report.highest?t('最低与最高场次对照','Lowest and highest runs'):t('所有场次通过层数相同','All runs cleared the same number of floors') }}</b>
@@ -139,32 +165,11 @@ function lossText(end){
         </template>
       </div>
     </div>
-
-    <div class="caption"><b>{{ t('挑战结束原因','How runs ended') }}</b><small>{{ runs(result.n) }}</small></div>
-    <div class="segments" aria-hidden="true">
-      <i :style="{flex:primary}"></i><i :style="{flex:secondary}"></i><i class="level" :style="{flex:result.levelStops}"></i><i :style="{flex:result.wins}"></i>
-    </div>
-    <div class="legend">
-      <span v-if="primary">{{ labels[0] }} <b>{{ pct(primary/result.n) }}</b> · {{ runs(primary) }}</span>
-      <span v-if="secondary" class="wild">{{ labels[1] }} <b>{{ pct(secondary/result.n) }}</b> · {{ runs(secondary) }}</span>
-      <span v-if="result.levelStops" class="level">{{ t('无人达到下一层等级要求','No one met the next level requirement') }} <b>{{ pct(result.levelStops/result.n) }}</b> · {{ runs(result.levelStops) }}</span>
-      <span v-if="result.wins" class="cleared">{{ underground?t('通关','Cleared'):t('达到模拟上限','Reached the cutoff') }} <b>{{ pct(result.rate) }}</b> · {{ runs(result.wins) }}</span>
-    </div>
-    <div v-if="!underground && report.stops.length" class="stop-list">
-      <div class="caption"><b>{{ t('最常止步的楼层','Most common stopping floors') }}</b>
-        <small>{{ t('战败率按进入该层的场次计算','Loss rate among runs that entered each floor') }}</small>
-      </div>
-      <div v-for="s in report.stops" :key="s.floor" class="stop-row">
-        <b>{{ floor(s.floor) }}</b>
-        <span>{{ stopLabel(s) }}</span>
-        <span>{{ t('进入 '+count(s.entered)+' 场，战败 '+count(s.n)+' 场',count(s.entered)+' entered · '+count(s.n)+' lost') }}</span>
-        <b>{{ pct(s.n/s.entered) }}</b>
-      </div>
-    </div>
-    <div v-if="underground && report.guards.length" class="guards">
-      <small>{{ t('最常败给的守卫','Most frequent guard losses') }}</small>
-      <span v-for="g in report.guards.slice(0,3)" :key="g.id">{{ pokeName(g.id) }} · {{ runs(g.n) }}</span>
-    </div>
+    <details>
+      <summary>{{ mode==='tower'?t('楼层与 BP 怎么算','Floor and BP rules'):t('楼层怎么算','Floor rules') }}</summary>
+      <p>{{ t('常见范围取通过楼层的第 10 至 90 百分位。','The typical range spans the 10th to 90th percentiles of floors cleared. ') }}{{ rule }}</p>
+      <p v-if="mode==='tower'">{{ t(`共战胜 ${count(result.stage-result.exits)} 场，僵局退出 ${count(result.exits)} 次。BP 含每 10 层的首次奖励，假设起始层之前已领。`,`Battles won · ${count(result.stage-result.exits)}. Stalemate exits · ${count(result.exits)}. BP includes first clears every 10 floors. Earlier floors are assumed paid.`) }}</p>
+    </details>
   </div>
 </template>
 
@@ -173,6 +178,9 @@ function lossText(end){
 .climb-report small,.note {display:block;color:var(--quiet);font-size:13px}
 .yield {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 18px;margin-top:12px}
 .yield b {color:var(--accent)}
+.yield small {width:100%}
+.climb-report details {margin-top:10px}
+.climb-report summary {cursor:pointer;font-weight:650;color:var(--accent);margin:0}
 .stop-row {display:grid;grid-template-columns:100px 1fr 1fr 74px;align-items:center;gap:4px 12px;border-top:1px solid var(--pc-border);padding:7px 0}
 .stop-row b:last-child {text-align:right}
 .note {margin-top:6px}

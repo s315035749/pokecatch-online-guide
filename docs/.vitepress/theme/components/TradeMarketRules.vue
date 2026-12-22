@@ -1,11 +1,12 @@
 <script setup>
 import { useLocale } from '../utils/i18n';
+defineProps({ fees: { type: Array, required: true } });
 const { t } = useLocale();
 </script>
 
 <template>
   <section>
-    <h2>{{ t('主动挂单', 'Your listings') }}</h2>
+    <h2>{{ t('交换规则', 'Trade rules') }}</h2>
     <p>{{ t('普通和异色共用 3 个挂单位置。普通单有效 60 分钟，异色单有效 180 分钟。到期未成交，退回宝可梦和手续费；提前撤回已发布的挂单只退宝可梦。', 'Regular and Shiny listings share three slots. Regular listings last 60 minutes and Shiny listings last 180. Expired, unmatched listings return both the Pokémon and the fee. Withdrawing a posted listing early returns only the Pokémon.') }}</p>
     <details>
       <summary>{{ t('普通交换与异色交换怎样判定？', 'How do regular and Shiny checks differ?') }}</summary>
@@ -27,9 +28,12 @@ const { t } = useLocale();
           <th scope="col">{{ t('异色日限', 'Shiny/day') }}</th>
         </tr></thead>
         <tbody>
-          <tr><th scope="row">{{ t('普通', 'Common') }}</th><td>15,000 ₽</td><td>75,000 ₽</td><td>2–5</td></tr>
-          <tr><th scope="row">{{ t('罕见', 'Uncommon') }}</th><td>60,000 ₽</td><td>300,000 ₽</td><td>2</td></tr>
-          <tr><th scope="row">{{ t('稀有', 'Rare') }}</th><td>225,000 ₽</td><td>1,125,000 ₽</td><td>1</td></tr>
+          <tr v-for="tier in fees" :key="tier.label">
+            <th scope="row">{{ tier.label }}</th>
+            <td>{{ tier.regular.toLocaleString('en-US') }} ₽</td>
+            <td>{{ tier.shiny.toLocaleString('en-US') }} ₽</td>
+            <td>{{ tier.limit }}</td>
+          </tr>
         </tbody>
       </table>
       <p>{{ t('城都、神奥、卡洛斯的联盟冠军徽章各给普通稀有度增加 1 次异色额度。当天每张异色挂单预留同档 1 次，哪怕没有判定机会。接受系统异色报价也要有剩余额度。', 'The Johto, Sinnoh and Kalos League Champion badges each add one Common Shiny trade. Each Shiny listing reserves one trade in its tier that day, even with no checks. System Shiny offers also require spare quota.') }}</p>
@@ -53,7 +57,7 @@ const { t } = useLocale();
     </details>
     <details>
       <summary>{{ t('报价数量、存续时间与价值匹配', 'Offer volume, lifetime and value matching') }}</summary>
-      <p>{{ t('系统报价比以前更多，保留更久。每种宝可梦的基础权重从 2 提至 5，常规权重上限从 8 提至 10。价值前 10% 的热门物种另按排名分配 14 至 7 的权重。存续时间随机，最长从 90 分钟延至 240 分钟。', 'More system offers stay available for longer. Base weight rose from 2 to 5 and the usual cap from 8 to 10. The top 10% by value get separate weights from 14 down to 7 by rank. Lifetimes vary, with the maximum up from 90 to 240 minutes.') }}</p>
+      <p>{{ t('系统报价最长保留 240 分钟。物种基础权重为 5，常规上限为 10。价值前 10% 的热门物种另按排名分配 14 至 7 的权重。', 'System offers last up to 240 minutes. Species have a base weight of 5 and a usual cap of 10. The top 10% by value have weights from 14 to 7 by rank.') }}</p>
       <p>{{ t('普通非换形态报价和部分指定异色请求优先匹配价值相差不超过 1.8 倍的候选。异色在同档范围内等机会选择，没有合适项时可选价值最接近的候选。任意异色还可能设最低价值。', 'Regular non-form swaps and some specific Shiny requests favor values within a factor of 1.8. Matching Shiny candidates in the same tier are sampled uniformly in this band, falling back to the closest value. Any-Shiny requests can set a minimum value.') }}</p>
     </details>
     <details>
@@ -80,8 +84,5 @@ const { t } = useLocale();
   .fees.pc-table thead th:nth-child(1) { width: 28%; }
   .fees.pc-table thead th:nth-child(2) { width: 24%; }
   .fees.pc-table thead th:nth-child(3) { width: 29%; }
-  .fees { display: block; max-width: 100%; overflow-x: auto; }
-  .fees :is(th,td) { padding-inline: 4px; white-space: normal; overflow-wrap: normal; }
-  .fees tbody th { position: sticky; left: 0; background: var(--trade-tint); }
 }
 </style>

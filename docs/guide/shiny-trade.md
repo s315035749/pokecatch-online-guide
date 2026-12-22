@@ -4,12 +4,9 @@ description: 按稀有度选择优先换入的异色宝可梦，查看进化条�
 ---
 
 <script setup>
-import SiteFooterLine from '../.vitepress/theme/components/SiteFooterLine.vue'
 import ShinyTradeView from '../.vitepress/theme/components/ShinyTradeView.vue'
 </script>
 
 # 交换异色 {#交换异色}
-
-<SiteFooterLine at-heading />
 
 <ShinyTradeView />
