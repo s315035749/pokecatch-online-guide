@@ -3,7 +3,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useLocale } from '../utils/i18n';
 import { useDomainI18n } from '../utils/domainI18n';
 import data from '../../data/underground-full.json';
-import { freshDay, conditions, starts, afterVisit, dispatchPreview } from '../utils/undergroundBoxPage.mjs';
+import { freshDay, conditions, starts, afterVisit, dispatchPreview, restoreDispatch } from '../utils/undergroundBoxPage.mjs';
 import { sideForSimulation, useBoxClock } from '../utils/boxTeam/simulation.mjs';
 import { inventory } from '../utils/boxTeam/request.mjs';
 
@@ -11,7 +11,7 @@ const props = defineProps(['box', 'revision', 'saved']);
 const emit = defineEmits(['change','remember']);
 const { t, tf } = useLocale();
 const { trUgTheme } = useDomainI18n();
-const saved = props.saved?.revision === props.revision ? props.saved : null;
+const saved = props.saved?.revision === props.revision ? restoreDispatch(props.saved) : null;
 const { night } = useBoxClock();
 const side = computed(() => sideForSimulation(props.box, 'sinnoh'));
 function newPlan() {
@@ -76,7 +76,7 @@ defineExpose({record});
 <template>
   <div ref="root" class="ug-settings">
     <div v-if="!frozen" class="ug-start">
-      <strong>{{ t('按坑位选择当前洞窟','Select the cave in each bay') }}</strong>
+      <strong>{{ form.slots>=3?t('选好首屏洞窟，一次排完全天','Choose opening caves to plan the day'):t('按坑位选择当前洞窟','Select the cave in each bay') }}</strong>
       <span v-if="box.underground" data-ug="progress">{{ tf('已导入 {n} 坑 · 最高起层 F{f}',form.slots===1?'Imported 1 bay · Highest start F{f}':'Imported {n} bays · Highest start F{f}',{n:form.slots,f:state.levels.at(-1)}) }}</span>
     </div>
     <div v-if="!frozen && (!box.underground || side === undefined)" class="ug-row">
@@ -157,7 +157,9 @@ defineExpose({record});
     <button v-if="pending" class="apply" type="button" data-ug="apply" :disabled="!canApply" @click="applyVisit">
       {{ t('确认归队和新主题，再点生成', 'Confirm returns and caves, then generate again') }}
     </button>
-    <p v-else-if="form.resume" tabindex="-1" data-ug="resume">{{ t('当前条件已更新，点击生成续排。已派趟次的收益仍为预估。', 'Conditions updated. Generate to replan. Previous trips still use estimated yields.') }}</p>
+    <p v-else-if="form.resume" tabindex="-1" data-ug="resume">{{ form.resume.now===0
+      ?t('已保留上次派出的队伍。生成剩余排程后，等已派队伍全部收回再继续。','Your dispatched teams are reserved. Generate the remaining waves and collect all active teams before continuing.')
+      :t('当前条件已更新，点击生成续排。已派趟次的收益仍为预估。', 'Conditions updated. Generate to replan. Previous trips still use estimated yields.') }}</p>
   </div>
 </template>
 

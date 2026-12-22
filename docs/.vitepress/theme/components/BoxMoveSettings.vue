@@ -1,18 +1,23 @@
-<script setup>
-import { useLocale } from '../utils/i18n';
+<script>
 import dictionary from '../../data/en-dict.json';
 
-// ban is the final setting, including any moves already disabled in the Box.
-defineProps({ ban: Array, restore: Array });
-const { t, typeName } = useLocale();
 const slug = x => x.toLowerCase().replace(/[^a-z0-9]/g, '');
 const names = new Map(Object.entries(dictionary.moves).map(([zh, en]) => [slug(en), [zh, en]]));
-function move(key) {
+export function moveName(key,t,typeName) {
   const form = /^(judgment|techno-blast)-([a-z]+)$/.exec(key);
   const entry = names.get(slug(form?.[1] ?? (key === 'vice-grip' ? 'vise-grip' : key)));
   const label = entry ? t(...entry) : key;
   return form ? label + ' · ' + typeName(form[2]) : label;
 }
+</script>
+
+<script setup>
+import { useLocale } from '../utils/i18n';
+
+// ban is the final setting, including any moves already disabled in the Box.
+defineProps({ ban: Array, restore: Array });
+const { t, typeName } = useLocale();
+const move=key=>moveName(key,t,typeName);
 </script>
 
 <template>

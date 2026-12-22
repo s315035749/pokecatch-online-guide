@@ -23,6 +23,7 @@ export function conditions(form,box){
   const mismatch=!!box.underground&&slots!==box.underground.extra+1;
   const ready=slots&&levels.length&&link&&(form.simulation||form.unlocked)&&!duplicate&&!mismatch&&visible.every(v=>known.has(v));
   const context={...(form.simulation?{simulation:true}:{unlocked:form.unlocked}),snapshot:'new-day',returnedBeforeStart:form.returned,
+    ...(slots>=3?{undergroundPlan:'fixed-waves-v2'}:{}),
     ...(!imported&&link?{linkTo:link==='sinnoh'?'sinnoh':null}:{}),
     ...(form.released?{factoryRunning:false}:{}),...(resume?{undergroundResume:resume}:{})};
   return {target:ready?{slots,maxTrips,starts:levels,themes:visible}:null,
@@ -69,6 +70,28 @@ export function sections(plan,visible,now){
     else out.later.push(t);
   }
   return out;
+}
+
+// v0.9.2 stored the first dispatch before asking for a collection time.
+// Keep those individual reservations and the original caves for the solver.
+export function restoreDispatch(saved){
+  const {form,pending,collected}=saved;
+  if(form.slots===4&&pending?.trips.length&&!collected?.length&&
+    pending.trips.every(t=>t.wave===0&&t.claim>pending.now)){
+    return {form:{...form,resume:pending}};
+  }
+  return saved;
+}
+
+export function waveGroups(plan){
+  const waves=[];
+  for(const trip of plan.trips){
+    if(trip.protected)continue;
+    if(waves.at(-1)?.wave!==trip.wave)
+      waves.push({type:'wave',wave:trip.wave,start:trip.start,claim:trip.claim,trips:[]});
+    waves.at(-1).trips.push(trip);
+  }
+  return waves;
 }
 export function commitWave(plan,visible,revision,now,previous,replay){
   const parts=sections(plan,visible,now);

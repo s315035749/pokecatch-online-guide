@@ -3,10 +3,17 @@ import targets from '../../data/win-targets.json' with {type:'json'};
 import box from '../../data/box-rules.json' with {type:'json'};
 import {tastePenalty} from './winModes.mjs';
 
+export function tasteBoost(points){
+  const {max,cap,linear}=box.taste;
+  const n=Math.min(max,points)/max;
+  return cap*((1-linear)*(1-(1-n)**2)+linear*n);
+}
+
 function tasteMultiplier(m,key){
-  const {max,cap,linear,dislike}=box.taste;
-  const n=Math.min(max,m.up[key]??0)/max;
-  return 1+cap*((1-linear)*(1-(1-n)**2)+linear*n)-(key===m.h?dislike:0);
+  // Untouched stats keep their exact Box multiplier, even beside an edited stat.
+  const pct=m.tasteEdits?.[key];
+  const boost=pct===undefined?tasteBoost(m.up[key]??0):pct/100;
+  return 1+boost-(key===m.h?box.taste.dislike:0);
 }
 
 export function statsOf(m,tier=0,enemy=false){

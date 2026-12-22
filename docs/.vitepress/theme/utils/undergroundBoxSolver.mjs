@@ -3,11 +3,12 @@ import {version,requestContext,capacity,orderedTeam} from './boxTeam/request.mjs
 import {createScheduler} from './boxTeam/scheduler.mjs';
 import {budgets,ranges,summarize} from './boxTeam/statistics.mjs';
 import {simulateBatch} from './winRate.mjs';
-import {themes,initialState,planDay,checkDay,comparePlans} from './undergroundBoxDay.mjs';
+import {themes,initialState,planDay,planWaves,waveContext,checkDay,comparePlans} from './undergroundBoxDay.mjs';
+import {shortlistRosters} from './undergroundBoxRosters.mjs';
 import {lootModel,lootVersion} from './undergroundBoxLoot.mjs';
 import {candidateRows,moveTrials,searchLimits} from './undergroundBoxCandidates.mjs';
 
-const rules=version+'/under-2/'+lootVersion;
+const rules=version+'/under-4/'+lootVersion;
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 const identity=t=>JSON.stringify([t.theme,t.fromFloor,t.order]);
 const candidate=({theme,fromFloor,order,changes=[]})=>({theme,fromFloor,order,changes});
@@ -58,8 +59,9 @@ function group(rows){
 }
 function solve(initial,rows,options){
   const map=group(rows);
-  const a=planDay(initial,map,options);
-  const b=planDay(initial,map,{...options,easy:true});
+  const plan=options.fixed?planWaves:planDay;
+  const a=plan(initial,map,options);
+  const b=plan(initial,map,{...options,easy:true});
   return {income:comparePlans(a,b,false)<=0?a:b,easy:comparePlans(a,b,true)<=0?a:b};
 }
 const selectedRows=plans=>[...new Map([plans.income,plans.easy].flatMap(plan=>plan.trips)
@@ -132,7 +134,11 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window}
     if(cap===0)return fail('not-found','BUDGET_EXHAUSTED',{pool,checked:0});
     const available=scope.stock.members.filter(m=>!scope.byKey.get(m.key)&&!initial.used.has(m.key));
     const left=pool.tripUpperBound-initial.trips.length;
-    const options={limit:pool.tripUpperBound,width:searchLimits[quality].width,window:windowMinutes,seed:themeSeed};
+    const active=initial.bays.filter(b=>b.job!=null).length;
+    const fixed=initial.bays.length>=3&&initial.bays.every(b=>!b.conditional)&&
+      (!active||initial.bays.length===4&&initial.trips.every(t=>t.wave===0&&t.claim>initial.now));
+    const waves=fixed?waveContext(initial):null;
+    const options={limit:pool.tripUpperBound,width:searchLimits[quality].width,window:windowMinutes,seed:themeSeed,fixed,waves};
     const value=lootModel(profile);
     const topics=left===1&&initial.bays.length===1&&initial.bays[0].job==null?[initial.bays[0].theme]:themes;
     const draft=left>0?candidateRows(available,left,scope.target.starts,topics,quality):{rows:[],coverage:{}};
@@ -172,8 +178,12 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window}
     progress({phase:'plan',rows:rows.length,computed,reused,jobId:job.id});
     await tick();
     if(job.cancelled)return cancelled();
-    const preliminary=solve(initial,rows,options);
-    const finalists=selectedRows(preliminary),candidates=[];
+    const shortlist=waves&&left>0?shortlistRosters(rows.filter(t=>t.minutes+waves.first.now<=windowMinutes),
+      waves.profiles(left),left,options.width*200,quality==='deep'):null;
+    // Incomplete inventories or restricted budgets may have no full packing.
+    const preliminary=shortlist?.finalists.length?null:solve(initial,rows,options);
+    const finalists=preliminary?selectedRows(preliminary):shortlist.finalists,candidates=[];
+    const screening=preliminary?.income??shortlist;
     if(!finalists.length&&!initial.trips.length)
       return fail('not-found','BUDGET_EXHAUSTED',{pool,coverage:draft.coverage,computed,reused});
     let edits=0;
@@ -222,10 +232,11 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window}
     const output={status:full?'complete':'partial',reason,pool,revision,quality,seeds,themeSeed,
       windowMinutes,profile,rules,autoSwitch:{imported:box.autoSwitch,effective:true},
       conditional:income.conditional||easy.conditional,lootVerified:false,settlementVerified:true,timeEstimated:true,
-      forecast:'conditional-template',score:'shards-plus-geode-equivalent',
+      forecast:fixed?'fixed-waves':'conditional-template',score:'shards-plus-geode-equivalent',
       coverage:{...draft.coverage,screened:rows.length,edits,finalists:finalists.length,
         screenPerTeam:budgets[quality].screen,verifyPerTeam:budgets[quality].verify,
-        width:options.width,expanded:preliminary.income.expanded,pruned:preliminary.income.pruned},
+        width:options.width,expanded:screening.expanded,pruned:screening.pruned,
+        limited:!!(screening.limited||income.limited||easy.limited)},
       missingTrips:scope.target.maxTrips-income.count,computed,reused,cached:false,income,easy,
       difference:{eq:income.eq-easy.eq,shards:income.shards-easy.shards,
         visits:income.visits-easy.visits,minutes:income.minutes-easy.minutes}};

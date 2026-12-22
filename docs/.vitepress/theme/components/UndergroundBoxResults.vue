@@ -1,8 +1,8 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useLocale } from '../utils/i18n';
 import { useDomainI18n } from '../utils/domainI18n';
-import { sections, commitWave, tripMembers } from '../utils/undergroundBoxPage.mjs';
+import { sections, commitWave, tripMembers, waveGroups } from '../utils/undergroundBoxPage.mjs';
 import { boxMembers } from '../utils/box.mjs';
 import { boxTripRequest } from '../utils/undergroundSimulation.mjs';
 import TeamSimulationLink from './TeamSimulationLink.vue';
@@ -20,6 +20,20 @@ const stock = computed(() => ({ mons: boxMembers(props.box) }));
 const replay = computed(() => ({ night: props.night, seed: props.report.seeds.verify }));
 const now = computed(() => props.resume?.now ?? 0);
 const rows = computed(() => sections(plan.value,props.target.themes,now.value));
+const fixed = computed(() => props.report.forecast==='fixed-waves');
+const waves = computed(() => fixed.value ? waveGroups(plan.value) : []);
+const groups = computed(() => {
+  const list=fixed.value ? [...waves.value] : [{type:'current',trips:rows.value.current}];
+  if(!fixed.value&&rows.value.later.length)list.push({type:'later',trips:rows.value.later});
+  if(rows.value.protected.length)list.push({type:'protected',trips:rows.value.protected});
+  return list;
+});
+const root=ref(null);
+function showWave(wave){
+  const heading=root.value.querySelector('[data-wave="'+wave+'"]');
+  heading.focus({preventScroll:true});
+  heading.scrollIntoView({block:'start'});
+}
 const label = id => trUgTheme(data.themes.find(t => t.key === id).shortZh);
 const num = v => v.toFixed(2);
 const minutes = v => tf('{n} 分钟','{n} min',{n:v.toFixed(1)});
@@ -48,7 +62,7 @@ function record() {
 </script>
 
 <template>
-  <section class="ug-plans" data-ug="results" :aria-label="t('本次搜索推荐','Recommended in this search')">
+  <section ref="root" class="ug-plans" data-ug="results" :aria-label="t('本次搜索推荐','Recommended in this search')">
     <p v-if="resume && report.pool.shortfall" class="ug-warning" data-ug="short">
       {{ tf('派满还缺 {n} 只，先列可排趟次。', 'Short by {n} members for a full day. Showing feasible trips.', {n:report.pool.shortfall}) }}
     </p>
@@ -64,24 +78,43 @@ function record() {
       </button>
     </div>
     <p class="ug-gap">{{ comparison }}</p>
-    <div class="ug-schedule" aria-live="polite">
+    <div v-if="fixed" class="ug-day">
+      <strong>{{ t('全天排程','Daily schedule') }}</strong>
+      <p>{{ t('按洞名派齐本波，等最慢的一队结束，全部领取后再派下一波。时间从首次派出算起，单位为分钟。','Match caves by name. Send the entire wave, wait for its last team, then collect all before starting the next wave. Times are minutes from the first dispatch.') }}</p>
+      <div class="ug-links">
+        <button v-for="w in waves" :key="w.wave" type="button" @click="showWave(w.wave)">
+          <b>{{ tf('第 {n} 波','Wave {n}',{n:w.wave+1}) }}</b>
+          <span>{{ time(w.start) }} → {{ time(w.claim) }}</span>
+          <span>{{ w.trips.map(trip=>label(trip.theme)).join(' · ') }}</span>
+        </button>
+      </div>
+    </div>
+    <div v-else class="ug-schedule" aria-live="polite">
       <b>{{ t('预计回访','Estimated visits') }}</b>
       <span v-for="v in plan.returns" :key="v" :class="{past:v<=now}">{{ time(v) }}</span>
       <small>{{ t('从首次派出算起，单位为分钟，含最后收队。','Minutes from first dispatch, including final collection.') }}</small>
     </div>
-    <p class="ug-note">{{ t('按完整掉落池估算。晶洞折价不计入真碎片，稀有掉落可能改变收益排名。换洞续排后，回访次数和耗时可能变化。','Estimates use the full drop pool. Geode value is separate from shards. Rare drops may reverse the ranking. Replanning can change visits and timing.') }}</p>
-    <template v-for="section in ['current','later','protected']" :key="section">
-      <component v-if="rows[section].length || section==='current'" :is="section==='current'?'section':'details'" :data-section="section">
-        <component :is="section==='current'?'div':'summary'" class="ug-section">
-          {{ names[section] }} · {{ rows[section].length }}
-          <small v-if="section==='current' && rows.current.length">{{ t('按编号编队，每场由游戏自动选人。','Use the numbered slots. The game picks each fighter automatically.') }}</small>
-          <small v-if="section==='later'">{{ t('收队后按实际洞窟续排，暂勿派出。','Wait for collection and replan with the actual caves.') }}</small>
+    <p class="ug-note">
+      <strong v-if="!fixed && plan.conditional">{{ t('后续洞窟仅为假设，全天收益按这一种情况估算。','Daily yield assumes one possible sequence of future caves.') }}</strong>
+      {{ t('收益和耗时为估算，晶洞折价不计入真碎片，稀有掉落可能改变收益排名。','Yield and times are estimates. Geode value is separate from shards. Rare drops may reverse the ranking.') }}
+    </p>
+    <template v-for="{type,start,claim,wave,trips} in groups" :key="wave??type">
+      <component :is="type==='wave'||type==='current'?'section':'details'" :data-section="type">
+        <h3 v-if="type==='wave'" :data-wave="wave" tabindex="-1" class="ug-section ug-wave">
+          {{ tf('第 {n} 波 · {count} 趟','Wave {n} · Trips {count}',{n:wave+1,count:trips.length}) }}
+          <small>{{ t('派出','Send') }} {{ time(start) }} · {{ t('整波收队','Collect all') }} {{ time(claim) }}</small>
+        </h3>
+        <component v-else :is="type==='current'?'div':'summary'" class="ug-section">
+          {{ names[type] }} · {{ trips.length }}
+          <small v-if="type==='current' && rows.current.length">{{ t('按编号编队，每场由游戏自动选人。','Use the numbered slots. The game picks each fighter automatically.') }}</small>
+          <small v-if="type==='later'">{{ t('收队后按实际洞窟续排，暂勿派出。','Wait for collection and replan with the revealed caves.') }}</small>
         </component>
-        <p v-if="section==='current' && !rows.current.length">{{ t('先收队，再按实际主题续排。','Collect first, then replan with the revealed caves.') }}</p>
-        <article v-for="trip in rows[section]" :key="trip.order.join()" :data-trip="trip.slot">
+        <p v-if="type==='current' && !trips.length">{{ t('先收队，再按实际主题续排。','Collect first, then replan with the revealed caves.') }}</p>
+        <article v-for="trip in trips" :key="trip.order.join()" :data-trip="trip.slot">
           <header>
-            <b>{{ tf('坑 {n}', 'Bay {n}', {n:trip.slot+1}) }} · {{ label(trip.theme) }} · {{ tf('F{n} 起','From F{n}',{n:trip.fromFloor}) }}</b>
-            <span class="ug-timing">
+            <b><template v-if="type!=='wave' || wave===0">{{ tf('坑 {n}', 'Bay {n}', {n:trip.slot+1}) }} · </template>{{ label(trip.theme) }} · {{ tf('F{n} 起','From F{n}',{n:trip.fromFloor}) }}</b>
+            <span v-if="type==='wave'">{{ t('预计结束','Est. finish') }} {{ time(trip.end) }}</span>
+            <span v-else class="ug-timing">
               <span>{{ t('派出','Send') }} {{ time(trip.start) }}</span>
               <span>{{ t('结束','End') }} {{ time(trip.end) }}</span>
               <span>{{ t('收队','Collect') }} {{ time(trip.claim) }}</span>
@@ -100,7 +133,7 @@ function record() {
               <div>
                 <b>{{ pokeName(m.id) }}{{ m.shiny?' ★':'' }}</b>
                 <small>Lv.{{ m.level }} · R{{ m.rank }}</small>
-                <strong v-if="m.source==='daycare' && section!=='protected'" class="daycare-pickup">{{ t('组队前从培育屋取回','Collect from Day Care before dispatch') }}</strong>
+                <strong v-if="m.source==='daycare' && type!=='protected'" class="daycare-pickup">{{ t('组队前从培育屋取回','Collect from Day Care before dispatch') }}</strong>
                 <BoxMoveSettings :ban="m.ban" :restore="m.restore" />
               </div>
             </li>
@@ -114,7 +147,7 @@ function record() {
             <small v-else>{{ t('这趟旧记录缺少派出时段，无法准确带入模拟。','This earlier dispatch has no time of day recorded for replay.') }}</small>
           </footer>
         </article>
-        <button v-if="section==='current' && rows.later.length" class="ug-next" type="button" data-ug="record" @click="record">
+        <button v-if="type==='current' && rows.later.length" class="ug-next" type="button" data-ug="record" @click="record">
           {{ rows.current.length ? t('本轮已派出，记录并准备收队','Record this dispatch and prepare to collect') : t('登记收队和新主题','Record returns and new caves') }}
         </button>
       </component>
@@ -140,6 +173,13 @@ function record() {
 .ug-schedule { margin-top:12px; }
 .ug-schedule span { background:var(--tint); color:var(--accent); padding:2px 7px; border-radius:5px; font-weight:650; }
 .ug-schedule .past { color:var(--vp-c-text-2); text-decoration:line-through; }
+.ug-day { margin-top:12px; }
+.ug-day p { margin:3px 0 8px; }
+.ug-links { display:grid; gap:5px; }
+.ug-links button { display:grid; grid-template-columns:5em 8em 1fr; align-items:center; gap:2px 8px; text-align:start; padding:6px 10px; background:var(--tint); border-radius:6px; font-size:13px; }
+.ug-links b { color:var(--accent); }
+.ug-links button:hover { box-shadow:inset 0 0 0 1px var(--accent); }
+.ug-plans .ug-wave { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px; scroll-margin-top:100px; color:var(--accent); }
 .ug-section { margin:16px 0 7px; font-size:16px; font-weight:650; }
 .ug-section small { display:inline-block; margin-inline-start:6px; }
 details { border-top:1px solid var(--keyline); margin-top:12px; }
@@ -150,7 +190,7 @@ summary.ug-section { margin:0; padding:12px 0 4px; cursor:pointer; }
 .ug-timing span:last-child { color:var(--accent); font-weight:650; }
 .ug-depth strong { background:var(--tint); color:var(--accent); padding:2px 8px; border-radius:5px; }
 article { border:1px solid var(--keyline); padding:10px 14px; border-radius:8px; margin-bottom:9px; background:var(--vp-c-bg); }
-[data-section=current] article { border-inline-start:3px solid var(--accent); }
+[data-section=current] article, [data-section=wave] article { border-inline-start:3px solid var(--accent); }
 .ug-plans ol { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:0; margin:10px 0; list-style:none; }
 .ug-plans li { margin:0; display:flex; align-items:center; gap:6px; min-width:0; }
 li > div { min-width:0; }
@@ -158,6 +198,8 @@ li small, .daycare-pickup { display:block; font-size:13px; }
 .ug-position { font-weight:700; }
 .ug-next { background:var(--ink); color:white; border-radius:7px; padding:10px 15px; font-weight:600; }
 @container underground (max-width:690px) {
+  .ug-links button { grid-template-columns:auto 1fr; }
+  .ug-links span:last-child { grid-column:1/-1; }
   .ug-choices, .ug-plans ol { grid-template-columns:1fr; }
   .ug-choices button { padding:9px 12px; gap:1px; }
   .ug-value strong { font-size:19px; }
