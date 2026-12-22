@@ -46,6 +46,42 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # Guard (Smith chose this 2026-12-22 after the 6GB build-memory
+          # OOM): fork workflows win merges, so an upstream workflow/build
+          # change would silently not follow and the deploy could break or
+          # the site stay stale. If the pending upstream commits touch any
+          # workflow file, stop BEFORE merging or deploying, fail loudly
+          # with the diff, and wait for manual alignment of the fork
+          # workflow (keeping SITE_BASE=/). Site stays on the old version.
+          BASE=$(git merge-base HEAD upstream/main)
+          WF_CHANGED=$(git diff --name-only "$BASE" upstream/main -- .github/workflows)
+          if [ -n "$WF_CHANGED" ]; then
+            {
+              echo "## ⛔ Sync stopped: upstream changed workflow files"
+              echo ""
+              echo "Pending upstream commits touch:"
+              echo ""
+              echo '```'
+              echo "$WF_CHANGED"
+              echo '```'
+              echo ""
+              echo "Nothing was merged or deployed; the site stays on the old version."
+              echo "Manual alignment needed: apply the upstream workflow change to the fork (keep SITE_BASE=/), then re-run this sync."
+              echo ""
+              echo "### Diff summary"
+              echo '```'
+              git diff --stat "$BASE" upstream/main -- .github/workflows
+              echo '```'
+              echo ""
+              echo "### Diff (first 300 lines)"
+              echo '```diff'
+              git diff "$BASE" upstream/main -- .github/workflows | head -n 300
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Upstream changed workflow files ($WF_CHANGED). Sync stopped before merge/deploy; manual alignment needed. See step summary for the diff."
+            git diff --stat "$BASE" upstream/main -- .github/workflows
+            exit 1
+          fi
           git merge --no-commit --no-ff upstream/main || true
           git checkout upstream/main -- docs/public/data/daily-raids.json
           for f in $(git diff --name-only HEAD -- .github/workflows); do
