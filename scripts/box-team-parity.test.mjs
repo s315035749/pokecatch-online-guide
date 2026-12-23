@@ -7,9 +7,9 @@ import {fight} from '../docs/.vitepress/theme/utils/winCombat.mjs';
 import {randomStream} from '../docs/.vitepress/theme/utils/winFloors.mjs';
 
 const candy=[
-  [53,53,53,53,53,53,53,53,53,53,52,53,53,53,53,48,53,48,53,52],
-  [53,53,48,53,53,56,48,53,53,53,53,52,53,53,53,53,53,53,53,53],
-  [47,48],[47,47] // switch-off spot checks at 29203 and 29206
+  [48,53,53,48,51,53,52,53,53,53,52,53,53,53,53,53,52,53,53,52],
+  [53,53,53,53,53,53,48,53,48,53,52,53,53,53,52,48,53,48,53,53],
+  [43,47],[43,48] // switch-off spot checks at 29203 and 29206
 ];
 // One bit per meter.won from seed 73001. On/off, each with and without the ban.
 const elite=[
@@ -19,12 +19,12 @@ const elite=[
   '1010101110011111111101100111100100111011101111100110111000101101111001100101010101100011001100111111'
 ].map(s=>Array.from(s,Number));
 
-// Browser game 0.6.292 (Chrome 159). Retain the independent VM fixtures
+// Browser game 0.6.31 (Chrome 159). Retain the independent VM fixtures
 // above: its sort can compare the same tying pair twice and shift later rolls.
 const browserCandy=[
-  [53,53,53,53,53,53,53,53,53,48,52,53,53,53,53,48,53,53,53,53],
-  [48,53,48,53,53,56,48,53,53,53,53,52,53,53,53,53,53,52,53,53],
-  [48,48],[47,47]
+  [52,48,53,48,51,53,52,53,53,53,52,53,53,53,48,52,52,53,53,53],
+  [52,53,53,53,53,52,53,53,53,53,52,53,53,53,52,53,53,53,53,53],
+  [47,47],[43,48]
 ];
 const browserElite=[
   elite[0],elite[1],
@@ -44,12 +44,12 @@ function *panels(eliteRows,candyRows){
     }
   }
 }
-test('Mewtwo Elite I and water factory match each browser seed, including both reversals at 29203',()=>{
+test('Mewtwo Elite I and water factory match each browser seed, including floor 43 HP at 29203',()=>{
   for(const {mode,seeds,model,expected,disabled,autoSwitch} of panels(browserElite,browserCandy)){
     const results=expected.map((_,i)=>{
       const id=seeds[i];
       const result=fight(model,randomStream(id),model.groups,(group,outcome,review)=>{
-        if(mode==='candy'&&autoSwitch&&id===29203&&disabled&&group.floor===43)assert.equal(review.entryHp,3877);
+        if(mode==='candy'&&autoSwitch&&id===29203&&disabled&&group.floor===43)assert.equal(review.entryHp,3821);
       });
       return mode==='elite'?+result.win:result.stage;
     });
@@ -62,8 +62,8 @@ test('offline native events and meter match the synthetic fixed teams', {skip:pr
   const {createEngine}=await import('../../sim/core/engine.mjs');
   const e=await createEngine({autoUpdate:false});
   const {Game:G,Adventure:A,CandyRun:C}=e.g;
-  assert.equal(e.manifest.build,'34d9d7d808');
-  assert.equal(e.g.CONFIG.VERSION,'0.6.292');
+  assert.equal(e.manifest.build,'3d4b31f6fd');
+  assert.equal(e.g.CONFIG.VERSION,'0.6.311');
   const load=G.load,step=A.step;
   for(const {mode,team,condition,seeds,expected,autoSwitch,disabled} of panels(elite,candy)){
     G.load=function(...args){
@@ -97,7 +97,7 @@ test('offline native events and meter match the synthetic fixed teams', {skip:pr
       else assert.equal(typeof r.meter?.won,'boolean');
       results.push(factory?r.maxFloorCleared:+r.meter.won);
     }
-    if(factory&&autoSwitch&&disabled)assert.equal(entryHp,3877);
+    if(factory&&autoSwitch&&disabled)assert.equal(entryHp,3821);
     console.log({mode,autoSwitch,disabled,entered:results.length,fled,withoutMeter,passes:results.filter(v=>factory?v>=50:v).length});
     assert.deepEqual(results,expected);
   }

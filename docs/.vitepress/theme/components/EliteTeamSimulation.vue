@@ -4,9 +4,9 @@ import TeamSimulationLink from './TeamSimulationLink.vue';
 import { elitePublicRequest } from '../utils/elitePublicSimulation.mjs';
 import { useLocale } from '../utils/i18n';
 
-const props = defineProps({ target: Object, ids: Array, builds: Array });
+const props = defineProps({ target: Object, ids: Array, builds: Array, measured: Object });
 const { t } = useLocale();
-const request = computed(() => elitePublicRequest(props.target, props.ids, props.builds));
+const request = computed(() => props.measured ?? elitePublicRequest(props.target, props.ids, props.builds));
 </script>
 
 <template>

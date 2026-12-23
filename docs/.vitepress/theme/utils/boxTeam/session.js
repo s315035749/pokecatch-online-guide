@@ -6,6 +6,20 @@ import {openPlans,plans,limit} from './planStore.mjs';
 const settingsKey='pokecatch-guide:box-settings';
 const sessions=new WeakMap();
 
+// An actual dispatch and the player's selections belong to the imported Box.
+// Only calculated reports depend on the rules/build. Keep reading the old
+// shared scope until the next settings write, without rewriting the import.
+function settingsFor(storage,revision){
+  const saved=JSON.parse(storage.getItem(settingsKey));
+  if(!saved)return {};
+  if(saved.revision===revision)return saved.fields;
+  if(saved.scope){
+    const [format,,id]=JSON.parse(saved.scope);
+    if(format==='plans-1'&&id===revision)return saved.fields;
+  }
+  return {};
+}
+
 // importId belongs to this browser only. Old imported Boxes have no ID and
 // stay on revision 1 until the next confirmed import. Never rewrite on read.
 function loadSettings(state){
@@ -17,8 +31,7 @@ function loadSettings(state){
     state.revision=raw?(JSON.parse(raw).importId??1):state.revision+1;
     state.scope=raw?JSON.stringify(['plans-1',version,state.revision]):null;
     if(!raw)return;
-    const saved=JSON.parse(storage.getItem(settingsKey));
-    if(saved?.scope===state.scope)state.settings=new Map(Object.entries(saved.fields));
+    state.settings=new Map(Object.entries(settingsFor(storage,state.revision)));
   }catch{
     state.unavailable.value=true;
   }
@@ -60,10 +73,9 @@ export function saveSetting(key,value){
   try{
     // Merge just this field so another tab's unrelated choices survive.
     const storage=window.localStorage;
-    const saved=JSON.parse(storage.getItem(settingsKey));
-    const fields=saved?.scope===state.scope?saved.fields:{};
+    const fields=settingsFor(storage,state.revision);
     fields[key]=value;
-    storage.setItem(settingsKey,JSON.stringify({scope:state.scope,fields}));
+    storage.setItem(settingsKey,JSON.stringify({revision:state.revision,fields}));
   }catch{
     state.unavailable.value=true;
   }

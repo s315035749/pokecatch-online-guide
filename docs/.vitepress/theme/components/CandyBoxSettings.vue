@@ -36,6 +36,8 @@ watch([theme, date, night, eligible], () => {
       <template v-else>
         <div v-if="box.factoryIndices" class="busy">{{ t('工厂运行中，按本趟结束后从第 1 层重新开局模拟。', 'Simulating a fresh start on floor 1 after the current run ends.') }}</div>
         <div v-else>{{ t('从第 1 层开始 · 优先神奇糖果', 'From floor 1 · Rare Candy first') }}</div>
+        <div>{{ t('按通关卡洛斯联盟后的对手池配队。进度较早时，对手可能不同。',
+          'Teams assume the opponent pool after the Kalos League. Earlier opponents may differ.') }}</div>
         <div v-if="eligible < box.mons.length">{{ tf('可用 {n} 只。派遣中或未合流地区的成员归队后请重新导入。',
           '{n} eligible. Reimport after expeditions or a region link ends.', { n: eligible }) }}</div>
       </template>

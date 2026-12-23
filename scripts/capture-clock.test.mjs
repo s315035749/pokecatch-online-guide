@@ -90,11 +90,12 @@ test('Mewtwo: 100 native trials match public simulation and unequally sized Box 
   assert.equal(captureClock(box,summarize(box,[legacy,b])).status,'no-data');
 });
 
+// 0.6.31 build 3414d6b575. Replayed in research/version-review/0.6.31/timing.mjs.
 test('native boss-only entry and terminal steps across encounters, independent of a capture roll',()=>{
   const team=[248,94,212,47,442,130].map(id=>({...defaultMember(id),rank:5,shiny:true,shinyBonus:20}));
   for(const [encounter,target,seed,steps,wins] of [
     ['zone',150,630000,492,12],['zone',382,631000,843,12],['chroma',150,632000,2251,0],
-    ['mega',71501,654000,959,2],['chapterRaid',70181,653000,814,12],['roam',243,655000,541,12]
+    ['mega',71501,654000,959,2],['chapterRaid',70181,653000,798,12],['roam',243,655000,539,12]
   ]){
     const q={...box,encounter,target,team,runs:12,seed,...encounter==='chapterRaid'&&{shinyFoe:false}};
     const b=simulateBatch(q);

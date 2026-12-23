@@ -3,10 +3,12 @@ import targets from '../../data/win-targets.json' with {type:'json'};
 import {available} from './winModes.mjs';
 import {isGenesectDrive} from './challengeForms.mjs';
 
-// CONFIG and LegendZones, audited in research/capture-clock against this build.
+// CONFIG and LegendZones, audited in research/capture-clock and rechecked with 0.6.311.
 // A normal zone with areas repeats four wild nodes before each boss. Elite
 // captures (including chroma) skip those nodes even in the same location.
-const auditedBuild=rules.build==='34d9d7d808'&&rules.version==='0.6.292';
+const auditedBuild=(rules.build==='34d9d7d808'&&rules.version==='0.6.292')||
+  (rules.build==='3414d6b575'&&rules.version==='0.6.31')||
+  (rules.build==='3d4b31f6fd'&&rules.version==='0.6.311');
 const approach=new Set([145,144,146,150,250,249,251,377,378,379,385,480,482,483,484,485,492,49201,384]);
 const gates=new Map([
   [483,'day'],[484,'night'],[643,'day'],[644,'night'],[648,'day'],[64801,'night'],

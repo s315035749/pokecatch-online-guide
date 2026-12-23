@@ -302,8 +302,8 @@ const MODE_RULES: ModeRule[] = [
     tone: 'neutral',
     optZh: '无',
     optEn: 'No',
-    noteZh: '传说 Mega 同步占 1 传说位；禁止带与首领相同的基础物种。',
-    noteEn: 'Legendary Megas take the 1-Legendary slot; same base species as boss is blocked.'
+    noteZh: '最多借 1 只。传说 Mega 同时占传说位，不能带与首领同一基础物种的成员。',
+    noteEn: 'Borrow up to 1 Pokémon. A Legendary Mega also uses the Legendary slot. The boss’s base species is excluded.'
   },
   {
     modeZh: '对战塔',
@@ -328,8 +328,8 @@ const MODE_RULES: ModeRule[] = [
     tone: 'purple',
     optZh: '支持',
     optEn: 'Yes',
-    noteZh: '每队恰 3 人，每日最多 10 次；多支远征队可各派 1 只不同 Mega。',
-    noteEn: '3-slot teams, up to 10 runs/day; concurrent expeditions may each bring a different Mega.'
+    noteZh: '每队 3 只，最多借 1 只。借来的成员从出发起占用至次日。每天最多 10 趟。',
+    noteEn: 'Teams of 3 can borrow 1 Pokémon. Once dispatched, it is unavailable until the next day. Up to 10 trips per day.'
   },
   {
     modeZh: '世界首领（破盾）',
@@ -388,13 +388,13 @@ const MODE_RULES: ModeRule[] = [
     modeEn: 'Daily Shiny Raid',
     unlockZh: '关都冠军 + 对应区通关',
     unlockEn: 'Kanto Champ + region clear',
-    limitZh: '己方 2 人限 1 只',
-    limitEn: '1 in your 2 slots',
+    limitZh: '整队共 1 只',
+    limitEn: '1 shared by the team',
     tone: 'neutral',
     optZh: '支持',
     optEn: 'Yes',
-    noteZh: '好友盟友快照若带 Mega 不占己方名额。',
-    noteEn: 'Friend ally snapshots with Megas do not count against your limit.'
+    noteZh: '自带 1–2 只，最多借 4 只，空余助战位由当日训练家补齐。整队最多 1 只传说或幻之宝可梦。借用成员入场后占用至次日。',
+    noteEn: 'Bring 1 or 2 of your own and borrow up to 4. Daily trainers fill unused support slots. The team can include at most 1 Legendary or Mythical. Borrowed Pokémon are busy until the next day once the raid starts.'
   },
   {
     modeZh: '活动传说',
@@ -731,26 +731,27 @@ function fmtDiff(v: number): string {
             <span class="pc-meta">{{ t('8 只传说／原始 Mega 同步占用精英模式的 1 传说席位', 'The 8 Legendary/Primal Megas also use the 1-Legendary slot in Elite modes') }}</span>
           </div>
 
+          <p class="pc-meta">{{ t('借用需登录，并通关出战地区和所借宝可梦所属地区的联盟。传说区域及其精英、联盟精英、章节与传说 Mega 团战、地下通道每队最多借 1 只。每日异色团战另有 4 个借用位。', 'Sign in and beat the League in both the battle region and the borrowed Pokémon’s home region. Legendary zones and their Elite tiers, Elite Leagues, chapter and Legendary Mega Raids, and Underground trips allow 1 loan per team. Daily Shiny Raids have 4 support slots.') }}</p>
           <div class="pc-table-wrap">
-            <table class="pc-table">
+            <table class="pc-table route-table mode-table">
               <thead>
                 <tr>
                   <th>{{ t('玩法', 'Mode') }}</th>
-                  <th>{{ t('解锁前置', 'Unlock') }}</th>
                   <th>{{ t('Mega 上限', 'Mega Limit') }}</th>
+                  <th>{{ t('解锁前置', 'Unlock') }}</th>
                   <th>{{ t('一键优化', 'Optimize') }}</th>
                   <th>{{ t('关键细节', 'Details') }}</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="m in MODE_RULES" :key="m.modeEn">
-                  <td class="mega-nowrap"><strong>{{ t(m.modeZh, m.modeEn) }}</strong></td>
-                  <td class="mega-nowrap">{{ t(m.unlockZh, m.unlockEn) }}</td>
-                  <td class="mega-nowrap">
+                  <td><strong>{{ t(m.modeZh, m.modeEn) }}</strong></td>
+                  <td>
                     <span class="pc-badge" :class="`pc-badge-${m.tone}`">{{ t(m.limitZh, m.limitEn) }}</span>
                   </td>
-                  <td class="mega-nowrap">{{ t(m.optZh, m.optEn) }}</td>
-                  <td>{{ t(m.noteZh, m.noteEn) }}</td>
+                  <td :data-label="t('解锁前置', 'Unlock')">{{ t(m.unlockZh, m.unlockEn) }}</td>
+                  <td :data-label="t('一键优化', 'Optimize')">{{ t(m.optZh, m.optEn) }}</td>
+                  <td :data-label="t('关键细节', 'Details')">{{ t(m.noteZh, m.noteEn) }}</td>
                 </tr>
               </tbody>
             </table>
@@ -1132,7 +1133,7 @@ function fmtDiff(v: number): string {
         <section id="sec-chapter-raids" class="pc-panel mega-sec">
           <div class="pc-section-title">
             <span>{{ t('章节团体战在哪开打？', 'Where can you start a chapter raid?') }}</span>
-            <span class="pc-meta">{{ t('通关卡洛斯联盟后开启 · Lv.100 六槽不可捕捉 · 支持离线推进', 'Post-Kalos League · Lv.100 6-slot uncatchable · Offline progress supported') }}</span>
+            <span class="pc-meta">{{ t('通关卡洛斯联盟后开启 · Lv.100 六槽，最多借 1 只 · 不可捕捉 · 支持离线推进', 'After the Kalos League · Lv.100 · 6 slots, up to 1 loan · No capture · Offline progress supported') }}</span>
           </div>
 
           <details class="pc-details">
@@ -1259,7 +1260,7 @@ function fmtDiff(v: number): string {
             </li>
             <li>
               <strong>{{ t('首领颜色直掉（旧地区 9 场章节天气团体战）：', 'Boss-Color Drop (9 Chapter Weather Raids): ') }}</strong>
-              {{ t('持有普通石后，首领必为异色。只在缺少对应颜色的石头时计算同色胜场，普通和异色分别保底。', 'Once you own the normal stone, the boss is always shiny. Only matching wins for a missing color count toward that color’s guarantee.') }}
+              {{ t('战败也会推进下次首领颜色抽取。持有普通石后，首领必为异色。保底只计算缺少对应颜色石头时的同色胜场。', 'A loss also advances the next boss color roll. Once you own the normal stone, the boss is always Shiny. Only wins against the matching color count toward a missing stone’s guarantee.') }}
             </li>
             <li>
               {{ wildCurves.length ? t('野生只计符合条件的击败，定点只计有效判定。两种来源分别计数，普通与异色共用各自的计数。', 'Wild drops count eligible defeats. Spots count eligible checks. Each source tracks both colors together.')
@@ -1566,7 +1567,7 @@ function fmtDiff(v: number): string {
             <div><dt>{{ t('地下远征', 'Underground') }}</dt><dd>{{ t('每队各 1 只，多队可带不同 Mega。', 'One per party. Separate parties can bring different Megas.') }}</dd></div>
             <div><dt>{{ t('世界首领破盾', 'World Boss shields') }}</dt><dd>{{ t('每波 1 只，每天最多 3 只，不可重复上场。', 'One per wave, up to three different Megas per day.') }}</dd></div>
             <div><dt>{{ t('精英与周二团战', 'Elite & Tuesday raids') }}</dt><dd>{{ t('传说或原始形态还会占用传说席位。', 'Legendary and Primal Megas also use the Legendary slot.') }}</dd></div>
-            <div><dt>{{ t('每日异色团战', 'Daily shiny raids') }}</dt><dd>{{ t('己方两人限 1 只，好友的 Mega 不占己方名额。', 'One for your pair. Your friend’s Mega uses a separate slot.') }}</dd></div>
+            <div><dt>{{ t('每日异色团战', 'Daily shiny raids') }}</dt><dd>{{ t('自有与借用共用 1 个 Mega 名额，整队最多 1 只传说或幻之宝可梦。', 'Your Pokémon and borrowed allies share 1 Mega slot. The team can include at most 1 Legendary or Mythical.') }}</dd></div>
           </dl>
           <button class="jump" type="button" @click="goTo('rules', 'sec-mode-list')">{{ tf('查看全部 {n} 种玩法限制', 'All {n} mode restrictions', { n: MODE_RULES.length }) }} →</button>
         </section>
@@ -1693,6 +1694,13 @@ function fmtDiff(v: number): string {
   .mega-wrap .legend-bosses tr[id]:focus > td { box-shadow: none; }
 }
 .mega-wrap .pc-table-wrap { max-width: 100%; overflow-x: auto; }
+.mode-table .pc-badge { white-space: normal; }
+.mode-table td:last-child { width: 36%; }
+@media (max-width: 1150px) {
+  .mega-wrap table.mode-table { display: block !important; }
+  .mega-wrap .mode-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mega-wrap .mode-table td:last-child { width: auto; }
+}
 .mega-wrap .pc-controls { flex-wrap: wrap; min-width: 0; }
 .mega-wrap .pc-input { min-width: 0; flex: 1 1 280px; min-height: 44px; }
 .mega-wrap .pc-chip { min-height: 36px; }

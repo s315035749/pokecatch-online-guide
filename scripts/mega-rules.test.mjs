@@ -25,9 +25,11 @@ test('主包必须命中完整 SHA-256，版本号和构建号分别核对', () 
   const v27 = { version: '0.6.27', build: '725f2cd2bb', sha256: '2c1dc664ea5a03eb7875d83550df07f863f7fe07e615b18d72360868198d68d8' };
   const v29 = { version: '0.6.29', build: '921f27e475', sha256: '3e8639af06550ec5b03af6c80d4e9af0a927f6b4a508e0dd8b318085b6e6d713' };
   const v292 = { version: '0.6.292', build: '34d9d7d808', sha256: '34dfb8a4eba87dd27d7867a9cc76f1f2ac8f91eb69828ced0bff134444d98919' };
-  const current = [old, latest, v26, v26b, v27, v29, v292].find(ref => ref.build === g.BUILD);
+  const v31 = { version: '0.6.31', build: '3414d6b575', sha256: 'b82d7dc96753ce27c48ac7cf2aa835ca52eeb3adaf22f505b231b7c0f81ebb4a' };
+  const v311 = { version: '0.6.311', build: '3d4b31f6fd', sha256: '6a18c941ea91839108b61f8265e666a5a07daf7dd65d783c345e4c0da5f42d57' };
+  const current = [old, latest, v26, v26b, v27, v29, v292, v31, v311].find(ref => ref.build === g.BUILD);
   const other = current === latest ? old : latest;
-  assert.equal(target, [v26, v26b, v27, v29, v292].includes(current));
+  assert.equal(target, [v26, v26b, v27, v29, v292, v31, v311].includes(current));
   assert.equal(separate, current !== old);
   const { version, build } = current;
   assert.deepEqual(verifyReferenceBuild(app), current);
@@ -485,6 +487,11 @@ test('双语攻略按当前构建展示保底、捕获和官方推荐，不推�
     }
     const costs = pages['sec-stone-cost'];
     const all = raids + lookup + rulesPage + Object.values(pages).join('');
+    assert.ok(rulesPage.includes(en ? 'share 1 Mega slot' : '共用 1 个 Mega 名额'));
+    assert.ok(pages['sec-mode-list'].includes(en ? 'borrow up to 4' : '最多借 4 只'));
+    assert.ok(pages['sec-mode-list'].includes(en ? 'Daily trainers fill' : '由当日训练家补齐'));
+    assert.ok(pages['sec-chapter-raids'].includes(en ? 'up to 1 loan' : '最多借 1 只'));
+    assert.doesNotMatch(all, /不占己方名额|uses a separate slot|do not count against your limit/);
     assert.doesNotMatch(all, /八周|8 周轮换|预测日期|eight-week|predicted date|2026-12-15|undefined/i);
     assert.doesNotMatch(all, /NaN/);
     assert.ok(pages['sec-mode-list'].includes(en ? (separate ? 'Megas share' : 'separate candy family') : (separate ? '按本体归入家族' : '糖果家族与基础种分离')));

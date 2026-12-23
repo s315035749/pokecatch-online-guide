@@ -16,12 +16,18 @@ const party=(rank=0,bonus=null)=>[248,94,212,47,442,130].map(id=>({
 }));
 const config=(mode,target,extra={})=>({mode,target,team:party(),night:false,date:day,seed:630000,runs:100,...extra});
 
-test('Build, inherited moves, multi-hit power and opponent data match the 0.6.292 snapshot',()=>{
+test('Build, inherited moves, multi-hit power and opponent data match the 0.6.311 snapshot',()=>{
   for(const data of [targets,db,refs]){
-    assert.equal(data.version,'0.6.292');
-    assert.equal(data.build,'34d9d7d808');
+    assert.equal(data.version,'0.6.311');
+    assert.equal(data.build,'3d4b31f6fd');
   }
+  assert.deepEqual([db.rageTeam,targets.raid.aura],[true,1]);
   assert.equal(Object.keys(db.stats).length,909);
+  assert.equal(db.immunity.paralysis.length,54);
+  assert.deepEqual(db.immunity.paralysis.toSorted((a,b)=>a-b),Object.keys(db.stats).map(Number).filter(id=>db.stats[id].types.includes('electric')));
+  assert.deepEqual([targets.tower.above,targets.raid.size,targets.raid.lent,targets.raid.legends],[10,2,4,1]);
+  const pidgeot=targets.chapterRaids.find(row=>row.id===70181);
+  assert.deepEqual([pidgeot.hp,pidgeot.power],[7.4,.896]);
   assert.ok(db.stats[248].learn.some(([level,key])=>level===59&&key==='rock-blast'));
   assert.ok(Math.abs(db.moves['rock-blast'].power-77.5)<1e-10);
   assert.equal(targets.raid.bosses.length,667);

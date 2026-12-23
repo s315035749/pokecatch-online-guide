@@ -42,6 +42,8 @@ const REGION_NAMES: Record<string, { zh: string; en: string }> = {
   kalos: { zh: '卡洛斯', en: 'Kalos' }
 };
 
+export const regionZh = (key: string) => REGION_NAMES[key].zh;
+
 const TYPE_EN_FALLBACK: Record<string, string> = {
   normal: 'Normal',
   fire: 'Fire',

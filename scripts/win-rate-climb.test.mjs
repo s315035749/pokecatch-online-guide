@@ -84,13 +84,16 @@ test('Tower pays each new floor and each ten-floor milestone only once per UTC w
   assert.equal(towerBP(193,{fromFloor:190}),420);
 });
 
-test('Tower exits advance and earn BP without crediting a boss defeat',()=>{
+test('A lost Tower stalemate pays no BP and preserves the stall in the replay',()=>{
   const input={...climb,mode:'tower',fromFloor:10};
-  const depth={median:10,best:10,lowest:10,low:10,high:10};
-  const run={stage:1,exits:1,bossExits:1};
-  const report=climbReport(input,depth,[10],{...run,failures:{},guardLosses:{}},[],()=>run);
-  assert.deepEqual([report.bp,report.bosses,report.passed],[40,0,1]);
-  assert.deepEqual([report.lowest.bp,report.lowest.bosses,report.lowest.exits],[40,0,1]);
+  const depth={median:9,best:9,lowest:9,low:9,high:9};
+  const run={stage:0,exits:0,bossExits:0};
+  const report=climbReport(input,depth,[9],{...run,failures:{'#10':1},guardLosses:{}},[],(_,observe)=>{
+    observe({floor:10,team:[{}]},{loss:{},turns:9},{fullHp:1,entryHp:1,enemies:[{hp:1}],finish:{cause:'stall'}});
+    return run;
+  });
+  assert.deepEqual([report.bp,report.bosses,report.passed],[0,0,0]);
+  assert.deepEqual([report.lowest.bp,report.lowest.end.floor,report.lowest.end.stalled],[0,10,true]);
 });
 
 test('Last cleared floor excludes the failed encounter even when starting above 1',()=>{

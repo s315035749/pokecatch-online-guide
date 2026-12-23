@@ -8,7 +8,7 @@ import {shortlistRosters} from './undergroundBoxRosters.mjs';
 import {lootModel,lootVersion} from './undergroundBoxLoot.mjs';
 import {candidateRows,moveTrials,searchLimits} from './undergroundBoxCandidates.mjs';
 
-const rules=version+'/under-4/'+lootVersion;
+const rules=version+'/under-5/'+lootVersion;
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 const identity=t=>JSON.stringify([t.theme,t.fromFloor,t.order]);
 const candidate=({theme,fromFloor,order,changes=[]})=>({theme,fromFloor,order,changes});
@@ -130,13 +130,21 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window}
       return {...saved,cached:true,computed:0,reused:saved.computed+saved.reused};
     }
     const pool=capacity(scope);
+    if(initial.trips.length){
+      const byKey=new Map(scope.byKey);
+      for(const key of initial.used)byKey.set(key,'REUSED_TODAY');
+      const remaining=capacity({...scope,byKey,target:{...scope.target,maxTrips:scope.target.maxTrips-initial.trips.length}});
+      pool.tripUpperBound=initial.trips.length+remaining.tripUpperBound;
+      pool.shortfall=remaining.shortfall;
+    }
     if(!pool.possible)return fail('impossible','NO_LEGAL_TEAM',{pool});
     if(cap===0)return fail('not-found','BUDGET_EXHAUSTED',{pool,checked:0});
     const available=scope.stock.members.filter(m=>!scope.byKey.get(m.key)&&!initial.used.has(m.key));
     const left=pool.tripUpperBound-initial.trips.length;
     const active=initial.bays.filter(b=>b.job!=null).length;
     const fixed=initial.bays.length>=3&&initial.bays.every(b=>!b.conditional)&&
-      (!active||initial.bays.length===4&&initial.trips.every(t=>t.wave===0&&t.claim>initial.now));
+      (!active||initial.trips.every(t=>t.wave===0&&t.claim>initial.now));
+    if(initial.bays.length>=3&&!fixed)return fail('pending','WAIT_FOR_WAVE_OR_CAVES');
     const waves=fixed?waveContext(initial):null;
     const options={limit:pool.tripUpperBound,width:searchLimits[quality].width,window:windowMinutes,seed:themeSeed,fixed,waves};
     const value=lootModel(profile);
@@ -153,7 +161,7 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window}
       const batches=[];
       for(const part of parts){
         if(job.cancelled)return null;
-        const k=prefix+'/'+part.seed;
+        const k=prefix+'/'+part.seed+'/'+part.runs;
         if(cache.has(k))reused+=part.runs;
         else{
           const data=simulateBatch({...q,...part});
@@ -182,7 +190,13 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window}
       waves.profiles(left),left,options.width*200,quality==='deep'):null;
     // Incomplete inventories or restricted budgets may have no full packing.
     const preliminary=shortlist?.finalists.length?null:solve(initial,rows,options);
-    const finalists=preliminary?selectedRows(preliminary):shortlist.finalists,candidates=[];
+    let finalists=preliminary?selectedRows(preliminary):shortlist.finalists;
+    const candidates=[];
+    // If the search budget ran out, try the disjoint teams saved at screening.
+    if(waves&&preliminary&&preliminary.income.count<options.limit&&draft.coverage.packed>=left){
+      const backup=solve(initial,rows.filter(t=>t.packed),options);
+      if(backup.income.count>preliminary.income.count)finalists=selectedRows(backup);
+    }
     const screening=preliminary?.income??shortlist;
     if(!finalists.length&&!initial.trips.length)
       return fail('not-found','BUDGET_EXHAUSTED',{pool,coverage:draft.coverage,computed,reused});

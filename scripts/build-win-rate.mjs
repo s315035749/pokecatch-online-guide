@@ -154,7 +154,7 @@ const blocMoves=Object.fromEntries([...new Set(Object.values(b.MOVES).flat())].m
 const modes={scheduledLimit,shinyTargets,chapterRaids,regions,extraZones,events,leagues,chapters,types,normalCatch:c.LEGENDARY_CAPTURE_RATE/255,
   catchRate:c.ELITE.CHROMA.CATCH,roamCatch:c.ROAMING.CATCH,
   dexMax:c.SHINY_DEX.MAX*100,dexSteps:c.SHINY_DEX.STEPS,tasteCap:c.TASTES.CAP*100,
-  tower:{teamSize:c.TEAM_SIZE,margin:t.MARGIN,
+  tower:{teamSize:c.TEAM_SIZE,margin:t.MARGIN,above:t.ABOVE,
     trainers:g.STORY.arenaClasses().map(row=>[g.STORY.CLASS_TYPES[row.sprite]??null,
       row.duo?(row.f?g.STORY.TRAINER_NAMES_F:g.STORY.TRAINER_NAMES).length:0]),
     bp:t.BP_FLOOR,bossBp:t.BP_BOSS,pool:towerPool,themeFloors:t.THEME_FLOORS,top:t.BOSS_TOP,over:t.RANKS.OVER_PT,size:t.SIZE,start:t.LEVEL_START,step:t.LEVEL_STEP,cap:t.LEVEL_MAX,curve:t.RANKS.CURVE,bossEvery:t.BOSS_EVERY,bossRank:t.RANKS.BOSS,bossLevel:t.BOSS_LEVEL},
@@ -163,14 +163,31 @@ const modes={scheduledLimit,shinyTargets,chapterRaids,regions,extraZones,events,
   bloc:{bst:b.BST,spread:b.SPREAD,spreadX:b.SPREAD_X,moves:b.MOVES,moveNames:blocMoves,bossScale:b.BOSS_K,teamScale:b.TEAM_K,size:b.TEAM,bosses:b.BOSSES,
     steps:blocSteps(b.STEPS),weekend:blocSteps(b.MULTI.STEPS),hp:b.HP_K,hit:b.HIT_S,seconds:b.RIPOSTE_S,boss:b.BOSS_S,special:b.SPECIAL_S,bonus:b.SPECIAL_X,like:b.LIKE},
   world:{id:493,hp:wb.hp,power:wb.power,burst:wb.burst,exp:w.RUN_EXP,min:w.MIN_S,max:w.MAX_S,dps:w.DPS,size:w.TEAM,seconds:w.RUN_S,base:w.REF,minHp:w.MIN_HP,catch:w.CATCH,spread:w.SPREAD},
-  raid:{bosses:raidBosses,size:r.MINE,level:r.LEVEL,allies:r.ALLIES,catch:r.CATCH,pity:r.PITY,bots:r.BOTS,exclude:[...r.NO_BOSS,...r.NO_SPECIAL],boss:r.BOSS}
+  raid:{bosses:raidBosses,aura:r.AURA,size:r.MINE,lent:r.LENT,legends:r.LEGENDS,level:r.LEVEL,allies:r.ALLIES,catch:r.CATCH,pity:r.PITY,bots:r.BOTS,exclude:[...r.NO_BOSS,...r.NO_SPECIAL],boss:r.BOSS}
 };
+// Unown letters are outside FORMS.LIST. Older builds credit only A for the Shiny Dex.
+function shinyDexForms() {
+  const forms = Object.fromEntries(g.FORMS.LIST.map(f => [f.id, f.base]));
+  const { S } = g.Game;
+  const saved = S.dex;
+  try {
+    for (const id of g.UNOWN.ids) {
+      if (id === 201) continue;
+      S.dex = { [id]: { shiny: 1 } };
+      if (g.Game.shinyGot(201)) forms[id] = 201;
+    }
+  } finally {
+    S.dex = saved;
+  }
+  return forms;
+}
+
 // The Box uses the same form families and shiny completion pools as the game.
 write('box-rules',{
   build:meta.build,version:c.VERSION,
   pools:Object.fromEntries(regions.map(r=>[r.key,g.Game.shinyDexIds(r)])),
   regions:Object.fromEntries(dex.map(({id})=>[id,g.Game.shinyRegion(id)])),
-  forms:Object.fromEntries(g.FORMS.LIST.map(f=>[f.id,f.base])),
+  forms:shinyDexForms(),
   singles:Object.fromEntries(dex.filter(p=>g.Game.singleOf(p.id)).map(({id})=>[id,g.Game.singleOf(id)])),
   taste:{max:c.TASTES.MAX,cap:c.TASTES.CAP,linear:c.TASTES.LIN,dislike:c.TASTES.DIS0,raised:c.TASTES.RAISED}
 });
@@ -180,7 +197,7 @@ write('win-rules', {
   gymScale:c.GYM_HP_MULT,gymExp:c.GYM_TEAM_EXP,double:c.DOUBLE_CHANCE,triple:c.TRIPLE,hitOdds:c.MULTI_HIT_ODDS,
   statusFx:c.STATUS_FX,bossStatus:c.BOSS_STATUS,resist:c.STATUS_RESIST,eliteResist:c.ELITE.RESIST,
   thaw:c.THAW_CHANCE,fullPara:c.FULL_PARA_CHANCE,confusion:c.CONFUSION_SELF_HIT,
-  rounds:c.MAX_ROUNDS,stall:c.STALL_ROUNDS,rage:c.LEGEND_ZONE.RAGE,burst:c.LEGEND_ZONE.BURST,chart:raw('types').typeChart, weather:Object.fromEntries(Object.entries(c.WEATHER.TYPES).map(([key, x]) => [key, x.damage || {}])),
+  rounds:c.MAX_ROUNDS,stall:c.STALL_ROUNDS,rage:c.LEGEND_ZONE.RAGE,rageTeam:c.LEGEND_ZONE.RAGE_TEAM,burst:c.LEGEND_ZONE.BURST,chart:raw('types').typeChart, weather:Object.fromEntries(Object.entries(c.WEATHER.TYPES).map(([key, x]) => [key, x.damage || {}])),
   crit:c.CRIT_CHANCE, critMult:c.CRIT_MULT, levelScale:c.HP_LEVEL_SCALE, maxHpScale:c.HP_LEVEL_MAX,
   hpBoost:c.HP_BOOST, gymDamage:c.GYM_DAMAGE,  perAlly:c.ENEMY_HP_PER_ALLY,
   statusChance:c.STATUS_MOVE_CHANCE, night:c.NIGHT_DAMAGE, elite:c.ELITE.BASE, hurt:c.ELITE.HURT,

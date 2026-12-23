@@ -690,7 +690,7 @@ const SECRETS: SecretItem[] = [
     prereq: '解锁任意一座遗迹路线',
     prereqEn: 'Unlock either Ruins zone',
     method: [
-      kalosDexUpdate ? '城都图鉴：登记任一形态即可计入未知图腾，无需先捕获 A。' : '城都图鉴按 A 形态（#201）判定，其他形态不能代替 A。',
+      kalosDexUpdate ? '持有任一形态即可在游戏图鉴总进度圈计入未知图腾。登记任一异色形态即可点亮城都异色图鉴，多个字母只计 1 种。' : '城都图鉴按 A 形态（#201）判定，其他形态不能代替 A。',
       '各形态的出现条件如下：',
       '• 全天基础（15 种）：A ~ O（其中 K ~ O 仅在白天出现，夜间会被 P ~ T 替代）。',
       '• 夜晚专属（5 种）：P ~ T。',
@@ -698,7 +698,7 @@ const SECRETS: SecretItem[] = [
       '• 雷暴天气专属（4 种）：Y、Z、!、?（随意遗迹白天明确屏蔽 ! 与 ?）。'
     ],
     methodEn: [
-      kalosDexUpdate ? 'Any registered form counts for Unown in the Johto Pokédex. You do not need A first.' : 'Only Unown A (#201) counts for this species in the Johto Pokédex.',
+      kalosDexUpdate ? 'Owning any form counts Unown on the Pokédex progress ring. Any Shiny form also counts toward the Johto Shiny Dex, once across all letters.' : 'Only Unown A (#201) counts for this species in the Johto Pokédex.',
       'Time and weather determine which forms can appear:',
       '• Base Pool (15): A–O (K–O spawn during Day only; replaced by P–T at Night).',
       '• Night Exclusive (5): P–T.',
@@ -1008,6 +1008,7 @@ const SECRETS: SecretItem[] = [
       ...(worldTrade.formWishes ? [patternWishStep.zh] : []),
       `世界训练家可提供全球 ${worldTradePatterns.length} 种常规花纹，包括本体（#666）和其他分区的花纹，不限于本地野生池。`,
       `“想要的物种”按花纹筛选时保留 ${wantedPatterns.length} 种常规花纹。实际可选项还取决于物种、地区和任务资格。幻彩花纹（#${raidOnly[0]}）和球球花纹（#${raidOnly[1]}）仅限普通团体战轮换，不在这两个候选池内，登记后也不能点选。`,
+      '持有任一花纹即可在游戏图鉴总进度圈计入彩粉蝶。登记多种异色花纹也只为卡洛斯异色图鉴增加 1 种。',
       'Ch.102 朋友狩猎每天轮换一种属性。直接遇到彩粉蝶需虫系或飞行系日的白天。虫系日夜晚雷暴还可能遇到野生进化型。粉蝶蛹 Lv.12 进化不受轮换影响。',
       '黏美儿（#705）需在「雨天、雷暴或雾天」天气下达到 Lv.50 才可进化为黏美龙（#706）。',
       '双剑鞘（#680）使用暗之石进化为盾牌形态（#681），使用觉醒之石进化为刀剑形态（#68101）；好啦鱿（#686）仅需 Lv.30 常规进化，无倒置操作彩蛋。'
@@ -1019,6 +1020,7 @@ const SECRETS: SecretItem[] = [
       ...(worldTrade.formWishes ? [patternWishStep.en] : []),
       `World Trainers can offer all ${worldTradePatterns.length} regular patterns worldwide, including the base form (#666) and patterns outside your local wild pool.`,
       `The Wanted Species pattern filter keeps ${wantedPatterns.length} regular patterns. Actual choices still depend on species, region and quest eligibility. Fancy (#${raidOnly[0]}) and Poké Ball (#${raidOnly[1]}) rotate in normal raids only. Neither pool includes them, even after registration.`,
+      'Owning any pattern counts Vivillon on the Pokédex progress ring. All registered Shiny patterns together count as one Kalos Shiny Dex entry.',
       'Ch.102 Friend Safari rotates one type daily. Direct encounters require daytime on Bug or Flying days. Wild evolutions can also appear on Bug nights during a Storm. Lv.12 Spewpa evolution ignores the rotation.',
       'Sliggoo (#705) evolves into Goodra (#706) at Lv.50 only during Rain, Storm, or Fog weather.',
       'Doublade (#680) uses Dusk Stone for Shield Forme (#681) and Dawn Stone for Blade Forme (#68101); Inkay (#686) evolves normally at Lv.30 with no upside-down gimmick.'

@@ -38,6 +38,7 @@ const active = computed(() => pending.value?.trips.filter(row => row.claim > pen
 const frozen = computed(() => !!(pending.value || form.resume));
 const needsNew = i => pending.value && collected.value.includes(i);
 const canApply = computed(() => pending.value && collected.value.length && state.value.target &&
+  (form.slots<3 || collected.value.length===active.value.length) &&
   elapsed.value > pending.value.now && elapsed.value < 1440);
 watch([state, pending, preview], () => {
   const {target, context, night} = state.value;
@@ -106,7 +107,7 @@ defineExpose({record});
       <button type="button" @click="restart">{{ t('清空本页排程', 'Reset this plan') }}</button>
     </div>
     <div v-if="pending" class="ug-return">
-      <strong>{{ t('收队后勾选已收回的坑位', 'After collection, check the bays you collected') }}</strong>
+      <strong>{{ form.slots>=3 ? t('整波收齐后，勾选全部坑位并填写新洞窟', 'Collect the whole wave, then check all returned bays and select the new caves') : t('收队后勾选已收回的坑位', 'After collection, check the bays you collected') }}</strong>
       <div class="ug-confirm">
         <label v-for="row in active" :key="row.slot">
           <input type="checkbox" :data-collected="row.slot" :checked="needsNew(row.slot)" @change="toggle(row.slot)">
@@ -141,6 +142,7 @@ defineExpose({record});
         </div>
         <p v-if="away || (!state.imported && box.factoryIndices === undefined)" class="ug-assumption">
           <template v-if="away">{{ tf('按开局前 {n} 只地下队员已归队模拟。','Assumes {n} expedition members return before the day starts.',{n:away}) }}</template>
+          <template v-if="away && !box.ownedOnly">{{ t('若导出时队里有借来的成员，请用新版书签重新导出并导入。','If a team included a borrowed member at export, use the updated bookmark and import a fresh Box.') }}</template>
           <template v-if="!state.imported && box.factoryIndices === undefined">{{ t('旧书签未记录工厂占用，按工厂已结束模拟。','Older bookmarks omit Factory assignments. This assumes the run has ended.') }}</template>
         </p>
         <p v-if="preview.issue==='members'">{{ tf('每趟需要 3 只，还差 {n} 只才能出发。','Each trip needs 3 members. You need {n} more to dispatch.',{n:3-preview.available}) }}</p>

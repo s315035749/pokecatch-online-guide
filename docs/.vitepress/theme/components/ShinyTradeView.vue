@@ -11,7 +11,7 @@ import { formatDexNum, readDexStorage, writeDexStorage } from '../utils/dexProgr
 import { bonusProgress, createTradeDex, shinyKey, tiers } from '../utils/shinyTrade.mjs';
 
 const { isEn, regionName, t, localePath } = useLocale();
-const { regions, byId, rank, readShinies } = createTradeDex(dex.list, grid);
+const { regions, byId, baseId, rank, readShinies } = createTradeDex(dex.list, grid);
 const regionIndex = ref(0);
 const region = computed(() => regions[regionIndex.value]);
 const area = computed(() => regionName(region.value.key));
@@ -89,12 +89,15 @@ function stepCredit(route, step) {
   if (home !== region.value.key) return regionName(home);
   return known.value.has(step.id) ? t('已登记', 'Registered') : t('不计入', 'Not counted');
 }
+// Match both “Unown (B)” and “Unown B”, then mark the species only once.
+const searchText = value => value.toLowerCase().replace(/[()（）\s]/g, '');
 const lookup = computed(() => {
-  const text = query.value.trim().toLowerCase();
-  return region.value.ids.filter(id => {
-    const m = byId.get(id);
-    return `${m.nameZh} ${m.nameEn} #${id} #${formatDexNum(m)}`.toLowerCase().includes(text);
-  });
+  const text = searchText(query.value);
+  if (!text) return region.value.ids;
+  const matches = new Set(dex.list.filter(m =>
+    [m.nameZh, m.nameEn, '#' + m.id, '#' + formatDexNum(m)].some(key => searchText(key).includes(text))
+  ).map(m => baseId(m.id)));
+  return region.value.ids.filter(id => matches.has(id));
 });
 function name(id) {
   const m = byId.get(id);
@@ -141,7 +144,9 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
         <label v-for="id in lookup" :key="id">
           <input type="checkbox" :checked="known.has(id)" @change="toggle(id)" />
           <img :src="pokemonSpriteUrl(id)" width="36" height="36" loading="lazy" alt="" />
-          <span><small>#{{ formatDexNum(byId.get(id)) }}</small> {{ name(id) }}</span>
+          <span v-if="id === 201"><small>#201</small> {{ t('未知图腾（任一形态）', 'Unown (any form)') }}</span>
+          <span v-else-if="id === 666"><small>#666</small> {{ t('彩粉蝶（任一花纹）', 'Vivillon (any pattern)') }}</span>
+          <span v-else><small>#{{ formatDexNum(byId.get(id)) }}</small> {{ name(id) }}</span>
         </label>
         <span v-if="!lookup.length">{{ t('本地区无匹配', 'No match in this region') }}</span>
       </div>
@@ -288,6 +293,7 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
 .editor .pc-input { width: 175px; }
 .checklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(154px, 1fr)); max-height: 232px; overflow: auto; margin-top: 10px; }
 .checklist label { display: flex; align-items: center; min-height: 44px; font-size: 13px; padding: 2px 4px; cursor: pointer; overflow-wrap: anywhere; }
+.checklist label:only-child { grid-column: 1 / -1; }
 .checklist label:hover, .checklist label:has(:checked) { background: var(--tint); }
 .checklist input { width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--ink); }
 .checklist img { image-rendering: pixelated; }

@@ -1,11 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { boxMembers, parseBox, pickBox } from '../docs/.vitepress/theme/utils/box.mjs';
 import { createTradeDex, bonusProgress, tiers } from '../docs/.vitepress/theme/utils/shinyTrade.mjs';
 
 const data = name => JSON.parse(readFileSync(new URL(`../docs/.vitepress/data/${name}.json`, import.meta.url)));
 const { regions, byId, readShinies, rank } = createTradeDex(data('pokedex-full').list, data('pokedex-grid'));
 const target = (id, area, known = []) => rank(area, byId.get(id).rarity, new Set(known)).find(p => p.id === id);
+
+test('Box and trade progress credit any Unown or Vivillon once, including multiple forms', () => {
+  const mons = [212, 212, 130].map((id, i) => ({ id, level: 100, shiny: i !== 1 }));
+  const nine = [152,153,154,155,156,157,158,159,160];
+  const letters = Array.from({ length: 27 }, (_, i) => 20101 + i);
+  const patterns = Array.from({ length: 19 }, (_, i) => 66601 + i);
+  for (const extra of [[], ...letters.map(id => [id]), letters, [201, ...letters]]) {
+    const dex = Object.fromEntries([...nine, ...extra].map(id => [id, { shiny: true }]));
+    const box = parseBox(JSON.stringify(pickBox({ mons, dex })));
+    const known = readShinies(JSON.stringify(box.shinyDex));
+    const expected = extra.length ? 2 : 0;
+    assert.equal(bonusProgress(known.size, 94).bonus, expected);
+    assert.deepEqual(boxMembers(box).map(m => m.shinyBonus), [expected, 0, 0]);
+    assert.equal(!!target(201, 'johto', known), !extra.length);
+  }
+  for (const forms of [...patterns.map(id => [id]), patterns, [666, ...patterns]]) {
+    const known = readShinies(JSON.stringify(forms));
+    assert.deepEqual([...known], [666]);
+    assert.ok(!target(666, 'kalos', known));
+    const shinyDex = [650,651,652,653,654,655, ...forms];
+    assert.equal(boxMembers({ mons: [{ id: 700, shiny: true }], shinyDex })[0].shinyBonus, 2);
+  }
+});
 
 test('regional denominators, thresholds, eligibility and full Dex', () => {
   assert.deepEqual(regions.map(r => r.total), [146, 94, 125, 91, 138, 66]);

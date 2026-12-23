@@ -108,7 +108,6 @@ function lossText(end){
       <span>{{ t('预计获得 ','Expected ') }}{{ number(report.bp) }} BP</span>
       <span>{{ t('平均击败 '+number(report.bosses)+' 名首领',number(report.bosses)+' bosses beaten on average') }}</span>
       <small>{{ t('重打只发超过本周最佳的新楼层 BP 和未领档位奖励。','Repeat runs only pay for new weekly highs and unclaimed milestones.') }}</small>
-      <small v-if="result.exits">{{ t(`僵局退出 ${count(result.exits)} 次，其中首领战 ${count(result.bossExits)} 次。退出仍通过该层并结算奖励。`,`Stalemate exits · ${count(result.exits)} (${count(result.bossExits)} on boss floors). Exits count for progress and rewards.`) }}</small>
     </div>
     <small class="note">{{ t('平均打到 '+floor(d.reached)+'，战败层不算通过。','Runs reached floor '+number(d.reached)+' on average. The failed floor is excluded from clears.') }}</small>
     <p v-if="fromFloor>1" class="note">{{ t('从第 '+fromFloor+' 层出发，首层战败记为通过至第 '+(fromFloor-1)+' 层。','Starting at floor '+fromFloor+' means a first-floor loss counts as clearing through floor '+(fromFloor-1)+'.') }}</p>
@@ -168,7 +167,8 @@ function lossText(end){
     <details>
       <summary>{{ mode==='tower'?t('楼层与 BP 怎么算','Floor and BP rules'):t('楼层怎么算','Floor rules') }}</summary>
       <p>{{ t('常见范围取通过楼层的第 10 至 90 百分位。','The typical range spans the 10th to 90th percentiles of floors cleared. ') }}{{ rule }}</p>
-      <p v-if="mode==='tower'">{{ t(`共战胜 ${count(result.stage-result.exits)} 场，僵局退出 ${count(result.exits)} 次。BP 含每 10 层的首次奖励，假设起始层之前已领。`,`Battles won · ${count(result.stage-result.exits)}. Stalemate exits · ${count(result.exits)}. BP includes first clears every 10 floors. Earlier floors are assumed paid.`) }}</p>
+      <p v-if="mode==='tower'||mode==='candy'">{{ t('僵局时，我方存活成员的剩余体力占比乘以存活数 ÷ 6，必须高于对方全队的剩余体力占比，否则本层失败，挑战结束。','In a stalemate, your survivors’ combined HP percentage is multiplied by the number of survivors divided by six. It must exceed the opposing team’s HP percentage or the run ends on this floor.') }}</p>
+      <p v-if="mode==='tower'">{{ t(`共战胜 ${count(result.stage)} 场。BP 含每 10 层的首次奖励，假设起始层之前已领。`,`Battles won · ${count(result.stage)}. BP includes first clears every 10 floors. Earlier floors are assumed paid.`) }}</p>
     </details>
   </div>
 </template>

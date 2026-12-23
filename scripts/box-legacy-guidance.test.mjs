@@ -115,7 +115,7 @@ test('My Box labels only missing settings and keeps an explicit no-link distinct
     const home=await render({linkTo:undefined,mons:pickBox(raw()).mons.map(m=>({...m,away:false}))});
     assert.doesNotMatch(home,/class="manual"|无人可派|no one to send/);
     assert.match(home,zh?/原有地区/:/Home side/);
-    assert.match(old,zh?/在地下通道派遣中/:/on Underground trips/);
+    assert.match(old,zh?/在地下通道派遣中/:/On Underground trips/);
     assert.match(old,zh?/href="\/guide\/underground"/:/href="\/en\/guide\/underground"/);
     for(const x of [{linkTo:undefined,mons:pickBox(raw()).mons.filter(m=>m.source==='box')},{underground:undefined}]){
       const partial=await render(x);

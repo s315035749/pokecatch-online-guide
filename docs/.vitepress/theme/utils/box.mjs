@@ -1,3 +1,4 @@
+import dex from '../../data/pokemon-index.json' with {type:'json'};
 import rules from '../../data/box-rules.json' with {type:'json'};
 import targets from '../../data/win-targets.json' with {type:'json'};
 import db from '../../data/win-rules.json' with {type:'json'};
@@ -7,9 +8,14 @@ export const boxKey='pokecatch-guide:box:v1';
 // Also runs inside the user's game tab as a bookmark. Keep it self-contained.
 // A game save never leaves that tab when using the bookmark.
 export function pickBox(s){
-  const mons=[];
+  const mons=[],factoryIndices=[],indices=new Map();
+  const run=s.candy?.run;
   const stats=['atk','spa','def','spd','spe'];
   function add(m,source){
+    // Loan copies in an expedition never become owned when it returns.
+    if(m.lent)return;
+    if(source==='box'&&m.uid!=null)indices.set(m.uid,mons.length);
+    if(source==='box'&&run&&m.uid!=null&&run.mons.some(entry=>entry.src===m.uid))factoryIndices.push(mons.length);
     const reg=m.reg==='kanto2'?'johto':m.reg||'kanto';
     const up={};
     for(const k of stats)if(m.taste?.up?.[k])up[k]=Number(m.taste.up[k]);
@@ -21,17 +27,20 @@ export function pickBox(s){
   for(const slot of s.under?.slots??[])for(const m of slot.mons??[])add(m,'under');
   for(const item of s.pension?.mons??[])add(item.mon,'daycare');
   const shinyDex=Object.keys(s.dex??{}).filter(id=>s.dex[id]?.shiny).map(Number);
-  // Retain capacity and progression only. A fresh day never needs the send log.
+  // Project temporary assignments to owned offsets only. Never export game IDs or the send log.
   const under=s.under;
   const underground=under&&{
     extra:under.extra??0,slots:Math.max(1+(under.extra??0),under.slots?.length??0),
     best:under.best??0
   };
-  // A running factory stores the source UID. Keep only original Box offsets.
-  const run=s.candy?.run;
-  const factoryIndices=run&&s.mons.flatMap((m,i)=>
-    m.uid!=null&&run.mons.some(entry=>entry.src===m.uid)?[i]:[]);
-  return {format:'pc-box-1',mons,shinyDex,autoSwitch:s.autoSwitch!==false,
+  if(underground){
+    const own=team=>Array.isArray(team)?team.filter(uid=>indices.has(uid)).map(uid=>indices.get(uid)):[];
+    const road=own(s.road);
+    const raid=[...new Set(Object.entries(s.eventTeams??{}).flatMap(([key,team])=>key.startsWith('raid:')?own(team):[]))];
+    const drafts=Array.from({length:underground.slots},(_,i)=>own(s.eventTeams?.['under:'+i]));
+    if(road.length||raid.length||drafts.some(team=>team.length))underground.assignments={road,raid,drafts};
+  }
+  return {format:'pc-box-1',ownedOnly:true,mons,shinyDex,autoSwitch:s.autoSwitch!==false,
     linkTo:s.link?.to??null,...underground&&{underground},...run&&{factoryIndices}};
 }
 
@@ -72,6 +81,7 @@ export function parseBox(text){
     return {id,level,rank,shiny,source,away,up,h,ban:[...new Set(ban)]};
   });
   const result={format:box.format,autoSwitch:box.autoSwitch,shinyDex,mons};
+  if(box.ownedOnly===true)result.ownedOnly=true;
   if(box.factoryIndices!==undefined){
     check(Array.isArray(box.factoryIndices)&&box.factoryIndices.every(i=>
       Number.isInteger(i)&&mons[i]?.source==='box'));
@@ -85,12 +95,23 @@ export function parseBox(text){
     const {extra,slots,best}=box.underground??{};
     check(int(extra,3)&&int(slots,4)&&slots>=1+extra&&int(best,targets.underground.cap));
     result.underground={extra,slots,best};
+    const a=box.underground.assignments;
+    if(a!==undefined){
+      const owned=team=>{
+        check(Array.isArray(team)&&team.every(i=>Number.isInteger(i)&&mons[i]?.source==='box'));
+        return [...new Set(team)];
+      };
+      check(a&&Array.isArray(a.drafts)&&a.drafts.length===slots);
+      result.underground.assignments={road:owned(a.road),raid:owned(a.raid),drafts:a.drafts.map(owned)};
+    }
   }
   return result;
 }
 
 export function boxMembers(box){
-  const got=new Set(box.shinyDex.flatMap(id=>[id,rules.forms[id]]));
+  // Game.shinyGot counts every Unown letter once for #201. Other alternate
+  // forms use FORMS.LIST, not the display number shared by event costumes.
+  const got=new Set(box.shinyDex.flatMap(id=>[id,dex[id]?.num===201?201:rules.forms[id]]));
   const bonuses={};
   for(const [region,pool] of Object.entries(rules.pools)){
     const n=pool.filter(id=>got.has(id)).length;

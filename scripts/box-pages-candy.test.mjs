@@ -47,6 +47,7 @@ test('only the theme needs input, including for a new run after an active one',a
     const html=await render(Settings,{box,onChange});
     assert.equal(change.target,null);
     assert.equal(change.context.simulation,true);
+    assert.match(html,/通关卡洛斯联盟后的对手池/);
     assert.match(html,/data-candy="type"/);
     assert.doesNotMatch(html,/data-candy="(entry|time|date|assume)"|<input/);
     const busy=await render(Settings,{box,selection:{theme:'water'},onChange},'en-US');
@@ -56,6 +57,7 @@ test('only the theme needs input, including for a new run after an active one',a
     assert.equal(typeof change.night,'boolean');
     assert.equal(change.context.snapshot,'new-day');
     assert.equal(change.context.factoryRunning,false);
+    assert.match(busy,/opponent pool after the Kalos League/);
     if(box.factoryIndices)assert.match(busy,/current run ends/);
   }
 });

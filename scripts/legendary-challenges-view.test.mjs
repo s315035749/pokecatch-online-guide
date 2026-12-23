@@ -1,5 +1,6 @@
 import * as eliteHelpers from '../shared/elite-release.mjs';
 import * as guideHelpers from '../docs/.vitepress/theme/utils/eliteBoxView.mjs';
+import * as groudon from '../docs/.vitepress/theme/utils/primalGroudon.mjs';
 import * as challengeForms from '../docs/.vitepress/theme/utils/challengeForms.mjs';
 import * as dexHelpers from '../shared/capture-dex-101.mjs';
 import assert from 'node:assert/strict';
@@ -110,6 +111,7 @@ function view(ctx, normal = sample(), elite = sample(), chroma = sample(), megaR
     '../../../../shared/elite-release.mjs': eliteHelpers,
     '../utils/boxTeam/session': {readSetting:()=>undefined,saveSetting:()=>{}},
     '../utils/eliteBoxView.mjs': guideHelpers,
+    '../utils/primalGroudon.mjs': groudon,
     '../utils/challengeForms.mjs': challengeForms,
     '../../../../shared/capture-dex-101.mjs': dexHelpers,
     '../../data/capture-dex-101.json?raw': JSON.stringify(snapshot?.dexRelease ?? null),
@@ -124,10 +126,12 @@ function view(ctx, normal = sample(), elite = sample(), chroma = sample(), megaR
     '../../data/chapter-mega-raids.json': { bosses: [{ foeId: 901 }] },
     '../../data/meta.json': { types: {} }, '../../data/pokedex-full.json': { list: [] },
     '../utils/pageContext': { challengeRegion: vue.ref('all'), DEX_REGIONS: ['all', 'kanto'] },
-    '../utils/i18n': { useLocale: () => ({ isEn, t, tf, regionName: identity, pokeName: String }) },
+    '../utils/i18n': { regionZh: identity, useLocale: () => ({ isEn, t, tf, regionName: identity, pokeName: String }) },
     '../utils/domainI18n': { useDomainI18n: () => ({ trCostText: identity, trMove: identity, trTerm: identity }) },
     '../utils/legendChallengeMeta': { R5_MILESTONE_MEGA_IDS: new Set(), GEM_PRICES: [100, 170, 340, 1000, 5000], GEM_FUSE: 3, GEM_FUSE_TOP: 2 },
     '../utils/quickDex': {}, '../utils/sprite': { pokemonSpriteUrl: String },
+    // This harness renders the public archive. The Box panel has its own tests.
+    './EliteBoxResult.vue': {render:()=>null},
     './TeamAvatarStrip.vue': {
       props: ['ids', 'captions'],
       render() { return vue.h('span', { 'data-order': this.ids.join(',') }, this.captions?.join('/')); }
@@ -230,8 +234,9 @@ test('every Tuesday raid defaults to capture and preserves explicit Elite and Sh
           assert.deepEqual(vm.repeatRaid.union, union);
           assert.deepEqual(vm.repeatRaid.misses, misses);
           assert.equal(vm.featuredBuild.costScore, raid.capture.minCostScore);
-          assert.equal(vm.resolvedSquads.length, raid.capture.squads.length);
-          assert.equal(vm.resolvedSquads.flatMap(row => row.eligibleVariants).length,
+          const archive=vm.resolvedSquads.filter(row=>!row.activeVariant.measured);
+          assert.equal(archive.length, raid.capture.squads.length);
+          assert.equal(archive.flatMap(row => row.eligibleVariants).length,
             raid.capture.squads.flatMap(s => s.variants).length);
         }
       } else {
@@ -307,6 +312,8 @@ test('capture evidence follows each build, and Elite I shows its own first-clear
   assert.doesNotMatch(zh, /置信区间|阵容来源：|筛选后最高|本轮独立复测最高/);
   assert.match(zh, /<summary[^>]*>游戏规则<\/summary>/);
   assert.match(zh, /普通捕获支持离线补算/);
+  assert.match(zh, /普通捕获前需持有首领对应的基础形态/);
+  assert.match(zh, /最近 8 小时。巴黎时间周二结束后，已开打的一场可以结算/);
   assert.match(zh, /每胜投 1 球，捕获率为 1%/);
   assert.match(zh, /超过 R1 的星级加成只计 10%，没有阶级光环/);
   assert.doesNotMatch(zh, /击败精英 I 后|重打 I 阶|精英 I 首通奖励|lc-recommendation/);
@@ -332,6 +339,8 @@ test('capture evidence follows each build, and Elite I shows its own first-clear
   assert.doesNotMatch(en, /Best matching (win|clear) rate|lc-peak/);
   assert.match(en, /Repeat battles: ≥80% clear rate/);
   assert.match(en, /Normal Capture supports offline progress/);
+  assert.match(en, /own the base form of the boss/);
+  assert.match(en, /last 8 hours.*Tuesday ends in Paris.*no new battle can start/);
   assert.match(en, /one throw per win, with a 1% catch chance/);
   assert.match(en, /above R1 count at 10%. There is no rank aura/);
   assert.doesNotMatch(en, /Team sources:|95% CI|confidence interval/);
@@ -357,11 +366,13 @@ test('capture evidence follows each build, and Elite I shows its own first-clear
   const firstZh = await html();
   assert.ok(firstZh.includes(`精英 I 首通奖励：${raid.eliteReward.zh}`));
   assert.match(firstZh, /精英 I–V 不支持离线补算/);
+  assert.doesNotMatch(firstZh, /离线最多补算最近 8 小时/);
   assert.doesNotMatch(firstZh, /捕获率为 1%|阵容来源|95% 置信区间/);
   vm.selectDifficulty('chroma');
   await vue.nextTick();
   const shiny = await html();
   assert.match(shiny, /异色捕获循环支持离线补算/);
+  assert.match(shiny, /离线最多补算最近 8 小时/);
   assert.doesNotMatch(shiny, /精英 I 首通奖励|普通捕获：每胜|阵容来源/);
 });
 
@@ -867,12 +878,66 @@ test('full release maps all 138 encounter links to the measured squads and visib
       await vue.nextTick();
       assert.equal(vm.selectedDiff,diff,b.union.key);
       assert.deepEqual(vm.currentBucket,b,b.union.key+' must not use legacy fallback');
-      assert.deepEqual(vm.resolvedSquads.map(r => r.squad.compKey).sort(),b.squads.map(s => s.compKey).sort(),b.union.key);
-      const builds = vm.resolvedSquads.flatMap(r=>r.eligibleVariants);
+      const archive = vm.resolvedSquads.filter(r=>!r.activeVariant.measured);
+      assert.deepEqual(archive.map(r => r.squad.compKey).sort(),b.squads.map(s => s.compKey).sort(),b.union.key);
+      const builds = archive.flatMap(r=>r.eligibleVariants);
       assert.equal(builds.length,b.union.displayVariants,b.union.key);
       assert.ok(builds.every(row=>row.winRate>=80 && row.sources.length>0),b.union.key);
       if (type==='mega-raid') assert.equal(b.combatOnly,'raid');
     }
+  }
+});
+
+test('Primal Groudon filters every distinct team and applies all conditions to the same build',async ctx=>{
+  const data=key=>JSON.parse(readFileSync(new URL('../docs/.vitepress/data/'+key+'.json',import.meta.url)));
+  const {vm,location,html}=view(ctx,sample(),sample(),sample(),raids,{
+    captureUnion:data('capture-union-v1'),dexRelease:data('capture-dex-101'),bosses:data('legend-challenges').bosses
+  });
+  location.search='?mode=mega-raid&boss=73831&diff=capture';
+  vm.selectChallengeFromUrl();await vue.nextTick();
+  for(const [key,original,newCount] of [['capture',32,11],['1',40,13],['2',6,33],['3',6,34],['4',8,34],['5',6,34],['chroma',25,28]]){
+    vm.selectDifficulty(key);await vue.nextTick();
+    const all=vm.resolvedSquads;
+    assert.equal(all.length,original+newCount,key);
+    assert.equal(new Set(all.map(x=>[...x.squad.ids].sort().join(','))).size,all.length,key);
+    assert.equal(all.filter(x=>x.activeVariant.measured).length,newCount,key);
+    assert.ok(all[0].activeVariant.measured);
+    const page=await html();
+    assert.match(page,/更多筛选/);assert.doesNotMatch(page,/只换第 2 位|另练|原榜配队|核心池配队/);
+    assert.equal(page.split('team-row').length-1,all.length);
+    for(const id of [382,70031,70801,226,465])for(const field of ['missing','noShiny','noTaste']){
+      vm.toggleMemberConstraint(id,field);await vue.nextTick();
+      const allowed=all.flatMap(row=>row.eligibleVariants.filter(v=>{
+        const index=(v.orderIds??row.squad.ids).indexOf(id);
+        return index<0 || (field==='noShiny'&&!v.monBuilds[index].s) || (field==='noTaste'&&!v.monBuilds[index].t);
+      }));
+      const actual=vm.resolvedSquads.flatMap(row=>row.eligibleVariants);
+      assert.equal(actual.length,allowed.length,key+' '+id+' '+field);
+      assert.ok(actual.length>0);
+      if(id===382&&field==='missing') assert.ok(actual.some(x=>x.measured));
+      vm.clearAllFilters();await vue.nextTick();
+    }
+    vm.onlyZeroLegend=true;await vue.nextTick();
+    assert.ok(vm.resolvedSquads.some(x=>x.activeVariant.measured));
+    assert.ok(vm.resolvedSquads.every(x=>x.squad.isZeroLegend));
+    vm.clearAllFilters();await vue.nextTick();
+    vm.onlyZeroShiny=true;await vue.nextTick();
+    assert.ok(vm.resolvedSquads.every(x=>x.eligibleVariants.every(v=>v.monBuilds.every(m=>!m.s))));
+    vm.clearAllFilters();await vue.nextTick();
+  }
+  const first=vm.resolvedSquads[0];
+  assert.equal(first.activeVariant.winRate,87.2);
+  assert.equal(first.eligibleVariants.length,4);
+  assert.equal(vm.slotCaption(first.activeVariant.monBuilds[1]),'闪+16%·涩+20%·R5');
+  vm.toggleMemberConstraint(70801,'noTaste');await vue.nextTick();
+  assert.equal(vm.resolvedSquads[0].activeVariant.winRate,88.3);
+  assert.equal(vm.resolvedSquads[0].activeVariant.monBuilds[1].t,0);
+  vm.toggleMemberConstraint(382,'missing');await vue.nextTick();
+  assert.ok(vm.resolvedSquads.length>0);
+  for(const row of vm.resolvedSquads) for(const v of row.eligibleVariants){
+    const ids=v.orderIds??row.squad.ids;
+    assert.ok(!ids.includes(382));
+    if(ids.includes(70801)) assert.equal(v.monBuilds[ids.indexOf(70801)].t,0);
   }
 });
 
@@ -887,6 +952,8 @@ test('Groudon v1.0.1 exposes only the minimum measured bonus across orders, rank
   const {vm,location,html}=view(ctx,sample(),sample(),sample(),raids,{captureUnion,dexRelease,bosses:read('legend-challenges').bosses});
   location.search='?mode=mega-raid&boss=73831&diff=chroma';
   vm.selectChallengeFromUrl();await vue.nextTick();
+  assert.doesNotMatch(await html(),/primal-switch|只换第 2 位|另练|原榜配队/);
+  assert.ok(vm.resolvedSquads[0].activeVariant.measured);
   const current=()=>vm.resolvedSquads.find(v=>v.squad.compKey===compKey);
   const active=()=>current().activeVariant;
   assert.equal(current().eligibleVariants.length,1);

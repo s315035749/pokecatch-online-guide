@@ -1,6 +1,7 @@
 import targets from '../../data/win-targets.json' with {type:'json'};
 import {tripLimit,requestContext,capacity} from './boxTeam/request.mjs';
 import {editMoves} from './boxTeam/party.mjs';
+import {boxMembers} from './box.mjs';
 
 export const starts=targets.underground.starts;
 const known=new Set(targets.underground.themes.map(row=>row.key));
@@ -23,7 +24,7 @@ export function conditions(form,box){
   const mismatch=!!box.underground&&slots!==box.underground.extra+1;
   const ready=slots&&levels.length&&link&&(form.simulation||form.unlocked)&&!duplicate&&!mismatch&&visible.every(v=>known.has(v));
   const context={...(form.simulation?{simulation:true}:{unlocked:form.unlocked}),snapshot:'new-day',returnedBeforeStart:form.returned,
-    ...(slots>=3?{undergroundPlan:'fixed-waves-v2'}:{}),
+    ...(slots>=3?{undergroundPlan:'fixed-waves-v3'}:{}),
     ...(!imported&&link?{linkTo:link==='sinnoh'?'sinnoh':null}:{}),
     ...(form.released?{factoryRunning:false}:{}),...(resume?{undergroundResume:resume}:{})};
   return {target:ready?{slots,maxTrips,starts:levels,themes:visible}:null,
@@ -52,12 +53,23 @@ export function dispatchPreview(stock,{target,context,night}){
 // Only accepted changes belong to the dispatched lineup. Keep the original
 // order and include disabled moves carried over from the import.
 export function tripMembers(box,trip){
+  const members=box.shinyDex?boxMembers(box):box.mons;
   return trip.order.map(key=>{
-    const index=Number(key.split(':')[1]),member=box.mons[index];
-    const change=trip.changes.find(c=>c.key===key);
+    const index=Number(key.split(':')[1]),member=members[index];
+    if(!member)throw new RangeError('UNKNOWN_MEMBER');
+    const change=trip.changes?.find(c=>c.key===key);
     const final=change?editMoves(member,change):member;
+    if(!final)throw new RangeError('INVALID_MOVE');
     return {...final,index,restore:change?.restore??[]};
   });
+}
+
+// Only a currently visible cave has a known bay. Future waves can move between bays.
+export function dispatchNotes(box,trip,index,now){
+  const a=box.underground?.assignments;
+  if(!a||trip.protected||trip.conditional||trip.start!==now)return {};
+  const drafts=a.drafts.flatMap((team,i)=>i!==trip.slot&&team.includes(index)?[i+1]:[]);
+  return {road:a.road.includes(index),raid:a.raid.includes(index),drafts};
 }
 
 // A forecast can include an unoccupied bay used later. Only a matching,
@@ -76,7 +88,7 @@ export function sections(plan,visible,now){
 // Keep those individual reservations and the original caves for the solver.
 export function restoreDispatch(saved){
   const {form,pending,collected}=saved;
-  if(form.slots===4&&pending?.trips.length&&!collected?.length&&
+  if(form.slots>=3&&pending?.trips.length&&!collected?.length&&
     pending.trips.every(t=>t.wave===0&&t.claim>pending.now)){
     return {form:{...form,resume:pending}};
   }

@@ -12,8 +12,8 @@ const caption=computed(()=>{
   const {claims,rare,bosses,bp}=props.run;
   return factory.value
     ?t(`领奖 ${claims} 次，获得 ${rare} 颗神奇糖果`,`${claims} ${claims===1?'reward stop':'reward stops'} · ${rare} Rare Candy`)
-    :t(`击败 ${bosses} 名首领，僵局退出 ${props.run.exits} 次，本周首次通过可得 ${bp} BP`,
-      `${bosses} bosses beaten · stalemate exits ${props.run.exits} · ${bp} BP for first clears this week`);
+    :t(`击败 ${bosses} 名首领，本周首次通过可得 ${bp} BP`,
+      `${bosses} bosses beaten · ${bp} BP for first clears this week`);
 });
 const stopTitle=computed(()=>{
   const {floor,theme}=last.value;
@@ -51,7 +51,6 @@ function actions(b){
   return parts.join(t('，',' · '));
 }
 function crossing(b){
-  if(b.exited)return t(`第 ${b.floor} 层僵局退出，仍进入下一层。`,`A stalemate exit on floor ${b.floor} still advanced the run.`);
   return t(`同在第 ${b.floor} 层，`,`On floor ${b.floor}, `)+entry(b)+
     t(`用 ${b.turns} 回合过关。`,`Cleared in ${b.turns} ${b.turns===1?'round':'rounds'}.`);
 }
@@ -67,6 +66,7 @@ function crossing(b){
     <template v-if="last">
       <b>{{ stopTitle }}</b>
       <p>{{ entry(last) }}{{ t(last.turns+' 回合后，对方还剩 '+last.remaining+' 只。','After '+last.turns+(last.turns===1?' round, ':' rounds, ')+last.remaining+'/'+last.teamSize+' opponents remained.') }}</p>
+      <small v-if="last.stalled">{{ t('僵局判定时，我方按存活人数折算的剩余体力比例未超过对方。','At the stalemate check, your HP share adjusted for survivors did not exceed the opponent’s.') }}</small>
       <small>{{ actions(last) }}</small>
     </template>
     <p v-else-if="run.levelStop">{{ t(`第 ${run.levelStop} 层要求 Lv.${towerMinimum(run.levelStop)}，剩余成员等级不足，未进入战斗。`,`Floor ${run.levelStop} requires Lv.${towerMinimum(run.levelStop)}. No remaining member could enter.`) }}</p>

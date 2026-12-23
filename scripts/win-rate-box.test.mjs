@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {boxMembers,parseBox,pickBox} from '../docs/.vitepress/theme/utils/box.mjs';
-import {towerRoster,towerMinimum,statsOf} from '../docs/.vitepress/theme/utils/winStats.mjs';
+import {towerRoster,towerOrder,towerMinimum,statsOf} from '../docs/.vitepress/theme/utils/winStats.mjs';
 import {defaultMember,modeLimit} from '../docs/.vitepress/theme/utils/winModes.mjs';
 import {towerFloor,randomStream} from '../docs/.vitepress/theme/utils/winFloors.mjs';
 import {prepare,simulate} from '../docs/.vitepress/theme/utils/winRate.mjs';
@@ -63,6 +63,21 @@ test('Tower ranks before applying family, assignment and threshold rules',()=>{
   assert.ok(run.ready[2]&&!run.ready[5]);
 });
 
+test('Tower refreshes both inclusive level boundaries and the order of over-level substitutes',()=>{
+  const levels=[39,40,41,50,59,60,61,61,62,70,100,61];
+  const box=[1,4,7,10,13,16,150,149,248,382,383,384].map((id,i)=>defaultMember(id,levels[i]));
+  const pool=towerRoster(box,1);
+  assert.deepEqual([pool.min,pool.max,pool.low],[40,60,1]);
+  const pick=floor=>[...towerOrder(pool,floor)].slice(0,6).map(row=>box[row.index].id);
+  assert.deepEqual(pick(1),[16,7,13,4,10,149]);
+  assert.deepEqual(pick(2),[384,150,149,16,7,13]);
+  assert.deepEqual(pick(10),[382,384,150,248,149,16]);
+  assert.deepEqual(pick(28),[383]);
+  const allHigh=towerRoster(team,1);
+  assert.deepEqual([...towerOrder(allHigh,1)].slice(0,6).map(row=>ids[row.index]),[47,442,94,212,130,248]);
+  assert.deepEqual([...towerOrder(allHigh,35)],allHigh.eligible);
+});
+
 test('Weekly schedule includes early rank-free bosses and paired trainer names',()=>{
   for(const floor of [10,20,30])assert.deepEqual(towerFloor(floor,q.date).team.map(m=>m.rank),[0,0,0]);
   assert.deepEqual(towerFloor(80,q.date).team.map(m=>m.rank),[3,2,2]);
@@ -75,11 +90,11 @@ test('Seed 2026 starts before the trainer name, including the first floor',()=>{
   const climb=(team,reset=false)=>{
     const rng=randomStream(q.seed);
     let draws=0;
-    // Reproduce the separate floor-41 replacement fixture seeded after entry.
+    // Resetting after entry is only a counterfactual for the opening draw.
     return fight(prepare({...q,team,toFloor:50}),()=>reset&&draws++===0?0:rng());
   };
   assert.deepEqual([climb(team).stage,climb(solo).stage],[34,33]);
-  assert.deepEqual([climb(team,true).stage,climb(solo,true).stage],[33,42]);
+  assert.deepEqual([climb(team,true).stage,climb(solo,true).stage],[34,42]);
 });
 
 test('Paired trainer names redraw duplicates before the opening format roll',()=>{

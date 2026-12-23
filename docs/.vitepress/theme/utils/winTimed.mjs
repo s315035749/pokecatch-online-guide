@@ -40,12 +40,21 @@ function blockBattle(model){
   const rotation=c.moves[q.target].map(key=>({...db.moves[key],key,spread:c.spread.includes(key)}));
   const lineup=model.allies.map(mon=>{
     // The timed event uses the species' base offensive stats for move choice.
-    let best=db.moves.struggle,score=-1;
+    let best,score=0,neutral,neutralScore=0;
     for(const m of mon.moves){
       if(!m.power)continue;
       const attack=db.stats[mon.id].base[m.cat==='spec'?'spa':'atk'];
-      const value=m.power*m.accuracy*(mon.types.includes(m.type)?1.5:1)*effectiveness(m,types)*attack;
+      const raw=m.power*m.accuracy*(mon.types.includes(m.type)?1.5:1)*attack;
+      if(raw>neutralScore){neutral=m;neutralScore=raw;}
+      const value=raw*effectiveness(m,types);
       if(value>score){best=m;score=value;}
+    }
+    // Game.bestMoveAgainst falls back to bestMove without type advantage.
+    // With no attacks, even a status move keeps its type and zero power.
+    best??=neutral;
+    if(!best){
+      const last=db.stats[mon.id].learn.findLast(([lv])=>lv<=mon.level);
+      best=last?{...db.moves[last[1]],power:0}:db.moves.struggle;
     }
     const special=best.cat==='spec';
     return stages.map(s=>damageBase(mon.level,best.power,special?mon.stats.spa:mon.stats.atk,special?s.spd:s.def)*

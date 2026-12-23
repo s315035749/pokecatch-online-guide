@@ -259,6 +259,7 @@ function dexNumber(id: number) {
         </label>
         <details class="game-dex-progress-btns">
           <summary>{{ tf('管理进度 · {n}', 'Manage progress ({n})', { n: caught.size }) }}</summary>
+          <p class="pc-meta">{{ t('和游戏图鉴进度圈一样，基础收集只算 1 种未知图腾和 1 种彩粉蝶。不同字母和花纹可分别标记。', 'As on the in-game Pokédex ring, Unown and Vivillon each count once. You can mark each letter and pattern separately.') }}</p>
           <div class="game-dex-controls">
             <button class="pc-btn pc-btn-sm" type="button" @click="downloadProgress">{{ t('导出进度', 'Export progress') }}</button>
             <button class="pc-btn pc-btn-sm" type="button" @click="importInput?.click()">{{ t('导入进度', 'Import progress') }}</button>

@@ -1,6 +1,6 @@
 import {randomStream} from './winFloors.mjs';
 import {available} from './winModes.mjs';
-import {orderedTeam,validateDay} from './boxTeam/request.mjs';
+import {validateDay} from './boxTeam/request.mjs';
 import {bestRoster} from './undergroundBoxRosters.mjs';
 
 export const themes=available.underground.map(x=>x.id);
@@ -50,28 +50,16 @@ function collect(state,time,seed){
 
 export function checkDay(scope,trips){
   if(trips.length>scope.target.maxTrips)return 'TRIP_COUNT';
-  // B1 refuses partial days at the count guard. Keep the real target and
-  // validate all other constraints here until the shared contract accepts them.
-  const used=new Set(),busy=new Map(),waves=new Set();
+  const checked=validateDay(scope,trips);
+  if(checked.status!=='ready'&&checked.status!=='partial')return checked.reason;
+  const busy=new Map();
   let lastWave=-1,lastStart=0;
   for(const t of trips){
-    const r=orderedTeam(scope,t);
-    if(r.status!=='ready')return r.reason;
-    if(!Number.isInteger(t.wave)||t.wave<0||!Number.isInteger(t.slot)||t.slot<0||
-      t.slot>=scope.target.slots||waves.has(t.wave+':'+t.slot))return 'INVALID_SLOT';
     if(![t.start,t.end,t.claim].every(Number.isFinite)||t.start<(busy.get(t.slot)??0)||
       t.end<t.start||t.claim<t.end)return 'SLOT_TIME';
     if(t.start<lastStart||t.wave<lastWave||(t.wave===lastWave&&t.start!==lastStart))return 'WAVE_TIME';
     lastStart=t.start;lastWave=t.wave;
-    busy.set(t.slot,t.claim);waves.add(t.wave+':'+t.slot);
-    for(const k of t.order){
-      if(used.has(k))return 'REUSED_TODAY';
-      used.add(k);
-    }
-  }
-  if(trips.length===scope.target.maxTrips){
-    const checked=validateDay(scope,trips);
-    if(checked.status!=='ready')return checked.reason;
+    busy.set(t.slot,t.claim);
   }
   return null;
 }
@@ -134,6 +122,7 @@ export function waveContext(initial){
   const first={...initial,known:mask(opening)};
   // A saved opening must not leak its hypothetical projectedNext.
   const active=first.trips.filter(t=>t.claim>first.now);
+  first.visible=!active.length;
   if(active.length){
     first.known=guaranteedAfter(first.known,mask(active.map(t=>t.theme)),slots);
     first.now=Math.max(...active.map(t=>t.end));
@@ -212,8 +201,9 @@ function arrange(ctx,roster,window,visits){
     for(let p=result;p.head;p=p.next){
       const claim=now+duration[p.head];
       const batch=roster.filter((_,i)=>p.head&(1<<i));
-      if(wave===0)batch.sort((a,b)=>opening.indexOf(a.theme)-opening.indexOf(b.theme));
-      batch.forEach((t,i)=>trips.push({...t,wave,slot:wave===0?opening.indexOf(t.theme):i,
+      const visible=wave===first.wave&&first.visible;
+      if(visible)batch.sort((a,b)=>opening.indexOf(a.theme)-opening.indexOf(b.theme));
+      batch.forEach((t,i)=>trips.push({...t,wave,slot:visible?opening.indexOf(t.theme):i,
         start:now,end:now+t.minutes,claim,conditional:false}));
       now=claim;wave++;
     }

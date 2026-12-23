@@ -132,7 +132,8 @@ function backup(){
           <dd v-else>{{ tf('{n} 坑 · 最高起层 F{floor}','{n} open · Start up to F{floor}',{n:snapshot.underground.slots,floor:highestStart}) }}</dd>
         </div>
       </dl>
-      <p v-if="inTransit">{{ tf('导出时有 {n} 只在地下通道派遣中，全天模拟按开局前已归队计算。','{n} Pokémon were on Underground trips at export. The full-day plan assumes they return before it starts.',{n:inTransit}) }}</p>
+      <p v-if="inTransit">{{ tf('导出时有 {n} 只在地下通道派遣中，全天模拟按开局前已归队计算。','On Underground trips at export · {n} Pokémon. The full-day plan assumes they return before it starts.',{n:inTransit}) }}</p>
+      <p v-if="inTransit&&!snapshot.ownedOnly" class="tip">{{ t('旧版 Box 无法区分借来的队员。仅当导出时地下队伍里有借用成员，才需用下方新书签替换旧书签，回游戏重新导出并导入，以免把借用成员算进自己的队伍。','Older Box files do not identify loans. If a borrowed Pokémon was on a trip at export, replace your old bookmark with the one below, export from the game again and import the new file. Otherwise, keep this Box.') }}</p>
       <p v-if="snapshot.factoryIndices">{{ t('导出时糖果工厂正在进行，地下配队会排除工厂成员。','A Candy Factory run was active at export. Underground excludes its team.') }}</p>
       <p v-else-if="snapshot.linkTo===undefined">{{ t('旧书签未记录工厂占用。工厂仍在运行时，请重新导出，以免地下通道重复派人。','Older bookmarks omit Factory assignments. If a run is active, export again to avoid assigning the same members to Underground.') }}</p>
       <p v-if="needsInput" class="tip">{{ t('这份 Box 仍可使用。在地下通道切换到「我的 Box」后补选即可。想自动识别？请用下方的新书签替换旧书签，回游戏重新导出，再导入新文件。本站的「导出 Box」只备份已有信息。','You can keep this Box. Select My Box in Underground and fill in the missing settings. For automatic detection, replace your old bookmark with the one below, export again from the game, then import the new file. Export Box here only backs up existing data.') }}</p>
@@ -174,7 +175,7 @@ function backup(){
         </ol>
         <p>{{ t('iOS 尚未验证。也可以用电脑导出，再将文件传到手机导入。','iOS is untested. You can also export on a computer and transfer the file to your phone.') }}</p>
       </div>
-      <small>{{ t('只读书签提取宝可梦、派遣与寄养、异色图鉴、自动换人、地区连接、地下进度和工厂占用，不改写游戏。Box 文件不能恢复游戏进度。','The read-only bookmark exports Pokémon, assignments, Day Care, shiny dex, auto-switch, region link, Underground progress and Factory occupancy. It leaves the game unchanged. The Box file cannot restore game progress.') }}</small>
+      <small>{{ t('只读书签提取自有宝可梦、派遣与寄养、异色图鉴、自动换人、地区连接、地下进度和工厂占用，不改写游戏。Box 文件不能恢复游戏进度。','The read-only bookmark exports owned Pokémon, assignments, Day Care, shiny dex, auto-switch, region link, Underground progress and Factory occupancy. It leaves the game unchanged. The Box file cannot restore game progress.') }}</small>
     </details>
     <details v-if="!preview">
       <summary>{{ t('已有 JSON 或无法使用书签','Paste JSON or import without a bookmark') }}</summary>

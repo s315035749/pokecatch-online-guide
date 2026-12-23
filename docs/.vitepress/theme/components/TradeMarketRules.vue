@@ -39,17 +39,18 @@ const { t } = useLocale();
       <p>{{ t('城都、神奥、卡洛斯的联盟冠军徽章各给普通稀有度增加 1 次异色额度。当天每张异色挂单预留同档 1 次，哪怕没有判定机会。接受系统异色报价也要有剩余额度。', 'The Johto, Sinnoh and Kalos League Champion badges each add one Common Shiny trade. Each Shiny listing reserves one trade in its tier that day, even with no checks. System Shiny offers also require spare quota.') }}</p>
       <p>{{ t('同日成交只计 1 次。到期未成交或撤回不计次数。按巴黎当地午夜换日，随夏令时调整。昨天的挂单仍占位置，但不占今天的额度；跨日成交也不扣今天的次数。', 'A same-day match counts once. Expiry without a match and withdrawal count zero. Limits reset at Paris midnight, including daylight saving changes. Yesterday’s listing still occupies a slot but neither reserves nor spends today’s quota, even if it matches today.') }}</p>
       <p>{{ t('延迟查看时先补判，已到成交时间的挂单转入结算。目标失效或同日结算时额度不足，退回原个体和手续费，不计次数。退款回到原地区钱包。', 'Late checks are resolved before expiry. A listing already due to match goes to settlement. An invalid target or exhausted same-day quota returns the original Pokémon and refunds the original region’s wallet without counting a trade.') }}</p>
+      <p>{{ t('接受系统报价后若无法收货，原宝可梦会保留，手续费退回，异色额度不扣。重复个体转为家族经验仍算成交。若与玩家交换时显示待结算，请回到交换界面重试。', 'If delivery fails after you accept a system offer, you keep your Pokémon and get the fee back without spending a Shiny trade. A duplicate converted to family XP still counts as a trade. If a player trade is pending, retry it on the trade screen.') }}</p>
     </details>
     <details>
       <summary>{{ t('普通登记、地区联通与重复持有', 'Regular registration, linked regions and duplicates') }}</summary>
       <p>{{ t('指定交换要同色、同稀有度，并满足图鉴地区、任务和形态限制。地区尚未联通时，送出个体要属于当前一侧，双方物种也要符合这一侧的野外条件。收藏中的宝可梦和最后一名队员可能无法送出。', 'A named trade needs matching Shiny status and rarity, an open Dex region and eligible quests and forms. Where regions are split, the offered Pokémon must belong to the current side and both species must qualify there in the wild. Favorites and the last party member may be blocked.') }}</p>
-      <p>{{ t('指定异色目标、添加异色愿望或接受指定系统异色前，必须登记过该形态或本体的普通版，不要求仍持有。只登记其他变体不算。传说、幻之、独有和超级形态受限，异色百变怪不能交换。进化形态不一律排除。', 'A named Shiny target, Shiny wish or named incoming system Shiny requires regular registration of that form or its base. You need not still own it. Another variant alone does not count. Legendary, Mythical, unique and Mega forms are restricted. Shiny Ditto is excluded, but evolved Pokémon are not all excluded.') }}</p>
+      <p>{{ t('指定异色目标、添加异色愿望或接受指定系统异色前，必须登记过该形态或本体的普通版，不要求仍持有。未知图腾各字母的普通登记互不替代。只登记某个彩粉蝶花纹也不能解锁其他花纹，本体 #666 除外。传说、幻之、独有和超级形态受限，异色百变怪不能交换。进化形态不一律排除。', 'A named Shiny target, Shiny wish or named incoming system Shiny requires regular registration of that form or its base. You need not still own it. Unown letters require separate regular registrations. For Vivillon, only the base pattern (#666) can stand in for another pattern. Legendary, Mythical, unique and Mega forms are restricted. Shiny Ditto is excluded, but evolved Pokémon are not all excluded.') }}</p>
       <p>{{ t('换入时先处理交换进化，再按进化后的形态、颜色、地区和家族容量判定能否保留。可以重复持有异色，超出容量可能转为家族经验，没有统一的重复上限。', 'Trade evolution happens first. The resulting form, Shiny status, region and family capacity determine whether you keep the Pokémon. Multiple Shinies are possible. Excess copies may become family XP; there is no universal limit.') }}</p>
     </details>
   </section>
   <section>
     <h2>{{ t('系统报价与愿望单', 'System offers and wishlists') }}</h2>
-    <p>{{ t('同一小时共享行情，报价列表因人而异。系统按已开放地区、当前一侧、图鉴登记和可送出的宝可梦生成报价。接受异色报价时，按收到方的代表物种扣同档 1 次额度。', 'Everyone shares the hourly market, but offers vary by open regions, current side, Dex and available Pokémon. Accepting a Shiny offer spends quota in the incoming representative species’ tier.') }}</p>
+    <p>{{ t('同一小时共享行情，报价列表因人而异。系统按已开放地区、当前一侧、图鉴登记和可送出的宝可梦生成报价。系统异色报价成交后，按收到方的代表物种扣同档 1 次额度。', 'Everyone shares the hourly market, but offers vary by open regions, current side, Dex and available Pokémon. A completed system Shiny trade uses one trade in the incoming representative species’ tier.') }}</p>
     <details>
       <summary>{{ t('愿望单能指定形态吗？', 'Can a wish specify a form?') }}</summary>
       <p>{{ t('普通和异色各有 5 个愿望位置。本体愿望可匹配其他形态，指定形态只匹配该形态。彩粉蝶可选 18 种常规花纹，幻彩和球球花纹不能指定。', 'There are five wishes each for regular and Shiny Pokémon. A base wish can match other forms. A specific wish only matches that form. Vivillon has 18 eligible patterns, excluding Fancy and Poké Ball.') }}</p>
@@ -68,6 +69,7 @@ const { t } = useLocale();
     <details>
       <summary>{{ t('任意异色与神秘交换有什么区别？', 'Any Shiny or a mystery trade?') }}</summary>
       <p>{{ t('非换形态的系统异色报价有 30% 的机会尝试索取任意异色，仍检查档位、当前一侧、排除项和最低价值。系统给出神秘目标时必须有符合普通登记、异色和地区条件的候选，否则不能接受，也不扣费。', 'A system Shiny offer that is not a form swap has a 30% chance to try requesting any Shiny. Tier, region side, exclusions and minimum value still apply. A system mystery reward needs an eligible, regularly registered Shiny candidate on the correct side. Otherwise acceptance is blocked before charging.') }}</p>
+      <p>{{ t('神秘异色报价按各自的代表物种筛选稀有度和地区。挑选神秘奖励时，持有任一异色彩粉蝶花纹会让彩粉蝶、粉蝶蛹和粉蝶虫一起退出优先池。仅有历史登记不影响优先池。主动挂单时，正在送出的异色也计入持有。', 'Rarity and region filters use each Mystery Shiny offer’s representative species. If you own any Shiny Vivillon pattern, the preferred mystery pool skips Vivillon, Spewpa and Scatterbug. Past Dex entries alone do not exclude a family. Your outgoing Shiny still counts when you post a listing.') }}</p>
       <p>{{ t('主动挂单选神秘目标时，先从同档开放地区的合资格本体里挑选，优先避开已持有的异色、相关进化阶段和未登记普通版的物种。优先池为空时放宽选择，不保证补缺、普通登记或同侧。', 'A mystery listing starts with eligible base species in open regions of the same tier. It tries to avoid owned Shinies, related evolution stages and species without regular registration. The fallback pool does not guarantee a missing entry, regular registration or the same side.') }}</p>
     </details>
   </section>

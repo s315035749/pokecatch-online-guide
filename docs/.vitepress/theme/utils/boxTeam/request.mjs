@@ -6,7 +6,7 @@ import data from '../../../data/win-targets.json' with {type:'json'};
 import rules from '../../../data/box-rules.json' with {type:'json'};
 import {beingOf,boxModes,editMoves,effectiveSwitch,partyIssue} from './party.mjs';
 
-export const version='box-team-2/'+db.version+'/'+db.build;
+export const version='box-team-3/'+db.version+'/'+db.build;
 export const tripLimit=slots=>[0,8,9,10,10][slots];
 export function inventory(revision,input){
   if(!(Number.isSafeInteger(revision)&&revision>=0)&&

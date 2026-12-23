@@ -76,6 +76,29 @@ test('Box schedules cover every three- and four-bay opening under every whole-wa
 const fresh=opening=>({bays:opening.map(theme=>({theme})),now:0,trips:[],used:new Set(),eq:0,wave:0});
 const row=(theme,keys,eq,minutes=15)=>({theme,order:keys.split(''),eq,minutes,shards:eq,geodeEq:0,geodes:[]});
 
+test('when a wave returns, use the visible bay indices even after wave zero',()=>{
+  for(const slots of [3,4]){
+    const opening=themes.slice(0,slots),last=opening.at(-1);
+    const initial={...fresh(opening),now:40,wave:1};
+    const plan=planWaves(initial,new Map([[last,[row(last,'abc',10)]]]),{limit:1,width:12,window:120});
+    assert.equal(plan.trips[0].wave,1);
+    assert.equal(plan.trips[0].slot,slots-1);
+  }
+});
+
+test('three bays cannot fall back to random refresh when a cave is missing or a return is partial',async t=>{
+  const solver=nodeSolver();t.after(()=>solver.close());
+  const q=example(9,3);
+  const missing=await solver.start({...q,target:{themes:['flooded','dark']}}).result;
+  assert.equal(missing.reason,'WAIT_FOR_WAVE_OR_CAVES');
+  const trips=[0,1].map(i=>({...row(q.target.themes[i],'abc',10),fromFloor:1,start:0,end:15+i,
+    claim:15+i,slot:i,wave:0,order:[0,1,2].map(k=>'12:'+(3*i+k))}));
+  const resume={revision:q.revision,now:15,trips};
+  const kept=structuredClone(resume);
+  assert.equal((await solver.start({...q,resume}).result).reason,'WAIT_FOR_WAVE_OR_CAVES');
+  assert.deepEqual(resume,kept);
+});
+
 test('a low-ranked trio frees two better teams and verification can change the selected start',()=>{
   const opening=themes.slice(0,4),[a,b,c]=opening;
   const initial=fresh(opening);

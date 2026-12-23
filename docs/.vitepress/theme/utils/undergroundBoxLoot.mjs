@@ -1,13 +1,28 @@
-// Native 0.6.292. Expected drops conditional on a fully cleared floor.
+// Own expeditions only. The optional friendship bonus is applied at collection
+// to money, shards and each ordinary item, never to the full geode value.
 // Weights stay in draw order for the offline event parity harness.
 import targets from '../../data/win-targets.json' with {type:'json'};
+import rules from '../../data/win-rules.json' with {type:'json'};
 
-export const lootVersion='34d9d7d808';
+const verified=[
+  ['0.6.292','34d9d7d808','34dfb8a4eba87dd27d7867a9cc76f1f2ac8f91eb69828ced0bff134444d98919'],
+  ['0.6.31','3414d6b575','b82d7dc96753ce27c48ac7cf2aa835ca52eeb3adaf22f505b231b7c0f81ebb4a'],
+  ['0.6.311','3d4b31f6fd','6a18c941ea91839108b61f8265e666a5a07daf7dd65d783c345e4c0da5f42d57']
+];
+export const lootVersion=targets.build;
 export const bands=[1,25,50,75,100,150,200];
 export const shardUnits=[1,1,1,1,2,2,2],guardUnits=[1,1,1,1,2,3,3];
 export const prices=[108.1388,181.388,359.8,1000,5000];
 const bonus={1:1,25:1,50:1.05,75:1.1,100:1.15,150:1.3};
 const wall={1:45000,25:40000,50:35000,75:30000,100:25000,150:10000};
+const starts=Object.keys(wall).map(Number);
+export function supportsLoot(data,combat){
+  const ug=data.underground;
+  return verified.some(([version,build,sha])=>data.version===version&&data.build===build&&
+    combat.version===version&&combat.build===build&&combat.sha256===sha)&&
+    ug?.guard===10&&Array.isArray(ug.starts)&&ug.starts.length===starts.length&&
+    starts.every((f,i)=>ug.starts[i]===f);
+}
 const weights={
   money:[800,765,730,709.5,653,617,617],
   shards:[20,20,20,20,20,20,20],
@@ -49,7 +64,7 @@ export function stepCost(start,alive){
 export const durationMs=(steps,extra)=>(Math.round(steps+extra)+1)*2800;
 
 export function lootModel(profile={}){
-  if(targets.build!==lootVersion)throw Error('LOOT_BUILD_MISMATCH');
+  if(!supportsLoot(targets,rules))throw Error('LOOT_BUILD_MISMATCH');
   // Profile defaults match the published guide. A plate still consumes a
   // draw when the collection is complete. No milestone or plate resale.
   function rates(i,guard){

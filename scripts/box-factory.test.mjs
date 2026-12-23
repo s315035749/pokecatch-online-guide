@@ -5,7 +5,9 @@ import {pickBox} from '../docs/.vitepress/theme/utils/box.mjs';
 import {requestContext,orderedTeam} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import {partyIssue,moveOptions} from '../docs/.vitepress/theme/utils/boxTeam/party.mjs';
 import {summarize} from '../docs/.vitepress/theme/utils/boxTeam/statistics.mjs';
-import {simulateBatch} from '../docs/.vitepress/theme/utils/winRate.mjs';
+import {boxSimulation} from '../docs/.vitepress/theme/utils/boxTeam/simulationLink.mjs';
+import {teamSimulation} from '../docs/.vitepress/theme/utils/teamSimulation.mjs';
+import {prepare,simulate,simulateBatch} from '../docs/.vitepress/theme/utils/winRate.mjs';
 import {receipts} from '../docs/.vitepress/theme/utils/candyBoxRewards.mjs';
 import {profileRows,proposals,variants} from '../docs/.vitepress/theme/utils/candyBoxSearch.mjs';
 import guide from '../docs/.vitepress/data/candy-guide.json' with {type:'json'};
@@ -99,18 +101,24 @@ test('a Box without either public team still returns a legal ordered squad and b
   assert(work.swaps>0&&work.finalists<work.orders);
   const fresh=simulateBatch({...p.condition,team:p.team,seed:23001,runs:100});
   assert.deepEqual(p.selected.counts,fresh.counts);
+  const {request}=teamSimulation({version:1,request:JSON.parse(JSON.stringify(boxSimulation(q,p)))});
+  assert.deepEqual([request.date,request.target,request.autoSwitch,request.seed,request.runs],
+    [q.target.date,q.target.type,q.box.autoSwitch,p.selected.first,p.selected.n]);
+  const {depth,scheduled,exits}=simulate(request);
+  assert.deepEqual([depth.mean,scheduled.rare,scheduled.xl,scheduled.big,exits],
+    [p.selected.mean,p.selected.rare,p.selected.xl,p.selected.big,0]);
   assert.equal(p.selected.outcomes.reduce((n,x)=>n+x.count,0),100);
 });
 
 test('48 and 49 share a receipt, 50 claims once, joined batches reject reused trials',()=>{
   const q={mode:'candy',fromFloor:1};
-  const a={seed:1,n:2,counts:{48:1,49:1},wins:0,turns:0,damage:0,exits:1};
+  const a={seed:1,n:2,counts:{48:1,49:1},wins:0,turns:0,damage:0,exits:0};
   const b={...a,seed:3,n:1,counts:{50:1},exits:0};
   const r=receipts(summarize(q,[a,b]));
   assert.deepEqual(r.outcomes,[{last:45,count:2,rare:15,xl:51,big:17},{last:50,count:1,rare:20,xl:51,big:22}]);
   assert.deepEqual([48,49,50].map(f=>r.reach[f].count),[3,2,1]);
   assert.equal(r.claims.at(-1).paid,1);
-  assert.deepEqual([r.rare,r.xl,r.big,r.exits],[50/3,51,56/3,1]);
+  assert.deepEqual([r.rare,r.xl,r.big,r.exits],[50/3,51,56/3,0]);
   assert.throws(()=>summarize(q,[a,a]),/Overlapping/);
 });
 
@@ -160,4 +168,17 @@ test('cancel, restart, upgrade, clear, change import and reject obsolete results
   s.clear();
   const after=await s.start(q).result;
   assert.equal(after.work.finalReused+after.work.pilotReused,0);
+});
+
+test('electric factory opponents and allies ignore paralysis, damaging attacks remain available',()=>{
+  const team=[462,254].map(id=>({id,level:100,rank:0,shiny:false,taste:''}));
+  const floor=target=>prepare({mode:'candy',target,date:'2026-12-26',night:false,autoSwitch:false,
+    fromFloor:1,toFloor:4,team,seed:23001}).foes;
+  const paralysis=options=>options.effects.some(m=>m.effect==='paralysis');
+  const electric=floor('electric');
+  assert(electric.length>0&&electric.every(m=>m.types.includes('electric')));
+  assert(electric.every(m=>!paralysis(m.options[0].out)&&!paralysis(m.options[0].incoming)));
+  assert(electric.some(m=>paralysis(m.options[1].incoming)));
+  assert(electric.some(m=>m.options[0].out.damage.some(x=>x.move.key==='thunderbolt')));
+  assert(floor('water').some(m=>paralysis(m.options[0].out)));
 });

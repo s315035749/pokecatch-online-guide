@@ -33,9 +33,15 @@ function createModel(input,variant=0){
     const conflict=boxModes.includes(input.mode)?partyIssue(partyMode,team):new Set(team.map(m=>m.id)).size!==team.length;
     if(incomplete||team.length>limit||conflict)throw new RangeError('Invalid party');
   }
+  // The raid picker limit applies only to the player's own mons. A local
+  // boss replay may include the actual helpers, separately and in game order.
+  const helpers=input.mode==='raid'?input.raidAllies:undefined;
+  if(helpers!==undefined&&(!Array.isArray(helpers)||helpers.length>targets.raid.lent||!helpers.every(validMember)))
+    throw new RangeError('Invalid raid helpers');
   const model=battlePlan(input.mode==='underground'
     ?{...input,autoSwitch:effectiveSwitch(input.mode,input.autoSwitch)}:input,variant);
   model.allies=team.map(m=>unit(m,model.tier,model.zone?1:db.hpBoost));
+  if(helpers)for(const m of helpers)model.allies.push(unit({...m,shinyBonus:db.shinyFoe*100},0,db.hpBoost));
   if(tower){
     model.tower={...towerRoster(team,input.fromFloor),autoSwitch:input.autoSwitch!==false};
     for(const row of model.tower.eligible){
@@ -165,7 +171,7 @@ export function simulate(input,progress=()=>{}){
   Object.assign(model,prepareGroups(model));
   const floors=climb&&input.toFloor===undefined?new Uint16Array(runs):null;
   const stats={levelStops:0,ready:model.tower?team.map(()=>0):undefined,failures:{},guardLosses:{},total:0,turns:0,timeouts:0,wins:0,
-    ...(model.tower?{exits:0,bossExits:0}:{}),...partyTotals(team.length),stops:model.foes.map(()=>0)};
+    ...(model.tower?{exits:0,bossExits:0}:{}),...partyTotals(model.allies.length),stops:model.foes.map(()=>0)};
   // Group trials by route. Keep only one extra route in memory on long climbs.
   const variants=climb?1:model.variants||1;
   const route=model.mode==='chapter'||model.mode==='league'?routeReport(model):null;

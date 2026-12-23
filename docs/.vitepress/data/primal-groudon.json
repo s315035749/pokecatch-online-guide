@@ -1,0 +1,842 @@
+{
+  "id": 73831,
+  "version": "0.6.31",
+  "build": "3414d6b575",
+  "trials": 1000,
+  "plans": {
+    "1": [
+      {
+        "name": "shared",
+        "ids": [
+          382,
+          70031,
+          45,
+          407,
+          103,
+          465
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951100000,
+        "points": [
+          {
+            "dex": 40,
+            "wins": 923,
+            "turns": 8220
+          },
+          {
+            "dex": 50,
+            "wins": 945,
+            "turns": 7969
+          },
+          {
+            "dex": 60,
+            "wins": 977,
+            "turns": 7748
+          },
+          {
+            "dex": 70,
+            "wins": 988,
+            "turns": 7551
+          },
+          {
+            "dex": 80,
+            "wins": 995,
+            "turns": 7353
+          },
+          {
+            "dex": 90,
+            "wins": 999,
+            "turns": 7189
+          },
+          {
+            "dex": 100,
+            "wins": 999,
+            "turns": 7043
+          }
+        ]
+      },
+      {
+        "name": "lower",
+        "ids": [
+          382,
+          70031,
+          465,
+          103,
+          286,
+          45
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "atk",
+          "spa"
+        ],
+        "seed": 1951100000,
+        "points": [
+          {
+            "dex": 0,
+            "wins": 683,
+            "turns": 9560
+          }
+        ]
+      },
+      {
+        "name": "palkia",
+        "ids": [
+          103,
+          407,
+          45,
+          484,
+          70031,
+          465
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951100000,
+        "points": [
+          {
+            "dex": 0,
+            "wins": 287,
+            "turns": 10273
+          }
+        ]
+      }
+    ],
+    "2": [
+      {
+        "name": "shared",
+        "ids": [
+          382,
+          70031,
+          45,
+          407,
+          103,
+          465
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951200000,
+        "points": [
+          {
+            "dex": 40,
+            "wins": 867,
+            "turns": 9535
+          },
+          {
+            "dex": 50,
+            "wins": 917,
+            "turns": 9268
+          },
+          {
+            "dex": 60,
+            "wins": 949,
+            "turns": 8964
+          },
+          {
+            "dex": 70,
+            "wins": 972,
+            "turns": 8712
+          },
+          {
+            "dex": 80,
+            "wins": 986,
+            "turns": 8477
+          },
+          {
+            "dex": 90,
+            "wins": 996,
+            "turns": 8267
+          },
+          {
+            "dex": 100,
+            "wins": 998,
+            "turns": 8103
+          }
+        ]
+      },
+      {
+        "name": "lower",
+        "ids": [
+          382,
+          70031,
+          465,
+          103,
+          623,
+          45
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "atk",
+          "spa"
+        ],
+        "seed": 1951200000,
+        "points": [
+          {
+            "dex": 0,
+            "wins": 545,
+            "turns": 10577
+          }
+        ]
+      },
+      {
+        "name": "palkia",
+        "ids": [
+          103,
+          407,
+          45,
+          484,
+          70031,
+          465
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951200000,
+        "points": [
+          {
+            "dex": 10,
+            "wins": 243,
+            "turns": 11696
+          }
+        ]
+      }
+    ],
+    "3": [
+      {
+        "name": "shared",
+        "ids": [
+          382,
+          70031,
+          45,
+          407,
+          103,
+          465
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951300000,
+        "points": [
+          {
+            "dex": 40,
+            "wins": 806,
+            "turns": 11186
+          },
+          {
+            "dex": 50,
+            "wins": 830,
+            "turns": 10937
+          },
+          {
+            "dex": 60,
+            "wins": 901,
+            "turns": 10542
+          },
+          {
+            "dex": 70,
+            "wins": 947,
+            "turns": 10211
+          },
+          {
+            "dex": 80,
+            "wins": 975,
+            "turns": 9933
+          },
+          {
+            "dex": 90,
+            "wins": 990,
+            "turns": 9682
+          },
+          {
+            "dex": 100,
+            "wins": 999,
+            "turns": 9415
+          }
+        ]
+      },
+      {
+        "name": "lower",
+        "ids": [
+          382,
+          70031,
+          465,
+          103,
+          464,
+          45
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "atk",
+          "spa"
+        ],
+        "seed": 1951300000,
+        "points": [
+          {
+            "dex": 0,
+            "wins": 399,
+            "turns": 12129
+          }
+        ]
+      },
+      {
+        "name": "palkia",
+        "ids": [
+          103,
+          407,
+          45,
+          484,
+          70031,
+          465
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951300000,
+        "points": [
+          {
+            "dex": 20,
+            "wins": 185,
+            "turns": 13196
+          }
+        ]
+      }
+    ],
+    "4": [
+      {
+        "name": "shared",
+        "ids": [
+          382,
+          70031,
+          45,
+          407,
+          103,
+          465
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951400000,
+        "points": [
+          {
+            "dex": 40,
+            "wins": 673,
+            "turns": 13025
+          },
+          {
+            "dex": 50,
+            "wins": 778,
+            "turns": 12702
+          },
+          {
+            "dex": 60,
+            "wins": 845,
+            "turns": 12436
+          },
+          {
+            "dex": 70,
+            "wins": 914,
+            "turns": 12029
+          },
+          {
+            "dex": 80,
+            "wins": 956,
+            "turns": 11661
+          },
+          {
+            "dex": 90,
+            "wins": 977,
+            "turns": 11350
+          },
+          {
+            "dex": 100,
+            "wins": 993,
+            "turns": 11030
+          }
+        ]
+      },
+      {
+        "name": "lower",
+        "ids": [
+          382,
+          70031,
+          465,
+          103,
+          623,
+          45
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "atk",
+          "spa"
+        ],
+        "seed": 1951400000,
+        "points": [
+          {
+            "dex": 0,
+            "wins": 190,
+            "turns": 13631
+          }
+        ]
+      },
+      {
+        "name": "palkia",
+        "ids": [
+          103,
+          407,
+          45,
+          484,
+          70031,
+          465
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951400000,
+        "points": [
+          {
+            "dex": 40,
+            "wins": 245,
+            "turns": 14835
+          }
+        ]
+      }
+    ],
+    "5": [
+      {
+        "name": "shared",
+        "ids": [
+          382,
+          70031,
+          45,
+          407,
+          103,
+          465
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951500000,
+        "points": [
+          {
+            "dex": 40,
+            "wins": 519,
+            "turns": 15059
+          },
+          {
+            "dex": 50,
+            "wins": 638,
+            "turns": 14807
+          },
+          {
+            "dex": 60,
+            "wins": 756,
+            "turns": 14507
+          },
+          {
+            "dex": 70,
+            "wins": 836,
+            "turns": 13977
+          },
+          {
+            "dex": 80,
+            "wins": 893,
+            "turns": 13619
+          },
+          {
+            "dex": 90,
+            "wins": 949,
+            "turns": 13185
+          },
+          {
+            "dex": 100,
+            "wins": 976,
+            "turns": 12824
+          }
+        ]
+      },
+      {
+        "name": "lower",
+        "ids": [
+          382,
+          70031,
+          465,
+          103,
+          407,
+          623
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "atk"
+        ],
+        "seed": 1951500000,
+        "points": [
+          {
+            "dex": 10,
+            "wins": 127,
+            "turns": 15104
+          }
+        ]
+      },
+      {
+        "name": "palkia",
+        "ids": [
+          103,
+          407,
+          45,
+          484,
+          70031,
+          465
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951500000,
+        "points": [
+          {
+            "dex": 50,
+            "wins": 182,
+            "turns": 16592
+          }
+        ]
+      }
+    ],
+    "capture": [
+      {
+        "name": "shared",
+        "ids": [
+          382,
+          70031,
+          45,
+          407,
+          103,
+          465
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951700000,
+        "points": [
+          {
+            "dex": 40,
+            "wins": 903,
+            "turns": 8203
+          },
+          {
+            "dex": 50,
+            "wins": 948,
+            "turns": 7959
+          },
+          {
+            "dex": 60,
+            "wins": 970,
+            "turns": 7734
+          },
+          {
+            "dex": 70,
+            "wins": 984,
+            "turns": 7541
+          },
+          {
+            "dex": 80,
+            "wins": 994,
+            "turns": 7331
+          },
+          {
+            "dex": 90,
+            "wins": 998,
+            "turns": 7158
+          },
+          {
+            "dex": 100,
+            "wins": 999,
+            "turns": 7015
+          }
+        ]
+      },
+      {
+        "name": "lower",
+        "ids": [
+          382,
+          70031,
+          465,
+          103,
+          286,
+          45
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "atk",
+          "spa"
+        ],
+        "seed": 1951700000,
+        "points": [
+          {
+            "dex": 40,
+            "wins": 931,
+            "turns": 8449
+          }
+        ]
+      },
+      {
+        "name": "palkia",
+        "ids": [
+          103,
+          407,
+          45,
+          484,
+          70031,
+          465
+        ],
+        "extra": [],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951700000,
+        "points": [
+          {
+            "dex": 80,
+            "wins": 966,
+            "turns": 8680
+          }
+        ]
+      }
+    ],
+    "chroma": [
+      {
+        "name": "slowbro",
+        "ids": [
+          382,
+          70801,
+          45,
+          407,
+          103,
+          465
+        ],
+        "extra": [
+          70801
+        ],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951600000,
+        "points": [
+          {
+            "dex": 80,
+            "wins": 872,
+            "turns": 13505
+          },
+          {
+            "dex": 90,
+            "wins": 949,
+            "turns": 12993
+          },
+          {
+            "dex": 100,
+            "wins": 981,
+            "turns": 12552
+          }
+        ]
+      },
+      {
+        "name": "mantine",
+        "ids": [
+          382,
+          70031,
+          465,
+          103,
+          226,
+          45
+        ],
+        "extra": [
+          226
+        ],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951600000,
+        "points": [
+          {
+            "dex": 80,
+            "wins": 925,
+            "turns": 16237
+          },
+          {
+            "dex": 90,
+            "wins": 962,
+            "turns": 15518
+          }
+        ]
+      },
+      {
+        "name": "pair",
+        "ids": [
+          279,
+          70031,
+          465,
+          103,
+          382,
+          226
+        ],
+        "extra": [
+          279,
+          226
+        ],
+        "flavors": [
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951600000,
+        "points": [
+          {
+            "dex": 50,
+            "wins": 882,
+            "turns": 15803
+          }
+        ]
+      },
+      {
+        "name": "unfed",
+        "ids": [
+          382,
+          70801,
+          45,
+          407,
+          103,
+          465
+        ],
+        "extra": [
+          70801
+        ],
+        "flavors": [
+          "spa",
+          "",
+          "spa",
+          "spa",
+          "spa",
+          "spa"
+        ],
+        "seed": 1951600000,
+        "points": [
+          {
+            "dex": 90,
+            "wins": 883,
+            "turns": 13842
+          }
+        ]
+      }
+    ]
+  }
+}

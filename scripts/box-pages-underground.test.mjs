@@ -4,6 +4,29 @@ import {example,nodeSolver} from './box-underground-example.mjs';
 import {freshDay,conditions,sections,commitWave,afterVisit,tripMembers} from '../docs/.vitepress/theme/utils/undergroundBoxPage.mjs';
 import {capacity,requestContext} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import {moveOptions} from '../docs/.vitepress/theme/utils/boxTeam/party.mjs';
+import {dispatchNotes} from '../docs/.vitepress/theme/utils/undergroundBoxPage.mjs';
+import {pickBox,parseBox,boxMembers} from '../docs/.vitepress/theme/utils/box.mjs';
+
+test('temporary assignments use anonymous own offsets and never reserve an idle draft',()=>{
+  const save={mons:[{id:149,uid:'guest',level:95,lent:{from:'friend'}},
+    ...[248,94,212].map((id,i)=>({id,level:90,uid:'own'+i,shiny:true}))],road:['own0','guest'],
+    under:{extra:1},eventTeams:{'raid:kanto':['own1'],'under:0':['own0'],'under:1':['guest','own0']}};
+  const original=structuredClone(save),text=JSON.stringify(pickBox(save));
+  assert.doesNotMatch(text,/guest|friend|own[0-9]|uid/);
+  const box=parseBox(text),trip={slot:0,start:0,order:['7:2','7:0','7:1'],changes:[]};
+  assert.deepEqual(dispatchNotes(box,trip,0,0),{road:true,raid:false,drafts:[2]});
+  assert.deepEqual(dispatchNotes(box,trip,1,0),{road:false,raid:true,drafts:[]});
+  for(const patch of [{protected:true},{conditional:true},{start:20}])assert.deepEqual(dispatchNotes(box,{...trip,...patch},0,0),{});
+  assert.deepEqual(tripMembers(box,trip),tripMembers({mons:boxMembers(box)},trip));
+  assert.deepEqual(tripMembers(box,trip).map(m=>m.id),[212,248,94]);
+  const scope=requestContext({mode:'underground',revision:7,box,context:{simulation:true},target:{themes:['dark','flooded']}});
+  assert.equal(capacity(scope).available,3);
+  assert.deepEqual(save,original);
+  box.underground.assignments.road=[3];
+  assert.throws(()=>parseBox(JSON.stringify(box)),/Invalid Box/);
+  delete box.underground.assignments;
+  assert.deepEqual(dispatchNotes(box,trip,0,0),{});
+});
 
 test('dispatch slots show complete final bans and only accepted restores, including on a recorded trip',()=>{
   const box={mons:[

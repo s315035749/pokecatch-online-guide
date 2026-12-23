@@ -152,6 +152,8 @@ async function copyTeam() {
       </span>
     </div>
     <div class="cf-sim">
+      <div class="cf-pool">{{ t('模拟按通关卡洛斯联盟后的对手池计算。进度较早时，同一天的对手也可能不同。',
+        'The simulation uses the opponent pool after the Kalos League. Earlier in the game, you may face different opponents on the same day.') }}</div>
       <b>{{ t('从第 1 层模拟', 'Simulate from floor 1') }}</b>
       <label class="cf-date">{{ t('巴黎日期', 'Paris date') }}
         <input v-model="date" class="pc-input" type="date" required max="9999-12-31" />
@@ -176,6 +178,10 @@ async function copyTeam() {
     <summary>{{ t('工厂规则与估算依据', 'Factory rules and estimates') }}</summary>
     <div>{{ t('通关丰缘联盟后每天可挑战 1 趟，通关卡洛斯联盟后每天 2 趟。两趟可用同一队。',
       'Clear the Hoenn League to unlock one run per day and the Kalos League for two. You can reuse the same team.') }}</div>
+    <div>{{ t('僵局或达到回合上限时，我方按存活成员的总剩余 HP ÷ 总 HP 上限 × 存活数 ÷ 6 计算。只剩一只且满血时算 16.67%。高于对方全队的剩余 HP 比例才能过层，平局或落后会结束本趟，保留已领奖励。',
+      'At a stalemate or the turn limit, your score is the remaining HP of all survivors divided by their total max HP, times the number of survivors divided by six. One survivor at full HP scores 16.67%. You must beat the HP ratio of the opposing team. A tie or loss ends the run and you keep earlier rewards.') }}</div>
+    <div>{{ t('双方的电属性宝可梦都免疫麻痹。附带麻痹的攻击仍按属性相性计算伤害。',
+      'Electric-type Pokémon on either side cannot be paralyzed. Attacks that can cause paralysis still deal damage based on type matchups.') }}</div>
     <div>{{ t('每 5 层领奖并回复。第 10、20、30 层各得 5 颗神奇糖果，之后每 20 层再得 5 颗。',
       'Every five floors you collect rewards and heal. You get 5 Rare Candy on floors 10, 20 and 30, then 5 more every 20 floors.') }}</div>
     <div>{{ t('通过 48 或 49 层只计至第 45 层的奖励。第 50 层无需战斗，再领 5 颗神奇糖果和 5 颗特大经验糖。',
@@ -240,6 +246,7 @@ async function copyTeam() {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
   padding-block: 12px; border-top: 1px solid var(--keyline);
 }
+.cf-pool { flex-basis: 100%; color: var(--vp-c-text-2); }
 .cf-sim label { display: flex; align-items: center; gap: 6px; min-height: 40px; cursor: pointer; }
 .cf-sim .pc-input { flex: auto; min-width: 0; width: 148px; padding-inline: 8px; font: inherit; }
 .cf-sim input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }

@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import {withBase} from 'vitepress';
 import {useBox} from '../utils/useBox';
-import {towerRoster} from '../utils/winStats.mjs';
+import {towerRoster,towerOrder} from '../utils/winStats.mjs';
 import { floorDates, floorLimit, towerFloor } from '../utils/winFloors.mjs';
 import { useDomainI18n } from '../utils/domainI18n';
 import targets from '../../data/win-targets.json';
@@ -235,7 +235,8 @@ const battleSettings=computed(()=>[
 const settings=computed(()=>timed.value?battleSettings.value:
   [...battleSettings.value,autoSwitch.value?t('自动换人开','Auto-switch on'):t('自动换人关','Auto-switch off')]);
 const roster=computed(()=>mode.value==='tower'?towerRoster(request.value.team,fromFloor.value):null);
-const ready=computed(()=>roster.value?.eligible.slice(0,maxTeam.value).map(({index})=>request.value.team[index])??request.value.team);
+const opening=computed(()=>roster.value?[...towerOrder(roster.value,fromFloor.value)]:null);
+const ready=computed(()=>opening.value?.slice(0,maxTeam.value).map(({index})=>request.value.team[index])??request.value.team);
 const performanceRows=computed(()=>{
   const indices=roster.value?roster.value.eligible.map(r=>r.index).filter(i=>result.value.ready[i])
     .sort((a,b)=>result.value.damage[b]-result.value.damage[a]).slice(0,12):request.value.team.map((_,i)=>i);
@@ -478,6 +479,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
                 <span>{{ t('可上阵 '+count(roster.eligible.length)+' 只',count(roster.eligible.length)+' eligible') }}</span>
                 <span>{{ autoSwitch?t('自动换人开','Auto-switch on'):t('自动换人关','Auto-switch off') }}</span>
               </div>
+              <small class="hint">{{ t(`开局优先 Lv.${roster.min}–${roster.max}，更高等级仅补空位。每层重新选队。`,`Opening priority · Lv.${roster.min}–${roster.max}. Higher levels fill gaps. The lineup is refreshed each floor.`) }}</small>
               <div v-if="boxMode" class="party-deck">
                 <div v-for="(m,i) in ready" :key="m.id" class="unit" :style="tint(m.id)" :class="{shiny:m.shiny}">
                   <span class="position">{{ i+1 }}</span><span class="rank">{{ m.shiny?'★ ':'' }}R{{ m.rank }}</span>
@@ -489,8 +491,8 @@ const count=n=>Math.round(n).toLocaleString('en-US');
                   roster.low&&t('低于 Lv.'+roster.min+' 的有 '+count(roster.low)+' 只',count(roster.low)+' below Lv.'+roster.min),
                   roster.excluded&&t('寄养或异地 '+count(roster.excluded)+' 只',count(roster.excluded)+' in Day Care or away')].filter(Boolean).join(' · ') }}
               </small>
-              <details v-if="roster.eligible.length>maxTeam"><summary>{{ t('查看后备顺序','Reserve order') }}</summary>
-                <small>{{ roster.eligible.slice(maxTeam).map(row=>pokeName(request.team[row.index].id)).join(' › ') }}</small>
+              <details v-if="roster.eligible.length>maxTeam"><summary>{{ t('查看开局后备顺序','Opening reserves') }}</summary>
+                <small>{{ opening.slice(maxTeam).map(row=>pokeName(request.team[row.index].id)).join(' › ') }}</small>
               </details>
             </template>
           </section>
@@ -565,7 +567,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
             <summary>{{ t('模拟规则与限制','Rules and limitations') }} · v{{ targets.version }}</summary>
             <p>{{ hint }}</p>
             <p v-if="team.some(m=>tasteChoice(m)==='points')">{{ t('带入的口味加成最多显示两位小数，未修改的属性按原始精度计算。改选单项属性会替换带入的口味。','Imported taste bonuses show up to two decimal places. Unedited stats keep their full precision. Selecting a single stat replaces the imported taste.') }}</p>
-            <p v-if="roster">{{ t('按六项能力总和排序，每组取最强个体。每层检查等级，前 6 只备战，倒下后立即补位。','Rank by total stats and keep the strongest per group. Each floor checks levels. The first six rotate in reserves after a KO.') }}</p>
+            <p v-if="roster">{{ t('同组保留六项能力总和最高的个体。每层和倒下后重选 6 只，优先按能力从高到低选取基准等级上下 10 级以内的成员。人数不足时，超过上限的成员按等级从低到高补位，同级先选能力总和较低的。','Keep the strongest member of each group by total stats. Each floor and after a knockout, pick up to six within 10 levels of the base level, strongest first. Fill empty slots with higher-level reserves, lowest level first, then lower total stats first.') }}</p>
             <p v-if="!useCollection&&mode!=='worldboss'">{{ t('每只异色宝可梦单独填写游戏显示的加成，范围 0% 至 20%，每档 2%。取消勾选后不计加成。','Enter each shiny Pokémon’s displayed bonus, from 0% to 20% in 2% steps. Unchecking Shiny disables it.') }}</p>
             <p v-if="useCollection">{{ t('按新一轮爬塔计算，自动换人设置、异色加成、口味和禁用招式来自本机 Box。特殊形态与异常状态可能有偏差。','A new climb uses the switch setting, shiny bonuses, tastes and disabled moves from My Box. Special forms and status effects may differ in game.') }}</p>
             <p v-else>{{ t('使用相同的队伍、设置和种子可复现结果。不计树果增益。路线、特殊形态和异常状态可能与实际战斗有差异。','Use the same team, settings and seed to repeat a run. Berry buffs are excluded. Routes, special forms and status effects may differ in game.') }}</p>
@@ -627,7 +629,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
                   <BoxMoveSettings v-if="m.ban?.length" :ban="m.ban"/>
                 </div>
               </div>
-              <p v-if="roster&&roster.eligible.length>maxTeam">{{ t('后备顺序','Reserve order') }} · {{ roster.eligible.slice(maxTeam).map(row=>statLabel(request.team[row.index])).join(' › ') }}</p>
+              <p v-if="roster&&roster.eligible.length>maxTeam">{{ t('开局后备顺序','Opening reserves') }} · {{ opening.slice(maxTeam).map(row=>statLabel(request.team[row.index])).join(' › ') }}</p>
               <p v-if="mode==='duel'">{{ t('对手','Opponents') }} · {{ enemies.map(statLabel).join(' / ') }}</p>
               <p v-if="result.catchRate">{{ request.masterBall
                 ? t('基础捕捉率不含大师球。期望次数和时间按每次获胜后使用大师球计算。','The base rate excludes Master Balls. Attempts and time assume a Master Ball on a win.')
@@ -646,7 +648,6 @@ const count=n=>Math.round(n).toLocaleString('en-US');
             <span v-if="isFloor && (!forecast || fromFloor>1)">{{ t('平均通过层数','Avg. floors cleared per run') }} {{ result.avgStage.toFixed(2) }}</span>
             <span v-if="result.route">{{ t('场均击败数','Avg. knockouts') }} {{ result.avgCleared.toFixed(1) }}</span>
           </div>
-          <small v-if="roster&&!result.depth">{{ t(`共战胜 ${count(result.stage-result.exits)} 场，僵局退出 ${count(result.exits)} 次。退出仍通过该层。`,`Total battles won ${count(result.stage-result.exits)} · stalemate exits ${count(result.exits)}. Exits still clear the floor.`) }}</small>
           <small v-if="roster">{{ t('显示进入过备战队列、累计伤害最高的前 12 只。入队率按全部挑战计算。','Top 12 by total damage among members that joined the six. Entry rate uses all runs.') }}</small>
           <div class="performance">
             <article v-for="{m,i} in performanceRows" :key="i" :style="tint(m.id)">

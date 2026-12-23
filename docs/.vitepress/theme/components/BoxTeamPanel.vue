@@ -89,6 +89,7 @@ const notice=computed(()=>{
   const r=report.value;
   if(!r||r.status==='complete')return '';
   if(props.mode==='underground'){
+    if(r.reason==='WAIT_FOR_WAVE_OR_CAVES')return t('整波收齐后，补全当前洞窟再续排。','Collect the whole wave and enter all visible caves before replanning.');
     if(r.reason==='NO_LEGAL_TEAM')return t('可用成员无法组成合法的三人队。请核对同队限制，补充可搭配的成员后重新导入。','No legal trio can be formed. Check team restrictions, add compatible members and reimport.');
     if(r.reason==='BUDGET_EXHAUSTED')return r.status==='partial'
       ?t('本次搜索只排出部分趟次，以下为可用计划。','This search found a partial schedule. The available trips are shown below.')

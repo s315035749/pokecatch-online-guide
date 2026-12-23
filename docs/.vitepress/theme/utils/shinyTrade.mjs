@@ -81,7 +81,7 @@ export function createTradeDex(list, grid) {
     }
     return picks.sort(compare);
   }
-  return { regions, byId, readShinies, rank };
+  return { regions, byId, baseId, readShinies, rank };
 }
 
 export function bonusProgress(count, total) {

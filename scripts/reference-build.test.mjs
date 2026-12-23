@@ -17,6 +17,8 @@ const v27 = {
   sha256: '2c1dc664ea5a03eb7875d83550df07f863f7fe07e615b18d72360868198d68d8'
 };
 const v292 = { version: '0.6.292', build: '34d9d7d808', sha256: '34dfb8a4eba87dd27d7867a9cc76f1f2ac8f91eb69828ced0bff134444d98919' };
+const v31 = { version: '0.6.31', build: '3414d6b575', sha256: 'b82d7dc96753ce27c48ac7cf2aa835ca52eeb3adaf22f505b231b7c0f81ebb4a' };
+const v311 = { version: '0.6.311', build: '3d4b31f6fd', sha256: '6a18c941ea91839108b61f8265e666a5a07daf7dd65d783c345e4c0da5f42d57' };
 const target = {
   version: '0.6.29', build: '921f27e475',
   sha256: '3e8639af06550ec5b03af6c80d4e9af0a927f6b4a508e0dd8b318085b6e6d713'
@@ -33,6 +35,7 @@ test('both 0.6.26 builds share features but their manifests are not interchangea
 test('player listings use SHINY_ASK in 0.6.27 and market ticks in 0.6.29', () => {
   assert.deepEqual(referenceFeatures(v27), { ...referenceFeatures(v26b), shinyPlayerOffers: true });
   assert.deepEqual(referenceFeatures(v292), referenceFeatures(target));
+  assert.deepEqual(referenceFeatures(v31), referenceFeatures(target));
   assert.deepEqual(referenceFeatures(target), { ...referenceFeatures(v27), tradeMarket: true });
 });
 
@@ -57,7 +60,7 @@ test('offline bundle must match the engine, manifest and full digest', { skip: !
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const expected = { version: g.CONFIG.VERSION, build: manifest.build, sha256 };
   assert.equal(g.BUILD, manifest.build);
-  const known = [v26a, v26b, v27, target, v292].find(entry => entry.build === manifest.build);
+  const known = [v26a, v26b, v27, target, v292, v31, v311].find(entry => entry.build === manifest.build);
   if (known) assert.deepEqual(expected, known);
   const verified = verifyReferenceBuild(bytes, { ...manifest, version: g.CONFIG.VERSION });
   assert.deepEqual(verified, expected);

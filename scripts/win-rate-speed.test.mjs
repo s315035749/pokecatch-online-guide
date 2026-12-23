@@ -84,9 +84,9 @@ test('Shared combat keeps seeded floor and turn totals across automatic switches
     const {counts,turns}=simulateBatch({...q,autoSwitch});
     return [counts,turns];
   };
-  assert.deepEqual(run(true),[{57:1},468]);
-  assert.deepEqual(run(false),[{48:1},401]);
-  assert.deepEqual(run(true),[{57:1},468]);
+  assert.deepEqual(run(true),[{53:1},407]);
+  assert.deepEqual(run(false),[{48:1},379]);
+  assert.deepEqual(run(true),[{53:1},407]);
   const ug=simulateBatch({mode:'underground',target:'flooded',fromFloor:1,night:false,runs:1,
     seed:23007,autoSwitch:true,team:[12,26,25].map(id=>defaultMember(id,70))});
   assert.deepEqual([ug.counts,ug.turns],[{49:1},100]);
