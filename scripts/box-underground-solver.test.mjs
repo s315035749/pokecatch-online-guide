@@ -163,6 +163,9 @@ test('cancel, resume, repeat, and discard changed inventory',async t=>{
   assert(upgrade.reused>0);
   q.box.mons[0].level++;
   const changed=await solver.start(q).result;
-  assert(!changed.cached&&changed.reused===0);
+  // Even a cold solve reuses its own shortlist during finalist screening.
+  const cold=await create(t).start(q).result;
+  assert(!changed.cached&&changed.computed>0);
+  assert.deepEqual(changed,cold);
   assert.equal(r.revision,changed.revision);
 });

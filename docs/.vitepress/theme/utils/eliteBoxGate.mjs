@@ -2,9 +2,9 @@ import {requestContext} from './boxTeam/request.mjs';
 import {challengeRow} from './eliteBoxTarget.mjs';
 export {challengeRegion} from './eliteBoxTarget.mjs';
 
-// The current compact export has neither zone progress nor the live event calendar.
+// Imported clear records alone cannot determine the live event calendar.
 // Presence is an inventory fact. Unlock and best must refer to the selected zone.
-const raidBase=new Map([[71501,150],[71502,150],[73801,380],[73811,381],
+export const raidBase=new Map([[71501,150],[71502,150],[73801,380],[73811,381],
   [73841,384],[77191,719],[73821,382],[73831,383]]);
 const day=[483,643,648,716,49201],night=[484,644,64801,717,492];
 export function eliteNight(id,localNight){

@@ -55,7 +55,7 @@ function duration(seconds){
       </div>
       <div><small>{{ league?t('通关 / 战败','Clears / losses'):t('胜 / 负','Wins / losses') }}</small><b>{{ count(stats.wins) }} / {{ count(stats.n-stats.wins) }}</b></div>
       <div><small>{{ t('场均伤害','Avg. damage') }}</small><b>{{ averageDamage(stats.avgDamage) }}</b></div>
-      <div><small>{{ t('平均回合','Avg. rounds') }}</small><b>{{ stats.avgTurns.toFixed(stats.n===10000?2:1) }}</b></div>
+      <div><small>{{ stats.avgWinTurns===undefined?t('平均回合','Avg. rounds'):t('全场平均回合','Avg. rounds per attempt') }}</small><b>{{ stats.avgTurns.toFixed(stats.n===10000?2:1) }}</b></div>
       <div><small>{{ t('平均阵亡','Avg. fainted') }}</small><b>{{ fainted==null?'—':Number(fainted.toFixed(2))+t(' 只','') }}</b></div>
     </div>
     <div v-if="stats.catchRate>0" class="capture">
@@ -66,6 +66,7 @@ function duration(seconds){
     </div>
     <slot name="setup"/>
     <div class="metrics">
+      <span v-if="stats.avgWinTurns!==undefined">{{ t('胜场平均回合','Avg. rounds per win') }} {{ stats.avgWinTurns==null?'—':stats.avgWinTurns.toFixed(2) }}</span>
       <span v-if="stats.min!=null&&stats.max!=null">{{ t('伤害范围','Damage range') }} {{ count(stats.min) }}–{{ count(stats.max) }}</span>
       <span v-if="league&&stats.avgCleared!=null">{{ t('场均击败数','Avg. knockouts') }} {{ stats.avgCleared.toFixed(1) }}</span>
       <small v-if="!hasMembers">{{ t('此结果缺少队员统计，重新模拟可查看。','Run the simulation again for individual stats.') }}</small>

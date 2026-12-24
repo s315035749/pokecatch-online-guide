@@ -1,5 +1,10 @@
+<script>
+// Keep the filters through a visit to My Box in this tab, without storing any Dex data.
+let lastFilters;
+</script>
+
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { withBase } from 'vitepress';
 import dex from '../../data/pokedex-full.json';
 import grid from '../../data/pokedex-grid.json';
@@ -8,10 +13,13 @@ import { rarityLabel } from '../utils/rarity';
 import { openQuickDex } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
 import { formatDexNum, readDexStorage, writeDexStorage } from '../utils/dexProgress';
-import { bonusProgress, createTradeDex, shinyKey, tiers } from '../utils/shinyTrade.mjs';
+import { bonusProgress, createTradeDex, shinyKey, shinySourceKey, tiers } from '../utils/shinyTrade.mjs';
+import { useBox } from '../utils/useBox';
 
 const { isEn, regionName, t, localePath } = useLocale();
-const { regions, byId, baseId, rank, readShinies } = createTradeDex(dex.list, grid);
+const { regions, byId, baseId, rank, readShinies, registeredSpecies } = createTradeDex(dex.list, grid);
+const { box, error: boxError } = useBox();
+const boxPath = computed(() => withBase(localePath('/tools/box')));
 const regionIndex = ref(0);
 const region = computed(() => regions[regionIndex.value]);
 const area = computed(() => regionName(region.value.key));
@@ -22,12 +30,25 @@ const terms = {
   uncommon: { fee: '300,000', quota: '2' },
   rare: { fee: '1,125,000', quota: '1' }
 };
-const known = ref(new Set());
+const manual = ref(null);
+const source = ref(null);
+const sourceSaved = ref(true);
+const fromBox = computed(() => source.value === 'box');
+// null means the source is unavailable. An imported empty Shiny Dex is valid.
+const known = computed(() => {
+  if (!fromBox.value) return manual.value;
+  return box.value ? registeredSpecies(box.value.shinyDex) : null;
+});
 const editing = ref(false);
 const query = ref('');
 const saved = ref(true);
 const search = ref(null);
 const editButton = ref(null);
+function selectSource(next) {
+  source.value = next;
+  writeDexStorage(shinySourceKey, next);
+  sourceSaved.value = readDexStorage(shinySourceKey) === next;
+}
 async function toggleEditor() {
   editing.value = !editing.value;
   query.value = '';
@@ -37,7 +58,7 @@ async function toggleEditor() {
 const gainOrder = [3, 2, 1];
 const preferredGain = ref(null);
 const selected = ref(0);
-const picks = computed(() => rank(region.value.key, tier.value, known.value));
+const picks = computed(() => known.value ? rank(region.value.key, tier.value, known.value) : []);
 const groups = computed(() => gainOrder.map(gain => ({
   gain, rows: picks.value.filter(option => option.gain === gain)
 })));
@@ -104,7 +125,8 @@ function name(id) {
   return t(m.nameZh, m.nameEn);
 }
 function toggle(id) {
-  const set = known.value;
+  if (fromBox.value) return;
+  const set = manual.value;
   if (set.has(id)) set.delete(id);
   else set.add(id);
   resetPicks();
@@ -112,8 +134,29 @@ function toggle(id) {
   writeDexStorage(shinyKey, value);
   saved.value = readDexStorage(shinyKey) === value;
 }
-watch([regionIndex, tier], () => { resetPicks(); query.value = ''; });
-onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
+watch([regionIndex, tier, known], () => {
+  resetPicks();
+  query.value = '';
+  if (!known.value) editing.value = false;
+});
+onMounted(() => {
+  if (lastFilters) {
+    regionIndex.value = lastFilters.region;
+    tier.value = lastFilters.tier;
+  }
+  manual.value = readShinies(readDexStorage(shinyKey));
+  const choice = readDexStorage(shinySourceKey);
+  if (choice === 'manual' || choice === 'box') source.value = choice;
+  else if (manual.value.size) source.value = 'manual';
+  else if (lastFilters?.fromBox) source.value = 'box';
+  // Follow the first import, even from another tab, until a source is chosen.
+  watch([box, boxError], () => {
+    if (!source.value && !editing.value && !manual.value.size && (box.value || boxError.value)) source.value = 'box';
+  }, { immediate: true });
+});
+onBeforeUnmount(() => {
+  lastFilters = { region: regionIndex.value, tier: tier.value, fromBox: fromBox.value };
+});
 </script>
 
 <template>
@@ -123,26 +166,45 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
         <button v-for="key in tiers" :key="key" class="pc-seg-btn" :class="{ active: tier === key }"
           :aria-pressed="tier === key" @click="tier = key">{{ rarityLabel(key, isEn) }}</button>
       </div>
-      <label class="region">{{ t('目标地区', 'Target region') }}
-        <select v-model="regionIndex" class="pc-select">
+      <label class="region"><span>{{ t('目标地区', 'Target region') }}</span>
+        <select v-model="regionIndex" class="pc-select" :aria-label="t('目标地区', 'Target region')">
           <option v-for="(r, i) in regions" :key="r.key" :value="i">{{ regionName(r.key) }}</option>
         </select>
       </label>
-      <button ref="editButton" class="edit" :aria-expanded="editing" @click="toggleEditor">
-        {{ editing ? t('完成', 'Done') : t('勾选已有异色', 'Edit Shiny Dex') }}
+      <div class="pc-seg source" role="group" :aria-label="t('异色图鉴来源', 'Shiny Dex source')">
+        <button type="button" class="pc-seg-btn" :class="{ active: !fromBox }" :aria-pressed="!fromBox"
+          @click="selectSource('manual')">{{ t('手动勾选', 'Manual') }}</button>
+        <button type="button" class="pc-seg-btn" :class="{ active: fromBox }" :aria-pressed="fromBox"
+          @click="selectSource('box')">{{ t('我的 Box', 'My Box') }}</button>
+      </div>
+      <button v-if="known" ref="editButton" class="edit" :aria-expanded="editing" @click="toggleEditor">
+        <template v-if="editing">{{ t('完成', 'Done') }}</template>
+        <template v-else>{{ fromBox ? t('查看', 'View') : t('勾选', 'Edit') }}<span>{{ t('已有异色', ' Shiny Dex') }}</span></template>
       </button>
     </div>
 
-    <div v-if="editing" class="editor pc-panel" @keydown.esc="toggleEditor">
+    <div v-if="fromBox" class="source-note" role="status">
+      <template v-if="known">
+        {{ t(`六区已登记 ${known.size} 种异色（只读）。游戏有新进度时请`, `Shiny Dex · ${known.size} species (read-only). After in-game changes,`) }}
+        <a :href="boxPath">{{ t('重新导入 Box', 'reimport My Box') }} →</a>
+      </template>
+      <template v-else>
+        {{ boxError || t('尚未导入 Box。导入后即可按异色图鉴推荐。', 'Import My Box to get picks based on your Shiny Dex.') }}
+        <a :href="boxPath">{{ t('前往我的 Box', 'Open My Box') }} →</a>
+      </template>
+    </div>
+    <p v-if="!sourceSaved" role="alert">{{ t('浏览器未能保存来源选择，仅本页生效。', 'Source preference could not be saved. It applies only to this page.') }}</p>
+
+    <div v-if="editing && known" class="editor pc-panel" @keydown.esc="toggleEditor">
       <div class="line">
         <strong>{{ t(`${area}已有异色`, `${area} Shinies`) }} · {{ count }}/{{ region.total }}</strong>
         <input ref="search" v-model="query" type="search" class="pc-input" :aria-label="t('查找异色', 'Find Shiny')"
           :placeholder="t('名称或编号', 'Name or number')" />
       </div>
-      <p class="edit-note">{{ t('只勾选已登记的异色。勾选保存在本浏览器，不会读取游戏存档。', 'Mark registered Shinies here. This list stays in this browser and does not read your game save.') }}</p>
+      <p v-if="!fromBox" class="edit-note">{{ t('只勾选已登记的异色。手动记录保存在本浏览器，与 Box 分开。', 'Mark registered Shinies only. Manual entries stay in this browser, separate from My Box.') }}</p>
       <div class="checklist" :key="region.key">
         <label v-for="id in lookup" :key="id">
-          <input type="checkbox" :checked="known.has(id)" @change="toggle(id)" />
+          <input type="checkbox" :checked="known.has(id)" :disabled="fromBox" @change="toggle(id)" />
           <img :src="pokemonSpriteUrl(id)" width="36" height="36" loading="lazy" alt="" />
           <span v-if="id === 201"><small>#201</small> {{ t('未知图腾（任一形态）', 'Unown (any form)') }}</span>
           <span v-else-if="id === 666"><small>#666</small> {{ t('彩粉蝶（任一花纹）', 'Vivillon (any pattern)') }}</span>
@@ -152,9 +214,9 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
       </div>
     </div>
 
-    <p v-if="!saved" role="alert">{{ t('本次修改只在当前页生效。请允许浏览器存储后重新勾选。', 'Changes only apply on this page. Enable browser storage and mark the entries again.') }}</p>
+    <p v-if="!fromBox && !saved" role="alert">{{ t('本次修改只在当前页生效。请允许浏览器存储后重新勾选。', 'Changes only apply on this page. Enable browser storage and mark the entries again.') }}</p>
 
-    <section ref="plan" class="pc-panel plan" tabindex="-1" :aria-label="t('换入方案', 'Trade plan')" aria-live="polite">
+    <section v-if="known" ref="plan" class="pc-panel plan" tabindex="-1" :aria-label="t('换入方案', 'Trade plan')" aria-live="polite">
       <template v-if="pick">
         <div class="line headline">
           <div>{{ pick === picks[0] ? t('优先换入', 'First pick') : t('换入', 'Trade for') }}
@@ -259,6 +321,8 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
 .region { gap: 8px; }
 .trades .pc-select, .trades .pc-input { height: 40px; max-width: 100%; font-size: 14px; }
 .trades .pc-seg-btn { height: 36px; padding-inline: 12px; }
+.source-note { margin-top: 8px; color: var(--pc-muted); font-size: 13px; }
+.source-note a { white-space: nowrap; }
 .edit { color: var(--accent); margin-left: auto; font-weight: 700; min-height: 40px; }
 .plan.pc-panel { margin: 12px 0 0; padding: 0; overflow: hidden; border-color: var(--keyline); }
 .headline { padding: 16px 22px 0; font-size: 15px; color: var(--pc-muted); }
@@ -294,7 +358,8 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
 .checklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(154px, 1fr)); max-height: 232px; overflow: auto; margin-top: 10px; }
 .checklist label { display: flex; align-items: center; min-height: 44px; font-size: 13px; padding: 2px 4px; cursor: pointer; overflow-wrap: anywhere; }
 .checklist label:only-child { grid-column: 1 / -1; }
-.checklist label:hover, .checklist label:has(:checked) { background: var(--tint); }
+.checklist label:has(:disabled) { cursor: default; }
+.checklist label:hover:has(:enabled), .checklist label:has(:checked) { background: var(--tint); }
 .checklist input { width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--ink); }
 .checklist img { image-rendering: pixelated; }
 .compare { margin-top: 8px; }
@@ -358,6 +423,11 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
   .pick-pages button { min-width: 30px; }
   .filters { gap: 8px; }
   .pc-seg { width: 100%; }
+  .source { width: auto; }
+  .region span { display: none; }
+  .edit span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .edit { min-width: 40px; }
+  .region .pc-select { padding-inline: 8px 26px; background-position: right 6px center; }
   .trades .pc-seg-btn { flex: 1 auto; padding-inline: 5px; }
   .headline { padding: 12px 12px 0; font-size: 13px; gap: 4px; }
   .headline strong { font-size: 18px; }
@@ -377,5 +447,9 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
 
   .editor .pc-input { width: 100%; }
   .checklist { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 285px) {
+  .filters { column-gap: 4px; }
+  .trades .source .pc-seg-btn { padding-inline: 3px; }
 }
 </style>

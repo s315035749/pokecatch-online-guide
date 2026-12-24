@@ -66,7 +66,8 @@ const firstWindow = computed(() => {
 function utcTime(ms) {
   return new Date(ms).toISOString().slice(5, 16).replace('T', ' ') + ' UTC';
 }
-const percent = threshold => `${Number((threshold * 100).toFixed(2))}%`;
+// After minute 90 the moderate-demand floor becomes 0.225%.
+const percent = threshold => `${Number((threshold * 100).toFixed(threshold < .01 ? 3 : 2))}%`;
 </script>
 
 <template>

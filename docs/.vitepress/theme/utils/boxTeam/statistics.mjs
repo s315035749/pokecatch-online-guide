@@ -37,7 +37,7 @@ export function summarize(condition,batches){
   const {mode,flavor,fromFloor}=condition;
   const elite=mode==='elite';
   const counts={};
-  let n=0,wins=0,exits=0,turns=0,damage=0,multiTieRuns=0,steps=0,directDefeats=0;
+  let n=0,wins=0,exits=0,turns=0,winTurns=0,damage=0,multiTieRuns=0,steps=0,directDefeats=0;
   if(elite&&!batches.length)throw new RangeError('Missing battle samples');
   const first=batches[0].seed;
   // Never mutate a cached block or divide partial member totals by all runs.
@@ -52,6 +52,7 @@ export function summarize(condition,batches){
     multiTieRuns+=batch.multiTieRuns??0;
     if(elite){
       if(!(batch.n>0))throw new RangeError('Missing battle samples');
+      winTurns=addKnown(winTurns,batch.winTurns);
       steps=addKnown(steps,batch.steps);
       directDefeats=addKnown(directDefeats,batch.directDefeats);
       if(!batch.party)party=undefined;
@@ -64,6 +65,7 @@ export function summarize(condition,batches){
   if(multiTieRuns)out.multiTieRuns=multiTieRuns;
   if(elite){
     const rate=wins/n;
+    if(winTurns!==undefined)Object.assign(out,{winTurns,avgWinTurns:wins?winTurns/wins:null});
     if(party)Object.assign(out,party,{total:damage,turns,avgFainted:averageFainted(party.alive,n),
       avgStage:party.stage/n,avgCleared:party.cleared/n});
     if(steps!==undefined){

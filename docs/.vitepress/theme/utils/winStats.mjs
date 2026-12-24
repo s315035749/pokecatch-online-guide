@@ -50,7 +50,7 @@ export function towerRoster(team,floor){
   const rows=[];
   const plates=new Set();
   team.forEach((m,index)=>{
-    if(m.away||m.source==='daycare')return;
+    if(m.away)return;
     const family=box.singles[m.id]||m.id;
     if(family===493)plates.add(m.id);
     rows.push({index,family,level:m.level,score:Object.values(statsOf(m)).reduce((a,b)=>a+b,0)});

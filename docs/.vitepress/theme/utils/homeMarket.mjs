@@ -2,8 +2,8 @@ export const HOUR = 3_600_000;
 
 // Only expose forecasts from a verified release. Invalid or stale hours never become normal markets.
 export function marketWindow(now, source) {
-  if (!Number.isSafeInteger(now) || now < 0 || source?.TRADE_MARKET_VERSION !== '0.6.311' ||
-      source.TRADE_MARKET_BUILD !== '3d4b31f6fd' || source.TRADE_MARKET_TIERS?.length !== 4) return null;
+  if (!Number.isSafeInteger(now) || now < 0 || source?.TRADE_MARKET_VERSION !== '0.6.313' ||
+      source.TRADE_MARKET_BUILD !== '9e78ef7b17' || source.TRADE_MARKET_TIERS?.length !== 4) return null;
   const slots = [];
   for (let i = 0, time = now; i <= 24; i++) {
     let slot;

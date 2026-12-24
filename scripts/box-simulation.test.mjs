@@ -53,16 +53,16 @@ test('elite simulations use the chosen encounter without claiming real access',(
   assert.equal(eliteScope(q).reason,'NO_LEGAL_TEAM');
 });
 
-test('simulations allow Day Care pickup without releasing other assignments',()=>{
+test('simulations include all recoverable members without opening a live Factory run',()=>{
   const q=sample('underground');
   q.box.mons[0].source='under';
   q.box.mons[1].source='daycare';
   q.box.factoryIndices=[2];
   q.box.mons[3].away=true;
   q.context={simulation:true,snapshot:'new-day',returnedBeforeStart:true};
-  assert.deepEqual(requestContext(q).eligibility.slice(0,4).map(x=>x.reason),['','','FACTORY_BUSY','REGION']);
+  assert.deepEqual(requestContext(q).eligibility.slice(0,4).map(x=>x.reason),['','','','REGION']);
   const candy={...sample('candy'),box:q.box,context:{simulation:true,snapshot:'new-day',factoryRunning:false}};
-  assert.deepEqual(requestContext(candy).eligibility.slice(0,4).map(x=>x.reason),['UNDERGROUND_BUSY','','','REGION']);
+  assert.deepEqual(requestContext(candy).eligibility.slice(0,4).map(x=>x.reason),['','','','REGION']);
   assert.equal(requestContext({...candy,context:{unlocked:true}}).reason,'FACTORY_RUNNING');
 });
 
@@ -76,6 +76,24 @@ test('four guides plan with Day Care members but keep regional and actual-entry 
     assert.equal(q.box.mons[0].source,'daycare');
     q.box.mons[0].away=true;
     assert.equal(orderedTeam(requestContext(request),q).reason,'REGION',mode);
+  }
+});
+
+test('all Box recommendations are independent of the temporary assignments at export',()=>{
+  for(const mode of ['underground','bloc','candy','elite']){
+    const q=sample(mode);
+    q.box.mons[0].source='under';
+    q.box.mons[1].source='daycare';
+    for(const indices of [[2],[]]){
+      q.box.factoryIndices=indices;
+      const before=structuredClone(q.box);
+      const context={simulation:true,snapshot:'new-day',returnedBeforeStart:null,factoryRunning:null};
+      const scope=requestContext({...q,context});
+      assert.equal(scope.status,'ready',mode);
+      assert.deepEqual(scope.eligibility.slice(0,3).map(x=>x.reason),['','',''],mode);
+      assert.equal(orderedTeam(scope,q).status,'ready',mode);
+      assert.deepEqual(q.box,before);
+    }
   }
 });
 

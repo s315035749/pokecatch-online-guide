@@ -50,8 +50,8 @@ async function render(condition,stats,lang='zh-CN',members=condition.team){
 test('standalone Mewtwo shows damage, survival, four capture metrics and a single setup in order',async()=>{
   const stats=simulate(ordinary);
   const {html,text,cards}=await render(ordinary,{...stats,avgFainted:undefined});
-  assert.match(text,/击败率 96.0% 胜 \/ 负 96 \/ 4 场均伤害 19,170 平均回合 19.8 平均阵亡 3.55 只/);
-  assert.match(text,/基础捕捉率 1.1765% 单次挑战时间（4×） 1 分 57 秒 期望捕捉挑战次数 88.5 期望捕捉总挑战时间 2 小时 53 分 SETUP 伤害范围 18,099–19,316/);
+  assert.match(text,/击败率 96.0% 胜 \/ 负 96 \/ 4 场均伤害 19,170 全场平均回合 19.8 平均阵亡 3.55 只/);
+  assert.match(text,/基础捕捉率 1.1765% 单次挑战时间（4×） 1 分 57 秒 期望捕捉挑战次数 88.5 期望捕捉总挑战时间 2 小时 53 分 SETUP 胜场平均回合 [0-9.]+ 伤害范围 18,099–19,316/);
   assert.equal(html.match(/class="capture"/g).length,1);
   assert.match(cards[0],/班基拉斯.*3,795.*SLOT-0.*19.8%.*11.0%/);
   assert.match(cards[1],/耿鬼.*2,260.*SLOT-1.*11.8%.*0.0%/);
@@ -96,10 +96,12 @@ test('zero wins, no damage and old scores do not invent time, shares or member d
   assert.match(text,/场均伤害 &lt;1 .*伤害占比 100\.0% 存活率 0\.0%/);
   const hard={...q,mode:'elite',tier:5,seed:23501};
   const none=await render(hard,simulate(hard));
+  assert.match(none.text,/胜场平均回合 —/);
   assert.match(none.text,/伤害范围 0–0 .*伤害占比 0\.0% 存活率 0\.0%/);
   const legacy=await render(q,{n:100,wins:20,rate:.2,avgDamage:7,avgTurns:3,catchRate:3/255});
   assert.match(legacy.text,/平均阵亡 — .*单次挑战时间（4×） — 期望捕捉挑战次数 425.0 期望捕捉总挑战时间 —/);
   assert.match(legacy.text,/此结果缺少队员统计/);
+  assert.doesNotMatch(legacy.text,/胜场平均回合/);
   assert.doesNotMatch(legacy.text,/伤害范围|伤害占比|存活率/);
 });
 
@@ -113,5 +115,17 @@ test('Box verification and a same-seed simulation render identical ordered repor
     const verified=await render(plan.condition,plan.selected,'zh-CN',req.team);
     const standalone=await render(req,simulate(req));
     assert.equal(verified.html,standalone.html);
+    assert.match(verified.text,/全场平均回合/);
+    assert.match(verified.text,/胜场平均回合/);
   }
+});
+
+test('the Box report distinguishes winning rounds from overall attempts and the capture clock',async()=>{
+  const q={...ordinary,mode:'elite',encounter:'chroma'};
+  const s={n:100,wins:50,rate:.5,avgSteps:9,catchRate:.01,directDefeats:0,avgDamage:10,
+    avgTurns:5,avgWinTurns:8.25,avgFainted:0};
+  const {text}=await render(q,s,'en-US');
+  assert.match(text,/Avg. rounds per attempt 5.0/);
+  assert.match(text,/Avg. rounds per win 8.25/);
+  assert.match(text,/Expected total battle time to catch 37 min 19 s/);
 });

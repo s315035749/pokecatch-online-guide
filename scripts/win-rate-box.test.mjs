@@ -31,7 +31,9 @@ test('Box export and raw import retain combat fields only, including fractional 
   assert.equal(statsOf(mons[0]).spa,Math.floor(135*1.2*1.15**3*0.8));
   assert(!unit(mons[0],0,1).moves.some(m=>m.key==='tackle'));
   assert.deepEqual(mons.map(m=>m.source),['box','under','daycare']);
-  assert.deepEqual(towerRoster(mons,1).eligible.map(row=>row.index),[0,1]);
+  assert.deepEqual(towerRoster(mons,1).eligible.map(row=>row.index).sort(),[0,1,2]);
+  const returned=mons.map(m=>({...m,source:'box'}));
+  assert.deepEqual(towerRoster(mons,1),towerRoster(returned,1));
   assert.equal(towerRoster(mons,40).low,1);
 });
 

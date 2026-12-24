@@ -1,5 +1,5 @@
-export const TRADE_MARKET_VERSION: '0.6.29';
-export const TRADE_MARKET_BUILD: '921f27e475';
+export const TRADE_MARKET_VERSION: '0.6.313';
+export const TRADE_MARKET_BUILD: '9e78ef7b17';
 export type MarketKey = 'quiet' | 'normal' | 'busy' | 'rush';
 export type DemandKey = 'none' | 'low' | 'medium' | 'high';
 export type TradeTier = 0 | 1 | 2;

@@ -371,7 +371,7 @@ onBeforeUnmount(() => {
 
     <!-- 图鉴大全：顶栏按地区快速切换 -->
     <template v-else-if="pageKind === 'pokedex'">
-      <div class="ctx-group" role="tablist" :aria-label="t('按地区筛选图鉴', 'Filter Pokédex by Region')">
+      <div class="ctx-group dex-tabs" role="tablist" :aria-label="t('按地区筛选图鉴', 'Filter Pokédex by Region')">
         <button
           v-for="r in DEX_REGIONS"
           :key="r"
@@ -571,6 +571,9 @@ onBeforeUnmount(() => {
 @media (max-width: 640px) {
   .farming-tabs { display:grid; width:100%; grid-template-columns:repeat(2,minmax(0,1fr)); }
   .farming-tabs .ctx-btn { height:auto; min-height:38px; justify-content:center; white-space:normal; line-height:1.25; }
+  .dex-tabs { width: 100%; flex-wrap: wrap; }
+  .dex-tabs .ctx-btn { flex: 1 0 auto; justify-content: center; padding-inline: 3px; }
+  .dex-tabs:lang(en) .ctx-btn { flex-basis: 22%; }
   .secret-tabs { min-width: 0; flex-wrap: wrap; }
   .secret-tabs .ctx-btn { flex: 1 0 auto; justify-content: center; }
   .ctx-btn {

@@ -4,15 +4,21 @@ import { useLocale } from '../utils/i18n';
 
 const props = defineProps({ box: Object, order: Array });
 const { t, pokeName } = useLocale();
-const pickups = computed(() => props.order.map(key => Number(key.split(':')[1]))
-  .filter(i => props.box.mons[i].source === 'daycare')
-  .map(i => pokeName(props.box.mons[i].id) + (props.box.mons[i].shiny ? ' ★' : '')));
+const team = computed(() => props.order.map(key => props.box.mons[Number(key.split(':')[1])]));
+const names = source => team.value.filter(m => m.source === source)
+  .map(m => pokeName(m.id) + (m.shiny ? ' ★' : '')).join(t('、', ', '));
+const pickups = computed(() => names('daycare'));
+const returning = computed(() => names('under'));
 </script>
 
 <template>
-  <div v-if="pickups.length" class="daycare-pickup">
+  <div v-if="pickups" class="daycare-pickup">
     <strong>{{ t('组队前从培育屋取回', 'Collect from Day Care before teaming up') }}</strong>
-    {{ pickups.join(t('、', ', ')) }}
+    {{ pickups }}
+  </div>
+  <div v-if="returning" class="daycare-pickup">
+    <strong>{{ t('若仍在地下通道，组队前先收队', 'Recall from the Underground before teaming up if still away') }}</strong>
+    {{ returning }}
   </div>
 </template>
 

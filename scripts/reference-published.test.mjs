@@ -18,7 +18,8 @@ const snapshots = new Map([
   ['0.6.29/921f27e475', { total: 909, skyEvery: 50, extendedPity: true }],
   ['0.6.292/34d9d7d808', { total: 909, skyEvery: 50, extendedPity: true }],
   ['0.6.31/3414d6b575', { total: 909, skyEvery: 50, extendedPity: true }],
-  ['0.6.311/3d4b31f6fd', { total: 909, skyEvery: 50, extendedPity: true }]
+  ['0.6.311/3d4b31f6fd', { total: 909, skyEvery: 50, extendedPity: true }],
+  ['0.6.313/9e78ef7b17', { total: 909, skyEvery: 50, extendedPity: true }]
 ]);
 const snapshot = snapshots.get(build);
 assert.ok(snapshot, `Unsupported reference: ${build}`);

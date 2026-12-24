@@ -62,8 +62,8 @@ test('offline native events and meter match the synthetic fixed teams', {skip:pr
   const {createEngine}=await import('../../sim/core/engine.mjs');
   const e=await createEngine({autoUpdate:false});
   const {Game:G,Adventure:A,CandyRun:C}=e.g;
-  assert.equal(e.manifest.build,'3d4b31f6fd');
-  assert.equal(e.g.CONFIG.VERSION,'0.6.311');
+  assert.equal(e.manifest.build,'9e78ef7b17');
+  assert.equal(e.g.CONFIG.VERSION,'0.6.313');
   const load=G.load,step=A.step;
   for(const {mode,team,condition,seeds,expected,autoSwitch,disabled} of panels(elite,candy)){
     G.load=function(...args){

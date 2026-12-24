@@ -52,7 +52,16 @@ async function render({ lang = 'zh-CN', now = null, pair = {}, picker } = {}) {
 test('中英文静态首屏无过时倒计时，收集工具链接保留语言和站点前缀', async () => {
   const zh = await render();
   const en = await render({ lang: 'en-US' });
-  assert.match(zh, /市场规则预览 0\.6\.311 · 3d4b31f6fd/);
+  assert.match(zh, /市场规则预览 0\.6\.313 · 9e78ef7b17/);
+  assert.match(en, /Market rules preview 0\.6\.313 · 9e78ef7b17/);
+  assert.match(zh, /6%、13%、80%.*0\.9%、0\.9%、12%.*整单成交率/);
+  assert.match(en, /6%, 13% or 80%.*0\.9%, 0\.9% or 12%.*entire listing/);
+  assert.match(zh, /45%、23%、16%、23%.*取消神秘状态/);
+  assert.match(en, /45%, 23%, 16% and 23%.*removes mystery status/);
+  assert.match(zh, /收货时若原目标.*再选一次.*需求和计时/);
+  assert.match(en, /at delivery.*picks again once without changing demand or timing/);
+  assert.match(zh, /主动挂单目标失效.*收货失败.*退回原个体和手续费/);
+  assert.match(en, /delivery fails.*original Pokémon back.*refund/);
   assert.match(zh, /href="\/test\/guide\/shiny-trade"/);
   assert.match(en, /href="\/test\/en\/guide\/shiny-trade"/);
   assert.match(en, /Bulbasaur/);
@@ -99,7 +108,10 @@ test('四种需求和条件判定表：前次落空、跨小时换速、保底�
     if (wantId === 3) assert.doesNotMatch(html, /首次判定范围/);
     if (wantId === 4) assert.match(html, /<b>保底<\/b>/);
     if (wantId === 5) {
-      assert.match(html, /市场平稳 ×1<\/td><td>17%/);
+      assert.match(html, /市场平稳 ×1<\/td><td>13%/);
+      assert.match(html, /<td>0\.225%<\/td>/);
+      const english = await render({ now, lang: 'en-US', pair: { wantId } });
+      assert.match(english, /<td>13%<\/td>.*<td>0\.225%<\/td>/s);
       assert.match(html, /市场火爆 ×2\.5<\/td>/);
       assert.match(html, /阈值不是最终成交率/);
     }

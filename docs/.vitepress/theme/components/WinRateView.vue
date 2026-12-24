@@ -5,6 +5,7 @@ import {useBox} from '../utils/useBox';
 import {towerRoster,towerOrder} from '../utils/winStats.mjs';
 import { floorDates, floorLimit, towerFloor } from '../utils/winFloors.mjs';
 import { useDomainI18n } from '../utils/domainI18n';
+import { caveNames as caves } from '../utils/undergroundThemes.mjs';
 import targets from '../../data/win-targets.json';
 import reference from '../../data/win-reference.json';
 import meta from '../../data/meta.json';
@@ -28,7 +29,6 @@ import ClimbReport from './ClimbReport.vue';
 import { available, battlePlan, challengeStage, challengeRosters, climbing, defaultMember, modeLimit, sameBuild, validMember } from '../utils/winModes.mjs';
 const { t, pokeName, regionName, typeName, isEn, localePath } = useLocale();
 const { trUgTheme } = useDomainI18n();
-const caves={flooded:'淹没洞窟',volcanic:'熔岩洞窟',crystal:'结晶洞窟',dark:'幽暗洞窟',ancient:'远古洞窟',galleries:'普通坑道'};
 const chooserOpen=ref(false),selected=ref(0),report=ref(null);
 const mode=ref('elite'),target=ref(150),stage=ref(0),tier=ref(0),night=ref(false),region=ref(''),filter=ref('');
 const incoming=shallowRef(null),receiveError=ref('');
@@ -489,7 +489,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
               <small v-if="roster.duplicates||roster.low||roster.excluded" class="hint">
                 {{ [roster.duplicates&&t('同组只保留最强，合并 '+count(roster.duplicates)+' 只',count(roster.duplicates)+' duplicates removed, strongest kept'),
                   roster.low&&t('低于 Lv.'+roster.min+' 的有 '+count(roster.low)+' 只',count(roster.low)+' below Lv.'+roster.min),
-                  roster.excluded&&t('寄养或异地 '+count(roster.excluded)+' 只',count(roster.excluded)+' in Day Care or away')].filter(Boolean).join(' · ') }}
+                  roster.excluded&&t('未合流地区 '+count(roster.excluded)+' 只',count(roster.excluded)+' in an unmerged region')].filter(Boolean).join(' · ') }}
               </small>
               <details v-if="roster.eligible.length>maxTeam"><summary>{{ t('查看开局后备顺序','Opening reserves') }}</summary>
                 <small>{{ opening.slice(maxTeam).map(row=>pokeName(request.team[row.index].id)).join(' › ') }}</small>

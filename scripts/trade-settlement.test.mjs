@@ -30,10 +30,26 @@ if (referenceFeatures(ref).tradeMarket) {
   const { g } = await createEngine({ autoUpdate: false, cacheDir });
   const wt = g.WorldTrade;
   // Pinned builds use different local names for these functions.
+  const v313 = ref.build === '9e78ef7b17';
+  const firstRate = v313 ? [0, .06, .13, .8] : [0, .07, .17, .8];
+  const floorRate = v313 ? [0, .009, .009, .12] : [0, .012, .012, .12];
   const v311 = ref.build === '3d4b31f6fd';
   const v31 = ref.build === '3414d6b575';
   const current = ref.build === '34d9d7d808';
-  const player = new Script(v311 ? `
+  const player = new Script(v313 ? `
+    const ${part('i=c=>c?.shiny&&Ke.WORLD_TRADE?.SHINY_SLOW', 'function Ye(c,fe=Date.now())')};
+    ${part('function Ye(c,fe=Date.now())', 'const D=(c="")=>`<i class="ot-wish-ic')}
+    const ${part('w=[5,20],F=()=>', ',L=(c,fe)=>c==null?')};
+    const ${part('U=c=>$.regionOfDex(c),o=()=>', ',Ga=c=>$.S.seen[c]')};
+    const ${part('ft=()=>!!$.S.link;let Da=null;', ',Oe=c=>{const fe=Math.max(0,Math.ceil')};
+    const ${part('tt=c=>Math.round($.tradeFee(c)/2)', ',Ue=(c,fe)=>')};
+    ${part('function ra(c){const fe=new Set([...$.S.mons', 'const qa=()=>`pokecatch-trades-sp-')}
+    ${part('function Ea(c,fe){const s=new Set(ra(c))', 'let yt=null;function cs()')}
+    ${part('function ba(c){X(c);const fe=$.putInMon', 'function St(c)')}
+    ${part('const Is=c=>{c?.paid>0&&(', ',Bs=c=>{c.fee>0&&(')};
+    ${part('async function vn(c=$.S.tradeOut)', 'let ro=!1;async function Ro')}
+    ({ post:Za, check:Ye, settle:Wt, withdraw:vn, demand:ne, available:se, full:je,
+       fee:tt, wish:Se, mystery:Ea, boardMystery:fa, roll:re, sameSide:ha })` : v311 ? `
     const ${part('r=c=>c?.shiny&&We.WORLD_TRADE?.SHINY_SLOW', 'function He(c,ve=Date.now())')};
     ${part('function He(c,ve=Date.now())', 'const D=(c="")=>`<i class="ot-wish-ic')}
     const ${part('R=[5,20],G=()=>', ',O=(c,ve)=>c==null?')};
@@ -88,7 +104,9 @@ if (referenceFeatures(ref).tradeMarket) {
     ${part('async function Fn(t=E.S.tradeOut)', 'let lo=!1;async function Un')}
     ({ post:Ia, check:Ta, settle:Ka, withdraw:Fn, demand:pe, available:ve, full:Xe,
        fee:Ha, wish:me, mystery:Vt, boardMystery:_e, roll:ie, sameSide:ta })`);
-  const day = new Script(v311 ? `
+  const day = new Script(v313 ? `
+    ${part('const q=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris"}).format(new Date);function ce()', ',K=(m,M)=>{const U=m===666&&')}
+    ({ day:I, tier:R, caps:ce, shinyLeft:Q, countShiny:j })` : v311 ? `
     ${part('const he=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris"}).format(new Date);function q()', ',A=(V,x)=>{const I=V===666&&')}
     ({ day:se, tier:M, caps:q, shinyLeft:b, countShiny:J })` : v31 ? `
     ${part('const ge=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris"}).format(new Date);function R()', ',T=(Y,M)=>{const I=Y===666&&')}
@@ -107,11 +125,11 @@ if (referenceFeatures(ref).tradeMarket) {
     }
     const game = {
       ...g.Game, S: state, save() {}, makeMon: (id, level, opt) => ({ id, level, ...opt }),
-      putInMon(mon, opt) { returned.push({ mon, opt }); },
+      putInMon(mon, opt) { returned.push({ mon, opt }); if (v313) return { mon }; },
       withWallet(group, fn) { fn(); }, moneyIn(amount) { refunds.push(amount); },
       unspend(amount, kind) { unspent.push([amount, kind]); }
     };
-    const daily = day.runInNewContext({ o: () => game, l: () => game, Date: Clock }, { timeout: 1000 });
+    const daily = day.runInNewContext({ r: () => game, o: () => game, l: () => game, Date: Clock }, { timeout: 1000 });
     const trades = { ...wt, ...daily, delayMin: delay, speed, trainerFor: () => ({ name: 'test' }) };
     const noop = () => {};
     const env = {
@@ -134,6 +152,11 @@ if (referenceFeatures(ref).tradeMarket) {
       $: game, We: g.CONFIG, Aa: 0, Ce: () => trades, Da: () => null, uo: env.mo,
       z: env.G, _: noop, Fe: noop, ce: noop, Et: () => true, En: noop, Jn: noop,
       _n: env.Gn, Ie: env.Ms, Re: env.$e, ns: env.Kt
+    });
+    if (v313) Object.assign(env, {
+      $: game, Ke: g.CONFIG, Ra: 0, $e: () => trades, La: () => null, go: env.mo,
+      N: String, H: noop, Be: noop, oe: noop, St: () => true, En: noop, Vs: noop,
+      Xn: env.Gn, Co: noop, Ie: env.Ms, Me: () => [], cs: env.Kt
     });
     const api = player.runInNewContext(env, { timeout: 1000 });
     function post(want = 4, shiny = true) {
@@ -158,8 +181,8 @@ if (referenceFeatures(ref).tradeMarket) {
       const t = f.post();
       assert.equal(t.dem, rank);
       assert.equal(t.tx, [0, 20, 8, 3][rank]);
-      assert.equal(t.tf, [0, .07, .17, .8][rank]);
-      assert.equal(t.tp, [0, .012, .012, .12][rank]);
+      assert.equal(t.tf, firstRate[rank]);
+      assert.equal(t.tp, floorRate[rank]);
       assert.equal(t.tt, [180, 180, 90, 30][rank]);
       assert.equal(t.sure, rank === 3);
       assert.equal(t.t0, base === null ? 0 : 3 * base);
@@ -257,6 +280,32 @@ if (referenceFeatures(ref).tradeMarket) {
     }
   });
 
+  if (v313) test('神秘挂单到点才重选，保留原判定和到期时间，失败退还原个体和费用', async () => {
+    for (const fail of [false, true]) {
+      const f = fixture({ delay: () => 4 });
+      f.state.dex = { 4: { n: 1 }, 7: { n: 1 } };
+      const t = f.post(0), initial = t.anyId;
+      assert.ok([4, 7].includes(initial));
+      const { at, expires, dem, tf } = t;
+      f.state.mons.push({ id: initial, shiny: true });
+      await f.settle(t);
+      assert.equal(t.anyId, initial);
+      if (fail) {
+        const put = f.game.putInMon;
+        f.game.putInMon = (mon, opt) => opt.traded ? null : put(mon, opt);
+      }
+      f.now.ms = expires;
+      await f.settle(t);
+      assert.equal(t.anyId, initial === 4 ? 7 : 4);
+      assert.deepEqual([t.at, t.expires, t.dem, t.tf], [at, expires, dem, tf]);
+      assert.deepEqual(f.events, fail ? ['world-done', 'world-fail'] : ['world-done']);
+      assert.equal(f.returned[0].mon.id, fail ? 1 : t.anyId);
+      assert.equal(f.available(1), fail ? 1 : 0);
+      assert.deepEqual(f.refunds, fail ? [1125000] : []);
+      assert.deepEqual(f.unspent, fail ? [[1125000, 'trade']] : []);
+    }
+  });
+
   test('原版按颜色分别保留 5 个愿望，形态独立；系统神秘交换必须有普通登记', () => {
     const f = fixture();
     for (const shiny of [false, true]) {
@@ -314,7 +363,11 @@ if (referenceFeatures(ref).tradeMarket) {
 
   // The original generator is evaluated with controlled RNG draws. No hourly
   // seed implementation is copied; mood comes from the isolated engine.
-  const generator = new Script(v311 ? `
+  const generator = new Script(v313 ? `
+    ${part('const Ne=(m,M)=>{const U=new Float64Array(m.length)', 'function Se(m){const M=t().SHINY_MOOD')}
+    ${part('function A(m,M,U,o,Re){const Ge=r(),De=t()', 'function h(m,M,U){const{batches:o}')}
+    const pool=se(['kanto'],()=>true,'all');
+    ({pool, data:ie(pool), keep:ke, make:A(time,pool,mine,()=>.5,out)})` : v311 ? `
     ${part('const Be=(V,x)=>{const I=new Float64Array(V.length)', 'function ie(V){const x=t().SHINY_MOOD')}
     ${part('function P(V,x,I,W,i){const Ae=o(),Xe=t()', 'function L(V,x,I){const{batches:W}')}
     const pool=ne(['kanto'],()=>true,'all');
@@ -332,22 +385,25 @@ if (referenceFeatures(ref).tradeMarket) {
     const pool=ve(['kanto'],()=>true,'all');
     ({pool, data:Me(pool), make:O(time,pool,mine,()=>.5,out)})`);
 
-  function board({ first = 0, second = 0, registered = [1, 2, 3], mine = [4], wish = false, any = false } = {}) {
+  function board({ first = 0, second = 0, registered = [1, 2, 3], normal = [1, 2, 3, 4, 5], mine = [4], wish = false, any = false, newRoll = 0, mystery = false } = {}) {
     const out = [];
     const game = { DEX: { 1: {}, 2: {}, 3: {}, 4: {}, 5: {} }, regionOfDex: () => 'kanto', tierIndex: () => 2,
-      shinyGot: id => registered.includes(id), normalCaught: () => true, shinyTradeOk: () => true };
+      shinyGot: id => registered.includes(id), normalCaught: id => normal.includes(id), shinyTradeOk: () => true };
     const config = { ...g.CONFIG.WORLD_TRADE, BOARD_SHINY: 1 };
     const api = generator.runInNewContext({
       a: {}, l: () => game, s: () => config, V: id => id, X: id => id, [current ? 'le' : 'ie']: () => 1, [current ? 'Nn' : 'zn']: Date, pe: mine,
       [current ? 'te' : 'ae']: m => wt.mood(m * minute), time: start / minute, mine, out, [current ? 'ce' : 'le']: () => ({}), b: key => key,
       ya: drawsFor,
+      ...v313 && { r: () => game, t: () => config, Y: id => id, H: id => id, re: () => 1,
+        jn: Date, L: mine, Se: m => wt.mood(m * minute), le: () => ({}), y: key => key, Ke: drawsFor },
       ...v311 && { o: () => game, t: () => config, _: id => id, K: id => id, re: () => 1,
         An: Date, ue: mine, ie: m => wt.mood(m * minute), le: () => ({}), y: key => key, We: drawsFor },
       ...v31 && { o: () => game, t: () => config, H: id => id, K: id => id, ie: () => 1,
         Ln: Date, ue: mine, re: m => wt.mood(m * minute), le: () => ({}), g: key => key, We: drawsFor }
     }, { timeout: 1000 });
     function drawsFor(key) {
-      const draws = key.startsWith('sacc:') ? [first, second] : key.startsWith('any:') && any ? [0] : [];
+      const draws = key.startsWith('sacc:') ? [first, second] : key.startsWith('new:') ? [newRoll] :
+        key.startsWith('myst:') && mystery || key.startsWith('any:') && any ? [0] : [];
       return () => draws.shift() ?? .5;
     }
     api.make(0, 5, wish ? { id: 5, shiny: true } : undefined);
@@ -387,6 +443,22 @@ if (referenceFeatures(ref).tradeMarket) {
     assert.throws(() => shinyBoardThresholds({ registered: 2, total: 1, mood, eligibleDuplicates: 0 }), RangeError);
   });
 
+  if (v313) test('系统按同档登记比例插值，重选重复可能取消神秘，愿望与主判定分开', () => {
+    const { keep, data } = board();
+    for (const [ratio, expected] of [[0, 1], [.15, 1], [.225, .725], [.3, .45], [.4, .34], [.5, .23],
+      [.6, .195], [.7, .16], [.8, .195], [.9, .23], [1, .23]]) near(keep(ratio), expected);
+    near(data.newKeep[2], .195);
+    for (const mystery of [false, true]) {
+      assert.equal(board({ mystery, newRoll: .194 }).offer.give_id, mystery ? 0 : 5);
+      const duplicate = board({ mystery, newRoll: data.newKeep[2] }).offer;
+      assert.ok([1, 2, 3].includes(duplicate.give_id));
+      assert.equal(duplicate.rep, undefined);
+    }
+    assert.equal(board({ wish: true, newRoll: .99 }).offer.give_id, 5);
+    assert.equal(board({ registered: [1], newRoll: .99 }).offer.give_id, 5);
+    assert.equal(board({ normal: [1, 5], newRoll: .99 }).offer.give_id, 5);
+  });
+
   test('原版异色重复按家族容量处理；交易进化先于重复判定', () => {
     for (const [id, kept] of [[1, 4], [3, 1], [25, 3]]) {
       const state = g.Game.reset();
@@ -419,14 +491,15 @@ if (referenceFeatures(ref).tradeMarket) {
 
   test('原版判定按序号衰减，目标时刻仍用原值，超过目标后按四分之一计算', () => {
     const f = fixture({ delay: () => 10, speed: () => 1 });
-    for (const [n, expected] of [[0, .17], [1, .17 * .82], [5, .17 * .82 ** 5], [14, .012]]) {
+    const first = firstRate[2], floor = floorRate[2];
+    for (const [n, expected] of [[0, first], [1, first * .82], [5, first * .82 ** 5], [14, floor]]) {
       const t = f.post(5);
       // Select an ID whose first n draws miss and whose next draw hits.
       let found = false;
       for (let k = 0; k < 20000; k++) {
         t.id = 'world-' + (start + k);
         const roll = i => f.roll(t.id + ':' + i);
-        if (roll(n) >= expected || Array.from({ length: n }, (_, i) => i).some(i => roll(i) < Math.max(.012, .17 * .82 ** i))) continue;
+        if (roll(n) >= expected || Array.from({ length: n }, (_, i) => i).some(i => roll(i) < Math.max(floor, first * .82 ** i))) continue;
         found = true;
         break;
       }
@@ -454,7 +527,13 @@ if (referenceFeatures(ref).tradeMarket) {
           const plan = getTradeOfferStages({ giveId: 1, wantId, postedAtMs, jitterRoll, level: 30 });
           assert.equal(plan.demand.rank, t.dem);
           assert.equal(plan.expiresAtMs, t.expires);
-          const match = plan.stages.find(p => p.guaranteed || f.roll(t.id + ':' + p.index) < p.threshold);
+          // Older builds share the timetable, but use their own verified thresholds.
+          const match = plan.stages.find(p => {
+            if (p.guaranteed) return true;
+            const threshold = Math.max(floorRate[t.dem], firstRate[t.dem] * .82 ** p.index) * (p.afterTarget ? .25 : 1);
+            if (v313) near(p.threshold, threshold);
+            return f.roll(t.id + ':' + p.index) < threshold;
+          });
           f.check(t, t.expires);
           assert.equal(t.ready, match?.atMs ?? 0);
         }

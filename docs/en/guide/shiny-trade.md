@@ -1,6 +1,6 @@
 ---
 aside: false
-description: Choose a Shiny trade by rarity and see which evolution path adds the most entries to your regional Shiny Dex.
+description: Mark Shinies manually or use your imported Box. Compare same-rarity trades, evolution paths and progress toward your next regional Shiny Dex bonus.
 ---
 
 <script setup>

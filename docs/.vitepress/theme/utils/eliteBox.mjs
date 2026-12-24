@@ -4,13 +4,27 @@ import {orderedTeam,version} from './boxTeam/request.mjs';
 import {createScheduler} from './boxTeam/scheduler.mjs';
 import {reviewTies} from './boxTeam/tieImpact.mjs';
 import {eliteScope} from './eliteBoxGate.mjs';
+import {createEliteMoveTrial} from './eliteMoveTrial.mjs';
 import {limits,candidates,variations,battleDetails} from './eliteBoxCandidates.mjs';
 
 const pilotSeed=3001;
 const defaultSeeds={screen:13001,verify:23001};
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
-const pilotRank=(x,y)=>y.sample.wins-x.sample.wins||y.sample.damage-x.sample.damage||
-  x.changes.length-y.changes.length||x.sample.turns-y.sample.turns;
+// Both phases compare the same outcomes. Damage can include overkill, so
+// only use it as a progress signal when neither team has a victory.
+function compareResults(a,b){
+  const rate=b.wins*a.n-a.wins*b.n;
+  if(rate)return rate;
+  if(!a.wins)return (b.avgDamage??b.damage/b.n)-(a.avgDamage??a.damage/a.n);
+  return (a.avgWinTurns??a.winTurns/a.wins)-(b.avgWinTurns??b.winTurns/b.wins);
+}
+function breakTie(a,b){
+  const edits=a.changes.length-b.changes.length;
+  if(edits)return edits;
+  const left=JSON.stringify([a.order,a.changes]),right=JSON.stringify([b.order,b.changes]);
+  return left<right?-1:left>right?1:0;
+}
+export const pilotRank=(x,y)=>compareResults(x.sample,y.sample)||breakTie(x,y);
 const counts=r=>({blocked:0,entered:r.n,exits:r.exits,losses:r.n-r.exits-r.wins,
   wins:r.wins,noBall:r.wins,throws:0,caught:0});
 
@@ -29,12 +43,9 @@ export function rankElite(plans){
   const peak=assessed.toSorted((a,b)=>b.selected.rate-a.selected.rate)[0].selected;
   const near=p=>peak.rate-p.selected.rate<=.0100000001&&p.selected.interval[1]>=peak.interval[0]&&
     (peak.wins===0||p.selected.wins>0);
-  // Compare everyone to the same reference. Pairwise near-ties are not transitive.
+  // Keep the overlap flag for reporting. It must not promote a lower win rate.
   return assessed.map(p=>({...p,nearBest:near(p)})).sort((a,b)=>
-    Number(b.nearBest)-Number(a.nearBest)||
-    (a.nearBest?a.changes.length-b.changes.length:0)||
-    b.selected.interval[0]-a.selected.interval[0]||
-    (peak.wins?a.selected.avgTurns-b.selected.avgTurns:b.selected.avgDamage-a.selected.avgDamage));
+    compareResults(a.selected,b.selected)||breakTie(a,b));
 }
 
 function diverse(rows,n,autoSwitch){
@@ -51,7 +62,7 @@ function diverse(rows,n,autoSwitch){
 
 export function createEliteSolver({workerFactory,events=globalThis.window}={}){
   const scheduler=createScheduler({workerFactory,events});
-  let active,serial=0,stamp,disposed=false;
+  let active,serial=0,stamp,disposed=false,trial;
   const samples=new Map();
   function cancel(id=active?.id){
     if(active&&id===active.id){
@@ -60,7 +71,7 @@ export function createEliteSolver({workerFactory,events=globalThis.window}={}){
     }
   }
   function clear(){
-    cancel();scheduler.clear();samples.clear();stamp=undefined;
+    cancel();scheduler.clear();trial?.clear();samples.clear();stamp=undefined;
   }
   const storage=e=>{if(e.key===boxKey||e.key===null)clear()};
   const leave=()=>cancel();
@@ -68,7 +79,7 @@ export function createEliteSolver({workerFactory,events=globalThis.window}={}){
   events?.addEventListener(boxKey,clear);
   events?.addEventListener('pagehide',leave);
   function dispose(){
-    disposed=true;clear();scheduler.dispose();
+    disposed=true;clear();scheduler.dispose();trial?.dispose();
     events?.removeEventListener('storage',storage);
     events?.removeEventListener(boxKey,clear);
     events?.removeEventListener('pagehide',leave);
@@ -84,6 +95,12 @@ export function createEliteSolver({workerFactory,events=globalThis.window}={}){
         const first=i?seeds.verify:seeds.screen;
         return first<pilotSeed+10&&first+size>pilotSeed;
       }))return {status:'invalid',reason:'INVALID_BUDGET'};
+    // Opt in only for the single-boss encounters covered by the trial.
+    const experiment=input.eliteMoveTrial===true&&
+      [undefined,'zone','chroma'].includes(input.target?.encounter);
+    if(experiment&&Array.isArray(input.box?.mons)){
+      for(const member of input.box.mons)if(member?.ban)member.ban=[]; // start() cloned the request
+    }
     const checked=eliteScope(input);
     if(checked.status!=='ready')return checked;
     const {gate,scope,request,pool}=checked;
@@ -92,7 +109,7 @@ export function createEliteSolver({workerFactory,events=globalThis.window}={}){
     if(!orderLimit)return {status:'not-found',reason:'BUDGET_EXHAUSTED',gate,checked:0};
     const snapshot=JSON.stringify([version,request.revision,scope.stock.members,scope.stock.autoSwitch,
       gate.linkTo,scope.target,scope.night,request.context,pilotSeed]);
-    if(snapshot!==stamp){samples.clear();stamp=snapshot}
+    if(snapshot!==stamp){samples.clear();trial?.clear();stamp=snapshot}
     const pilot={first:pilotSeed,runs:10,computed:0,reused:0,orders:0,edits:0};
     const start=performance.now();
     let last=start;
@@ -127,12 +144,12 @@ export function createEliteSolver({workerFactory,events=globalThis.window}={}){
       if(!await checkpoint())return cancelled;
     }
     if(!rows.length)return {status:'not-found',reason:'BUDGET_EXHAUSTED',gate,pilot};
-    for(const row of diverse(rows,spec.editTeams,scope.stock.autoSwitch)){
+    for(const row of experiment?[]:diverse(rows,spec.editTeams,scope.stock.autoSwitch)){
       const original=row.sample;
       for(const change of variations(scope,row,spec.edits)){
         const sample=screen(row.order,[change]);
         pilot.edits++;
-        if(sample.wins>original.wins&&sample.wins>row.sample.wins){
+        if(sample.wins>original.wins&&compareResults(sample,row.sample)<0){
           row.sample=sample;row.changes=[change];
         }
         if(!await checkpoint())return cancelled;
@@ -147,6 +164,18 @@ export function createEliteSolver({workerFactory,events=globalThis.window}={}){
       orderLimitReached:pilot.orders===orderLimit};
     progress({phase:'pilot',...pilot});
     if(active!==job)return cancelled;
+    let moveTrial;
+    if(experiment){
+      trial??=createEliteMoveTrial(workerFactory);
+      job.final=trial;
+      const result=await trial.run({scope,revision:request.revision,quality,seeds,finalists},progress,()=>active===job);
+      if(active!==job)return cancelled;
+      if(result.status!=='complete')return result;
+      moveTrial={...result.report,ms:performance.now()-screened};
+      // Leave independent verification, opening order and tie review on
+      // the same path as the incumbent. Rejected edits never reach the team.
+      for(const [i,row] of moveTrial.teams.entries())finalists[i]={order:row.order,bans:row.bans};
+    }
     job.final=scheduler.start({...request,quality,seeds,candidates:finalists,metric:'rate',minGain:0},progress);
     const report=await job.final.result;
     if(active!==job)return cancelled;
@@ -156,12 +185,14 @@ export function createEliteSolver({workerFactory,events=globalThis.window}={}){
       // The simulator stops at victory. A conditional rate is known, but
       // no ball trials or catches were observed in these encounters.
       const counts=details.catchRate?{...p.counts,noBall:null,throws:null,caught:null}:p.counts;
-      return {...p,...details,counts};
+      const bans=moveTrial&&p.order.map(key=>p.changes.find(c=>c.key===key)?.disable??[]);
+      return {...p,...details,counts,...bans&&{bans}};
     });
     const pilotBest=Math.max(...rows.map(r=>r.original.wins));
     const reserves=rows.filter(r=>r.original.multiTieRuns&&r.original.wins>=pilotBest-1)
       .map(r=>({order:r.order,sample:r.original,changes:[]})).sort(pilotRank);
     const observed=new Set(rows.filter(r=>r.original.multiTieRuns||r.sample.multiTieRuns).map(r=>r.order.join(',')));
+    for(const row of moveTrial?.teams??[])if(row.multiTie)observed.add(row.order.join(','));
     const review=reviewTies(scheduler,{...request,seeds,quality,metric:'rate',budget:input.budget},
       plans,reserves,progress,observed);
     let impact;
@@ -176,6 +207,7 @@ export function createEliteSolver({workerFactory,events=globalThis.window}={}){
     const verification={cached:report.cached,computed:report.cached?0:report.computed,
       reused:report.cached?total:report.reused};
     return {status:'complete',quality,gate,pilot,coverage,verification,plans,
+      ...moveTrial&&{moveTrial},
       ...impact&&{tieImpact:impact},
       outcome:plans[0].selected.wins?'observed-wins':'zero-wins',
       elapsedMs:{pilot:screened-start,final:performance.now()-screened}};

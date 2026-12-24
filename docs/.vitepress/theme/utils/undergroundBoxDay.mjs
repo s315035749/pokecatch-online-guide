@@ -1,6 +1,7 @@
 import {randomStream} from './winFloors.mjs';
 import {available} from './winModes.mjs';
 import {validateDay} from './boxTeam/request.mjs';
+import {prefixScope} from './undergroundBoxLoans.mjs';
 import {bestRoster} from './undergroundBoxRosters.mjs';
 
 export const themes=available.underground.map(x=>x.id);
@@ -70,7 +71,7 @@ export function initialState(scope,visible,seed,resume){
   const trips=resume?.trips??[],now=resume?.now??0;
   if(resume&&(resume.revision!==scope.stock.revision||!Array.isArray(trips)||
     !Number.isFinite(now)||now<0||trips.some(t=>t.start>now||!Number.isFinite(t.eq))||
-    checkDay(scope,trips)))throw new RangeError('INVALID_PREFIX');
+    checkDay(prefixScope(scope,trips),trips)))throw new RangeError('INVALID_PREFIX');
   const bays=Array.from({length:scope.target.slots},(_,i)=>({
     n:0,forecast:visible.filter((_,j)=>j>=scope.target.slots&&j%scope.target.slots===i),theme:visible[i],conditional:!visible[i],job:null,next:null
   }));

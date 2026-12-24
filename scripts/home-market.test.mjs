@@ -85,12 +85,15 @@ test('hourly updates use wall time after tab suspension, bfcache restore and clo
 
 // Run only when the isolated official build is supplied. Never update the shared cache.
 if (process.env.HOME_MARKET_CACHE || process.env.HOME_MARKET_ENGINE) {
-  test('shared market and next 24 hours agree with isolated 0.6.311 WorldTrade', async () => {
+  test('shared market and next 24 hours agree with the verified 0.6.311 or 0.6.313 WorldTrade', async () => {
     const { HOME_MARKET_CACHE: cacheDir, HOME_MARKET_ENGINE: engine } = process.env;
     assert.ok(cacheDir && engine, 'Set both the isolated cache and the engine path');
     const manifest = JSON.parse(readFileSync(join(cacheDir, 'manifest.json'), 'utf8'));
-    assert.equal(manifest.build, '3d4b31f6fd');
-    assert.equal(manifest.appUrl, 'https://pokecatch-online.app/bundle/app.6a18c941ea.js');
+    const { verifyReferenceBuild } = await import('./reference-build.mjs');
+    const ref = verifyReferenceBuild(readFileSync(join(cacheDir, 'app.js')), manifest);
+    assert.ok(['3d4b31f6fd', '9e78ef7b17'].includes(ref.build));
+    assert.equal(manifest.build, ref.build);
+    assert.equal(manifest.appUrl, `https://pokecatch-online.app/bundle/app.${ref.sha256.slice(0, 10)}.js`);
     const { createEngine } = await import(pathToFileURL(engine).href);
     const { g } = await createEngine({ cacheDir, autoUpdate: false });
     const { WorldTrade: trade, CONFIG: { WORLD_TRADE: rules } } = g;

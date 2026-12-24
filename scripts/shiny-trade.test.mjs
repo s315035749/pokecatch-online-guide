@@ -5,7 +5,7 @@ import { boxMembers, parseBox, pickBox } from '../docs/.vitepress/theme/utils/bo
 import { createTradeDex, bonusProgress, tiers } from '../docs/.vitepress/theme/utils/shinyTrade.mjs';
 
 const data = name => JSON.parse(readFileSync(new URL(`../docs/.vitepress/data/${name}.json`, import.meta.url)));
-const { regions, byId, readShinies, rank } = createTradeDex(data('pokedex-full').list, data('pokedex-grid'));
+const { regions, byId, readShinies, registeredSpecies, rank } = createTradeDex(data('pokedex-full').list, data('pokedex-grid'));
 const target = (id, area, known = []) => rank(area, byId.get(id).rarity, new Set(known)).find(p => p.id === id);
 
 test('Box and trade progress credit any Unown or Vivillon once, including multiple forms', () => {
@@ -16,18 +16,36 @@ test('Box and trade progress credit any Unown or Vivillon once, including multip
   for (const extra of [[], ...letters.map(id => [id]), letters, [201, ...letters]]) {
     const dex = Object.fromEntries([...nine, ...extra].map(id => [id, { shiny: true }]));
     const box = parseBox(JSON.stringify(pickBox({ mons, dex })));
-    const known = readShinies(JSON.stringify(box.shinyDex));
+    const known = registeredSpecies(box.shinyDex);
     const expected = extra.length ? 2 : 0;
     assert.equal(bonusProgress(known.size, 94).bonus, expected);
     assert.deepEqual(boxMembers(box).map(m => m.shinyBonus), [expected, 0, 0]);
     assert.equal(!!target(201, 'johto', known), !extra.length);
   }
   for (const forms of [...patterns.map(id => [id]), patterns, [666, ...patterns]]) {
-    const known = readShinies(JSON.stringify(forms));
+    const known = registeredSpecies(forms);
     assert.deepEqual([...known], [666]);
     assert.ok(!target(666, 'kalos', known));
     const shinyDex = [650,651,652,653,654,655, ...forms];
     assert.equal(boxMembers({ mons: [{ id: 700, shiny: true }], shinyDex })[0].shinyBonus, 2);
+  }
+});
+
+test('old and current Box histories give identical ordered routes to manual entries in all 18 filters', () => {
+  const manual = readShinies('[3,6,11,132,201,351,387,585,666,669]');
+  const exported = pickBox({ mons: [{ id: 25, shiny: true, level: 10 }] });
+  const shinyDex = [70031,70061,70062,6,11,132,20102,20127,35101,387,58503,66601,66619,66904,
+    90025,90225,610,442,151,71501,999999];
+  const { format, autoSwitch, mons } = exported;
+  for (const input of [{format, autoSwitch, mons, shinyDex}, {...exported, shinyDex}]) {
+    const box = parseBox(JSON.stringify(input));
+    const known = registeredSpecies(Object.freeze(box.shinyDex));
+    assert.deepEqual(known, manual);
+    assert.equal(known.has(25), false);
+    assert.equal(known.has(11), true);
+    for (const {key} of regions) for (const tier of tiers) {
+      assert.deepEqual(rank(key, tier, known), rank(key, tier, manual), key + '/' + tier);
+    }
   }
 });
 

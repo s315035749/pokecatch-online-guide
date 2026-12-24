@@ -1,6 +1,6 @@
 ---
 aside: false
-description: Import and search your Pokémon locally, then simulate a Battle Tower run with your own Box.
+description: Import and search your Pokémon locally, build teams, simulate battles, get Shiny trade recommendations and see your collection in the Pokédex.
 ---
 
 <script setup>

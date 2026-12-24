@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue';
+import { withBase } from 'vitepress';
 import pokedexFull from '../../data/pokedex-full.json';
 import layout from '../../data/pokedex-grid.json';
 import { buildDexSearch, type Acquisition, type DexNote, type ItemSource } from '../utils/pokedexSearch';
@@ -7,13 +8,22 @@ import metaData from '../../data/meta.json';
 import { getTypeTextColor } from '../utils/typeColor';
 import { pokedexRegion } from '../utils/pageContext';
 import { closeQuickDex, openQuickDex, quickDexId } from '../utils/quickDex';
-import { formatDexNum, readDexStorage, useDexProgress, writeDexStorage } from '../utils/dexProgress';
+import { dexSheet, formatDexNum, readDexStorage, useDexProgress, writeDexStorage } from '../utils/dexProgress';
 import { useLocale } from '../utils/i18n';
+import { useBox } from '../utils/useBox';
+import { boxDex, dexCounts, dexImageState } from '../utils/pokedexBox.mjs';
 import PokedexSprite from './PokedexSprite.vue';
 import { RARITY_ORDER, rarityLabel, type RarityKey } from '../utils/rarity';
 import PokedexGameGrid from './PokedexGameGrid.vue';
 
-const { t, tf, isEn, pokeName, typeName, regionName } = useLocale();
+const { t, tf, isEn, pokeName, typeName, regionName, localePath } = useLocale();
+const { box, error: boxError } = useBox();
+const fromBox = ref(false);
+const shiny = ref(false);
+const imported = computed(() => boxDex(box.value, shiny.value));
+const imageState = computed(() => fromBox.value ? imported.value.imageState : dexImageState(undefined));
+const canFilter = computed(() => !fromBox.value || imported.value.hasDisplay);
+const boxPath = computed(() => withBase(localePath('/tools/box')));
 
 type EvoLink = { id: number; nameZh: string; nameEn?: string; cond: string; condEn?: string; itemSource?: ItemSource };
 type MoveBrief = { lv: number; nameZh: string; nameEn?: string; type: string; typeZh: string; typeEn?: string; power: number };
@@ -113,7 +123,9 @@ const typeFilter = ref('all');
 const sortBy = ref<'num' | 'catch-asc' | 'catch-desc' | 'bst-desc'>('num');
 const query = ref('');
 const searchInput = ref<HTMLInputElement>();
-const caught = useDexProgress();
+const manual = useDexProgress(shiny);
+const caught = computed(() => fromBox.value ? imported.value.marks : manual.value);
+const counts = computed(() => fromBox.value ? imported.value.counts : dexCounts(manual.value, shiny.value));
 const caughtFilter = ref<'all' | 'uncaught' | 'caught'>('all');
 const pageSize = 48;
 const visibleLimit = ref(pageSize);
@@ -191,6 +203,14 @@ watch([query, quickDexId], ([term, id]) => {
 });
 
 onMounted(() => {
+  fromBox.value = readDexStorage('pc-dex-source') === 'box';
+  shiny.value = readDexStorage('pc-dex-palette') === 'shiny';
+  watch(fromBox, value => writeDexStorage('pc-dex-source', value ? 'box' : 'manual'));
+  watch(shiny, value => writeDexStorage('pc-dex-palette', value ? 'shiny' : 'normal'));
+  watchEffect(() => {
+    dexSheet.value = { shiny: shiny.value, fromBox: fromBox.value, imageState: imageState.value };
+    if (!canFilter.value) caughtFilter.value = 'all';
+  });
   if (readDexStorage(VIEW_KEY) === 'cards') view.value = 'cards';
   openMonFromUrl();
   if (typeof window !== 'undefined') {
@@ -199,6 +219,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  dexSheet.value = undefined;
   if (typeof window !== 'undefined') {
     window.removeEventListener('popstate', openMonFromUrl);
   }
@@ -393,6 +414,14 @@ function clearFilters() {
           {{ t('攻略卡片', 'Guide cards') }}
         </button>
       </div>
+      <div class="pc-seg dex-source" role="group" :aria-label="t('进度来源','Progress source')">
+        <button type="button" class="pc-seg-btn" :class="{ active: !fromBox }" :aria-pressed="!fromBox" @click="fromBox = false">{{ t('手动标记','Manual') }}</button>
+        <button type="button" class="pc-seg-btn" :class="{ active: fromBox }" :aria-pressed="fromBox" @click="fromBox = true">{{ t('我的 Box','My Box') }}</button>
+      </div>
+      <div class="pc-seg dex-palette" role="group" :aria-label="t('图鉴配色','Pokédex palette')">
+        <button type="button" class="pc-seg-btn" :class="{ active: !shiny }" :aria-pressed="!shiny" @click="shiny = false">{{ t('普通','Normal') }}</button>
+        <button type="button" class="pc-seg-btn" :class="{ active: shiny }" :aria-pressed="shiny" @click="shiny = true"><span aria-hidden="true">✦</span> {{ t('异色','Shiny') }}</button>
+      </div>
       <button v-if="regionFilter !== 'all'" type="button" class="dex-link" @click="regionFilter = 'all'">
         {{ tf('{region} · 查看全部地区', '{region} · Show all regions', { region: regionName(regionFilter) }) }}
       </button>
@@ -422,7 +451,7 @@ function clearFilters() {
             {{ isEn ? typeName(tp.key, tp.zh) : `${tp.zh}系` }}
           </option>
         </select>
-        <select v-if="view === 'grid'" v-model="caughtFilter" class="pc-select" :aria-label="t('按已抓状态筛选', 'Filter by caught status')">
+        <select v-if="view === 'grid'" v-model="caughtFilter" :disabled="!canFilter" class="pc-select" :aria-label="t('按已抓状态筛选', 'Filter by caught status')">
           <option value="all">{{ t('全部状态', 'All statuses') }}</option>
           <option value="uncaught">{{ t('未抓', 'Uncaught') }}</option>
           <option value="caught">{{ t('已抓', 'Caught') }}</option>
@@ -454,8 +483,22 @@ function clearFilters() {
         </button>
       </div>
     </div>
+    <div v-if="fromBox" class="dex-box-note" role="status" :class="{ imported: box }">
+      <template v-if="box">
+        <strong>{{ tf('已导入 {n} 只', '{n} Pokémon imported', { n: box.mons.length }) }}</strong>
+        <span v-if="imported.hasDisplay">{{ t('彩色为持有，灰色为见过或曾持有，剪影为未知。', 'Color means owned, gray means seen or previously owned, and silhouettes are unknown.') }}</span>
+        <span v-else>{{ shiny ? t('已同步异色登记。更新书签并重新导出、导入后可显示异色明暗。','Shiny progress synced. Update the bookmark and import a fresh export for Shiny shading.') : t('旧 Box 缺少普通图鉴记录，请更新书签并重新导出、导入。','Update the bookmark and import a fresh export for normal Pokédex progress.') }}</span>
+        <span v-if="shiny">{{ t('异色进度按历史登记计算。','Shiny progress uses all past registrations.') }}</span>
+      </template>
+      <span v-else>{{ boxError || t('导入 Box 后自动同步图鉴进度。','Import My Box to sync Pokédex progress.') }}</span>
+      <a :href="boxPath">{{ box ? t('管理 Box','Manage Box') : t('导入 Box','Import Box') }} →</a>
+    </div>
     <PokedexGameGrid
       v-if="view === 'grid'"
+      :image-state="imageState"
+      :from-box="fromBox"
+      :shiny="shiny"
+      :counts="counts"
       :filters-active="filtersActive"
       :caught-filter="caughtFilter"
       :caught="caught"
@@ -502,7 +545,7 @@ function clearFilters() {
       >
         <div class="dc-top">
           <span class="dc-sprite">
-            <PokedexSprite :mon-id="p.id" alt="" width="54" height="54" loading="lazy" decoding="async" />
+            <PokedexSprite :mon-id="p.id" :shiny="shiny" :data-box-dex="imageState(p.id)" alt="" width="54" height="54" loading="lazy" decoding="async" />
           </span>
           <div class="dc-info">
             <div class="dc-head">
@@ -558,6 +601,31 @@ function clearFilters() {
   container-type: inline-size;
 }
 
+.dex-box-note {
+  display: flex;
+  gap: 4px 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  color: var(--vp-c-text-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.dex-wrap :deep(img[data-box-dex="seen"]) {
+  filter: grayscale(1) brightness(.75);
+  opacity: .5;
+}
+
+.dex-wrap :deep(img[data-box-dex="unknown"]) {
+  filter: brightness(0);
+  opacity: .35;
+}
+
+.dark .dex-wrap :deep(img[data-box-dex="unknown"]) {
+  filter: brightness(0) invert(1);
+}
+
 .dex-toolbar, .dex-search-row, .dex-status-bar, .dex-empty {
   display: flex;
   flex-wrap: wrap;
@@ -565,8 +633,25 @@ function clearFilters() {
   gap: 6px 12px;
 }
 
-.dex-toolbar, .dex-status-bar { justify-content: space-between; }
+.dex-status-bar { justify-content: space-between; }
 .dex-toolbar { margin-bottom: 10px; }
+.dex-toolbar .dex-search-help { margin-inline-start: auto; }
+.dex-box-note strong { color: var(--vp-c-text-1); }
+.dex-box-note a { white-space: nowrap; }
+.dex-palette button span { color: #b27800; }
+.dex-palette button.active span, .dark .dex-palette button span { color: #ffdd73; }
+@container (max-width: 580px) {
+  .dex-toolbar { gap: 6px; }
+  .dex-toolbar .pc-seg-btn { flex: 1 auto; padding-inline: 3px; white-space: nowrap; min-height: 34px; }
+  .dex-toolbar .dex-view-switch { flex: 1 0 auto; }
+  .dex-toolbar .dex-source, .dex-toolbar .dex-palette { order: 1; flex: 1 0 calc(50% - 3px); flex-wrap: nowrap; }
+  .dex-toolbar .dex-source:lang(zh) { flex-basis: calc(50% + 6px); }
+  .dex-toolbar .dex-palette:lang(zh) { flex-basis: calc(50% - 12px); }
+  .dex-toolbar .dex-link { order: 2; }
+  .dex-box-note.imported a { order: -1; margin-inline-start: auto; }
+  .dex-box-note.imported strong { order: -2; }
+  .dex-box-note.imported span { flex-basis: 100%; font-size: 13px; }
+}
 .dex-status-bar, .dex-region-hint { font-size: 14px; color: var(--vp-c-text-2); }
 .dex-status-bar { padding-top: 12px; }
 .dex-search-help[open] { flex: 1 0 100%; }

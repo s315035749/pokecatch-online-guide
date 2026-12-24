@@ -17,6 +17,21 @@ const chapter={id:70181,tier:0,encounter:'chapterRaid',shinyFoe:false};
 const league={id:'sinnoh',tier:2,encounter:'league'};
 const classic={id:150,tier:1};
 
+test('an owned Mega Abomasnow currently on expedition can face shiny Kyogre and every encounter type',()=>{
+  const member={id:74601,level:100,shiny:true,rank:5};
+  const box=pickBox({mons:[{id:73341,level:100}],under:{slots:[{mons:[member,{...member,lent:true}]}]}});
+  assert.equal(box.mons.length,2);
+  for(const target of [{...chroma,id:382},zone,roam,mega,chapter,league,classic]){
+    const {scope,gate}=eliteScope({...input(target),box});
+    assert.equal(gate.available,2);
+    const team=orderedTeam(scope,{order:['21:1']});
+    assert.equal(team.status,'ready');
+    assert.equal(team.team[0].id,74601);
+    assert.equal(orderedTeam(scope,{order:['21:0','21:1']}).reason,'MEGA_LIMIT');
+  }
+  assert.equal(box.mons[1].source,'under');
+});
+
 test('guide requests select an exact encounter and region without changing real entry',()=>{
   for(const encounter of ['zone','roam','mega','chroma','chapterRaid','league','elite']){
     for(const row of available[encounter]){
@@ -54,7 +69,7 @@ test('reject wrong tiers, rosters, colours and forms before scheduling',()=>{
   q.box.mons[2].away=true;
   q.box.mons[2].source='daycare';
   q.box.mons[9].away=true;
-  assert.deepEqual(eliteScope(q).pool.map(m=>m.key),['21:2']);
+  assert.deepEqual(eliteScope(q).pool.map(m=>m.key),['21:2','21:9']);
   delete q.box.linkTo;
   assert.deepEqual(eliteScope(q).missing,['linkTo']);
 });

@@ -115,6 +115,13 @@ function backup(){
       <button v-if="box" @click="backup">{{ t('导出 Box','Export Box') }}</button>
       <button class="clear" @click="clear">{{ t('清除本机 Box','Clear local Box') }}</button>
     </div>
+    <div v-if="box&&!preview" class="dex-links">
+      <a :href="withBase(localePath('/tools/elite-earnings'))">{{ t('劳动所得','Elite Rewards') }} →</a>
+      <a :href="withBase(localePath('/guide/shiny-trade'))">{{ t('交换异色','Shiny trades') }} →</a>
+      <a :href="withBase(localePath('/reference/pokedex'))">{{ t('图鉴大全','Pokédex') }} →</a>
+      <span v-if="!box.dexDisplay?.shiny || !box.eliteProgress">{{ t('旧 Box 可继续使用。要补齐图鉴明暗和精英奖励记录，请更新下方书签，从游戏重新导出并导入。','You can keep using this Box. For full Pokédex shading and Elite reward history, update the bookmark below and import a fresh export from the game.') }}</span>
+    </div>
+    <small v-if="snapshot?.eliteProgress">{{ t('已读取精英通关和奖励记录。','Elite clears and rewards included.') }}</small>
     <div v-if="snapshot" class="dispatch" :class="{preview}">
       <div class="heading">
         <strong>{{ preview?t('核对地下通道进度','Check Underground progress'):t('地下通道','Underground') }}</strong>
@@ -132,10 +139,10 @@ function backup(){
           <dd v-else>{{ tf('{n} 坑 · 最高起层 F{floor}','{n} open · Start up to F{floor}',{n:snapshot.underground.slots,floor:highestStart}) }}</dd>
         </div>
       </dl>
-      <p v-if="inTransit">{{ tf('导出时有 {n} 只在地下通道派遣中，全天模拟按开局前已归队计算。','On Underground trips at export · {n} Pokémon. The full-day plan assumes they return before it starts.',{n:inTransit}) }}</p>
+      <p v-if="inTransit">{{ tf('导出时有 {n} 只在地下通道派遣中，所有配队模拟均按已归队计算。','On Underground trips at export · {n} Pokémon. All team simulations assume they have returned.',{n:inTransit}) }}</p>
       <p v-if="inTransit&&!snapshot.ownedOnly" class="tip">{{ t('旧版 Box 无法区分借来的队员。仅当导出时地下队伍里有借用成员，才需用下方新书签替换旧书签，回游戏重新导出并导入，以免把借用成员算进自己的队伍。','Older Box files do not identify loans. If a borrowed Pokémon was on a trip at export, replace your old bookmark with the one below, export from the game again and import the new file. Otherwise, keep this Box.') }}</p>
-      <p v-if="snapshot.factoryIndices">{{ t('导出时糖果工厂正在进行，地下配队会排除工厂成员。','A Candy Factory run was active at export. Underground excludes its team.') }}</p>
-      <p v-else-if="snapshot.linkTo===undefined">{{ t('旧书签未记录工厂占用。工厂仍在运行时，请重新导出，以免地下通道重复派人。','Older bookmarks omit Factory assignments. If a run is active, export again to avoid assigning the same members to Underground.') }}</p>
+      <p v-if="snapshot.factoryIndices">{{ t('导出时糖果工厂正在进行，配队按本趟结束后计算。','A Candy Factory run was active at export. Teams assume the run has ended.') }}</p>
+      <p v-else-if="snapshot.linkTo===undefined">{{ t('旧书签未记录工厂占用，配队按工厂已结束计算。','Older bookmarks omit Factory assignments. Teams assume the run has ended.') }}</p>
       <p v-if="needsInput" class="tip">{{ t('这份 Box 仍可使用。在地下通道切换到「我的 Box」后补选即可。想自动识别？请用下方的新书签替换旧书签，回游戏重新导出，再导入新文件。本站的「导出 Box」只备份已有信息。','You can keep this Box. Select My Box in Underground and fill in the missing settings. For automatic detection, replace your old bookmark with the one below, export again from the game, then import the new file. Export Box here only backs up existing data.') }}</p>
       <div v-if="preview" class="bar">
         <button class="cta" @click="accept">{{ box?t('替换本机 Box','Replace local Box'):t('确认导入','Confirm import') }}</button>
@@ -175,7 +182,9 @@ function backup(){
         </ol>
         <p>{{ t('iOS 尚未验证。也可以用电脑导出，再将文件传到手机导入。','iOS is untested. You can also export on a computer and transfer the file to your phone.') }}</p>
       </div>
-      <small>{{ t('只读书签提取自有宝可梦、派遣与寄养、异色图鉴、自动换人、地区连接、地下进度和工厂占用，不改写游戏。Box 文件不能恢复游戏进度。','The read-only bookmark exports owned Pokémon, assignments, Day Care, shiny dex, auto-switch, region link, Underground progress and Factory occupancy. It leaves the game unchanged. The Box file cannot restore game progress.') }}</small>
+
+      <small>{{ t('只读书签提取自有宝可梦、派遣与寄养、普通与异色图鉴显示状态、异色登记、自动换人、地区连接、精英通关和奖励、地下进度及工厂占用。游戏进度变化后请重新导出并导入。Box 文件不能恢复游戏进度。','The read-only bookmark exports owned Pokémon, assignments, Day Care, normal and Shiny Pokédex display states, Shiny Dex entries, auto-switch, region link, Elite clears and rewards, Underground progress and Factory occupancy. Export and import again after your progress changes. The Box file cannot restore game progress.') }}</small>
+
     </details>
     <details v-if="!preview">
       <summary>{{ t('已有 JSON 或无法使用书签','Paste JSON or import without a bookmark') }}</summary>
@@ -242,6 +251,8 @@ function backup(){
 .figures b {color:white;margin-left:3px}
 .figures span:first-child {color:#ffe39a}
 .box-tool .privacy {color:var(--vp-c-text-2);font-size:13px}
+.dex-links {display:flex;align-items:baseline;gap:4px 18px;flex-wrap:wrap;font-size:14px;color:var(--vp-c-text-2)}
+.dex-links a {color:var(--accent);font-weight:650}
 .box-tool .feedback {font-weight:650;color:var(--pc-warn)}
 .box-tool :is(a,button).cta {background:#ffda71;color:#193552;border-color:#ffda71;box-shadow:0 3px #be8430;text-align:center}
 .dispatch,details {background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:13px 16px;margin:12px 0}

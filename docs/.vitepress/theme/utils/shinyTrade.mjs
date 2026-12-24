@@ -1,5 +1,6 @@
 export const tiers = ['common', 'uncommon', 'rare'];
 export const shinyKey = 'pc-shiny-trade-dex';
+export const shinySourceKey = 'pc-shiny-trade-source';
 
 // 0.6.247 CONFIG.TIME_EVOLUTIONS: the published item labels omit the time gate.
 const dayItems = new Set([113, 196, 315, 448]);
@@ -34,12 +35,16 @@ export function createTradeDex(list, grid) {
   });
   const species = new Set(regions.flatMap(r => r.ids));
 
+  function registeredSpecies(ids) {
+    return new Set(ids.filter(Number.isInteger).map(baseId).filter(id => species.has(id)));
+  }
+
   function readShinies(text) {
     if (!text) return new Set();
     let ids;
     try { ids = JSON.parse(text); } catch { return new Set(); }
     if (!Array.isArray(ids)) return new Set();
-    return new Set(ids.filter(Number.isInteger).map(baseId).filter(id => species.has(id)));
+    return registeredSpecies(ids);
   }
 
   // Keep prefixes: stopping early can be best when the next stage is already registered.
@@ -81,7 +86,7 @@ export function createTradeDex(list, grid) {
     }
     return picks.sort(compare);
   }
-  return { regions, byId, baseId, readShinies, rank };
+  return { regions, byId, baseId, readShinies, registeredSpecies, rank };
 }
 
 export function bonusProgress(count, total) {

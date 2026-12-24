@@ -22,11 +22,17 @@ export function partyIssue(mode,team,encounter){
   // identity. League and first-clear/capture stages use Game.eliteTeam.
   const elite=['elite','league','chroma','mega'].includes(mode==='elite'?encounter??mode:mode);
   const seen=new Set(),individuals=new Set();
-  let legends=0;
+  let legends=0,loans=0;
   for(const [i,m] of team.entries()){
     if(m.key!==undefined){
       if(individuals.has(m.key))return 'DUPLICATE_INDIVIDUAL';
       individuals.add(m.key);
+    }
+    // The picker replaces a matching being (including any other Mega)
+    // before canSend runs. Loans share those slots with owned members.
+    if(m.source==='loan'){
+      if(mode!=='underground')return 'LOAN_MODE';
+      if(++loans>1)return 'LOAN_LIMIT';
     }
     const key=elite?speciesOf(m):beingOf(m);
     if(seen.has(key))return key==='mega'?'MEGA_LIMIT':'DUPLICATE_FAMILY';

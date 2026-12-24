@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import OfficialMegaRaidTips from './OfficialMegaRaidTips.vue';
 import EliteBoxResult from './EliteBoxResult.vue';
+import { withLowDex, lowDexMemberMatch } from '../utils/eliteLowDex.mjs';
+import { createStoneFilter } from '../utils/eliteStoneFilter.mjs';
 import { groudonSquads } from '../utils/primalGroudon.mjs';
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { readSetting, saveSetting } from '../utils/boxTeam/session';
@@ -115,6 +117,7 @@ interface ChallengeTeam extends QuotaBuild {
 
 interface SquadVariant extends QuotaBuild {
   measured?: object;
+  lowDex?: { request: object; registered: Record<string, number> };
   dexCheck?: { wins: number; trials: number; need: number; saved: number; sourceIdx: number };
   orderIds?: number[];
   capture?: { expectedRuns: number; expectedSteps: number; expectedSeconds: number };
@@ -269,17 +272,12 @@ const megaRaids = [...(megaRaidData as { bosses: MegaRaidChallenge[] }).bosses]
   .sort((a, b) => a.rotationOrder - b.rotationOrder);
 const chapterMegaRaids = (chapterMegaRaidData as { bosses: ChapterMegaRaidChallenge[] }).bosses;
 const LEGENDARY_MEGA_IDS = new Set(megaRaids.map((b) => b.foeId));
-// 主线赠送（Ch.86 关都御三家 4 只 + Ch.87 大嘴娃 + Ch.90 路卡利欧 + Ch.96 班基拉斯）
-// + 里程碑必给（R5 自动送：沙奈朵/暴飞龙/烈咬陆鲨；战斗塔 165F：巨金怪；饲育屋孵蛋：袋兽/差不多娃娃）
-const GUARANTEED_MEGA_IDS = new Set([
-  70031, 70061, 70062, 70091, 72481, 73031, 74481,
-  71151, ...R5_MILESTONE_MEGA_IDS, 73761, 75311
-]);
-const FARMED_NON_LEGEND_MEGA_IDS = new Set(
+const REGULAR_MEGA_IDS = new Set(
   (pokedexFull.list as { id: number; cat?: string }[])
-    .filter((p) => p.cat === 'mega' && !LEGENDARY_MEGA_IDS.has(p.id) && !GUARANTEED_MEGA_IDS.has(p.id))
+    .filter((p) => p.cat === 'mega' && !LEGENDARY_MEGA_IDS.has(p.id))
     .map((p) => p.id)
 );
+const isNoRegularMega = createStoneFilter(REGULAR_MEGA_IDS, R5_MILESTONE_MEGA_IDS);
 const typeColors: Record<string, { color: string }> = metaData.types;
 
 const regionFilter = challengeRegion;
@@ -455,6 +453,7 @@ const filteredBosses = computed(() => {
         String(b.foeId).includes(q);
       const hitReg = b.regionZh.toLowerCase().includes(q) || regionName(b.region).toLowerCase().includes(q);
       const hitTeam =
+        (captureBuckets[b.foeId]?.dexRelease && lowDexMemberMatch(b.foeId, q, pokeName)) ||
         b.normal.top10.some((tm) => tm.ids.some((id, idx) => (tm.namesZh[idx] || '').toLowerCase().includes(q) || pokeName(id).toLowerCase().includes(q))) ||
         Object.values(b.elites || {}).some(
           (eb) =>
@@ -709,9 +708,26 @@ const archiveSquads = computed<ChallengeSquad[]>(() => {
 
 // Keep archive qualification and per-roster deduplication independent of the new 1,000-trial runs.
 // Apply all roster, member and tier filters once to the combined list.
-const bucketSquads = computed<ChallengeSquad[]>(() => hasGroudonTeams.value
-  ? [...groudonSquads(megaRaidDiff.value, regionZh), ...archiveSquads.value]
-  : archiveSquads.value);
+const bucketSquads = computed<ChallengeSquad[]>(() => {
+  const squads = hasGroudonTeams.value
+    ? [...groudonSquads(megaRaidDiff.value, regionZh), ...archiveSquads.value]
+    : archiveSquads.value;
+  return isChroma.value && currentBucket.value?.dexRelease ? withLowDex(squads, heroBoss.value?.foeId) : squads;
+});
+const hasLowDex = computed(() => isChroma.value && bucketSquads.value.some(s => s.variants.some(v => v.lowDex)));
+
+function lowDexRequirements(ids: number[], registered: Record<string, number>): string {
+  const counts = Object.entries(registered).map(([key, n]) => regionName(key) + ' ' + n).join(t('、', ', '));
+  const need = ids.includes(248)
+    ? t('需两只异色班基拉斯。先领一只，用异色班基拉斯石变为超级形态，再领第二只。剧情普通石不适用。',
+        'Use two Shiny Tyranitar. Claim the first, Mega Evolve it with Shiny Tyranitarite, then claim the second. The regular story stone will not work.')
+    : ids.includes(80)
+    ? t('需两只异色呆壳兽。先领一只，用异色呆壳兽石变为超级形态，再领第二只。已练好的个体只能占一个位置。',
+        'Use two Shiny Slowbro. Claim the first, Mega Evolve it with Shiny Slowbronite, then claim the second. An existing Slowbro covers one slot.')
+    : t('需普通色盖欧卡和一只异色呆壳兽。可复用已练好的异色呆壳兽，仍需异色呆壳兽石。',
+        'Use regular Kyogre and one Shiny Slowbro. A trained Shiny Slowbro still needs Shiny Slowbronite.');
+  return t('异色登记 ', 'Shiny entries ') + counts + ' · ' + need;
+}
 
 function clearVariantSelection() {
   if (isNormalCapture.value) copiedKey.value = '';
@@ -812,10 +828,6 @@ function isNoLegendMega(ids: number[]): boolean {
   return ids.every((id) => !LEGENDARY_MEGA_IDS.has(id));
 }
 
-function isNoRegularMega(ids: number[]): boolean {
-  return ids.every((id) => !FARMED_NON_LEGEND_MEGA_IDS.has(id));
-}
-
 function matchesBoxBuild(ids: number[], builds?: MonBuild[]): boolean {
   return ids.every((id, index) => {
     const constraints = memberConstraints[id];
@@ -873,7 +885,7 @@ const recommendedSquads = computed<ChallengeSquad[]>(() => quotaKeyFor(activeQui
 
 function isVariantAllowed(squad: ChallengeSquad, variant: SquadVariant, filters: QuickFilters): boolean {
   if (filters.noLegendMega && !isNoLegendMega(squad.ids)) return false;
-  if (filters.noRegularMega && !isNoRegularMega(squad.ids)) return false;
+  if (filters.noRegularMega && !isNoRegularMega(squad, variant)) return false;
   if (filters.zeroLegend && !squad.isZeroLegend) return false;
   if (filters.steady80 && variant.winRate < steadyTarget.value) return false;
   return matchesBoxBuild(variant.orderIds ?? squad.ids, variant.monBuilds);
@@ -884,6 +896,7 @@ interface ResolvedSquadRow {
   eligibleVariants: DisplayVariant[];
   activeVariant: DisplayVariant;
   materialText: string;
+  mixedClock: boolean;
 }
 
 function compareFirstClearBuilds(a: ChallengeTeam | SquadVariant, b: ChallengeTeam | SquadVariant): number {
@@ -915,7 +928,8 @@ const resolvedSquads = computed<ResolvedSquadRow[]>(() => {
       squad: active.orderIds ? { ...sq, ids, namesZh: ids.map(id => sq.namesZh[sq.ids.indexOf(id)]) } : sq,
       eligibleVariants: eligible,
       activeVariant: active,
-      materialText: rankMaterialText(ids, active)
+      materialText: rankMaterialText(ids, active),
+      mixedClock: eligible.some(v => v.lowDex) && eligible.some(v => !v.lowDex)
     });
   }
 
@@ -941,7 +955,7 @@ const bucketFilterStats = computed(() => {
   const squads = bucketSquads.value;
   return {
     noLegendMega: squads.filter((s) => isNoLegendMega(s.ids)).length,
-    noRegularMega: squads.filter((s) => isNoRegularMega(s.ids)).length,
+    noRegularMega: squads.filter(s => s.variants.some(v => isNoRegularMega(s, v))).length,
     zeroShiny: squads.some(s => s.variants.some(v => matchesQuota('zeroShiny', v))),
     zeroTaste: squads.some(s => s.variants.some(v => matchesQuota('zeroTaste', v))),
     zeroRank: squads.some(s => s.variants.some(v => matchesQuota('zeroRank', v))),
@@ -1129,7 +1143,7 @@ function compactBucketCost(bucket?: DiffBucket): string {
   if (!firstClear) return '—';
   if (!firstClear.monBuilds) return trCostStr(bucket.minCostSummary || bucket.minTierLabel);
   const hasMega = firstClear.ids.some((id) =>
-    LEGENDARY_MEGA_IDS.has(id) || GUARANTEED_MEGA_IDS.has(id) || FARMED_NON_LEGEND_MEGA_IDS.has(id)
+    LEGENDARY_MEGA_IDS.has(id) || REGULAR_MEGA_IDS.has(id)
   );
   return `${hasMega ? '1M·' : ''}${compactBuildCost(firstClear.monBuilds)}`;
 }
@@ -1321,8 +1335,8 @@ const UNIVERSAL_GROUPS = computed(() => [
               <summary>{{ t('联盟配队限制与首通奖励', 'League team limits and first-clear rewards') }}</summary>
               <p class="league-rules">
                 {{ t(
-                  '每队限 1 只传说或幻兽，最多 1 只 Mega · 推荐配队的传说与幻兽仅用非闪形态 · 跨区通池 #1–#721（含 Mega） · 每战前自动复活、回满生命值并清除异常 · I–IV 阶首通可自选传说宝石，V 阶解锁边框 · 超过当前精英阶的星级仅按 10% 折算 · 不可切后台/离线（≤15 分钟冻结，>15 分钟踢出）',
-                  'Up to 1 Legendary or Mythical Pokémon and 1 Mega per team · Recommended builds use non-Shiny Legendary and Mythical Pokémon · Cross-region pool #1–#721 (including Mega forms) · The team revives, heals to full, and clears status before each battle · First clears of Tiers I–IV grant a Legendary Gem of your choice. Tier V unlocks a border · Ranks above the current Elite tier count at 10% · No background/offline AFK (≤15 min freezes, >15 min kicks out).'
+                  '每队限 1 只传说或幻兽，最多 1 只 Mega · 推荐配队的传说与幻兽仅用非闪形态 · 跨区通池 #1–#721（含 Mega） · 每战前自动复活、回满生命值并清除异常 · I–V 阶首通可自选传说宝石，V 阶额外解锁边框 · 超过当前精英阶的星级仅按 10% 折算 · 不可切后台/离线（≤15 分钟冻结，>15 分钟踢出）',
+                  'Up to 1 Legendary or Mythical Pokémon and 1 Mega per team · Recommended builds use non-Shiny Legendary and Mythical Pokémon · Cross-region pool #1–#721 (including Mega forms) · The team revives, heals to full, and clears status before each battle · First clears of Tiers I–V grant a Legendary Gem of your choice. Tier V also unlocks a border · Ranks above the current Elite tier count at 10% · No background/offline AFK (≤15 min freezes, >15 min kicks out).'
                 ) }}
               </p>
             </details>
@@ -1474,10 +1488,13 @@ const UNIVERSAL_GROUPS = computed(() => [
           <p v-if="isBoss && currentBoss && isDeoxys(currentBoss.foeId) && selectedDiff !== '0'" class="normal-rules elite-note">
             {{ t('四种形态共用代欧奇希斯（#386）的精英入口和通关进度。对手每周自动轮换，不能手动选择。请按游戏中本周的形态查看配队。', 'All four formes share the Deoxys (#386) Elite entry and progress. The opponent rotates weekly and cannot be selected manually. Use the teams for this week’s in-game forme.') }}
           </p>
-          <p v-if="isDualCapture && !hasGroudonTeams" class="normal-rules elite-note">
+          <p v-if="hasLowDex && !hasGroudonTeams" class="normal-rules elite-note">
+            {{ t('各地区异色图鉴要求须同时满足。胜率按击败首领计算，捕获另算。', 'Meet all regional shiny dex requirements together. Win rate measures defeating the boss. Catch chance is separate.') }}
+          </p>
+          <p v-else-if="isDualCapture && !hasGroudonTeams" class="normal-rules elite-note">
             {{ tf('游戏 v{version} · 每队 100 场，胜率表示击败首领的概率。捕获另算。', 'Game v{version} · 100 battles per team. Win rate measures defeating the boss. Catch chance is separate.', { version: currentBucket?.gameVersion }) }}
           </p>
-          <p v-if="isDualCapture && !hasGroudonTeams && currentBucket?.dexRelease" class="normal-rules elite-note">
+          <p v-if="isDualCapture && !hasGroudonTeams && !hasLowDex && currentBucket?.dexRelease" class="normal-rules elite-note">
             {{ tf('精英挑战 v{version} · 同一队只列实测达标的最低异色图鉴加成。各地区要求须同时满足。', 'Elite Challenges v{version} · Each team shows only its lowest verified shiny dex bonus. Meet all regional requirements together.', { version: currentBucket.dexRelease }) }}
           </p>
           <p v-if="isDualCapture && currentBucket?.combatOnly === 'roam'" class="normal-rules elite-note">
@@ -1493,7 +1510,8 @@ const UNIVERSAL_GROUPS = computed(() => [
             <summary>{{ tf('异色捕获循环：击败率 ≥80%，每胜捕获率 {p}%', 'Shiny loop: ≥80% win rate, {p}% catch chance per win', { p: shinyCatchRate * 100 }) }}</summary>
             <p class="normal-rules">
               {{ tf('通过精英 V 后即可离线挑战异色首领。从第一次胜利起，每胜投 1 球，捕获率 {p}%。', 'After Elite V, you can challenge the Shiny boss offline. Every win, including the first, gives one throw at a {p}% catch chance.', { p: shinyCatchRate * 100 }) }}
-              <template v-if="!hasGroudonTeams">{{ tf('配队终验 {n} 局，只列单场击败率 ≥80% 的配置。', 'Only builds with at least an 80% win rate over {n} trials are listed.', { n: currentBucket?.trials ?? 100 }) }}</template>
+              <template v-if="hasLowDex && !hasGroudonTeams">{{ t('仅列击败率 ≥80% 的配置。', 'Only builds with a win rate of at least 80% are listed.') }}</template>
+              <template v-else-if="!hasGroudonTeams">{{ tf('配队终验 {n} 局，只列单场击败率 ≥80% 的配置。', 'Only builds with at least an 80% win rate over {n} trials are listed.', { n: currentBucket?.trials ?? 100 }) }}</template>
             </p>
           </details>
           <details v-else-if="isNormalCapture" class="lc-rules">
@@ -1606,7 +1624,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                   v-if="quickChipVisible.noRegularMega"
                   class="filter-chip"
                   :class="{ active: onlyNoRegularMega }"
-                  :title="t('排除 29 只看概率刷取的非传说 Mega（保留主线赠送池：Ch.86 关都御三家四选一 + 大嘴娃/路卡利欧/班基拉斯，单档必得 4 只、其余 3 只御三家需野生刷取；以及 6 只里程碑必给：R5 沙奈朵/暴飞龙/烈咬陆鲨、对战塔 165F 巨金怪、培育屋孵蛋袋兽/差不多娃娃）', 'Exclude the 29 RNG-farmed non-legendary Megas (keeps the 7-form story pool—4 guaranteed per save: 1 of 4 Kanto starters in Ch.86 plus Mawile/Lucario/Tyranitar, while the other 3 starters require wild drops—plus 6 milestone Megas: R5 Gardevoir/Salamence/Garchomp, Tower 165F Metagross, and Day Care Kangaskhan/Audino)')"
+                  :title="t('只保留非传说 Mega 均可必得同色石的档位。第 86 章四选一，只计一枚普通石。传说 Mega 单独筛选。', 'Each non-Legendary Mega needs a guaranteed stone of its color. Chapter 86 covers one of four regular stones. Filter Legendary Megas separately.')"
                 >
                   <input v-model="onlyNoRegularMega" type="checkbox" :disabled="!onlyNoRegularMega && filterStats.noRegularMega === 0" />
                   <span>{{ tf('不含刷取 Mega ({n})', 'No RNG Mega ({n})', { n: filterStats.noRegularMega }) }}</span>
@@ -1749,7 +1767,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                         :target="eliteTarget"
                         :ids="row.squad.ids"
                         :builds="row.activeVariant.monBuilds"
-                        :measured="row.activeVariant.measured"
+                        :measured="row.activeVariant.lowDex?.request ?? row.activeVariant.measured"
                       />
                       <button
                         type="button"
@@ -1778,7 +1796,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                   <TeamAvatarStrip
                     :ids="row.squad.ids"
                     :names="row.squad.ids.map((id, i) => pokeName(id, row.squad.namesZh[i]))"
-                    :captions="row.activeVariant.monBuilds.map(slotCaption)"
+                    :captions="row.activeVariant.monBuilds.map(b => row.activeVariant.lowDex && isEn ? slotCaption(b).replaceAll('·', ' · ') : slotCaption(b))"
                     :shinies="row.activeVariant.monBuilds.map((b) => b.s === 1)"
                     :highlights="row.activeVariant.monBuilds.map((b) => b.r > 0 || b.s === 1 || b.t > 0)"
                     :size="isBoss ? 'md' : iconSize"
@@ -1794,7 +1812,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                   <p v-if="repeatRaid && row.activeVariant.evidence" class="lc-repeat-evidence">
                     {{ repeatEvidence(row.activeVariant) }}
                   </p>
-                  <details v-if="row.eligibleVariants.length > 1" class="lc-rules tr-builds">
+                  <details v-if="row.eligibleVariants.length > 1" class="lc-rules tr-builds" :class="{ 'mixed-clock': row.mixedClock }">
                     <summary>
                       {{ tf('切换养成档位（{n}）', 'Switch builds ({n})', { n: row.eligibleVariants.length }) }}
                       <span>{{ compactBuildCost(row.activeVariant.monBuilds, row.activeVariant.costSummary) }}</span>
@@ -1812,6 +1830,7 @@ const UNIVERSAL_GROUPS = computed(() => [
                     >
                       <span class="vb-wr" :class="winClass(v.winRate)">{{ v.winRate }}%</span>
                       <span v-if="v === featuredBuild && v !== row.activeVariant" class="vb-cost">{{ isNormalCapture ? featuredLabel : t('已验证最低', 'Verified lowest') }}</span>
+                      <span v-if="row.mixedClock" class="vb-cost">{{ v.lowDex ? t('白天', 'Day') : t('夜间', 'Night') }}</span>
                       <span v-if="v.dexCheck" class="vb-cost">{{ tf('独立复测 {rate}%', 'Independent check: {rate}%', { rate: (100 * v.dexCheck.wins / v.dexCheck.trials).toFixed(1) }) }}</span>
                       <span class="vb-cost">{{ compactBuildCost(v.monBuilds, v.costSummary) }}</span>
                     </button>
@@ -1819,7 +1838,8 @@ const UNIVERSAL_GROUPS = computed(() => [
                   </details>
                   <span v-else class="tr-turns">{{ compactBuildCost(row.activeVariant.monBuilds, row.activeVariant.costSummary) }}</span>
                   <details v-if="row.materialText" class="lc-rules tr-materials">
-                    <summary>{{ t('进阶宝石与碎片', 'Rank gems and shards') }}</summary>
+                    <summary>{{ row.activeVariant.lowDex ? t('图鉴、形态与进阶材料', 'Dex, forms and rank materials') : t('进阶宝石与碎片', 'Rank gems and shards') }}</summary>
+                    <p v-if="row.activeVariant.lowDex" class="normal-rules">{{ lowDexRequirements(row.squad.ids, row.activeVariant.lowDex.registered) }}</p>
                     <p class="normal-rules">{{ row.materialText }}</p>
                   </details>
                 </div>
@@ -2650,6 +2670,15 @@ const UNIVERSAL_GROUPS = computed(() => [
   font-size: var(--pc-fs-xs);
   cursor: pointer;
   transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.mixed-clock .vb-pill {
+  flex-wrap: wrap;
+  text-align: start;
+}
+.mixed-clock .vb-cost:not(:last-child) { white-space: nowrap; }
+@media (max-width: 640px) {
+  .mixed-clock .vb-cost:last-child { flex-basis: 100%; }
 }
 
 .vb-pill:hover {

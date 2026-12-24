@@ -32,14 +32,14 @@ watch([theme, date, night, eligible], () => {
       </select>
     </label>
     <div role="status" class="conditions">
-      <div v-if="!eligible">{{ t('没有可用成员。请在派遣或地区连接结束后重新导入。', 'No eligible members. Reimport after expeditions or a region link ends.') }}</div>
+      <div v-if="!eligible">{{ t('没有可用成员。请检查地区归属。', 'No eligible members. Check the linked region.') }}</div>
       <template v-else>
         <div v-if="box.factoryIndices" class="busy">{{ t('工厂运行中，按本趟结束后从第 1 层重新开局模拟。', 'Simulating a fresh start on floor 1 after the current run ends.') }}</div>
         <div v-else>{{ t('从第 1 层开始 · 优先神奇糖果', 'From floor 1 · Rare Candy first') }}</div>
         <div>{{ t('按通关卡洛斯联盟后的对手池配队。进度较早时，对手可能不同。',
           'Teams assume the opponent pool after the Kalos League. Earlier opponents may differ.') }}</div>
-        <div v-if="eligible < box.mons.length">{{ tf('可用 {n} 只。派遣中或未合流地区的成员归队后请重新导入。',
-          '{n} eligible. Reimport after expeditions or a region link ends.', { n: eligible }) }}</div>
+        <div v-if="eligible < box.mons.length">{{ tf('可用 {n} 只。未合流地区的成员暂不可用。',
+          '{n} eligible. Members in an unmerged region are unavailable.', { n: eligible }) }}</div>
       </template>
     </div>
   </div>

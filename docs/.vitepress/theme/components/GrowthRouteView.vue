@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { withBase } from 'vitepress';
 import growthRouteData from '../../data/growth-route.json';
+import { caveNames, caveTypes } from '../utils/undergroundThemes.mjs';
+import { useDomainI18n } from '../utils/domainI18n';
 import metaData from '../../data/meta.json';
 import pokemonIndex from '../../data/pokemon-index.json';
 import { openQuickDex } from '../utils/quickDex';
@@ -538,14 +540,7 @@ const prerequisiteGroups = computed(() => prerequisites ? [
 ] : []);
 const pIndex = pokemonIndex as Record<string, { num: number; nameZh: string; nameEn?: string }>;
 const typeMap = metaData.types as Record<string, { color: string }>;
-const cavernTypes: Record<string, string[]> = {
-  flooded: ['water', 'grass', 'electric'],
-  volcanic: ['fire', 'rock', 'ground'],
-  crystal: ['ice', 'psychic', 'steel'],
-  dark: ['ghost', 'dark', 'poison'],
-  ancient: ['dragon', 'fighting'],
-  galleries: ['normal', 'bug', 'flying']
-};
+const { trUgTheme } = useDomainI18n();
 
 const resourceTabs = [
   { key: 'ug', zh: '地下通道', en: 'Underground', countZh: '6 窟 12 队', countEn: '6 caverns, 12 teams' },
@@ -642,16 +637,7 @@ function expBadgeLabel(node: TrackNode) {
   return isEn.value ? `${rank} Re-level` : `${rank} 重练`;
 }
 
-const cavernShortNames: Record<CavernTheme, [string, string]> = {
-  flooded: ['浸水暗道', 'Flooded'],
-  volcanic: ['熔岩洞窟', 'Volcanic'],
-  crystal: ['水晶洞窟', 'Crystal'],
-  dark: ['幽暗洞穴', 'Dark'],
-  ancient: ['太古遗迹', 'Ancient'],
-  galleries: ['晶壁回廊', 'Galleries']
-};
-
-const cavernShortName = (theme: CavernTheme) => cavernShortNames[theme][Number(isEn.value)];
+const cavernShortName = (theme: CavernTheme) => trUgTheme(caveNames[theme]);
 const candyImpactLabel = (type: string) => isEn.value ? `Candy · ${typeName(type)}` : `工厂·${typeName(type)}`;
 
 function impactBadge(tag: ImpactTag, node?: TrackNode): { kind: string; label: string; bossId?: number } {
@@ -1398,8 +1384,6 @@ const progressSnapshot = computed(() => {
     if (!ugByTheme.has(u.theme)) {
       ugByTheme.set(u.theme, {
         theme: u.theme,
-        themeZh: u.themeZh,
-        themeEn: u.themeEn,
         teams: [] as any[],
         totalShards: 0,
         anyUpdated: false
@@ -1865,8 +1849,8 @@ const resourceOptions = computed<ResourceOption[]>(() => {
           : 0;
         return {
           key: cavern.theme,
-          label: isEn.value ? cavern.themeEn : cavern.themeZh,
-          types: cavernTypes[cavern.theme],
+          label: cavernShortName(cavern.theme),
+          types: caveTypes[cavern.theme],
           summary: isEn.value
             ? `2 teams · avg ${avgCavernFloor}F · ${cavern.totalShards.toLocaleString()} eq./d`
             : `2 队均 ${avgCavernFloor} 层 · ${cavern.totalShards.toLocaleString()} 等效/天`,

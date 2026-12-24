@@ -38,7 +38,7 @@ function setup(input){
   if(context.playedToday===true)return {status:'locked',reason:'PLAYED_TODAY'};
   if(context.todayType&&context.todayType!==scope.target.type)return invalid('THEME_MISMATCH');
   const missing=[...scope.missing];
-  if(context.factoryRunning===null)missing.push('factoryRunning');
+  if(context.simulation!==true&&context.factoryRunning===null)missing.push('factoryRunning');
   if(context.borrowed===null)missing.push('borrowed');
   if(context.todayType===null)missing.push('todayType');
   if(context.playedToday===null)missing.push('playedToday');

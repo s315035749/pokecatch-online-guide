@@ -10,9 +10,10 @@ import { backQuickDex, closeQuickDex, openQuickDex, quickDexHistory, quickDexId 
 import { useLocale } from '../utils/i18n';
 import PokedexSprite from './PokedexSprite.vue';
 import { rarityGemLabel, rarityLabel, type RarityKey } from '../utils/rarity';
-import { formatDexNum, toggleDexCaught, useDexProgress } from '../utils/dexProgress';
+import { dexSheet, formatDexNum, toggleDexCaught, useDexProgress } from '../utils/dexProgress';
 
-const caught = useDexProgress();
+const sheetShiny = computed(() => !!dexSheet.value?.shiny);
+const caught = useDexProgress(sheetShiny);
 const closeButton = ref<HTMLButtonElement | null>(null);
 const sheet = ref<HTMLElement | null>(null);
 let opener: HTMLElement | null = null;
@@ -223,6 +224,7 @@ const routeTaste = computed(() => {
 });
 
 const isOnPokedexPage = computed(() => route.path.includes('/reference/pokedex'));
+const boxState = computed(() => selectedMon.value && dexSheet.value?.imageState(selectedMon.value.id));
 
 const relatedForms = computed<DexEntry[]>(() => {
   if (!selectedMon.value || selectedMon.value.cat === 'unown') return [];
@@ -370,13 +372,17 @@ onUnmounted(() => {
             </h3>
 
             <div class="qd-head-actions">
+              <span v-if="boxState" class="pc-meta" :class="{ 'qd-caught': boxState === 'caught' }">
+                {{ boxState === 'caught' ? t('已持有', 'Owned') : boxState === 'seen' ? t('见过或曾持有', 'Seen or previously owned') : t('未知', 'Unknown') }}
+              </span>
               <button
+                v-if="!dexSheet?.fromBox"
                 type="button"
                 class="pc-btn pc-btn-sm"
                 :class="{ 'qd-caught': caught.has(selectedMon.id) }"
                 :aria-label="t('标记已抓', 'Mark caught')"
                 :aria-pressed="caught.has(selectedMon.id)"
-                @click="toggleDexCaught(selectedMon.id)"
+                @click="toggleDexCaught(selectedMon.id, sheetShiny)"
               >
                 {{ caught.has(selectedMon.id) ? t('✓ 已抓', '✓ Caught') : t('未抓', 'Uncaught') }}
               </button>
@@ -413,7 +419,7 @@ onUnmounted(() => {
             <div class="qd-title-row">
               <div class="qd-scene">
                 <img :src="sceneUrl" class="qd-landscape" alt="" width="96" height="38" />
-                <PokedexSprite :mon-id="selectedMon.id" :alt="monName(selectedMon)" width="112" height="112" class="qd-sprite" />
+                <PokedexSprite :mon-id="selectedMon.id" :shiny="sheetShiny" :alt="monName(selectedMon)" width="112" height="112" class="qd-sprite" />
               </div>
               <div class="qd-title-meta">
                 <div class="qd-types">
@@ -467,7 +473,7 @@ onUnmounted(() => {
                   :class="{ active: f.id === selectedMon.id }"
                   @click="switchInModal(f.id)"
                 >
-                  <PokedexSprite :mon-id="f.id" alt="" width="32" height="32" class="qd-form-spr" loading="lazy" />
+                  <PokedexSprite :mon-id="f.id" :shiny="sheetShiny" alt="" width="32" height="32" class="qd-form-spr" loading="lazy" />
                   <span>{{ monName(f) }}</span>
                 </button>
               </div>
@@ -512,7 +518,7 @@ onUnmounted(() => {
                   class="qd-evo-link"
                   @click="switchInModal(link.id)"
                 >
-                  <PokedexSprite v-if="byIdMap.has(link.id)" :mon-id="link.id" alt="" width="44" height="44" loading="lazy" />
+                  <PokedexSprite v-if="byIdMap.has(link.id)" :shiny="sheetShiny" :mon-id="link.id" alt="" width="44" height="44" loading="lazy" />
                   <span>
                     <span>{{ previous ? t('进化前', 'Evolves from') : t('进化后', 'Evolves into') }}</span>
                     <strong>{{ monName(link) }}</strong>

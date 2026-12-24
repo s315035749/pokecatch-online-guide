@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+import * as vue from 'vue';
+import {parse,compileScript} from 'vue/compiler-sfc';
+import * as renderer from 'vue/server-renderer';
+import {transformSync} from 'esbuild';
+import {example,nodeSolver} from './box-underground-example.mjs';
+import * as dispatch from '../docs/.vitepress/theme/utils/undergroundBoxPage.mjs';
+import * as box from '../docs/.vitepress/theme/utils/box.mjs';
+import * as request from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
+import * as simulation from '../docs/.vitepress/theme/utils/undergroundSimulation.mjs';
+import {teamSimulation} from '../docs/.vitepress/theme/utils/teamSimulation.mjs';
+import {sideForSimulation} from '../docs/.vitepress/theme/utils/boxTeam/simulation.mjs';
+import * as themes from '../docs/.vitepress/theme/utils/undergroundThemes.mjs';
+
+// Compile the page itself. Only locale, clock and visual children are stubs.
+// The comparison amounts are synthetic contract examples, never solver expectations.
+function component(name,en=false){
+  const file=new URL('../docs/.vitepress/theme/components/'+name+'.vue',import.meta.url);
+  const {descriptor,errors}=parse(readFileSync(file,'utf8'),{filename:file.pathname});
+  assert.deepEqual(errors,[]);
+  const ssr=name==='UndergroundBoxResults';
+  const {content}=compileScript(descriptor,{id:name,inlineTemplate:ssr,templateOptions:{ssr}});
+  const {code}=transformSync(content,{format:'cjs'});
+  const t=(zh,english)=>en?english:zh;
+  const locale={t,tf:(zh,english,vars)=>t(zh,english).replace(/\{(\w+)\}/g,(_,key)=>vars[key]),pokeName:id=>'P'+id};
+  const imports={vue,'vue/server-renderer':renderer,'../utils/undergroundThemes.mjs':themes,
+    './UndergroundCaveSelect.vue':()=>null,'./UndergroundTypes.vue':()=>null,
+    '../utils/i18n':{useLocale:()=>locale},'../utils/domainI18n':{useDomainI18n:()=>({trUgTheme:name=>name})},
+    '../utils/undergroundBoxPage.mjs':dispatch,'../utils/box.mjs':box,'../utils/boxTeam/request.mjs':request,
+    '../utils/boxTeam/simulation.mjs':{sideForSimulation,useBoxClock:()=>({night:vue.ref(false)})},
+    '../utils/undergroundSimulation.mjs':simulation,
+    './TeamSimulationLink.vue':{props:['request'],render(){return vue.h('i',this.request.team.map(m=>m.id).join('/'));}},
+    './PokemonSlot.vue':()=>null,'./BoxMoveSettings.vue':()=>null};
+  const mod={exports:{}};
+  new Function('module','require',code)(mod,id=>imports[id]);
+  return mod.exports.default;
+}
+function settings(q,saved){
+  const events={},scope=vue.effectScope();
+  const {form}=scope.run(()=>component('UndergroundBoxSettings').setup({...q,saved},{
+    emit:(name,value)=>events[name]=value,expose(){}
+  }));
+  return {form,events,stop:()=>scope.stop()};
+}
+
+test('off omits borrowTier, zero is active and restoring a saved selection respects the import',async()=>{
+  const q=example(3,1);
+  delete q.box.underground;delete q.box.linkTo;
+  const old={revision:q.revision,form:{...dispatch.freshDay(q.box),slots:1,highest:50,simulation:true,link:'other',themes:['dark']}};
+  const a=settings(q,old);
+  const {context}=a.events.change;
+  assert.ok(a.events.change.target);assert.ok(!('borrowTier' in context));
+  a.form.borrowEnabled=true;
+  for(const i of [0,1,2,3,4]){
+    a.form.borrowTier=i;await vue.nextTick();
+    assert.deepEqual(a.events.change.context,{...context,borrowTier:i});
+  }
+  const b=settings(q,JSON.parse(JSON.stringify(a.events.remember)));
+  assert.equal(b.events.change.context.borrowTier,4);b.form.borrowEnabled=false;await vue.nextTick();
+  assert.deepEqual(b.events.change.context,context);
+  const c=settings(q,b.events.remember);assert.equal(c.form.borrowEnabled,false);assert.equal(c.form.borrowTier,4);
+  const d=settings({...q,revision:15},a.events.remember);assert.equal(d.form.borrowEnabled,false);
+  for(const x of [a,b,c,d])x.stop();
+});
+
+test('a guest can complete two owned groups but cannot replace two members or bypass missing settings',async()=>{
+  for(const count of [1,2,3]){
+    const q=example(count,1);
+    if(count===3)q.box.mons[2]={...q.box.mons[0]};
+    const a=settings(q);a.form.themes[0]='dark';await vue.nextTick();
+    assert.equal(a.events.change.target,null);
+    a.form.borrowEnabled=true;await vue.nextTick();
+    assert.equal(!!a.events.change.target,count>=2);
+    a.form.themes[0]='';await vue.nextTick();assert.equal(a.events.change.target,null);
+    a.stop();
+  }
+  const q=example(2,1);q.box.mons[1]={...q.box.mons[0]};
+  const same=settings(q);same.form.themes[0]='dark';same.form.borrowEnabled=true;await vue.nextTick();
+  assert.equal(same.events.change.target,null);same.stop();
+});
+
+test('a split link cannot offer a guest to complete a pair, and still allows owned trios',async()=>{
+  for(const region of ['sinnoh','kanto','johto',null])for(const size of [2,3]){
+    const q=example(size,1);q.box.linkTo=region;
+    q.box.mons.forEach(m=>m.away=region==='sinnoh');
+    const a=settings(q);a.form.themes[0]='dark';a.form.borrowEnabled=true;await vue.nextTick();
+    const blocked=region==='sinnoh'||region==='kanto';
+    assert.equal(!!a.events.change.target,!blocked||size===3);
+    assert.equal(a.events.change.context.borrowTier,blocked?undefined:0);a.stop();
+  }
+  const q=example(3,1);delete q.box.linkTo;q.box.mons[0].away=true;
+  const a=settings(q);Object.assign(a.form,{themes:['dark'],borrowEnabled:true,borrowTier:4,link:'sinnoh'});
+  await vue.nextTick();assert.equal(a.events.change.target,null);assert.equal(a.events.change.context.borrowTier,undefined);
+  a.form.link='other';await vue.nextTick();assert.ok(a.events.change.target);assert.equal(a.events.change.context.borrowTier,4);
+  a.stop();
+});
+
+const offer={owner:'X',key:'g',id:72481,rank:5,level:100,shiny:true,points:80,up:{},h:'',ban:[],
+  regionOk:true,usedToday:false,away:false};
+function fixture(){
+  const q=example(3,1);q.revision=1;
+  [212,72481,445].forEach((id,i)=>Object.assign(q.box.mons[i],{id,shiny:false}));
+  q.box.underground.assignments={drafts:[[]],road:[1],raid:[1]};
+  const trip={slot:0,wave:0,start:0,end:20,claim:21,theme:'dark',fromFloor:1,meanFloor:25,trials:100,changes:[],
+    order:['1:0','loan:1:X:g','1:2'],loan:offer,loanShinyBonus:10,eq:24,shards:15,geodeEq:9};
+  const income={trips:[trip],eq:24,shards:15,geodeEq:9,count:1,visits:1,minutes:21,returns:[21]};
+  const baseline={eq:20,shards:12,geodeEq:8,count:1,visits:1,minutes:22};
+  const delta={eq:4,shards:3,geodeEq:1,count:0,visits:0,minutes:-1};
+  const borrow={tier:4,bonus:.15,income:{used:1,baseline,delta},easy:{used:1,baseline:{...baseline,eq:26,shards:18,visits:2},
+    delta:{...delta,eq:-2,shards:-3,visits:-1}}};
+  const report={revision:1,seeds:{verify:23001},income,easy:structuredClone(income),borrow,difference:{eq:0,shards:0,visits:0,minutes:0}};
+  return {...q,night:false,borrowTier:4,target:{maxTrips:8,themes:['dark']},report};
+}
+const render=(q,plan='income',en=false)=>renderer.renderToString(vue.createSSRApp(component('UndergroundBoxResults',en),{...q,plan}));
+
+test('per-plan comparisons preserve trade-offs and show only the actual guest, never a Box conflict',async()=>{
+  const q=fixture(),zh=await render(q),en=await render(q,'easy',true);
+  assert.match(zh,/建议借.*P72481/);assert.match(zh,/神奥和借员所属地区联盟/);
+  assert.match(zh,/同一好友.*3 只/);assert.match(zh,/巴黎时间午夜/);
+  assert.match(en,/3 Pokémon per friend/);assert.match(en,/midnight in Paris/);
+  assert.match(zh,/全天 20.00/);assert.match(zh,/真碎片 \+3.00/);
+  assert.match(en,/26.00 in daily shard value/);assert.match(en,/-2.00 daily shard value.*1 fewer visit/);
+  assert.match(en,/Sinnoh and the guest’s region/);assert.match(en,/212\/72481\/445/);
+  assert.doesNotMatch(en,/data-member="1"|daycare-pickup|Check the raid/);
+  const trip=q.report.income.trips[0];
+  const replay=simulation.boxTripRequest(q.box,trip,{night:false,seed:23001});
+  const {request:result}=teamSimulation({version:1,request:replay});
+  assert.deepEqual(result.team.map(x=>[x.id,x.shinyBonus]),[[212,0],[72481,10],[445,0]]);
+  assert.ok(result.team.every(x=>!('index' in x||'source' in x||'owner' in x)));
+});
+
+test('missing baseline, a reserved loan and no new gain remain distinct',async()=>{
+  const q=fixture(),{borrow,income,easy}=q.report;
+  for(const c of [borrow.income,borrow.easy])Object.assign(c,{baseline:null,delta:null});
+  const absent=await render(q);assert.match(absent,/不借无法成队/);assert.doesNotMatch(absent,/NaN|比不借/);
+  for(const plan of [income,easy])plan.trips[0].protected=true;
+  borrow.income=borrow.easy={used:0,baseline:{...income},delta:{eq:0,visits:0}};
+  const held=await render(q);assert.match(held,/已借/);assert.match(held,/未找到更好的借位/);
+  assert.doesNotMatch(held,/巴黎时间午夜/);
+  assert.doesNotMatch(held,/建议借|不含好友加成/);
+  borrow.status='budget-exhausted';
+  const limited=await render(q);assert.match(limited,/借位比较未完成/);
+  assert.doesNotMatch(limited,/未找到更好的借位|建议借/);
+  assert.match(await render(q,'easy',true),/Loan comparison incomplete/);
+  delete q.report.borrow;delete q.borrowTier;
+  const off=await render(q);assert.doesNotMatch(off,/未找到更好的借位|建议借|不含好友加成/);
+});
+
+test('switching to an owned-only plan drops the other plan’s guest and comparison details',async()=>{
+  const q=fixture(),{borrow,easy}=q.report;
+  const [trip]=easy.trips;
+  delete trip.loan;delete trip.loanShinyBonus;trip.order[1]='1:1';
+  borrow.easy={used:0,baseline:{...easy},delta:{eq:0,visits:0}};
+  const view=await render(q,'easy');
+  assert.match(view,/data-delta="income"[^>]*>[^<]*\+4.00/);
+  assert.match(view,/data-delta="easy"[^>]*>[^<]*未找到/);
+  assert.match(view,/data-member="1"/);assert.doesNotMatch(view,/建议借|ug-guest|不借预计全天/);
+  delete q.report.borrow;
+  assert.match(await render(q,'easy'),/没有借位对照数据/);
+});
+
+test('a real guest trip stays replayable with borrowing off even if only two members are owned',async t=>{
+  const solver=nodeSolver();t.after(()=>solver.close());
+  const q=example(2,1);q.target.starts=[1];q.box.underground.best=1;
+  const first=await solver.start({...q,loans:[offer]}).result;
+  assert.equal(first.income.count,1);
+  const prefix=dispatch.commitWave(first.income,q.target.themes,q.revision,0,null,{night:false,seed:first.seeds.verify});
+  assert.equal(prefix.trips[0].loan.id,offer.id);
+  const resume=dispatch.afterVisit(prefix,[0],Math.ceil(prefix.trips[0].end));
+  const guard=settings(q);guard.form.themes[0]='dark';guard.form.resume=resume;await vue.nextTick();
+  const change=JSON.parse(JSON.stringify(guard.events.change));guard.stop();
+  assert.ok(!('borrowTier' in change.context));
+  assert.ok(change.target,'resume should preserve the dispatched guest when new borrowing is off');
+  const result=await solver.start({...q,...change}).result;
+  assert.equal(result.borrowing.held,1);
+  assert.equal(result.income.count,1);assert.ok(result.income.trips[0].protected);
+  const view=await render({...q,...change,resume,report:result});
+  assert.match(view,/已借/);assert.doesNotMatch(view,/建议借|不含好友加成|先收队/);
+  assert.match(view,/本次未排出新队伍/);
+  const waiting=await render({...q,...change,resume:prefix,report:result},'income',true);
+  assert.match(waiting,/Collect first/);
+});

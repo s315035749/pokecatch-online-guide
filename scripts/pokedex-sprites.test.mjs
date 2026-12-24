@@ -17,7 +17,9 @@ test('图鉴列表和临时图鉴使用同一形态的本地图标', () => {
   for (const { id, num } of read('pokedex-full').list) {
     const path = pokemonSpriteUrl(id, undefined, '');
     assert.equal(pokemonSpriteUrl(id, num, ''), path, String(id));
-    sprite(path);
+    const normal = sprite(path);
+    const shiny = sprite(shinySpriteUrl(id, ''));
+    assert.ok(!normal.equals(shiny), String(id));
   }
   assert.equal(FORM_SPRITE_SOURCE[49317], '493-fairy');
   assert.equal(FORM_SPRITE_SOURCE[716], '716-active');

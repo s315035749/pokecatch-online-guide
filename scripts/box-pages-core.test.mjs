@@ -257,3 +257,19 @@ test('failed imports and worker errors leave the panel retryable',async t=>{
   assert.equal(c.report.value.status,'partial');
   assert.equal(c.progress.value,null);
 });
+
+test('only elite invalidates old damage-ranked recommendations for the same import and target',async t=>{
+  const c=mount(t),q=sample('elite');
+  window.localStorage={getItem:key=>key===boxKey?JSON.stringify(q.box):null};
+  q.revision=boxRevision();
+  const {keepReport}=await import('../docs/.vitepress/theme/utils/boxTeam/session.js');
+  for(const mode of ['elite','candy']){
+    const input={...sample(mode),revision:q.revision};
+    const {box,revision,mode:ignored,...settings}=input;
+    const legacy={status:'complete',revision,plans:[]};
+    await keepReport(mode,JSON.stringify([revision,settings]),legacy);
+    c.request.value=input;
+    await tick();
+    assert.equal(c.report.value,mode==='elite'?null:legacy);
+  }
+});

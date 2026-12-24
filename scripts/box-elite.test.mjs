@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {example,nodeSolver} from './box-elite-example.mjs';
-import {createEliteSolver,rankElite} from '../docs/.vitepress/theme/utils/eliteBox.mjs';
+import {createEliteSolver,rankElite,pilotRank} from '../docs/.vitepress/theme/utils/eliteBox.mjs';
 import {eliteScope} from '../docs/.vitepress/theme/utils/eliteBoxGate.mjs';
 import {candidates,opening,variations} from '../docs/.vitepress/theme/utils/eliteBoxCandidates.mjs';
 import {orderedTeam} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
@@ -157,12 +157,12 @@ test('small pool exhaustive order count and legal edit options',()=>{
   assert(changes.some(c=>c.disable)&&changes.some(c=>c.restore));
 });
 
-test('near ties prefer fewer changes, overlap retains baseline and zero does not displace a win',()=>{
+test('near ties still rank by win rate, overlap retains baseline and zero does not displace a win',()=>{
   const s=wins=>({wins,n:1000,exits:0,rate:wins/1000,interval:interval(wins,1000)});
   const p=(base,edit)=>({baseline:s(base),changes:edit?[{}]:[],adjusted:edit?s(edit):null,
     measuredGain:edit?(edit-base)/1000:0});
   const ranked=rankElite([p(350,510),p(505),p(445,470)]);
-  assert.equal(ranked[0].selected.wins,505);
+  assert.equal(ranked[0].selected.wins,510);
   assert.equal(ranked[1].nearBest,true);
   assert.equal(ranked[2].decision,'retain');
   assert.equal(ranked[2].gain,0);
@@ -194,4 +194,43 @@ test('one legal weak member is not impossible, upgrades reuse samples and invali
   const task=cancel.start(example(),()=>events.dispatchEvent(new Event(boxKey)));
   assert.equal((await task.result).status,'cancelled');
   cancel.dispose();
+});
+
+function contender(key,wins,winTurns,turns,damage,n=10){
+  const sample={wins,n,winTurns,turns,damage};
+  const baseline={...sample,exits:0,rate:wins/n,interval:interval(wins,n),avgTurns:turns/n,
+    avgWinTurns:wins?winTurns/wins:null,avgDamage:damage/n};
+  return {order:[key],sample,baseline,changes:[]};
+}
+function bothRanks(rows,expected){
+  for(const list of [rows,rows.toReversed()]){
+    const keys=items=>items.map(p=>p.order[0]);
+    assert.deepEqual(keys(list.toSorted(pilotRank)),expected);
+    assert.deepEqual(keys(rankElite(list)),expected);
+  }
+}
+
+test('pilot and final compare victories, then rounds on wins, never fast losses or excess damage',()=>{
+  const fast=contender('fast',8,80,160,801);
+  const overkill=contender('overkill',8,88,90,9999);
+  const reliable=contender('reliable',9,180,181,900);
+  assert(fast.baseline.avgTurns>overkill.baseline.avgTurns);
+  bothRanks([overkill,fast,reliable],['reliable','fast','overkill']);
+  bothRanks([contender('few',4,48,50,500,5),fast],['fast','few']);
+});
+
+test('equal speed is deterministic, and zero wins use damage only among failed teams',()=>{
+  const a=contender('a',1,21,30,1),b=contender('b',1,21,70,900);
+  const zero=contender('z',0,0,10,999999),weak=contender('w',0,0,25,100);
+  bothRanks([zero,b,a,weak],['a','b','z','w']);
+  assert.equal(rankElite([zero,weak])[0].selected.avgWinTurns,null);
+});
+
+test('the winning configuration uses its own independent rounds after a move decision',()=>{
+  const adjusted=contender('a',90,900,930,1,100).baseline;
+  const edited={...contender('a',30,720,810,1,100),adjusted,changes:[{key:'a'}],measuredGain:.6};
+  const other=contender('b',90,990,1000,500,100);
+  assert.equal(rankElite([other,edited])[0].selected,adjusted);
+  const same={...other,baseline:{...adjusted}};
+  assert.equal(rankElite([edited,same])[0].selected,same.baseline);
 });

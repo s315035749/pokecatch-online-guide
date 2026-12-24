@@ -19,6 +19,7 @@
 :where([data-atlas='reference/secrets'], #VPSidebarNav a[href$='/reference/secrets']) { --entry: 12; }
 
 [data-atlas='tools/box'] .vp-doc h1::after,
+[data-atlas='tools/elite-earnings'] .vp-doc h1::after,
 [data-atlas='tools/win-rate'] .vp-doc h1::after { --entry: 2; }
 /* The palette lives on each nav group independently of the current page. */
 [data-atlas] .VPDoc, #VPSidebarNav .level-0 {
@@ -104,6 +105,10 @@
 #VPSidebarNav .level-1 a.link[href$='/tools/box']::before,
 [data-atlas='tools/box'] .vp-doc h1::before {
   background: url('./box.svg') center / contain no-repeat;
+}
+#VPSidebarNav .level-1 a.link[href$='/tools/elite-earnings']::before,
+[data-atlas='tools/elite-earnings'] .vp-doc h1::before {
+  background: url('./elite-earnings.svg') center / contain no-repeat;
 }
 #VPSidebarNav .level-1 a.link[href$='/tools/win-rate']::before,
 [data-atlas='tools/win-rate'] .vp-doc h1::before {

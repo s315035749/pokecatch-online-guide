@@ -24,7 +24,8 @@ const hasPixiePlate = version !== '0.6.245';
 
 if (tradeMarket) test('共享市场候选与本次生成的图鉴、原版评分和形态一致', async () => {
   const { buildTradeMarket } = await import('./build-trade-market.mjs');
-  const market = JSON.parse(readFileSync(new URL('../shared/trade-market-data.json', import.meta.url), 'utf8'));
+  const { marketSnapshot } = await import('./reference-special.mjs');
+  const market = marketSnapshot(build);
   assert.deepEqual(buildTradeMarket(g), market);
   assert.equal(market.species.length, 769);
   for (const [id, , , baseId] of market.species) assert.ok(dex.has(id) && dex.has(baseId), String(id));

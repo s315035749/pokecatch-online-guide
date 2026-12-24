@@ -28,7 +28,7 @@ function remember(state) {
     <template #result="{report, box, revision}">
       <UndergroundBoxResults v-if="query.target && report.revision === revision" v-model:plan="dispatchPlan"
         :report="report" :box="box" :revision="revision" :target="query.target" :night="query.night"
-        :resume="query.context.undergroundResume" @record="settings.record($event)" />
+        :resume="query.context.undergroundResume" :borrow-tier="query.context.borrowTier" @record="settings.record($event)" />
     </template>
   </BoxTeamPanel>
 </template>

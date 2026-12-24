@@ -1,5 +1,9 @@
 import * as eliteHelpers from '../shared/elite-release.mjs';
 import * as guideHelpers from '../docs/.vitepress/theme/utils/eliteBoxView.mjs';
+import * as stoneFilter from '../docs/.vitepress/theme/utils/eliteStoneFilter.mjs';
+import { elitePublicRequest } from '../docs/.vitepress/theme/utils/elitePublicSimulation.mjs';
+import { teamSimulation } from '../docs/.vitepress/theme/utils/teamSimulation.mjs';
+import * as lowDex from '../docs/.vitepress/theme/utils/eliteLowDex.mjs';
 import * as groudon from '../docs/.vitepress/theme/utils/primalGroudon.mjs';
 import * as challengeForms from '../docs/.vitepress/theme/utils/challengeForms.mjs';
 import * as dexHelpers from '../shared/capture-dex-101.mjs';
@@ -31,6 +35,8 @@ function compile(source) {
   const { code } = transformSync(source, { loader: 'ts', format: 'cjs' });
   return new Function('module', 'require', 'navigator', 'setTimeout', 'window', code);
 }
+const meta = { exports: {} };
+compile(readFileSync(new URL('../utils/legendChallengeMeta.ts', file), 'utf8'))(meta);
 const setupModule = compile(script.content);
 const renderModule = compile(ssr.code);
 
@@ -70,6 +76,8 @@ function sample() {
   ] };
 }
 
+const megaForms = JSON.parse(readFileSync(new URL('../docs/.vitepress/data/pokedex-full.json', import.meta.url)))
+  .list.filter(p => p.cat === 'mega');
 const { bosses: raids } = JSON.parse(readFileSync(new URL('../docs/.vitepress/data/mega-raid-challenges.json', import.meta.url)));
 
 // Keep the capture and first-clear lineups distinct even before the new results are published.
@@ -112,6 +120,8 @@ function view(ctx, normal = sample(), elite = sample(), chroma = sample(), megaR
     '../utils/boxTeam/session': {readSetting:()=>undefined,saveSetting:()=>{}},
     '../utils/eliteBoxView.mjs': guideHelpers,
     '../utils/primalGroudon.mjs': groudon,
+    '../utils/eliteLowDex.mjs': lowDex,
+    '../utils/eliteStoneFilter.mjs': stoneFilter,
     '../utils/challengeForms.mjs': challengeForms,
     '../../../../shared/capture-dex-101.mjs': dexHelpers,
     '../../data/capture-dex-101.json?raw': JSON.stringify(snapshot?.dexRelease ?? null),
@@ -120,15 +130,15 @@ function view(ctx, normal = sample(), elite = sample(), chroma = sample(), megaR
     '../../data/legend-capture-challenges.json': snapshot?.chroma ?? {
       bosses: { 720: chroma, ...Object.fromEntries(megaRaids.map(raid => [raid.foeId, chroma])) }, catchRate: 0.1
     },
-    '../../data/league-challenges.json': { leagues: [] },
+    '../../data/league-challenges.json': { leagues: snapshot?.leagues ?? [] },
     '../../data/official-mega-raid-tips.json': official,
     '../../data/mega-raid-challenges.json': { bosses: megaRaids },
-    '../../data/chapter-mega-raids.json': { bosses: [{ foeId: 901 }] },
-    '../../data/meta.json': { types: {} }, '../../data/pokedex-full.json': { list: [] },
+    '../../data/chapter-mega-raids.json': { bosses: snapshot?.chapters ?? [{ foeId: 901 }] },
+    '../../data/meta.json': { types: {} }, '../../data/pokedex-full.json': { list: megaForms },
     '../utils/pageContext': { challengeRegion: vue.ref('all'), DEX_REGIONS: ['all', 'kanto'] },
     '../utils/i18n': { regionZh: identity, useLocale: () => ({ isEn, t, tf, regionName: identity, pokeName: String }) },
     '../utils/domainI18n': { useDomainI18n: () => ({ trCostText: identity, trMove: identity, trTerm: identity }) },
-    '../utils/legendChallengeMeta': { R5_MILESTONE_MEGA_IDS: new Set(), GEM_PRICES: [100, 170, 340, 1000, 5000], GEM_FUSE: 3, GEM_FUSE_TOP: 2 },
+    '../utils/legendChallengeMeta': meta.exports,
     '../utils/quickDex': {}, '../utils/sprite': { pokemonSpriteUrl: String },
     // This harness renders the public archive. The Box panel has its own tests.
     './EliteBoxResult.vue': {render:()=>null},
@@ -925,6 +935,13 @@ test('Primal Groudon filters every distinct team and applies all conditions to t
     assert.ok(vm.resolvedSquads.every(x=>x.eligibleVariants.every(v=>v.monBuilds.every(m=>!m.s))));
     vm.clearAllFilters();await vue.nextTick();
   }
+  const rain = () => vm.resolvedSquads.find(r => r.squad.compKey === '226,272,279,365,382,70801');
+  assert.deepEqual(rain().squad.ids, [279,226,70801,382,365,272]);
+  assert.equal(rain().activeVariant.winRate, 97.96);
+  vm.selectVariant(rain().squad.compKey, rain().eligibleVariants.find(v => !v.lowDex).variantIdx);
+  assert.deepEqual(rain().squad.ids, [382,226,70801,279,365,272]);
+  assert.equal(rain().activeVariant.winRate, 83);
+  vm.clearAllFilters();
   const first=vm.resolvedSquads[0];
   assert.equal(first.activeVariant.winRate,87.2);
   assert.equal(first.eligibleVariants.length,4);
@@ -939,6 +956,112 @@ test('Primal Groudon filters every distinct team and applies all conditions to t
     assert.ok(!ids.includes(382));
     if(ids.includes(70801)) assert.equal(v.monBuilds[ids.indexOf(70801)].t,0);
   }
+});
+
+for (const [mode, link, reorder] of [
+  ['boss', 'boss=720&diff=chroma', true],
+  ['league', 'region=kanto&diff=1', false],
+  ['mega-raid', 'boss=73821&diff=1', true],
+  ['chapter-mega-raid', 'boss=70181&diff=normal', false]
+]) test(mode + ': No RNG Mega counts teams, keeps matching builds and transfers the selected slots', async ctx => {
+  const shiny = variant(1, 10, 93, 5, 1), ordinary = variant(2, 20, 91, 6), plain = variant(3, 30, 86, 7);
+  const mixed = squad(72481, shiny, ordinary, plain);
+  // In the second build only Spearow is shiny, and can lead on stages supporting permutations.
+  if (reorder) ordinary.orderIds = [21, 72481, 22, 23, 24, 25];
+  Object.assign(ordinary.monBuilds[reorder ? 0 : 1], { s: 1, sd: 5, spct: 10, sreg: 'kanto' });
+  const bucket = { top10: [], captureUnion: true, squads: [mixed,
+    squad(73031, variant(1, 35, 90, 6, 1)), squad(70651, variant(1, 25, 90, 6)),
+    squad(71501, variant(1, 40, 95, 6))] };
+  const megas = raids.map(raid => raid.foeId === 73821 ? { ...raid, elites: { 1: bucket } } : raid);
+  const { vm, location } = view(ctx, sample(), sample(), bucket, megas, {
+    leagues: [{ region: 'kanto', elites: { 1: bucket } }],
+    chapters: [{ foeId: 70181, shinyOnly: false, encounters: { normal: bucket } }]
+  });
+  location.search = '?mode=' + mode + '&' + link;
+  vm.selectChallengeFromUrl();
+  await vue.nextTick();
+  assert.equal(vm.mode, mode);
+  const row = () => vm.resolvedSquads.find(r => r.squad.ids.includes(72481));
+  assert.equal(vm.resolvedSquads.length, 4);
+  assert.equal(vm.bucketFilterStats.noRegularMega, 2);
+  assert.equal(vm.filterStats.noRegularMega, 2);
+  assert.equal(vm.quickChipVisible.noRegularMega, true);
+  vm.selectVariant(mixed.compKey, 1);
+  assert.equal(row().activeVariant.variantIdx, 1);
+  vm.onlyNoRegularMega = true;
+  await vue.nextTick();
+  assert.equal(vm.selectedVariantIdx[mixed.compKey], undefined);
+  assert.equal(vm.resolvedSquads.length, 2);
+  assert.deepEqual(row().eligibleVariants.map(v => v.variantIdx), [2, 3]);
+  assert.equal(row().activeVariant.variantIdx, 2);
+  const current = row();
+  const request = elitePublicRequest(vm.eliteTarget, current.squad.ids, current.activeVariant.monBuilds);
+  const received = teamSimulation({ version: 1, request }).request;
+  assert.deepEqual(received.team.map(m => m.id), ordinary.orderIds ?? mixed.ids);
+  assert.deepEqual(received.team.filter(m => m.shiny).map(m => m.id), [21]);
+  vm.selectVariant(mixed.compKey, 3);
+  assert.equal(row().activeVariant.variantIdx, 3);
+  vm.onlyNoLegendMega = true;
+  await vue.nextTick();
+  assert.equal(vm.filterStats.noRegularMega, 1);
+  assert.equal(vm.resolvedSquads.length, 1);
+  vm.toggleMemberConstraint(21, 'noShiny');
+  assert.equal(row().activeVariant.variantIdx, 3);
+  vm.onlyZeroShiny = true;
+  assert.equal(vm.filterStats.noRegularMega, 1);
+  assert.equal(row().eligibleVariants.length, 1);
+  vm.toggleMemberConstraint(72481, 'missing');
+  assert.equal(vm.filterStats.noRegularMega, 0);
+  assert.equal(vm.resolvedSquads.length, 0);
+  vm.clearAllFilters();
+  await vue.nextTick();
+  assert.equal(vm.resolvedSquads.length, 4);
+  assert.equal(row().activeVariant.variantIdx, 1);
+});
+
+test('Hoopa uses one cost-ordered card and filters the actual color and taste of each build', async ctx => {
+  const data = key => JSON.parse(readFileSync(new URL('../docs/.vitepress/data/' + key + '.json', import.meta.url)));
+  const { vm, location, html } = view(ctx, sample(), sample(), sample(), raids, {
+    captureUnion: data('capture-union-v1'), dexRelease: data('capture-dex-101'), bosses: data('legend-challenges').bosses
+  });
+  location.search = '?mode=boss&boss=720&diff=chroma';
+  vm.selectChallengeFromUrl();
+  await vue.nextTick();
+  const card = () => vm.resolvedSquads.find(r => r.activeVariant.lowDex);
+  assert.equal(vm.resolvedSquads.length, 39);
+  vm.searchQuery = '坦克臭鼬';
+  vm.regionFilter = 'kanto';
+  assert.ok(!vm.filteredBosses.some(b => b.foeId === 720));
+  vm.regionFilter = 'kalos';
+  assert.ok(vm.filteredBosses.some(b => b.foeId === 720));
+  vm.regionFilter = 'all';
+  vm.searchQuery = '';
+  assert.deepEqual(card().eligibleVariants.map(v => v.winRate), [85.11, 88.78, 91.75]);
+  const costs = vm.resolvedSquads.map(r => r.eligibleVariants[0].costScore);
+  assert.deepEqual(costs, [...costs].sort((a, b) => a - b));
+  assert.doesNotMatch(await html(), /每队 100 场|只列实测达标的最低异色/);
+  vm.selectVariant(card().squad.compKey, card().eligibleVariants[2].variantIdx);
+  assert.equal(card().activeVariant.winRate, 91.75);
+  vm.toggleMemberConstraint(435, 'noTaste');
+  await vue.nextTick();
+  assert.equal(card().eligibleVariants.length, 1);
+  assert.equal(card().activeVariant.winRate, 88.78);
+  vm.toggleMemberConstraint(435, 'noShiny');
+  assert.equal(card(), undefined);
+  vm.clearAllFilters();
+  vm.onlyZeroLegend = true;
+  assert.equal(card().eligibleVariants.length, 3);
+  vm.filtersOpen = true;
+  assert.match(await html(), /第 86 章四选一，只计一枚普通石/);
+  vm.isEn = true;
+  assert.match(await html(), /Chapter 86 covers one of four regular stones/);
+  vm.onlyNoRegularMega = true;
+  assert.equal(card(), undefined, 'the story gift cannot cover Shiny Mega Tyranitar');
+  vm.clearAllFilters();
+  assert.equal(card().eligibleVariants.length, 3);
+  vm.selectDifficulty('5');
+  await vue.nextTick();
+  assert.equal(card(), undefined);
 });
 
 test('Groudon v1.0.1 exposes only the minimum measured bonus across orders, ranks and tastes',async ctx=>{

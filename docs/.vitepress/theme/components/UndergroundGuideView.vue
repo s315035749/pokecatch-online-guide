@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import ugData from '../../data/underground-full.json';
-import metaData from '../../data/meta.json';
+import UndergroundTypes from './UndergroundTypes.vue';
+import { caveTypes } from '../utils/undergroundThemes.mjs';
 import pokemonIndex from '../../data/pokemon-index.json';
 import { undergroundGuideMode, undergroundTheme, type UndergroundThemeKey } from '../utils/pageContext';
-import { getTypeTextColor } from '../utils/typeColor';
 import { openQuickDex } from '../utils/quickDex';
 import { useLocale } from '../utils/i18n';
 import { useDomainI18n } from '../utils/domainI18n';
@@ -16,7 +16,7 @@ import TeamSimulationLink from './TeamSimulationLink.vue';
 import { pushTripRequest } from '../utils/undergroundSimulation.mjs';
 import SupremeGeodeGuide from './SupremeGeodeGuide.vue';
 
-const { t, tf, pokeName, typeName } = useLocale();
+const { t, tf, pokeName } = useLocale();
 const { trFlavor, trUgTheme } = useDomainI18n();
 
 interface PoolMon {
@@ -98,10 +98,7 @@ interface MaxPushTeam {
 
 interface UgTheme {
   key: UndergroundThemeKey;
-  zh: string;
   shortZh: string;
-  types: string[];
-  typesZh: string[];
   legPool: PoolMon[];
   legPoolNoLegMega?: PoolMon[];
   nonLegPool: PoolMon[];
@@ -136,7 +133,6 @@ const data = ugData as unknown as {
   themes: UgTheme[];
 };
 
-const typeMap = metaData.types as Record<string, { zh: string; color: string }>;
 const pokedex = pokemonIndex as Record<string, { num?: number }>;
 
 // 三模式切换：四槽日常派队 / 单副本最高冲层（不限出场） / 懒人有啥上啥
@@ -247,13 +243,6 @@ function shortName(name: string) {
   return name.replace(/^酋雷姆[（(](焰白酋雷姆|暗黑酋雷姆)[）)]$/, '$1');
 }
 
-function getTypeStyle(typeKey: string) {
-  return {
-    backgroundColor: typeMap[typeKey]?.color || '#7c8696',
-    color: getTypeTextColor(typeKey)
-  };
-}
-
 function teamCompLabel(legendCount: number, megaCount = 0) {
   const base =
     legendCount === 0
@@ -322,15 +311,7 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
           <option v-for="th in data.themes" :key="th.key" :value="th.key">{{ trUgTheme(th.shortZh) }}</option>
         </select>
         <div class="ug-theme-types">
-          <span
-            v-for="(tk, idx) in currentTheme.types"
-            :key="tk"
-            class="pc-type-pill"
-            :data-type="tk"
-            :style="getTypeStyle(tk)"
-          >
-            {{ typeName(tk, currentTheme.typesZh[idx]) }}
-          </span>
+          <UndergroundTypes :types="caveTypes[currentTheme.key]" />
         </div>
         <span class="ug-aim" aria-live="polite">
           {{ viewMode === 'maxpush'
@@ -505,6 +486,7 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
               >
                 <td>
                   <button type="button" class="ug-theme-link" :aria-pressed="row.theme.key === currentTheme.key">{{ trUgTheme(row.theme.shortZh) }}</button>
+                  <div class="ug-compare-types"><UndergroundTypes :types="caveTypes[row.theme.key]" /></div>
                 </td>
                 <td>
                   <template v-if="row.champ">
@@ -571,15 +553,7 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
             <div class="ug-mon-info">
               <div class="ug-mon-name">{{ pokeName(m.id, shortName(m.nameZh)) }}</div>
               <div class="ug-mon-types">
-                <span
-                  v-for="(tk, ti) in m.types"
-                  :key="tk"
-                  class="pc-type-pill"
-                  :data-type="tk"
-                  :style="getTypeStyle(tk)"
-                >
-                {{ typeName(tk, m.typesZh[ti]) }}
-                </span>
+                <UndergroundTypes :types="m.types" />
               </div>
               <div class="ug-mon-flavor">
                 <span class="pc-meta">{{ flavorDetail(m.flavorZh, m.hateZh) }}</span>
@@ -662,6 +636,8 @@ const farmedMegaHelp = computed(() => t( '关闭后排除 29 只概率刷取的�
 .ug-wrap .pc-table td { font-size: 13px; }
 .ug-wrap .is-best-row td { background: var(--tint); }
 .ug-overview-row { cursor: pointer; }
+.ug-compare-types { display:flex; gap:3px; margin-top:4px; }
+.ug-compare-types :deep(.pc-type-pill) { padding-inline:5px; }
 .ug-theme-link { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .ug-opt-tag { margin-left: 6px; }
 .ug-pool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); column-gap: 18px; }

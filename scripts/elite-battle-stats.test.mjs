@@ -11,7 +11,7 @@ import {fight} from '../docs/.vitepress/theme/utils/winCombat.mjs';
 import {randomStream} from '../docs/.vitepress/theme/utils/winFloors.mjs';
 import {prepare,simulate,simulateBatch} from '../docs/.vitepress/theme/utils/winRate.mjs';
 
-const fields=['n','wins','rate','interval','exits','avgDamage','avgTurns','min','max','damage','alive',
+const fields=['n','wins','rate','interval','exits','avgDamage','avgTurns','winTurns','avgWinTurns','min','max','damage','alive',
   'avgFainted','total','turns','avgCleared','avgStage','catchRate','catchChance','catchIn100','attempts',
   'steps','avgSteps','directDefeats'];
 function check(stats,q){
@@ -133,6 +133,7 @@ test('blocked entry has no plan, while a legal zero stays zero even with no dama
   const {outcome,plans:[plan]}=await solver.start(q).result;
   const s=plan.selected;
   assert.equal(outcome,'zero-wins');
+  assert.deepEqual([s.winTurns,s.avgWinTurns],[0,null]);
   assert.deepEqual([s.n,s.wins,s.rate,s.min,s.max,s.avgDamage,s.damage,s.alive,s.avgFainted],
     [100,0,0,0,0,0,[0],[0],1]);
   check(s,boxSimulation(q,plan));
@@ -144,11 +145,11 @@ test('blocked entry has no plan, while a legal zero stays zero even with no dama
 test('older blocks do not fabricate member results or missing direct defeats',()=>{
   const q={...input,encounter:'chroma',runs:50};
   const a=simulateBatch(q),b=simulateBatch({...q,seed:q.seed+50});
-  const {party,directDefeats,...legacy}=b;
+  const {party,directDefeats,winTurns,...legacy}=b;
   const old=summarize(q,[a,legacy]);
   assert.equal(old.n,100);
   assert.equal(old.avgSteps,(a.steps+b.steps)/100);
-  for(const key of ['damage','alive','avgFainted','min','max','directDefeats'])assert.equal(old[key],undefined);
+  for(const key of ['damage','alive','avgFainted','min','max','directDefeats','winTurns','avgWinTurns'])assert.equal(old[key],undefined);
   const short=simulateBatch({...q,seed:b.seed,team:q.team.slice(0,2)});
   assert.throws(()=>summarize(q,[a,short]),/Mismatched party slots/);
 });
@@ -168,4 +169,16 @@ test('a live three-way speed tie keeps the paired review separate from both fina
   }
   const noReview=await solver.start({...q,budget:{tieSamples:0}}).result;
   assert.deepEqual(noReview.plans,plans);
+});
+
+test('win-only rounds merge integer totals across uneven blocks and skip exits',()=>{
+  const q={...input,encounter:'zone'};
+  const blocks=[{seed:1,n:7,wins:1,exits:2,turns:16,winTurns:10,damage:100},
+    {seed:8,n:3,wins:3,exits:0,turns:60,winTurns:60,damage:300}];
+  const stats=summarize(q,blocks);
+  assert.deepEqual([stats.n,stats.wins,stats.winTurns,stats.avgWinTurns,stats.avgTurns],[10,4,70,17.5,7.6]);
+  const batch=simulateBatch({...q,perSeed:true});
+  const wins=batch.trials.filter(t=>t.win);
+  assert.equal(batch.winTurns,wins.reduce((sum,t)=>sum+t.turns,0));
+  assert.equal(simulateBatch({...q,tieRule:'binary'}).winTurns,undefined);
 });

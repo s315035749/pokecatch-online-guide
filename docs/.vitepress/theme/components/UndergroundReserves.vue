@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import report from '../../data/underground-reserves.json';
+import { caveNames as caves } from '../utils/undergroundThemes.mjs';
 import rules from '../../data/underground-party-options.json';
 import { dailyTripRequest } from '../utils/undergroundSimulation.mjs';
 import TeamSimulationLink from './TeamSimulationLink.vue';
@@ -11,7 +12,6 @@ import { pokemonSpriteUrl } from '../utils/sprite';
 
 const { t, tf, isEn, pokeName } = useLocale();
 const { trUgTheme } = useDomainI18n();
-const caves: Record<string,string> = { flooded: '淹没洞窟', volcanic: '熔岩洞窟', crystal: '结晶洞窟', dark: '幽暗洞窟', galleries: '普通坑道' };
 const dex = pokemonIndex as Record<string, { nameZh: string; nameEn: string; num: number }>;
 const label = (id: number) => pokeName(Math.abs(id), dex[Math.abs(id)].nameZh);
 const sprite = (id: number) => pokemonSpriteUrl(Math.abs(id), dex[Math.abs(id)].num);

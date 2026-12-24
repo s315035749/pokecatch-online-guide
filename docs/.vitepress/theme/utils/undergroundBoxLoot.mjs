@@ -1,4 +1,4 @@
-// Own expeditions only. The optional friendship bonus is applied at collection
+// The optional friendship bonus is applied at collection
 // to money, shards and each ordinary item, never to the full geode value.
 // Weights stay in draw order for the offline event parity harness.
 import targets from '../../data/win-targets.json' with {type:'json'};
@@ -7,7 +7,8 @@ import rules from '../../data/win-rules.json' with {type:'json'};
 const verified=[
   ['0.6.292','34d9d7d808','34dfb8a4eba87dd27d7867a9cc76f1f2ac8f91eb69828ced0bff134444d98919'],
   ['0.6.31','3414d6b575','b82d7dc96753ce27c48ac7cf2aa835ca52eeb3adaf22f505b231b7c0f81ebb4a'],
-  ['0.6.311','3d4b31f6fd','6a18c941ea91839108b61f8265e666a5a07daf7dd65d783c345e4c0da5f42d57']
+  ['0.6.311','3d4b31f6fd','6a18c941ea91839108b61f8265e666a5a07daf7dd65d783c345e4c0da5f42d57'],
+  ['0.6.313','9e78ef7b17','ed54d3cde596c9e0a5de48061fb86935bd22705a10fcb1f356622d1901241d35']
 ];
 export const lootVersion=targets.build;
 export const bands=[1,25,50,75,100,150,200];
@@ -49,6 +50,24 @@ const weights={
 export const band=f=>bands.findLastIndex(start=>start<=f);
 export const multiplier=start=>1.2*bonus[start];
 export const geodeValue=geodes=>geodes.reduce((v,n,i)=>v+n*prices[i],0);
+export const friendBonus=points=>points>=80 ? .15 : points>=40 ? .10 : points>=15 ? .06 : points>=1 ? .03 : 0;
+
+// Match collection order, including a draw for every integral quantity. The
+// caller supplies the pre-bonus validated drops and the settlement RNG.
+export function settleFriendLoot(raw,fb,draw){
+  if(!(fb>0&&fb<=.5))return {...raw};
+  const round=n=>{
+    const x=n*(1+fb);
+    return Math.floor(x)+Number(draw()<x%1);
+  };
+  return {...raw,money:round(raw.money),shards:round(raw.shards),
+    items:Object.fromEntries(Object.entries(raw.items).map(([k,n])=>[k,round(n)]))};
+}
+export function withFriendBonus(value,fb){
+  if(!fb)return value;
+  const shards=value.shards*(1+fb);
+  return {...value,shards,eq:shards+value.geodeEq};
+}
 export function poolFor(i,guard,profile){
   const pool=[];
   for(const [key,row] of Object.entries(weights)){

@@ -1,7 +1,7 @@
 // 调用方先用 verifyReferenceBuild 核对原始字节；此处不读写缓存或玩家状态。
 import { referenceFeatures } from './reference-build.mjs';
 
-import { marketSnapshot } from './reference-special.mjs';
+import { tradeInfoFor } from './reference-special.mjs';
 const fields = [
   'BASE', 'K', 'MIN', 'MAX', 'JITTER', 'SHINY_MOOD', 'SHINY_GOLDEN', 'SHINY_MIN',
   'SHINY_SLOW', 'SHINY_LIFE', 'SHINY_TICK', 'SHINY_TICK_P', 'SHINY_TICK_FIRST',
@@ -9,14 +9,17 @@ const fields = [
 ];
 
 export function buildTradeMarket(g) {
-  const source = { version: g?.CONFIG?.VERSION, build: g?.BUILD, sha256: marketSnapshot(g?.BUILD).sha256 };
+  const version = g?.CONFIG?.VERSION, build = g?.BUILD;
+  if (!g?.CONFIG?.WORLD_TRADE?.ON) throw new Error('Unsupported trade market rules');
+  const source = { version, build, sha256: tradeInfoFor(version, build).worldTrade.sha256 };
   const world = g?.CONFIG?.WORLD_TRADE;
-  if (!referenceFeatures(source).tradeMarket || !world?.ON || !world.SHINY_ONLINE ||
+  if (!referenceFeatures(source).tradeMarket || !world.SHINY_ONLINE ||
       !world.SHINY_MOOD || !world.SHINY_TICK || 'SHINY_ASK' in world ||
       !['moodLevel', 'mood', 'speed', 'score', 'monScore', 'delayMin'].every(k => typeof g.WorldTrade?.[k] === 'function')) {
     throw new Error('Unsupported trade market rules');
   }
-  const rules = Object.fromEntries(fields.map(k => {
+  const keys = build === '9e78ef7b17' ? [...fields, 'SHINY_NEW'] : fields;
+  const rules = Object.fromEntries(keys.map(k => {
     if (world[k] == null) throw new Error(`Missing WORLD_TRADE.${k}`);
     return [k, structuredClone(world[k])];
   }));

@@ -89,7 +89,9 @@ test('settings and trips survive a rules update, reports require the same build,
   open();
   assert.deepEqual(readSetting('underground/form'),form);
   assert.equal(await storedReport(mode,'a'),undefined);
-  for(const mismatch of [version.replace('box-team-3','box-team-2'),version+'-other']){
+  const previousRules=[3,4,5].map(id=>version.replace(/^box-team-[0-9]+/,'box-team-'+id));
+  for(const mismatch of [...previousRules,version+'-other']){
+    assert.notEqual(mismatch,version);
     row.scope=scope(mismatch);
     assert.equal(await storedReport(mode,'a'),undefined);
   }

@@ -27,16 +27,16 @@ function opening(slots){
   const q=example(30,slots),form={...freshDay(q.box),simulation:true,returned:true,themes:q.target.themes};
   return {...q,...conditions(form,q.box),windowMinutes:1440,mode:'underground'};
 }
-test('reclaimable daycare and returning own members respect region and Factory reservations',()=>{
+test('simulation includes returning and Factory members while respecting region even with saved settings',()=>{
   const q=opening(2),m=q.box.mons;
   m[1].source='daycare';m[2].source='under';m[3].source='under';m[3].away=true;
   q.box.factoryIndices=[0];
   const stock=inventory(q.revision,q.box);
-  for(const [returnedBeforeStart,available,excluded] of [[false,27,{UNDERGROUND_BUSY:2,FACTORY_BUSY:1}],
-    [true,28,{REGION:1,FACTORY_BUSY:1}]]){
+  for(const returnedBeforeStart of [false,true,null]){
     const request={...q,context:{...q.context,returnedBeforeStart}};
     const preview=dispatchPreview(stock,request);
-    assert.deepEqual([preview.available,preview.excluded],[available,excluded]);
+    assert.deepEqual([preview.available,preview.excluded],[29,{REGION:1}]);
+    assert.equal(preview.issue,null);
     assert(!requestContext(request).byKey.get('12:1'));
   }
 });
@@ -45,7 +45,7 @@ test('daily maxima, same-day reservations, refresh strategy and report identity'
   for(const [i,n] of [8,9,10,10].entries()){
     const slots=i+1,q=opening(slots),result=await solver.start(q).result;
     assert.equal(result.status,'complete');
-    assert.equal(result.rules,version+'/under-5/'+rules.build);
+    assert.equal(result.rules,version+'/under-7/'+rules.build);
     assert.equal(result.lootVerified,false);
     assert.equal(result.forecast,slots>=3?'fixed-waves':'conditional-template');
     assert.equal(result.conditional,slots<3);

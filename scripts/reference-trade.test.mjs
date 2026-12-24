@@ -7,7 +7,7 @@ import { Script } from 'node:vm';
 import { createEngine } from '../../sim/core/engine.mjs';
 import { referenceFeatures, verifyReferenceBuild } from './reference-build.mjs';
 import {
-  checkTradeSource, tradeInfoFor, validateTradeEngine, worldTrade,
+  checkTradeSource, tradeInfoFor, validateTradeEngine, worldTrade, marketSnapshot,
   shinySystemRate, shinyAskPool, shinyPlayerEstimate
 } from './reference-special.mjs';
 
@@ -24,9 +24,20 @@ const legacy27 = tradeInfoFor('0.6.27', '725f2cd2bb').worldTrade;
 const near = (n, expected) => assert.ok(Math.abs(n - expected) < 1e-10, `${n} ≠ ${expected}`);
 
 if (features.tradeMarket) {
+  test('省略构建时按版本选择市场快照，显式未知构建仍拒绝', () => {
+    validateTradeEngine(g);
+    assert.throws(() => validateTradeEngine(g, 'unknown'), /构建/);
+    assert.throws(() => validateTradeEngine({ CONFIG: g.CONFIG, FORMS: { vivillonAll: () => [] }, Raids: g.Raids }), /18 种/);
+    const WORLD_TRADE = { ...g.CONFIG.WORLD_TRADE, SHINY_TICK_FIRST: [] };
+    assert.throws(() => validateTradeEngine({ CONFIG: { ...g.CONFIG, WORLD_TRADE } }), /WORLD_TRADE.SHINY_TICK_FIRST/);
+  });
+
   test('市场构建：核对原版行情、判定配置和系统报价，禁用旧版插值', async () => {
     const { marketBoardRules, shinyPlayerSteps } = await import('./reference-trade.mjs');
-    const data = JSON.parse(await readFile(new URL('../shared/trade-market-data.json', import.meta.url), 'utf8'));
+    const data = marketSnapshot(ref.build);
+    validateTradeEngine(g, ref.build);
+    const { buildTradeMarket } = await import('./build-trade-market.mjs');
+    assert.deepEqual(buildTradeMarket(g), data);
     assert.equal(data.version, ref.version);
     assert.equal(data.build, ref.build);
     assert.equal(data.sha256, ref.sha256);

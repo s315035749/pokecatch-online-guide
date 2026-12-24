@@ -197,6 +197,13 @@ test('四周异色顺序和 4 个卡带的双重前置不替换普通门槛', ()
     assert.doesNotMatch(legend(id).shinyUnlock.zh, /船票/);
   }
   assert.equal(legend(649).shinyUnlock.requiredStage, 5);
+  if (reference.build === '9e78ef7b17') {
+    for (const id of [...forms, 649]) {
+      assert.match(legend(id).shinyUnlock.zh, /从第一次胜利起，每胜投 1 球/);
+      assert.match(legend(id).shinyUnlock.en, /Every win, including the first/);
+      assert.deepEqual(original.find(p => p.id === id).legendInfo.shinyUnlock, legend(id).shinyUnlock);
+    }
+  }
   for (const id of [64901,64902,64903,64904]) {
     const unlock = legend(id).shinyUnlock;
     assert.deepEqual(unlock.requiresCaught, [649,id]);

@@ -1,18 +1,16 @@
 import {computed,onBeforeUnmount,onDeactivated,onMounted,shallowRef,toValue,watch} from 'vue';
+import {boxKey} from '../box.mjs';
 import {findReport,keepReport,storedReport} from './session.js';
+import {trackBorrowProgress} from './borrowProgress.mjs';
 
-const loaders={
-  underground:()=>import('../undergroundBoxSolver.mjs').then(m=>m.createUndergroundSolver),
-  bloc:()=>import('../blocBox.mjs').then(m=>m.createBlocSolver),
-  candy:()=>import('../candyBox.mjs').then(m=>m.createCandyBoxSolver),
-  elite:()=>import('../eliteBox.mjs').then(m=>m.createEliteSolver)
-};
+const loadWorker=()=>import('./recommendationClient.mjs').then(m=>m.createRecommendationClient);
+const expeditions=new WeakMap();
 
-// A solver owns its samples. Keep it for reruns and quality upgrades within
-// the same import. Dynamic imports and cancelled jobs may settle out of order.
-export function useBoxRecommendations(request,load=mode=>loaders[mode]()){
+// A run owns its snapshot, progress and solver, never the component or its request ref.
+function createRun(load){
   const report=shallowRef(null),progress=shallowRef(null),restored=shallowRef(false);
-  let solver,active,reading;
+  const workerLimit=shallowRef('auto');
+  let solver,active,reading,current,panels=0;
   function cancel(){
     reading=undefined;
     const job=active;
@@ -20,60 +18,47 @@ export function useBoxRecommendations(request,load=mode=>loaders[mode]()){
     progress.value=null;
     job?.handle?.cancel();
   }
-  function reset(){
-    cancel();
-    report.value=null;
-    restored.value=false;
-  }
-  function release(){
-    reset();
+  function dispose(){
     solver?.dispose();
     solver=undefined;
   }
-
-  // useBox changes revision even on a byte-identical reimport. Only compare
-  // the small settings here, so inline target objects do not clear results.
-  const signature=computed(()=>{
-    const input=toValue(request);
-    if(!input)return null;
-    const {box,mode,revision,...settings}=input;
-    return {mode,revision,key:JSON.stringify([revision,settings])};
-  });
-  async function restore(next){
-    if(!next||!toValue(request).target)return;
+  function release(){
+    cancel();
+    dispose();
+    current=undefined;
+    report.value=null;
+    restored.value=false;
+  }
+  function attach(){panels++;}
+  function detach(){
+    panels--;
+    if(!panels&&!active)dispose();
+  }
+  async function select(next){
+    if(!next)return release();
+    if(current?.mode===next.mode&&current.key===next.key){
+      if(!active&&['complete','partial'].includes(report.value?.status))restored.value=true;
+      return;
+    }
+    if(current?.mode!==next.mode||current.revision!==next.revision)dispose();
+    cancel();
+    current=next;
+    report.value=null;
+    restored.value=false;
+    if(!next.ready)return;
     const token=reading={};
     const value=findReport(next.mode,next.key)??await storedReport(next.mode,next.key);
     if(reading!==token)return;
     report.value=value??null;
     restored.value=!!value;
   }
-  watch(signature,(next,prev)=>{
-    if(!next||next.mode!==prev?.mode||next.revision!==prev?.revision)release();
-    else if(next.key!==prev.key)reset();
-    else return;
-    restore(next);
-  },{flush:'sync',immediate:true});
-  function resume(event){
-    if(event.persisted)restore(signature.value);
-  }
-  onMounted(()=>{
-    window.addEventListener('pagehide',release);
-    window.addEventListener('pageshow',resume);
-  });
-  onDeactivated(release);
-  onBeforeUnmount(()=>{
-    window.removeEventListener('pagehide',release);
-    window.removeEventListener('pageshow',resume);
-    release();
-  });
-
-  async function generate(){
-    const input=toValue(request);
+  async function generate(input,signature,limit){
     if(!input?.box||!input.target||active)return;
     reading=undefined;
     report.value=null;
     restored.value=false;
-    const {mode,key}=signature.value;
+    current=signature;
+    const {mode,key}=signature;
     const job=active={};
     progress.value={phase:'loading'};
     try{
@@ -85,27 +70,78 @@ export function useBoxRecommendations(request,load=mode=>loaders[mode]()){
       }
       progress.value={phase:'starting'};
       job.handle=solver.start(snapshot,event=>{
-        if(active===job)progress.value=event;
-      });
+        if(active===job)progress.value=trackBorrowProgress(snapshot,progress.value,event);
+      },limit);
       const result=await job.handle.result;
       if(active===job&&result.status!=='cancelled'){
-        // Publish the completed team immediately. keepReport updates the session
-        // synchronously and reports persistence failures via storageWarning.
         report.value=result;
         if(result.status==='complete'||result.status==='partial')void keepReport(mode,key,result);
       }
     }catch{
       if(active===job){
         report.value={status:'error',reason:solver?'COMPUTE_FAILED':'LOAD_FAILED'};
-        solver?.dispose();
-        solver=undefined;
+        dispose();
       }
     }finally{
       if(active===job){
         active=undefined;
         progress.value=null;
+        if(!panels)dispose();
       }
     }
   }
-  return {report,progress,restored,generate,cancel};
+  return {report,progress,restored,workerLimit,generate,cancel,select,release,attach,detach};
+}
+
+// Only Underground survives SPA navigation. Invalidation must also reach a
+// detached run during dynamic import, before the worker client exists.
+function expedition(events,load){
+  if(!expeditions.has(events)){
+    const run=createRun(load);
+    events.addEventListener(boxKey,run.release);
+    events.addEventListener('storage',e=>{if(e.key===boxKey||e.key===null)run.release();});
+    events.addEventListener('pagehide',run.release);
+    expeditions.set(events,run);
+  }
+  return expeditions.get(events);
+}
+
+export function useBoxRecommendations(request,load=loadWorker,mode){
+  const shared=mode==='underground'&&typeof window!=='undefined';
+  const run=shared?expedition(window,load):createRun(load);
+  const {report,progress,restored,workerLimit,cancel,release}=run;
+  const signature=computed(()=>{
+    const input=toValue(request);
+    if(!input)return null;
+    const {box,mode,revision,...settings}=input;
+    // Older elite reports were shortlisted by total damage and lack win-only rounds.
+    const identity=mode==='elite'?[revision,settings,'elite-win-turns-1']:[revision,settings];
+    return {mode,revision,key:JSON.stringify(identity),ready:!!settings.target};
+  });
+  watch(signature,(next,prev)=>{
+    // The public tab and first render have no cave selection. Wait for the
+    // settings component to restore the complete request before comparing it.
+    if(shared&&(!next||(!next.ready&&!prev?.ready)))return;
+    if(next&&next.mode===prev?.mode&&next.key===prev.key)return;
+    run.select(next);
+  },{flush:shared?'pre':'sync',immediate:true});
+  function resume(event){
+    if(event.persisted&&signature.value)run.select(signature.value);
+  }
+  onMounted(()=>{
+    run.attach();
+    if(!shared)window.addEventListener('pagehide',release);
+    window.addEventListener('pageshow',resume);
+  });
+  if(!shared)onDeactivated(release);
+  onBeforeUnmount(()=>{
+    if(!shared){
+      window.removeEventListener('pagehide',release);
+      release();
+    }
+    window.removeEventListener('pageshow',resume);
+    run.detach();
+  });
+  const generate=limit=>run.generate(toValue(request),signature.value,limit);
+  return {report,progress,restored,workerLimit,generate,cancel};
 }

@@ -27,9 +27,7 @@ for (const file of readdirSync(dataDir).filter((f) => f.endsWith('.json'))) {
 
 const jobs = [];
 for (const id of ids) jobs.push({ rel: `${id}.png`, source: `${FORM_SPRITE_SOURCE[id] ?? id}.png` });
-for (let i = 1; i <= MAX_DEX; i++) jobs.push({ rel: `shiny/${i}.png`, source: `shiny/${FORM_SPRITE_SOURCE[i] ?? i}.png` });
-const megaGuide = JSON.parse(readFileSync(join(dataDir, 'mega-guide.json'), 'utf8'));
-for (const form of megaGuide.forms) jobs.push({ rel: `shiny/${FORM_SPRITE_ID[form.id]}.png` });
+for (const id of ids) jobs.push({ rel: `shiny/${id}.png`, source: `shiny/${FORM_SPRITE_SOURCE[id] ?? id}.png` });
 
 mkdirSync(join(outDir, 'shiny'), { recursive: true });
 

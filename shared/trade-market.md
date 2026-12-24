@@ -1,6 +1,6 @@
 # 交易市场计算接口
 
-仅适用 **0.6.29 / 921f27e475**。共享数据仍为 0.6.247 时，页面须单独显示此版本。首页和交易市场共用同一模块。模块不联网，不读存档、主机时间或随机数。
+当前快照适用 **0.6.313 / 9e78ef7b17**。[0.6.311 快照](./trade-market-0311.json)供历史复核，生成和校验按构建选择。首页和交易市场共用同一模块。模块不联网，不读存档、主机时间或随机数。
 
 ```js
 // 从 docs/.vitepress/theme/components 或 utils 导入
@@ -48,13 +48,15 @@ const plan = getTradeOfferStages({ ...pair, postedAtMs: nowMs });
 - `expiresAtMs` 为发布后 180 分钟，`cutoffAtMs` 提前 5 分钟停止新增判定。`targetAtMs` 是阈值变化或保底的时间基准；没人想要时为 `null`。只有高需求的 `guaranteedByMs` 有值，为发布后 30 分钟。
 - `firstWindowMs` 为首次等待在 −20% 至 +20% 浮动下的理论时间范围（上界为极限，按毫秒取整）。没人想要时为 `null`。下限 3 分钟在浮动、计速之前生效。若等待超过截止时间，可能一次都不判定。
 - `stages` 假设此前各次均未成交。每项含从 0 开始的 `index`、判定时间 `atMs`、该段开始时的 `marketKey` 和 `speedMultiplier`、单次阈值 `threshold`、是否超过目标时间 `afterTarget`、是否保底 `guaranteed`。跨整点不拆分当前等待段。正好 30 分钟时可能先判定，再在同一毫秒保底。
+- 需求低、有需求、需求高的首次判定阈值依次是 6%、13%、80%，每轮乘 0.82，分别以 0.9%、0.9%、12% 为下限。有需求档超过 90 分钟后再乘 0.25，最低 0.225%。
+- 快照中的 `SHINY_NEW` 仅用于系统报价保留原奖励的判定，按本侧同档异色登记率在相邻点间线性插值。玩家挂单不使用这个参数。
 - 原版按挂单 ID 和序号取值，小于阈值才成交。不能把各次当作独立事件推算累计成交率。空数组表示该情景无判定，仍等到期退回。保底指原版判定，不保证账户结算条件成立。
 
 输入类型错误抛 `TypeError`，数值越界、无效 ID、不同档、禁用形态或普通挂单请求异色阶段抛 `RangeError`。本模块不判断持有、普通形态登记、任务、地区联通、额度或手续费，不预测神秘目标、系统报价或个人交易结果。
 
 ## 数据来源与复核
 
-[官方客户端](https://pokecatch-online.app/bundle/app.3e8639af06.js) 的 `CONFIG.WORLD_TRADE`、`WorldTrade.score/monScore/delayMin/moodLevel/mood/speed`、目标选择器和挂单判定是依据。`score` 已包含栖息地、进化链及玩家热度。快照只保留配置、评分与形态限制。
+[官方客户端](https://pokecatch-online.app/bundle/app.ed54d3cde5.js) 的 `CONFIG.WORLD_TRADE`、`WorldTrade.score/monScore/delayMin/moodLevel/mood/speed`、目标选择器和挂单判定是依据。`score` 已包含栖息地、进化链及玩家热度。快照只保留配置、评分与形态限制。
 
 1. 在隔离目录用 `createEngine({ autoUpdate: false })` 加载匹配资源。
 2. 调用 `verifyReferenceBuild` 核对原始字节、版本、构建号和清单地址。`buildTradeMarket(g)` 只能校验引擎标识与机制，不能代替原始字节核验。

@@ -41,7 +41,7 @@ watch(check, value => emit('change', {
       </select>
     </label>
     <div v-if="check.reason === 'NO_LEGAL_TEAM'" role="status" data-elite-issue="NO_LEGAL_TEAM">
-      {{ t('这个地区没有可出战的成员，请检查地区归属和派遣情况。','No eligible members here. Check the region and active expeditions.') }}
+      {{ t('这个地区没有可出战的成员，请检查地区归属。','No eligible members here. Check the linked region.') }}
     </div>
     <div v-else-if="check.status === 'invalid'" role="status">{{ t('请检查目标和 Box 文件。','Check your target and Box file.') }}</div>
   </section>

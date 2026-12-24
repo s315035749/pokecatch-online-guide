@@ -1,6 +1,6 @@
 ---
 aside: false
-description: 在本机导入、查看和搜索自己的宝可梦，用我的 Box 模拟对战塔。
+description: 在本机导入、查看和搜索自己的宝可梦，用我的 Box 配队、模拟对战、同步异色交换推荐和查看图鉴收集状态。
 ---
 
 <script setup>

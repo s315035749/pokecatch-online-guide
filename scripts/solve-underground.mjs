@@ -24,15 +24,6 @@ const META_PATH = path.join(DATA_DIR, 'meta.json');
 const CACHE_MANIFEST_PATH = path.resolve(__dirname, '../../cache/manifest.json');
 const OUT_PATH = path.join(DATA_DIR, 'underground-full.json');
 
-const THEME_ZH = {
-  flooded: '淹没洞窟（水 / 草 / 电）',
-  volcanic: '熔岩洞窟（火 / 岩 / 地）',
-  crystal: '结晶洞窟（冰 / 超能 / 钢）',
-  dark: '幽暗洞窟（幽灵 / 恶 / 毒）',
-  ancient: '远古洞窟（龙 / 格斗）',
-  galleries: '普通坑道（一般 / 虫 / 飞行）'
-};
-
 const THEME_SHORT_ZH = {
   flooded: '淹没洞窟',
   volcanic: '熔岩洞窟',
@@ -1402,7 +1393,7 @@ async function main() {
         const { r0ScoreById, r5ScoreById, ...rest } = r;
         const next = {
           ...rest,
-          zh: THEME_ZH[r.key] || r.key,
+          zh: THEME_SHORT_ZH[r.key] + '（' + r.typesZh.join(' / ') + '）',
           shortZh: THEME_SHORT_ZH[r.key] || r.key
         };
         for (const mk of MODE_ORDER) {

@@ -12,9 +12,23 @@ const start = golden - minute;
 const offer = (giveId, wantId, postedAtMs = start, jitterRoll) =>
   getTradeOfferStages({ giveId, wantId, postedAtMs, jitterRoll });
 
-test('0.6.311 独立快照：拒绝旧版、未知构建与缺少机制的引擎', () => {
-  assert.equal(TRADE_MARKET_VERSION, '0.6.311');
-  assert.equal(TRADE_MARKET_BUILD, '3d4b31f6fd');
+test('0.6.313 市场快照与 0.6.311 历史快照分开验证', async () => {
+  const { marketSnapshot, tradeInfoFor } = await import('./reference-special.mjs');
+  const old = marketSnapshot('3d4b31f6fd'), latest = marketSnapshot('9e78ef7b17');
+  assert.equal(old.version, '0.6.311');
+  assert.equal(old.rules.SHINY_NEW, undefined);
+  assert.deepEqual(old.rules.SHINY_TICK_FIRST, [0, .07, .17, .8]);
+  assert.deepEqual(old.rules.SHINY_TICK_P, [0, .012, .012, .12]);
+  assert.equal(TRADE_MARKET_VERSION, '0.6.313');
+  assert.equal(TRADE_MARKET_BUILD, '9e78ef7b17');
+  assert.deepEqual(latest.rules.SHINY_TICK_FIRST, [0, .06, .13, .8]);
+  assert.deepEqual(latest.rules.SHINY_TICK_P, [0, .009, .009, .12]);
+  assert.deepEqual(latest.rules.SHINY_NEW, [[.15, 1], [.3, .45], [.5, .23], [.7, .16], [.9, .23]]);
+  for (const id of ['921f27e475', '34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17']) {
+    const data = marketSnapshot(id);
+    assert.equal(tradeInfoFor(data.version, id).worldTrade.sha256, data.sha256);
+  }
+  assert.equal(marketSnapshot('unknown'), undefined);
   for (const [VERSION, BUILD] of [['0.6.247', 'c3fc96bd86'], ['0.6.311', 'unknown'], ['0.6.311', '3d4b31f6fd']]) {
     assert.throws(() => buildTradeMarket({ CONFIG: { VERSION }, BUILD }), /Unknown reference|Unsupported trade/);
   }
@@ -39,7 +53,7 @@ test('黄金时段只覆盖指定 UTC 小时；普通火爆和次日同一时段
   assert.deepEqual(getTradeMarket(golden), {
     index: 3, key: 'rush', speedMultiplier: 2.5, acceptMultiplier: 3, weight: .05,
     startsAtMs: golden, endsAtMs: golden + 60 * minute, remainingMs: 60 * minute,
-    version: '0.6.311', build: '3d4b31f6fd', isGolden: true
+    version: '0.6.313', build: '9e78ef7b17', isGolden: true
   });
   assert.equal(getTradeMarket(golden + 60 * minute - 1).isGolden, true);
   assert.equal(getTradeMarket(golden + 60 * minute).isGolden, false);
@@ -122,8 +136,8 @@ test('中需求超过 90 分钟后降低阈值；最后 5 分钟不再判定', (
   const plan = offer(5, 1);
   assert.equal(plan.guaranteedByMs, null);
   assert.equal(plan.targetAtMs, start + 90 * minute);
-  assert.equal(plan.stages[0].threshold, .17);
-  assert.equal(plan.stages.at(-1).threshold, .003);
+  assert.equal(plan.stages[0].threshold, .13);
+  assert.equal(plan.stages.at(-1).threshold, .009 * .25);
   assert(plan.stages.at(-1).afterTarget);
   assert.equal(plan.expiresAtMs, start + 180 * minute);
   assert.equal(plan.cutoffAtMs, start + 175 * minute);
@@ -140,5 +154,5 @@ test('拒绝与延期不同：低需求首次等待可能超过截止时间', ()
   assert.equal(delayed.demand.key, 'low');
   assert(delayed.firstWindowMs[1] > delayed.cutoffAtMs);
   assert.deepEqual(delayed.stages, []);
-  assert.equal(offer(4, 1, quiet, 0).stages[0].threshold, .07);
+  assert.equal(offer(4, 1, quiet, 0).stages[0].threshold, .06);
 });

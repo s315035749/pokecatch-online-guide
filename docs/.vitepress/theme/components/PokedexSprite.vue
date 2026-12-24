@@ -1,6 +1,6 @@
 <script lang="ts">
 import { data as files } from '../utils/pokedexSprites.data';
-import { pokemonSpriteId, pokemonSpriteUrl } from '../utils/sprite';
+import { pokemonSpriteId, pokemonSpriteUrl, shinySpriteUrl } from '../utils/sprite';
 
 const available = new Set(files);
 const placeholder = `data:image/svg+xml,${encodeURIComponent(
@@ -9,9 +9,10 @@ const placeholder = `data:image/svg+xml,${encodeURIComponent(
   '<text x="24" y="33" text-anchor="middle" font-family="sans-serif" font-size="26" font-weight="bold" fill="white">?</text></svg>'
 )}`;
 
-function spriteUrl(id: number) {
+function spriteUrl(id: number, shiny: boolean) {
   // Passing the species number would silently substitute the base form.
-  return available.has(`${pokemonSpriteId(id)}.png`) ? pokemonSpriteUrl(id) : placeholder;
+  if (!available.has(`${pokemonSpriteId(id)}.png`)) return placeholder;
+  return shiny ? shinySpriteUrl(id) : pokemonSpriteUrl(id);
 }
 
 function onError(event: Event) {
@@ -21,9 +22,9 @@ function onError(event: Event) {
 </script>
 
 <script setup lang="ts">
-defineProps<{ monId: number }>();
+defineProps<{ monId: number; shiny?: boolean }>();
 </script>
 
 <template>
-  <img :key="monId" :src="spriteUrl(monId)" @error="onError" />
+  <img :key="monId" :src="spriteUrl(monId, !!shiny)" @error="onError" />
 </template>

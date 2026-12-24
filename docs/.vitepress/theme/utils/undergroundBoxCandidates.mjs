@@ -35,13 +35,58 @@ function fill(sorted,taken,first){
     if(party.length===3)return party;
   }
 }
+
+// Rank additions against the actual weak spots in the two owned schedules.
+// A missing third member is evaluated using the best legal pair per cave.
+// This pass uses move and stat estimates only, never a full expedition.
+export function shortlistLoans(owners,guests,plans,topics,quality){
+  const limit={quick:3,standard:4,deep:5}[quality];
+  if(owners.length<2||!guests.length)return {ranked:0,picks:[]};
+  const rated=owners.map(rate),byKey=new Map(rated.map(v=>[v.m.key,v]));
+  const opportunities=topics.map(theme=>{
+    const sorted=rated.slice().sort((a,b)=>b.scores[theme]-a.scores[theme]);
+    const gaps=[];
+    for(const plan of plans)for(const t of plan.trips){
+      if(t.protected||t.theme!==theme)continue;
+      for(const key of t.order)gaps.push({cost:byKey.get(key).scores[theme],
+        pair:t.order.filter(k=>k!==key).map(k=>byKey.get(k).m)});
+    }
+    gaps.sort((a,b)=>a.cost-b.cost);
+    return {theme,gaps,team:sorted.map(v=>v.m),floor:sorted[2]?.scores[theme]??0};
+  });
+  const ranked=[];
+  for(const m of guests){
+    const {scores}=rate(m);
+    let score=-Infinity,topic;
+    for(const {theme,gaps,team,floor} of opportunities){
+      const gap=gaps.find(g=>legal([...g.pair,m]));
+      if(!gap&&!fill(team,new Set(),m))continue;
+      const gain=scores[theme]-(gap?.cost??floor);
+      if(gain>score){score=gain;topic=theme;}
+    }
+    if(topic)ranked.push({m,score,topic});
+  }
+  ranked.sort((a,b)=>b.score-a.score||a.m.id-b.m.id||Number(a.m.shiny)-Number(b.m.shiny));
+  // Reserve early slots for different caves and forms. Fill from the
+  // remaining colours if the legal pool is small or concentrated.
+  const picks=[],unique=new Set();
+  for(const pass of [0,1,2])for(const row of ranked){
+    if(picks.length===limit)break;
+    if(unique.has(row.m.key)||pass<2&&picks.some(v=>v.m.id===row.m.id)||
+      pass===0&&picks.some(v=>v.topic===row.topic))continue;
+    picks.push(row);unique.add(row.m.key);
+  }
+  return {ranked:ranked.length,picks};
+}
 function pack(ranked,limit){
   const left=new Set(ranked.map(t=>t.m)),out=[];
   for(let i=0;i<limit;i++){
     const freq=new Map();
     for(const m of left)freq.set(beingOf(m),(freq.get(beingOf(m))??0)+1);
     const sorted=[...left].sort((a,b)=>freq.get(beingOf(b))-freq.get(beingOf(a)));
-    const p=fill(sorted,new Set());
+    // Reserve a pair of owners per guest before consuming owners in threes.
+    const guest=sorted.find(m=>m.source==='loan');
+    const p=guest&&fill(sorted,new Set(),guest)||fill(sorted,new Set());
     if(!p)break;
     out.push(p);
     for(const m of p)left.delete(m);
@@ -77,6 +122,19 @@ export function candidateRows(members,limit,starts,topics,quality){
     const pos=new Map(sorted.map((m,i)=>[m.key,i]));
     const arrange=p=>[...p].sort((a,b)=>pos.get(a.key)-pos.get(b.key));
     for(const p of packed)add(arrange(p),levels[0],true);
+    // A guest may free an owner for another trip even if its raw stats
+    // miss the strongest leads. Try guests with distinct owner pairs.
+    const guests=sorted.filter(m=>m.source==='loan');
+    if(guests.length){
+      const owners=sorted.filter(m=>m.source!=='loan'),taken=new Set();
+      for(const m of guests.slice(0,Math.max(config.heads,limit))){
+        const team=fill(owners,taken,m)??fill(owners,new Set(),m);
+        if(!team)continue;
+        team.forEach(v=>taken.add(v.key));
+        add(arrange(team),levels[0]);
+        for(const f of levels.slice(1,1+config.starts))add(arrange(team),f);
+      }
+    }
     const top=[];
     const taken=new Set();
     for(let j=0;j<limit;j++){
@@ -116,6 +174,7 @@ export function candidateRows(members,limit,starts,topics,quality){
 export function moveTrials(team,limit){
   const restore=[],disable=[];
   for(const m of team){
+    if(m.source==='loan')continue;
     const options=moveOptions(m);
     for(const k of options){
       const action=m.ban.includes(k)?'restore':'disable';

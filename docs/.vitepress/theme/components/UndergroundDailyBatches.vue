@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import frozenSchedule from '../../data/underground-daily-batches.json';
 import UndergroundReserves from './UndergroundReserves.vue';
+import UndergroundTypes from './UndergroundTypes.vue';
+import { caveNames, caveTypes } from '../utils/undergroundThemes.mjs';
 import UndergroundDailyAlternatives from './UndergroundDailyAlternatives.vue';
 import TeamSimulationLink from './TeamSimulationLink.vue';
 import { dailyTripRequest } from '../utils/undergroundSimulation.mjs';
@@ -23,8 +25,7 @@ type Profile = { q: number[]; teams: Team[]; routes: Route[]; holdout: { runs: n
 const data = reviewedSchedule(frozenSchedule, review) as unknown as { schema: number; gameVersion: string; build: string; themeKeys: string[]; defaultProfile: ProfileKey; profiles: Record<ProfileKey, Profile>; certificate?: { trainingHash?: string }; limits: { slots: number; maxTrips: number; fromFloor: number; endMarginMin: number; launchMin: number; claimMin: number }; comparison: { meanDelta: number; pairs: number } };
 const { t, tf, pokeName, isEn } = useLocale();
 const { trUgTheme, trFlavor } = useDomainI18n();
-const byTheme: Record<string, string> = { flooded: '淹没洞窟', volcanic: '熔岩洞窟', crystal: '结晶洞窟', dark: '幽暗洞窟', ancient: '远古洞窟', galleries: '普通坑道' };
-const themeName = (key: string) => trUgTheme(byTheme[key] || key);
+const themeName = (key: string) => trUgTheme(caveNames[key] || key);
 const num = (n: number) => Math.round(n).toLocaleString(isEn.value ? 'en-US' : 'zh-CN');
 const minutes = (n: number) => {
   const m = Math.ceil(n);
@@ -161,7 +162,8 @@ function finishWave(index: number) {
       <p>{{ tf('按洞名选，顺序不限。需 {slots} 坑全空、今日还剩 {n} 趟，满配 Lv.{level} R{rank}，从 F{floor} 出发。', 'Pick in any order. Requires {slots} idle bays, {n} trips left today and maxed Lv.{level} R{rank} teams starting at F{floor}.', { level: loadouts.level, rank: loadouts.rank, floor: data.limits.fromFloor, slots: data.limits.slots, n: data.limits.maxTrips }) }}</p>
       <div class="ud-caves" role="group" :aria-label="t('首屏洞窟', 'First-screen caves')">
         <button v-for="key in data.themeKeys" :key="key" type="button" :aria-pressed="picked.includes(key)" :class="{ 'ud-selected': picked.includes(key) }" :disabled="!picked.includes(key) && picked.length === data.limits.slots" @click="toggleTheme(key)">
-          <span aria-hidden="true">{{ picked.includes(key) ? '✓' : '○' }}</span> {{ themeName(key) }}
+          <span><span aria-hidden="true">{{ picked.includes(key) ? '✓' : '○' }}</span> {{ themeName(key) }}</span>
+          <span class="ud-types"><UndergroundTypes :types="caveTypes[key]" /></span>
         </button>
       </div>
       <div class="ud-head">
@@ -200,10 +202,11 @@ function finishWave(index: number) {
         <p v-if="showAlternatives" class="ud-rule">{{ t('缺异色传说可换同形态普通色。调整自动保存，已用个体会从其他队排除。','Missing a Shiny Legendary? Use its regular form in the same slot. Changes are saved here, reserving the member for this team.') }}</p>
         <div class="ud-team-grid" :class="{ 'ud-expanded': showAlternatives }">
           <article v-for="team in waves[currentWave]" :key="team.id" class="ud-team" :aria-labelledby="showAlternatives ? 'ud-team-'+team.id : undefined">
-            <h4 v-if="showAlternatives" :id="'ud-team-'+team.id">
-              <span>{{ themeName(team.key) }} · {{ tf('{id} 队', 'Team {id}', { id: team.id }) }} · {{ tf('F{f} 起','From F{f}',{f:team.fromFloor}) }}</span>
+            <h4 :id="'ud-team-'+team.id">
+              <span>{{ themeName(team.key) }}</span>
+              <span class="ud-types"><UndergroundTypes :types="caveTypes[team.key]" /></span>
+              <small>{{ tf('{id} 队 · F{f} 起', 'Team {id} · From F{f}', { id:team.id, f:team.fromFloor }) }}</small>
             </h4>
-            <h4 v-else>{{ themeName(team.key) }} <small>{{ tf('{id} 队 · F{f} 起', 'Team {id} · From F{f}', { id:team.id, f:team.fromFloor }) }}</small></h4>
             <UndergroundDailyAlternatives v-if="showAlternatives" :team-id="team.id" :from-floor="team.fromFloor" :selections="choices" @choose="choose(team.id,$event)" />
             <template v-else>
               <p class="ud-team-floor">{{ tf('预计通过 {n} 层 · 平均通关至 F{f} · {time}', 'Est. {n} floors cleared · Avg. last cleared F{f} · {time}', { n:absoluteFloor(team.holdout.meanFloor-team.fromFloor+1), f:absoluteFloor(team.holdout.meanFloor), time:minutes(team.holdout.meanMin) }) }}<br>
@@ -332,6 +335,9 @@ function finishWave(index: number) {
 .ud-routing button:disabled { opacity: .55; cursor: not-allowed; }
 .ud-caves, .ud-profiles, .ud-team-grid { display: grid; gap: 8px; margin: 12px 0 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ud-caves { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ud-caves button, .ud-types { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:5px 10px; }
+.ud-types { gap:3px; }
+.ud-types :deep(.pc-type-pill) { font-size:12px; padding:2px 5px; }
 .ud-profiles button { display: grid; align-content: start; gap: 2px; text-align: left; padding-block: 12px; }
 .ud-profiles span { font-weight: 500; }
 .ud-progress { border-bottom: 1px dashed var(--keyline); padding-bottom: 6px; }

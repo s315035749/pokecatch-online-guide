@@ -27,6 +27,29 @@ export function pickBox(s){
   for(const slot of s.under?.slots??[])for(const m of slot.mons??[])add(m,'under');
   for(const item of s.pension?.mons??[])add(item.mon,'daycare');
   const shinyDex=Object.keys(s.dex??{}).filter(id=>s.dex[id]?.shiny).map(Number);
+  // Game.inDex also counts pending trades. They affect the picture only, never the roster.
+  let dexDisplay;
+  if(s.dex&&s.seen){
+    const held=new Set(mons.map(m=>m.id)),shinyHeld=new Set(mons.filter(m=>m.shiny).map(m=>m.id));
+    for(const entry of [s.tradeOut,s.tradeIn,...s.worldOuts??[],...s.mktOut??[]]){
+      if(entry?.mon)held.add(Number(entry.mon.id));
+      if(entry?.mon?.shiny)shinyHeld.add(Number(entry.mon.id));
+    }
+    // The 17 plate forms of Arceus also satisfy ownership of a registered #493.
+    for(const ids of [held,shinyHeld])for(const id of ids)if(id>=49301&&id<=49317)ids.add(493);
+    const caught=[],seen=[];
+    for(const id of new Set([...Object.keys(s.dex),...Object.keys(s.seen)])){
+      if(s.dex[id]&&held.has(Number(id)))caught.push(Number(id));
+      else if(s.dex[id]||s.seen[id])seen.push(Number(id));
+    }
+    dexDisplay={caught,seen};
+    // Shiny history drives the bonus. Portraits use the current shiny owners
+    // (including pending trades) and the separate shiny sightings instead.
+    if(s.seenShiny){
+      const history=new Set([...shinyDex,...Object.keys(s.seenShiny).filter(id=>s.seenShiny[id]).map(Number)]);
+      dexDisplay.shiny={caught:[...shinyHeld],seen:[...history].filter(id=>!shinyHeld.has(id))};
+    }
+  }
   // Project temporary assignments to owned offsets only. Never export game IDs or the send log.
   const under=s.under;
   const underground=under&&{
@@ -40,7 +63,35 @@ export function pickBox(s){
     const drafts=Array.from({length:underground.slots},(_,i)=>own(s.eventTeams?.['under:'+i]));
     if(road.length||raid.length||drafts.some(team=>team.length))underground.assignments={road,raid,drafts};
   }
-  return {format:'pc-box-1',ownedOnly:true,mons,shinyDex,autoSwitch:s.autoSwitch!==false,
+  // Keep the new ladder separate from legacy rewards. No timestamps, party
+  // snapshots, game UIDs, or information about other players leave the game.
+  let eliteProgress;
+  if('adv' in s||s.elite||s.eliteLeague){
+    const tiers=[1,2,3,4,5];
+    const zones={},leagues={};
+    for(const [id,row] of Object.entries(s.elite??{})){
+      if(!row||!Number.isInteger(Number(id)))continue;
+      const got=tiers.map(i=>['gem','item','frame','capture','shiny'].includes(row.got?.[i])?row.got[i]:'');
+      zones[id]={best:row.r?row.r.t??0:row.t??0,got,captured:!!row.mc?.caught||got[0]==='capture'};
+    }
+    for(const [region,row] of Object.entries(s.eliteLeague??{})){
+      if(!row||!['kanto','johto','hoenn','sinnoh','unova','kalos'].includes(region))continue;
+      const gems=tiers.map(i=>row.gems?.[i]===null?null:row.gems?.[i]??'');
+      leagues[region]={best:row.t??0,gems};
+    }
+    eliteProgress={zones,leagues};
+    // 0.6.313 Game.regionDone uses the final league chapter index or its
+    // champion badge. Project only the unlocks, never the adventure log.
+    if('adv' in s){
+      const badges=s.adv?.badges??[];
+      const ends=[['kanto',13,'Maître'],['johto',29,'Maître Johto'],['hoenn',47,'Maître Hoenn'],
+        ['sinnoh',64,'Maître Sinnoh'],['unova',82,'Maître Unys'],['kalos',100,'Maître Kalos']];
+      const regions=ends.filter(([,last,badge])=>s.adv?.unlocked>last||badges.includes(badge)).map(([key])=>key);
+      eliteProgress.access={underground:badges.includes('Forêt'),regions,
+        forms:[386,38601,38602,38603].every(id=>!!s.dex?.[id])};
+    }
+  }
+  return {format:'pc-box-1',ownedOnly:true,mons,shinyDex,...dexDisplay&&{dexDisplay},...eliteProgress&&{eliteProgress},autoSwitch:s.autoSwitch!==false,
     linkTo:s.link?.to??null,...underground&&{underground},...run&&{factoryIndices}};
 }
 
@@ -65,12 +116,15 @@ export function parseBox(text){
   check(input && Array.isArray(input.mons) && (input.mons.length||input.under?.slots?.length||input.pension?.mons?.length));
   if(input.format===undefined){
     // Project raw saves only. A truncated export would lose its source and away flags.
-    check(!('shinyDex' in input)&&input.mons.every(m=>m&&typeof m==='object'&&!('source' in m||'away' in m)));
+    check(!('shinyDex' in input||'dexDisplay' in input||'eliteProgress' in input)&&input.mons.every(m=>m&&typeof m==='object'&&!('source' in m||'away' in m)));
   }
   const box=input.format===undefined?pickBox(input):input;
-  check(box.format==='pc-box-1'&&Array.isArray(box.shinyDex)&&box.shinyDex.every(Number.isInteger)&&
-    typeof box.autoSwitch==='boolean'&&box.mons.length);
-  const shinyDex=[...new Set(box.shinyDex.filter(id=>Object.hasOwn(db.stats,id)))];
+  check(box.format==='pc-box-1'&&typeof box.autoSwitch==='boolean'&&box.mons.length);
+  const dexIds=ids=>{
+    check(Array.isArray(ids)&&ids.every(Number.isInteger));
+    return [...new Set(ids.filter(id=>Object.hasOwn(db.stats,id)))];
+  };
+  const shinyDex=dexIds(box.shinyDex);
   const mons=box.mons.map(({id,level,rank,shiny,source,away,up,h,ban})=>{
     check(Number.isInteger(id)&&Object.hasOwn(db.stats,id)&&int(level,100)&&level>0&&int(rank,db.maxRank)&&
       typeof shiny==='boolean'&&typeof away==='boolean'&&['box','under','daycare'].includes(source)&&
@@ -81,6 +135,38 @@ export function parseBox(text){
     return {id,level,rank,shiny,source,away,up,h,ban:[...new Set(ban)]};
   });
   const result={format:box.format,autoSwitch:box.autoSwitch,shinyDex,mons};
+  if(box.dexDisplay!==undefined){
+    const display=source=>{
+      const caught=dexIds(source?.caught),seen=dexIds(source?.seen);
+      const held=new Set(caught);
+      check(!seen.some(id=>held.has(id)));
+      return {caught,seen};
+    };
+    result.dexDisplay=display(box.dexDisplay);
+    if(box.dexDisplay.shiny!==undefined)result.dexDisplay.shiny=display(box.dexDisplay.shiny);
+  }
+  if(box.eliteProgress!==undefined){
+    const {zones,leagues}=box.eliteProgress??{};
+    const table=v=>v&&typeof v==='object'&&!Array.isArray(v);
+    check(table(zones)&&table(leagues));
+    const progress=result.eliteProgress={zones:{},leagues:{}};
+    if(box.eliteProgress.access!==undefined){
+      const {underground,regions,forms}=box.eliteProgress.access??{};
+      check(typeof underground==='boolean'&&typeof forms==='boolean'&&Array.isArray(regions)&&
+        regions.every(key=>targets.leagues.some(l=>l.region===key)));
+      progress.access={underground,regions:[...new Set(regions)],forms};
+    }
+    for(const [id,row] of Object.entries(zones)){
+      check(/^[1-9][0-9]*$/.test(id)&&int(row?.best,5)&&typeof row.captured==='boolean'&&
+        Array.isArray(row.got)&&row.got.length===5&&row.got.every(x=>['','gem','item','frame','capture','shiny'].includes(x)));
+      if(Object.hasOwn(db.stats,id))progress.zones[id]={best:row.best,got:row.got,captured:row.captured};
+    }
+    for(const [region,row] of Object.entries(leagues)){
+      check(targets.leagues.some(l=>l.region===region)&&int(row?.best,5)&&Array.isArray(row.gems)&&row.gems.length===5&&
+        row.gems.every((x,i)=>x===''||(i<row.best&&(x===null||targets.types.includes(x)))));
+      progress.leagues[region]={best:row.best,gems:row.gems};
+    }
+  }
   if(box.ownedOnly===true)result.ownedOnly=true;
   if(box.factoryIndices!==undefined){
     check(Array.isArray(box.factoryIndices)&&box.factoryIndices.every(i=>

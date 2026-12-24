@@ -16,10 +16,10 @@ const party=(rank=0,bonus=null)=>[248,94,212,47,442,130].map(id=>({
 }));
 const config=(mode,target,extra={})=>({mode,target,team:party(),night:false,date:day,seed:630000,runs:100,...extra});
 
-test('Build, inherited moves, multi-hit power and opponent data match the 0.6.311 snapshot',()=>{
+test('Build, inherited moves, multi-hit power and opponent data match the 0.6.313 snapshot',()=>{
   for(const data of [targets,db,refs]){
-    assert.equal(data.version,'0.6.311');
-    assert.equal(data.build,'3d4b31f6fd');
+    assert.equal(data.version,'0.6.313');
+    assert.equal(data.build,'9e78ef7b17');
   }
   assert.deepEqual([db.rageTeam,targets.raid.aura],[true,1]);
   assert.equal(Object.keys(db.stats).length,909);
