@@ -18,7 +18,7 @@ export function buildTradeMarket(g) {
       !['moodLevel', 'mood', 'speed', 'score', 'monScore', 'delayMin'].every(k => typeof g.WorldTrade?.[k] === 'function')) {
     throw new Error('Unsupported trade market rules');
   }
-  const keys = build === '9e78ef7b17' ? [...fields, 'SHINY_NEW'] : fields;
+  const keys = ['9e78ef7b17', 'd26d21e3d6'].includes(build) ? [...fields, 'SHINY_NEW'] : fields;
   const rules = Object.fromEntries(keys.map(k => {
     if (world[k] == null) throw new Error(`Missing WORLD_TRADE.${k}`);
     return [k, structuredClone(world[k])];

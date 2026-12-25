@@ -187,6 +187,7 @@ export const FORM_SPRITE_ID: Record<number, number> = {
   75311: 10069, // audino-mega
   77191: 10075, // diancie-mega
   90025: 25, // Game-exclusive Pikachu
+  90125: 25, // Holiday Pikachu shares the base sprite in the public set
   90225: 25, // Game-exclusive Pikachu
 };
 

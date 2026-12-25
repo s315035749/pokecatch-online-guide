@@ -1,7 +1,9 @@
+import {canBeShiny} from './specialForms.mjs';
 import dex from '../../data/pokemon-index.json' with {type:'json'};
 import rules from '../../data/box-rules.json' with {type:'json'};
 
-// 0.6.311. SPECIALS has no general acquisition route. The two Vivillon
+// Keep the two older unobtainable forms out of automatic suggestions.
+// The Christmas gift can be lent in its regular color. The two Vivillon
 // patterns outside FORMS.vivillonAll() are exclusive to shiny raids.
 const special=new Set([90025,90225]);
 const raidOnly=new Set([66604,66613]);
@@ -23,7 +25,7 @@ export function loanPool({level=100,rank=5,linkTo,completedRegions}={}){
   for(const {id} of forms){
     if(done&&!done.has(rules.regions[id]))continue;
     if(!raidOnly.has(id))pool.push({id,shiny:false,level,rank,up:{},h:'',ban:[]});
-    pool.push({id,shiny:true,level,rank,up:{},h:'',ban:[]});
+    if(canBeShiny(id))pool.push({id,shiny:true,level,rank,up:{},h:'',ban:[]});
   }
   return pool;
 }

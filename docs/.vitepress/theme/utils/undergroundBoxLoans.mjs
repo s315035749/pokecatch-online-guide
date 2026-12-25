@@ -45,24 +45,105 @@ export function prefixScope(scope,trips){
   }
   return {...scope,loanByKey,byKey};
 }
-export function dispatchPool(scope,initial,day){
+const dailyLimit=3;
+export const assumedFriends=30;
+export function sourceDemand(trips){
+  const groups=new Map();
+  let held=0,used=0;
+  for(const t of trips){
+    if(!t.loan)continue;
+    const {owner}=t.loan;
+    if(!groups.has(owner))groups.set(owner,{owner,assumed:t.borrowTier!==undefined,held:0,used:0,total:0});
+    const group=groups.get(owner);
+    if(t.protected){group.held++;held++;}else{group.used++;used++;}
+    group.total++;
+  }
+  // Quota alone gives a lower bound, independent of the illustrative
+  // one-source-per-trip assignment. Preserve all prior reservations.
+  const sources=[...groups.values()],total=held+used;
+  const tier=trips.find(t=>t.loan&&!t.protected)?.borrowTier;
+  const reserved=sources.filter(g=>g.held);
+  const spare=reserved.reduce((n,g)=>n+(g.assumed&&trips.every(t=>
+    !t.protected||t.loan?.owner!==g.owner||t.borrowTier===tier)?dailyLimit-g.held:0),0);
+  const minFriends=reserved.length+Math.ceil(Math.max(0,used-spare)/dailyLimit);
+  return {held,used,total,minFriends,sourceCount:sources.length,sources};
+}
+
+// A refreshed listing can contain three new cards even after an earlier
+// dispatch. Count that dispatch and today's flags once per distinct copy.
+function reservations(scope,trips){
+  const taken=new Map();
+  function hold(owner,key){
+    if(!taken.has(owner))taken.set(owner,new Set());
+    taken.get(owner).add(key);
+  }
+  if(scope.loanDay==='today')for(const m of scope.loans??[])if(m.usedToday)hold(m.owner,m.loanKey);
+  for(const t of trips)if(t.loan)hold(t.loan.owner,t.loan.key);
+  return taken;
+}
+export function overQuota(scope,trips){
+  return [...reservations(scope,trips).values()].some(keys=>keys.size>dailyLimit);
+}
+
+// Anonymous providers are assigned only to selected rows. Neither combat
+// nor the search tree is multiplied by provider permutations.
+function allocator(trips){
+  const held=new Set(trips.filter(t=>t.loan).map(t=>t.loan.owner));
+  // At most ten departures. Skip any held sources and assign a fresh
+  // friend only after a guest wins a slot, even for identical templates.
+  let next=1;
+  return ()=>{
+    while(next<=assumedFriends){
+      const id=next++,owner='assumed_'+id;
+      if(!held.has(owner))return {owner,key:'guest_'+id};
+    }
+    throw new RangeError('LOAN_QUOTA');
+  };
+}
+export function dispatchPool(scope,initial,day,templates=false){
   const {used,trips}=initial,excluded={};
+  const taken=reservations(scope,trips),limits=new Map();
   const offers=scope.loans??[],eligible=offers.filter(m=>{
-    if(used.has(m.key))return false;
-    const reason=scope.byKey.get(m.key);
+    if(!templates&&used.has(m.key))return false;
+    const full=!templates&&taken.get(m.owner)?.size>=dailyLimit;
+    const reason=scope.byKey.get(m.key)||(full?'LOAN_QUOTA':'');
     if(reason)excluded[reason]=(excluded[reason]??0)+1;
     return !reason;
   });
   const available=scope.stock.members.filter(m=>!scope.byKey.get(m.key)&&!used.has(m.key)).concat(eligible);
   const borrowing={day,excluded,held:trips.filter(t=>t.loan).length,eligible:eligible.length};
-  const pool=capacity(scope);
-  if(trips.length){
-    const byKey=new Map(scope.byKey);
-    for(const key of used)byKey.set(key,'REUSED_TODAY');
-    const left=capacity({...scope,byKey,target:{...scope.target,maxTrips:scope.target.maxTrips-trips.length}});
-    Object.assign(pool,{possible:true,tripUpperBound:trips.length+left.tripUpperBound,shortfall:left.shortfall});
+  const remaining=scope.target.maxTrips-trips.length;
+  let supply=eligible,credits=eligible.length;
+  if(templates){
+    // Count repeated beings only in the capacity bound. Candidates and
+    // simulations use a single representative of each form and colour.
+    supply=eligible.flatMap(m=>Array(remaining).fill(m));
+  }else if(taken.size){
+    for(const [owner,group] of Map.groupBy(eligible,m=>m.owner)){
+      const limit=dailyLimit-(taken.get(owner)?.size??0);
+      if(group.length>limit){
+        credits-=group.length-limit;
+        for(const m of group)limits.set(m.key,{owner,limit});
+      }
+    }
   }
-  return {available,borrowing,pool};
+  const byKey=new Map(scope.byKey);
+  for(const key of used)if(!templates||scope.stock.byKey.has(key))byKey.set(key,'REUSED_TODAY');
+  const left=capacity({...scope,loans:supply,byKey,target:{...scope.target,maxTrips:remaining}});
+  if(limits.size){
+    const slots=left.available+Math.min(credits,Math.floor(left.available/2),remaining);
+    left.tripUpperBound=Math.min(left.tripUpperBound,Math.floor(slots/3));
+    left.shortfall=Math.max(left.shortfall,3*remaining-slots);
+  }
+  const pool=trips.length?{...capacity(scope),possible:true,tripUpperBound:trips.length+left.tripUpperBound,
+    shortfall:left.shortfall}:left;
+  if(templates){
+    // Do not expose a capacity calculation as a count of real offers.
+    delete pool.loans;
+    pool.templates=eligible.length;
+    borrowing.assumed=true;
+  }
+  return {available,borrowing,pool,limits};
 }
 
 // A rendered roster can have precomputed bonuses and no shinyDex. The
@@ -98,6 +179,7 @@ export function guestValue(value,loan,hypothesis){
   return (f,s)=>withFriendBonus(value(f,s),fb);
 }
 export function dispatchDetails(scope,plan,context={},hypothesis){
+  const allocate=hypothesis&&allocator(plan.trips.filter(t=>t.protected));
   const road=new Set(context.roadKeys??[]);
   const credited=new Set(context.creditedOwners??[]),returns=new Map();
   // Collection awards at most one point per source per Paris day. A later
@@ -118,11 +200,14 @@ export function dispatchDetails(scope,plan,context={},hypothesis){
     // when the slot mapping is known, never reserve the member for the day.
     const clearDrafts=t.conditional||t.start!==(context.now??0)?[]:(context.stagedTeams??[]).flatMap((team,slot)=>
       slot===t.slot?[]:team.filter(k=>t.order.includes(k)).map(key=>({slot,key})));
-    const row={...t,cleared:t.meanFloor-t.fromFloor+1,confirm,clearDrafts,experienceKeys:own};
+    const {resources,quota,...details}=t;
+    const row={...details,cleared:t.meanFloor-t.fromFloor+1,confirm,clearDrafts,experienceKeys:own};
     if(!loan)return row;
     if(hypothesis){
       const {points,...template}=snapshot(loan);
-      return {...row,loan:template,loanShinyBonus:loan.shinyBonus,borrowTier:hypothesis.tier,
+      const {owner,key}=allocate();
+      const order=t.order.map(k=>k===loan.key?'loan:'+scope.stock.revision+':'+owner+':'+key:k);
+      return {...row,order,loan:{...template,owner,key},loanShinyBonus:loan.shinyBonus,borrowTier:hypothesis.tier,
         fb:hypothesis.bonus,requiresPoint:false};
     }
     const {owner,points}=loan,prior=returns.get(owner);

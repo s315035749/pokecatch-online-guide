@@ -160,7 +160,7 @@ if (meta.build !== dexReference.build || meta.gameVersion !== dexReference.versi
 }
 checkTradeSource({ ...dexReference, sourceVersion: dexReference.version });
 validateTradeEngine(g, dexReference.build);
-const { worldTrade } = tradeInfoFor(dexReference.version, dexReference.build);
+const { worldTrade } = tradeInfoFor(dexReference.version, dexReference.build, dexReference.sha256);
 // The home page and the market share one separately published snapshot. Never
 // overwrite it during reference sync, including when generating historical builds.
 if (referenceFeatures(dexReference).tradeMarket && !isDeepStrictEqual(buildTradeMarket(g), marketSnapshot(dexReference.build))) {
@@ -268,6 +268,8 @@ for (const p of pokedexRaw) {
     types: p.types || [],
     typesZh: p.typesZh || [],
     bst: p.bst || 0,
+    ...(p.unique && { unique: true }),
+    ...(g.SPECIALS?.noShiny?.(p.id) && { noShiny: true }),
     legendary: Boolean(p.legendary),
     mythical: Boolean(p.mythical)
   };
@@ -2201,7 +2203,11 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
     const rawRate = p.captureRate ?? 45;
     let catchPct = Math.round(Math.min(CAP_MAX, (rawRate * CAP_BONUS) / 255) * 10000) / 100;
     let catchKind = 'wild';
-    if (megaInfo) {
+    if (p.id === 90125) {
+      // The Christmas gift is received directly. The species catch rate is not a wild encounter.
+      catchKind = 'gift';
+      catchPct = 0;
+    } else if (megaInfo) {
       catchKind = 'mega';
       catchPct = megaInfo.raid ? megaInfo.normalCapture.rate * 100 : 0;
     } else if (isRoam) {
@@ -2220,8 +2226,8 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
       habitats = ['非正常捕获流程（Unique 特殊个体，不可野生刷新/孵蛋/交易）'];
       habitatsEn = ['Not obtainable normally (Unique special form; no wild spawns, breeding, or trading)'];
     } else if (p.id === 90125 && habitats.length === 0) {
-      habitats = ['降临节日历限定（12月1日~24日登录开启，锁非闪、不可孵蛋/交易）'];
-      habitatsEn = ['Advent Calendar exclusive (Dec 1–24 login gift; shiny-locked, unbreedable & untradeable)'];
+      habitats = ['圣诞礼物第 25 日限定。巴黎时间 2026 年 12 月 25 日零点起重新加载游戏，在 2027 年 1 月 1 日零点前领取普通色 Lv.30 个体。'];
+      habitatsEn = ['Christmas Gifts, day 25. Reload the game from midnight on Dec 25, 2026 and claim the non-Shiny Lv. 30 gift before midnight on Jan 1, 2027 (Paris time).'];
     } else if (p.id === 90225 && habitats.length === 0) {
       habitats = ['Discord 表情包大赛优胜者专属（Unique 特殊个体，不可野生刷新/孵蛋/交易）'];
       habitatsEn = ['Discord Emote Contest winner exclusive (Unique special form; no wild spawns, breeding, or trading)'];
@@ -2397,7 +2403,7 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
         p.id === 90025
           ? '特别个体（无法进化、不可孵蛋/交易）'
           : p.id === 90125
-            ? '降临节日历限定（无法进化、锁非闪、不可孵蛋/交易）'
+            ? '圣诞礼物限定，不能野外捕获、进化、孵蛋或交换，仅有普通色。'
             : p.id === 90225
               ? '表情包大赛优胜者专属（无法进化、锁非闪、不可孵蛋/交易）'
               : formatFormNote(p),
@@ -2407,7 +2413,7 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
         p.id === 90025
           ? 'Special Form (cannot evolve, breed, or trade)'
           : p.id === 90125
-            ? 'Advent Calendar Exclusive (cannot evolve, shiny-locked, untradeable)'
+            ? 'Christmas gift only. Cannot be caught in the wild, evolved, bred or traded. Shiny-locked.'
             : p.id === 90225
               ? 'Emote Contest Exclusive (cannot evolve, shiny-locked, untradeable)'
               : formatFormNoteEn(p),

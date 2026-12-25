@@ -188,6 +188,8 @@ write('box-rules',{
   pools:Object.fromEntries(regions.map(r=>[r.key,g.Game.shinyDexIds(r)])),
   regions:Object.fromEntries(dex.map(({id})=>[id,g.Game.shinyRegion(id)])),
   forms:shinyDexForms(),
+  unique:dex.filter(({id})=>g.Game.DEX[id].unique).map(p=>p.id).sort((a,b)=>a-b),
+  noShiny:dex.filter(({id})=>g.SPECIALS.noShiny(id)).map(p=>p.id).sort((a,b)=>a-b),
   singles:Object.fromEntries(dex.filter(p=>g.Game.singleOf(p.id)).map(({id})=>[id,g.Game.singleOf(id)])),
   taste:{max:c.TASTES.MAX,cap:c.TASTES.CAP,linear:c.TASTES.LIN,dislike:c.TASTES.DIS0,raised:c.TASTES.RAISED}
 });

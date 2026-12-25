@@ -11,9 +11,10 @@ const pool=loanPool();
 const colors=id=>pool.filter(m=>m.id===id).map(m=>m.shiny);
 const shinyMega=pool.find(m=>m.id===72481&&m.shiny);
 
-test('0.6.311 catalog contains unique, stat-ready alternatives without identities or bonuses',()=>{
-  assert.equal(pool.length,1622);
-  assert.equal(new Set(pool.map(m=>m.id)).size,812);
+test('loan catalog contains unique, stat-ready alternatives without identities or bonuses',()=>{
+  const christmas=Number(!!dex[90125]);
+  assert.equal(pool.length,1622+christmas);
+  assert.equal(new Set(pool.map(m=>m.id)).size,812+christmas);
   assert.equal(new Set(pool.map(m=>m.id+'/'+m.shiny)).size,pool.length);
   assert.equal(pool.filter(m=>beingOf(m)==='mega').length,84);
   for(const m of pool){

@@ -1,6 +1,7 @@
 import db from '../../data/win-rules.json' with {type:'json'};
 import targets from '../../data/win-targets.json' with {type:'json'};
 import box from '../../data/box-rules.json' with {type:'json'};
+import {towerUnique} from './specialForms.mjs';
 import {tastePenalty} from './winModes.mjs';
 
 export function tasteBoost(points){
@@ -49,8 +50,10 @@ export function* towerOrder(roster,floor){
 export function towerRoster(team,floor){
   const rows=[];
   const plates=new Set();
+  let uniqueExcluded=0;
   team.forEach((m,index)=>{
     if(m.away)return;
+    if(towerUnique(m.id)){uniqueExcluded++;return;}
     const family=box.singles[m.id]||m.id;
     if(family===493)plates.add(m.id);
     rows.push({index,family,level:m.level,score:Object.values(statsOf(m)).reduce((a,b)=>a+b,0)});
@@ -65,5 +68,6 @@ export function towerRoster(team,floor){
   // 0.6.31 Tower.team compares the two totals in ascending order only
   // for over-level substitutes. newRun still keeps the strongest per family.
   const reserves=eligible.slice().sort((a,b)=>a.level-b.level||a.score-b.score);
-  return {eligible,reserves,min,max:towerMaximum(min),duplicates:rows.length-unique.length,low:unique.length-eligible.length,excluded:team.length-rows.length};
+  return {eligible,reserves,min,max:towerMaximum(min),duplicates:rows.length-unique.length,low:unique.length-eligible.length,
+    uniqueExcluded,excluded:team.length-rows.length-uniqueExcluded};
 }

@@ -1,3 +1,4 @@
+import {canBeShiny} from './specialForms.mjs';
 import {floorLimit,floorPlan} from './winFloors.mjs';
 import {isGenesectDrive} from './challengeForms.mjs';
 import rules from '../../data/win-rules.json' with {type:'json'};
@@ -38,7 +39,7 @@ const int=(x,lo,hi)=>Number.isInteger(x)&&x>=lo&&x<=hi;
 const pct=(x,hi)=>Number.isFinite(x)&&x>=0&&x<=hi;
 export function validMember(m){
   return !!m && int(m.id,1,999999) && !!dex[m.id] && int(m.level,1,100) && int(m.rank,0,5) && typeof m.shiny==='boolean' &&
-    (!m.shiny || (pct(m.shinyBonus??0,data.dexMax) && (m.shinyBonus??0)%(data.dexMax/data.dexSteps)===0)) && pct(m.tastePct??20,data.tasteCap) && pct(m.penaltyPct??20,20) &&
+    (!m.shiny || (canBeShiny(m.id) && pct(m.shinyBonus??0,data.dexMax) && (m.shinyBonus??0)%(data.dexMax/data.dexSteps)===0)) && pct(m.tastePct??20,data.tasteCap) && pct(m.penaltyPct??20,20) &&
     (m.taste==='' || (Object.hasOwn(tastePenalty,m.taste) && (!m.penalty || (m.penalty!==m.taste && Object.hasOwn(tastePenalty,m.penalty)))));
 }
 export function defaultMember(id,level=100){return {id,level,rank:0,shiny:false,shinyBonus:0,taste:'',tastePct:20,penalty:'spa',penaltyPct:20};}

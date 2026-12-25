@@ -26,6 +26,7 @@ import EliteBattleReport,{battleRate} from './EliteBattleReport.vue';
 import RouteReport from './RouteReport.vue';
 import ClimbReport from './ClimbReport.vue';
 
+import {canBeShiny} from '../utils/specialForms.mjs';
 import { available, battlePlan, challengeStage, challengeRosters, climbing, defaultMember, modeLimit, sameBuild, validMember } from '../utils/winModes.mjs';
 const { t, pokeName, regionName, typeName, isEn, localePath } = useLocale();
 const { trUgTheme } = useDomainI18n();
@@ -283,7 +284,9 @@ const configError=computed(()=>{
     if(mode.value==='candy'&&start===end&&start%targets.candy.reward===0)
       return t('该层只领奖，没有战斗。请在区间内包含至少一个战斗层。','This is a reward floor. Include at least one battle floor.');
   }
-  if(roster.value&&!roster.value.eligible.length)return t(`起始层需要 Lv.${roster.value.min}，当前没有符合条件的成员。`,`No eligible members. The first floor of this run requires Lv.${roster.value.min}.`);
+  if(roster.value&&!roster.value.eligible.length)return roster.value.uniqueExcluded===party.length
+    ?t('这些特殊个体都不能参加对战塔。请换用其他宝可梦。','None of these special Pokémon can enter the Tower. Choose other Pokémon.')
+    :t(`没有可上阵的成员。请检查地区、特殊个体和起始等级要求（Lv.${roster.value.min}）。`,`No eligible members. Check region, special forms and the starting level requirement (Lv.${roster.value.min}).`);
   if(mode.value==='worldboss' && (!Number.isInteger(targetDmg.value)||targetDmg.value<1||targetDmg.value>1e9))return t('请输入 1 到 10 亿之间的整数伤害。','Enter a damage target between 1 and 1 billion.');
   return '';
 });
@@ -309,7 +312,9 @@ function loadExample(){
 function add(id) {
   if (team.value.some(m=>m.id===id)) return;
   if (editing.value>=0) {
-    team.value[editing.value]={...team.value[editing.value],id,ban:[]};
+    const next={...team.value[editing.value],id,ban:[]};
+    if(!canBeShiny(id)){next.shiny=false;next.shinyBonus=0;}
+    team.value[editing.value]=next;
     chooseSlot(-1); return;
   }
   if (team.value.length>=maxTeam.value) return;
@@ -451,7 +456,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
             <small v-if="mode==='league'" class="hint">{{ t('各战末位对手','Last opponent in each battle') }}</small>
             <div v-if="opponents.length && !isRoster && !timed && mode!=='worldCatch' && mode!=='duel'" class="opponents"><div v-for="([id,lv],i) in opponents" :key="i" class="foe"><PokedexSprite :mon-id="id" alt=""/><div><b>{{ pokeName(id) }}</b><small>Lv.{{ lv }} · {{ (isEn ? index[id].types : index[id].typesZh).join(' / ') }}</small></div></div></div>
             <div v-if="mode==='duel'">
-              <div class="enemy-row" v-for="(m,i) in enemies" :key="i"><PokedexSprite :mon-id="m.id" alt=""/><b>{{ pokeName(m.id) }}</b><label>Lv.<input v-model.number="m.level" type="number" min="1" max="100"/></label><select v-model="m.rank" :aria-label="t('对手进阶','Enemy rank')"><option v-for="r in 6" :key="r" :value="r-1">R{{ r-1 }}</option></select><label><input type="checkbox" v-model="m.shiny"/>{{ t('异色','Shiny') }}</label><label v-if="m.shiny">{{ t('异色加成','Shiny bonus') }} +<input type="number" min="0" :max="targets.dexMax" :step="targets.dexMax/targets.dexSteps" v-model.number="m.shinyBonus" :aria-label="pokeName(m.id)+t('对手异色加成',' opponent shiny bonus')"/>%</label><button @click="enemies.splice(i,1)">{{ t('移除','Remove') }}</button></div>
+              <div class="enemy-row" v-for="(m,i) in enemies" :key="i"><PokedexSprite :mon-id="m.id" alt=""/><b>{{ pokeName(m.id) }}</b><label>Lv.<input v-model.number="m.level" type="number" min="1" max="100"/></label><select v-model="m.rank" :aria-label="t('对手进阶','Enemy rank')"><option v-for="r in 6" :key="r" :value="r-1">R{{ r-1 }}</option></select><label v-if="canBeShiny(m.id)"><input type="checkbox" v-model="m.shiny"/>{{ t('异色','Shiny') }}</label><label v-if="m.shiny">{{ t('异色加成','Shiny bonus') }} +<input type="number" min="0" :max="targets.dexMax" :step="targets.dexMax/targets.dexSteps" v-model.number="m.shinyBonus" :aria-label="pokeName(m.id)+t('对手异色加成',' opponent shiny bonus')"/>%</label><button @click="enemies.splice(i,1)">{{ t('移除','Remove') }}</button></div>
               <SimSearch v-if="enemies.length<6" v-model="enemyQuery" opponent @choose="id=>{enemies.push(member(id));enemyQuery=''}"/>
             </div>
             <small v-if="isFloor" class="hint">{{ climbHint }}</small>
@@ -486,8 +491,9 @@ const count=n=>Math.round(n).toLocaleString('en-US');
                   <PokedexSprite :mon-id="m.id" alt=""/><b>{{ pokeName(m.id) }}</b><small>Lv.{{ m.level }}{{ m.shiny?' · +'+m.shinyBonus+'%':'' }}</small>
                 </div>
               </div>
-              <small v-if="roster.duplicates||roster.low||roster.excluded" class="hint">
-                {{ [roster.duplicates&&t('同组只保留最强，合并 '+count(roster.duplicates)+' 只',count(roster.duplicates)+' duplicates removed, strongest kept'),
+              <small v-if="roster.duplicates||roster.low||roster.excluded||roster.uniqueExcluded" class="hint">
+                {{ [roster.uniqueExcluded&&t(count(roster.uniqueExcluded)+' 只特殊个体不能参加对战塔',count(roster.uniqueExcluded)+' special Pokémon cannot enter the Tower'),
+                  roster.duplicates&&t('同组只保留最强，合并 '+count(roster.duplicates)+' 只',count(roster.duplicates)+' duplicates removed, strongest kept'),
                   roster.low&&t('低于 Lv.'+roster.min+' 的有 '+count(roster.low)+' 只',count(roster.low)+' below Lv.'+roster.min),
                   roster.excluded&&t('未合流地区 '+count(roster.excluded)+' 只',count(roster.excluded)+' in an unmerged region')].filter(Boolean).join(' · ') }}
               </small>
@@ -528,7 +534,8 @@ const count=n=>Math.round(n).toLocaleString('en-US');
               <button class="identity" :aria-label="t('替换','Replace ')+pokeName(m.id)" :aria-pressed="editing===i" @click="chooseSlot(editing===i ? -1 : i)"><b>{{ pokeName(m.id) }}</b><span>{{ t('替换','Swap') }} ⇄</span></button>
               <label>Lv.<input v-model.number="m.level" type="number" min="1" max="100" inputmode="numeric" :aria-label="pokeName(m.id)+t('等级',' level')" /></label>
               <select v-model="m.rank" :aria-label="pokeName(m.id)+t('进阶',' rank')"><option v-for="r in 6" :key="r" :value="r-1">R{{ r-1 }}</option></select>
-              <label><input v-model="m.shiny" type="checkbox" />{{ t('异色','Shiny') }}</label>
+              <label v-if="canBeShiny(m.id)"><input v-model="m.shiny" type="checkbox" />{{ t('异色','Shiny') }}</label>
+              <span v-else>{{ t('仅普通色','Regular color only') }}</span>
               <select v-if="mode!=='worldboss'" :value="tasteChoice(m)" :aria-label="pokeName(m.id)+t('口味',' taste')" @change="setTaste(m,$event.target.value)">
                 <option v-if="tasteChoice(m)==='points'" value="points">{{ t('带入口味','Imported taste') }}</option>
                 <option value="">{{ t('无口味','No taste') }}</option><option v-for="[k,v] in stats" :key="k" :value="k">{{ v }} ↑</option></select>

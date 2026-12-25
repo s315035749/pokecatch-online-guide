@@ -75,9 +75,10 @@ function badge(code:number) {
   <section class="ua" :aria-label="tf('{id} 队配队','Team {id} lineup',{id:teamId})">
     <header aria-live="polite">
       <template v-if="stats">
-        <strong>{{ tf('约 {v} 碎片等值','≈ {v} shard value',{v:number(stats.eq)}) }}</strong>
+        <strong>{{ tf('预计通过 {n} 层','Est. {n} floors cleared',{n:(stats.floor-fromFloor+1).toFixed(1)}) }}</strong>
+        <b>{{ tf('约 {v} 碎片等值','≈ {v} shard value',{v:number(stats.eq)}) }}</b>
         <span v-if="selections[teamId]">{{ difference(stats.eq) }}</span>
-        <span>{{ tf('预计通过 {n} 层 · 平均通关至 F{f}','Est. {n} floors cleared · Avg. last cleared F{f}',{n:(stats.floor-fromFloor+1).toFixed(1),f:stats.floor.toFixed(1)}) }} · {{ duration(stats.min) }} · {{ tf('模拟 {n} 场','{n} simulations',{n:data.runs}) }}</span>
+        <span>{{ tf('平均通关至 F{f}','Avg. last cleared F{f}',{f:stats.floor.toFixed(1)}) }} · {{ duration(stats.min) }} · {{ tf('模拟 {n} 场','{n} simulations',{n:data.runs}) }}</span>
       </template>
       <strong v-else>{{ t('这套组合尚未实测，暂无收益数据','This lineup has no measured yield yet.') }}</strong>
     </header>
@@ -119,7 +120,9 @@ function badge(code:number) {
 .ua header,.ua footer,.ua-options label,.ua-option { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; justify-content:space-between; }
 .ua header,.ua footer,.ua-options p,.ua small { color:var(--vp-c-text-2); font-size:13px; }
 .ua header { padding-bottom:8px; margin-bottom:8px; border-bottom:1px dashed var(--keyline); }
-.ua header strong { color:var(--accent); font-size:16px; }
+.ua header strong { color:var(--ug-good); font-size:17px; }
+.ua header b { color:var(--accent); font-size:14px; }
+.ua header span:last-child { flex-basis:100%; }
 .ua footer { margin-top:10px; border-top:1px solid var(--keyline); padding-top:8px; }
 .ua-member { min-width:0; display:flex; flex-direction:column; border-radius:6px; }
 .ua-changed { background:var(--tint); }
@@ -139,16 +142,24 @@ function badge(code:number) {
 .ua-members :deep(.ps-card) { min-width:0; padding:6px; background:transparent; box-shadow:none; border:0; }
 .ua-members :deep(.ps-sub),.ua-members :deep(.ps-name) { white-space:normal; overflow-wrap:anywhere; font-size:13px; line-height:1.5; }
 .ua-members :deep(.ps-card-top) { flex-wrap:wrap; }
-@container dispatch (max-width:480px) { .ua { padding:9px 6px; } }
 @container party (max-width:420px) {
-  .ua-members { gap:3px; }
-  .ua-members :deep(.ps-card) { padding:4px 1px; }
-  .ua-members :deep(.ps-avatar-box) { height:62px; }
-  .ua-members :deep(.ps-avatar-box .ps-sprite) { max-height:100%; object-fit:contain; }
-  .ua-members :deep(.ps-card-top) { gap:2px; }
-  .ua-members :deep(.ps-corner-badge) { padding-inline:3px; }
-  .ua-actions { padding-inline:1px; }
-  .ua-actions button { padding-inline:2px; }
+  .ua-members { grid-template-columns:minmax(0,1fr); gap:10px; }
+  .ua-member { padding-block:4px 8px; border-bottom:1px solid var(--keyline); }
+  .ua-member:last-child { border-bottom:none; padding-bottom:0; }
+  .ua-members :deep(.ps-card) {
+    display:grid;grid-template-columns:66px minmax(0,1fr);gap:3px 10px;padding:2px;text-align:start;
+  }
+  .ua-members :deep(.ps-card-top) {grid-column:2; justify-content:start;margin-bottom:0;}
+  .ua-members :deep(.ps-avatar-box) {grid-column:1;grid-row:1/5;width:66px;height:76px;margin:0;align-self:center;}
+  .ua-members :deep(.ps-avatar-box .ps-sprite) {max-height:100%;object-fit:contain;}
+  .ua-members :deep(.ps-types) {justify-content:start;}
+  .ua-members :deep(.ps-name),.ua-members :deep(.ps-types),.ua-members :deep(.ps-sub) {grid-column:2;min-width:0;margin:0;}
+  .ua-members :deep(.ps-name) {font-size:15px;}
+  .ua-members :deep(.ps-sub) {padding:0;border:0;}
+  .ua-members :deep(.ps-avatar-name-text) {white-space:normal;overflow-wrap:anywhere;}
+  .ua-actions {display:flex;flex-wrap:wrap;gap:6px;padding:6px 0 0;}
+  .ua-actions button {flex:1;padding-inline:5px;min-height:40px;}
+  .ua-option {display:grid;grid-template-columns:minmax(0,1fr);text-align:left;}
+  .ua-option > span:last-child {margin:0;color:var(--accent);}
 }
-@container party (max-width:264px) { .ua-members { grid-template-columns:1fr; } }
 </style>

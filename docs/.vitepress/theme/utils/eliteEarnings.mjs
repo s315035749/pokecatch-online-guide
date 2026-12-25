@@ -1,4 +1,5 @@
 import dex from '../../data/pokemon-index.json' with {type:'json'};
+import {isDeoxys,isGenesectDrive} from './challengeForms.mjs';
 import {available} from './winModes.mjs';
 import {eliteNight,raidBase} from './eliteBoxGate.mjs';
 
@@ -11,9 +12,26 @@ export function deoxysForm(now){
   const monday=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()-(now.getUTCDay()+6)%7);
   return forms[Math.floor(monday/604800000)%4];
 }
-export function stageRequest({box,revision,linkTo,night,forme},id,tier){
-  return {mode:'elite',quality:'quick',revision,box,night:eliteNight(id,night),context:{simulation:true,linkTo},
-    target:{id,tier,...typeof id==='string'&&{encounter:'league'},...id===386&&{forme}}};
+// Chroma keys name the actual encounter. Only the I–V ladder uses this week's forme.
+export const captures=[...available.chroma,...available.zone.filter(z=>isGenesectDrive(z.id))]
+  .flatMap(({id,region,mega,roam})=>(id===386?forms:[id]).map(foe=>({
+    id:foe,zone:id,region,kind:mega?'mega':isGenesectDrive(id)?'drive':roam?'roam':'boss'
+  })));
+// Drives share Genesect's ladder. The four Deoxys encounters already share zone 386.
+export function groupCaptures(encounters){
+  const groups=new Map();
+  for(const row of encounters){
+    const id=row.kind==='drive'?649:row.zone;
+    if(!groups.has(id))groups.set(id,[]);
+    groups.get(id).push(row);
+  }
+  return groups;
+}
+export function stageRequest({box,revision,linkTo,night,forme},foe,tier,quality='quick'){
+  const id=isDeoxys(foe)?386:foe;
+  return {mode:'elite',quality,revision,box,eliteMoveTrial:false,
+    night:id===488||id===491||eliteNight(id,night),context:{simulation:true,linkTo},
+    target:{id,tier,...typeof id==='string'&&{encounter:'league'},...tier===0&&{encounter:'chroma'},...id===386&&{forme:tier===0?foe:forme}}};
 }
 const items={487:['griseous-orb'],720:['prison-bottle'],649:['burn-drive','douse-drive','shock-drive','chill-drive']};
 export function reward({id,kind},tier){
@@ -57,12 +75,15 @@ export function prerequisite(row,box,owned){
     return box.eliteProgress&&!box.eliteProgress.zones[row.id]?.captured?'capture':'';
   }
   if(access&&!access.underground)return 'under';
-  if(row.kind==='league')return access&&!access.regions.includes(row.region)?'region':'';
-  if(row.id===386)return (access?.forms??forms.every(id=>owned.has(id)))?'':'forms';
-  return owned.has(row.id)?'':'missing';
+  if((row.kind==='league'||postLeague.has(row.id))&&access&&!access.regions.includes(row.region))return 'region';
+  if(row.kind==='league')return '';
+  if(row.id===386)return access&&!access.forms?'forms':'';
+  if(!owned.has(row.id))return 'missing';
+  return box.dexDisplay&&!box.dexDisplay.caught.includes(row.id)&&!box.shinyDex.includes(row.id)?'dex':'';
 }
 export const stageKey=(id,tier)=>id+'/'+tier;
-export const meets=(plan,threshold)=>!!plan?.selected&&plan.selected.wins*100>=plan.selected.n*threshold;
+export const meets=(plan,threshold)=>!!plan?.selected&&
+  (threshold===1?plan.selected.wins>0:plan.selected.wins*100>=plan.selected.n*threshold);
 export function summarize(row,results,threshold){
   const start=row.best??0;
   const stages=row.rewards.map(r=>{
@@ -88,6 +109,65 @@ export function stageQueue(rows,results){
     }
   }
   return tasks;
+}
+// Map groups attached to chapters after the League are rendered only after
+// Game.regionDone. These are map gates, separate from chromaStage itself.
+const postLeague=new Set([646,64601,64602,649,64901,64902,64903,64904,645,64101,64201,64501,718]);
+const driveTier={64901:2,64902:3,64903:1,64904:4};
+// A dex entry, a held shiny, a historical tier reward and a zone catch are
+// different facts. pc-box-1 omits cx.won/caught, cxf and the Aurora Ticket.
+export function captureProgress(row,box,forme){
+  const {id,zone,kind}=row,log=box.eliteProgress,access=log?.access;
+  const drive=driveTier[id],mega=kind==='mega',rotating=zone===386;
+  const entry=log?.zones[zone];
+  const best=drive||!log?null:entry?.best??0;
+  const base=mega?raidBase.get(id):id;
+  const held=box.mons.some(m=>m.id===base);
+  const registered=box.shinyDex.includes(id);
+  const checks=[];
+  if(mega){
+    checks.push(['kalos',access?.regions.includes('kalos')],['base',held],['capture',log&&!!entry?.captured]);
+  }else{
+    if(postLeague.has(zone))checks.push(['region',access?.regions.includes(row.region)]);
+    if(!drive)checks.push(['under',access?.underground]);
+    if(rotating)checks.push(['ticket',undefined],['forms',access?.forms],['week',id===forme]);
+    else checks.push(['held',held],['dex',box.dexDisplay?.caught.includes(id)||registered||
+      (box.dexDisplay&&held?false:undefined)]);
+  }
+  if(drive)checks.push(['genesect',undefined]);
+  // A prior ordinary win can preserve chromaStage, but the game's map
+  // presents the next uncompleted Elite tier first, up to and including V.
+  else checks.push(['v',best===null?undefined:best===5]);
+  const window=mega?'raid':id===488?'full':id===491?'new':
+    eliteNight(id,false)===eliteNight(id,true)?(eliteNight(id,false)?'night':'day'):null;
+  return {...row,registered,checks,best,base,drive,window,blocked:checks.some(([,ok])=>ok===false)};
+}
+// 0.6.313 LegendZones.moon uses the Paris date of (now − 8 hours).
+// The live Mega boss and whether the dungeon has closed are not exported.
+const paris=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'});
+export function captureCalendar(now){
+  const phase=Date.parse(paris.format(now.getTime()-28800000))/86400000%8;
+  return {night:now.getHours()>=20||now.getHours()<8,
+    tuesday:new Date(paris.format(now)).getUTCDay()===2,
+    moon:phase<=1?'full':phase===4||phase===5?'new':null};
+}
+export function inWindow(window,calendar){
+  if(window==='raid')return calendar.tuesday?undefined:false;
+  if(window==='night')return calendar.night;
+  if(window==='day')return !calendar.night;
+  if(window)return calendar.night&&calendar.moon===window;
+  return true;
+}
+export function captureSummary(row,results,threshold,calendar){
+  const plan=results[stageKey(row.id,0)];
+  const pass=meets(plan,threshold),open=inWindow(row.window,calendar);
+  const missing=row.blocked||open===false;
+  // Project only from an actual saved best through consecutive passes.
+  const needsV=!row.drive&&row.best!==null&&row.best<5;
+  const mapBlocked=row.checks.some(([key,ok])=>key!=='v'&&ok===false);
+  const reachesV=needsV&&!mapBlocked&&tiers.slice(row.best).every(i=>meets(results[stageKey(row.zone,i)],threshold));
+  const candidate=pass&&!row.registered&&open!==false&&!mapBlocked&&(row.best===5||reachesV||!!row.drive);
+  return {...row,open,missing,reachesV,candidate,stages:[{tier:0,plan,pass}]};
 }
 export function bestPlan(report){
   if(report.reason==='NO_LEGAL_TEAM')return {unavailable:true};

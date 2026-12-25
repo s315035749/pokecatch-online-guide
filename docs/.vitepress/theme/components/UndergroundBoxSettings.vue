@@ -43,7 +43,6 @@ const elapsed = ref(saved?.elapsed ?? null);
 watch([form,pending,collected,elapsed],()=>emit('remember',{revision:props.revision,form,pending:pending.value,
   collected:collected.value,elapsed:elapsed.value}),{deep:true});
 const root = ref(null);
-const away = computed(() => props.box.mons.filter(m => m.source === 'under').length);
 const active = computed(() => pending.value?.trips.filter(row => row.claim > pending.value.now) ?? []);
 const frozen = computed(() => !!(pending.value || form.resume));
 const needsNew = i => pending.value && collected.value.includes(i);
@@ -87,9 +86,10 @@ defineExpose({record});
 <template>
   <div ref="root" class="ug-settings">
     <div v-if="!frozen" class="ug-start">
-      <strong>{{ form.slots>=3?t('选好首屏洞窟，一次排完全天','Choose opening caves to plan the day'):t('按坑位选择当前洞窟','Select the cave in each bay') }}</strong>
-      <span v-if="box.underground" data-ug="progress">{{ tf('已导入 {n} 坑 · 最高起层 F{f}',form.slots===1?'Imported 1 bay · Highest start F{f}':'Imported {n} bays · Highest start F{f}',{n:form.slots,f:state.levels.at(-1)}) }}</span>
+      <strong>{{ t('按坑位选当前洞窟','Match the caves to your bays') }}</strong>
+      <span v-if="box.underground" data-ug="progress">{{ tf('{n} 坑 · 最高起层 F{f}',form.slots===1?'1 bay · Highest start F{f}':'{n} bays · Highest start F{f}',{n:form.slots,f:state.levels.at(-1)}) }}</span>
     </div>
+    <p v-if="!frozen && !box.underground" class="ug-legacy">{{ t('旧 Box 没有地下进度。补选坑位和起层即可继续。','This Box lacks expedition settings. Choose your bays and starting floor to continue.') }}</p>
     <div v-if="!frozen && (!box.underground || side === undefined)" class="ug-row">
       <label v-if="!box.underground">{{ t('已开坑位', 'Open bays') }}
         <select v-model.number="form.slots" data-ug="slots">
@@ -138,6 +138,7 @@ defineExpose({record});
     <div v-if="!pending" class="ug-borrow" :class="{ enabled:form.borrowEnabled }">
       <button type="button" role="switch" data-ug="borrow" :aria-checked="form.borrowEnabled" @click="form.borrowEnabled=!form.borrowEnabled">
         <span class="ug-track" aria-hidden="true"></span>{{ t('推荐好友借位','Suggest a guest') }}
+        <span class="ug-state">{{ form.borrowEnabled ? t('开','On') : t('关','Off') }}</span>
       </button>
       <small v-if="form.borrowEnabled && state.borrowBlocked" data-ug="borrow-blocked" role="status">{{ t('关都或神奥尚未合流，地下只能派自有成员。合流后重新导入 Box 再试借位。','While Kanto or Sinnoh is separate, only your own Pokémon can go underground. Reimport your Box after merging to try a guest.') }}</small>
       <template v-else-if="form.borrowEnabled">
@@ -146,27 +147,14 @@ defineExpose({record});
             <option v-for="([zh,en,pct],i) in tiers" :key="i" :value="i">{{ t(zh,en) }} · {{ t('战利品','Loot') }} +{{ pct }}%</option>
           </select>
         </label>
-        <small>{{ t('比较不借和新借 1 只的全天收益。即使加成为 0%，借员也可能帮你多打几层。这里不读取好友名单。','Compare the day with and without one new guest. Even at 0%, a guest can help clear more floors. This tool does not read your friends list.') }}</small>
       </template>
     </div>
-    <div v-if="!frozen" class="ug-check" role="status" data-ug="eligibility"
-      :data-available="preview.available" :data-issue="preview.issue">
+    <div v-if="!frozen && (preview.issue || (!form.borrowEnabled && preview.possible && preview.shortfall))"
+      class="ug-check" role="status" data-ug="eligibility" :data-issue="preview.issue">
       <p v-if="preview.issue==='link'">{{ t('导出时已打通神奥联盟，选原有地区。还在挑战神奥，选新地区。','Choose Home after clearing the Sinnoh League, or the newly linked side if still playing through Sinnoh at export.') }}</p>
       <p v-else-if="preview.issue==='invalid'">{{ t('请核对坑位、起层和当前洞窟。','Check your bays, starting floors and visible caves.') }}</p>
       <template v-else>
-        <div class="ug-count">
-          <strong>{{ tf('可用 {n} / {total} 只','{n} of {total} available',{n:preview.available,total:preview.total}) }}</strong>
-          <span v-if="form.slots" class="ug-cap">{{ tf('按全天 {n} 趟规划，不扣今日已派次数','Plans all {n} daily trips, ignoring trips already sent today',{n:state.maxTrips}) }}</span>
-          <span v-if="preview.excluded.REGION" data-exclusion="REGION">{{ t('地区不符','Wrong region') }} {{ preview.excluded.REGION }}</span>
-        </div>
-        <p v-if="away || box.factoryIndices || !state.imported" class="ug-assumption">
-          <template v-if="away">{{ tf('按开局前 {n} 只地下队员已归队模拟。','Assumes {n} expedition members return before the day starts.',{n:away}) }}</template>
-          <template v-if="away && !box.ownedOnly">{{ t('若导出时队里有借来的成员，请用新版书签重新导出并导入。','If a team included a borrowed member at export, use the updated bookmark and import a fresh Box.') }}</template>
-          <template v-if="box.factoryIndices">{{ t('按糖果工厂本趟已结束模拟。','Assumes the current Factory run has ended.') }}</template>
-          <template v-else-if="!state.imported">{{ t('旧书签未记录工厂占用，按工厂已结束模拟。','Older bookmarks omit Factory assignments. This assumes the run has ended.') }}</template>
-        </p>
-        <p v-if="preview.needsGuest">{{ t('自有成员无法单独成队，将尝试借 1 只补位。','Your Box alone cannot form a trio. The search will try to fill the last slot with a guest.') }}</p>
-        <p v-else-if="state.context.borrowTier!==undefined && (preview.issue==='members' || preview.issue==='groups')">{{ t('每队最多借 1 只，还需要 2 只可同队的自有成员。','Each trio needs two compatible Pokémon from your Box and can include one guest.') }}</p>
+        <p v-if="state.context.borrowTier!==undefined && (preview.issue==='members' || preview.issue==='groups')">{{ t('每队最多借 1 只，还需要 2 只可同队的自有成员。','Each trio needs two compatible Pokémon from your Box and can include one guest.') }}</p>
         <p v-else-if="preview.issue==='members'">{{ tf('每趟需要 3 只，还差 {n} 只才能出发。','Each trip needs 3 members. You need {n} more to dispatch.',{n:3-preview.available}) }}</p>
         <p v-else-if="preview.issue==='groups'">{{ tf('同队需要 3 个不同组，目前只有 {n} 组。同形态同色的重复个体算一组，Mega 和原始形态合计限 1 只。请补充可同队的成员后重新导入。','Your members cover {n} of the 3 groups needed. Copies of the same form and color count as one group. Mega and Primal forms share one slot. Add compatible members and reimport.',{n:preview.groups}) }}</p>
         <template v-if="preview.issue==='members' || preview.issue==='groups'">
@@ -187,14 +175,24 @@ defineExpose({record});
 </template>
 
 <style scoped>
-.ug-settings { scroll-margin-top: 120px; font-size: 14px; line-height: 1.55; }
+.ug-settings { --vp-c-brand-1:var(--tone); --vp-c-brand-soft:var(--wash); scroll-margin-top: 120px; font-size: 14px; line-height: 1.55; }
 .ug-record, .ug-row, .ug-confirm, .ug-start { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 9px 0; }
 .ug-record, .ug-start { justify-content: space-between; }
 .ug-start { margin-top:0; gap:3px 12px; }
+.ug-start strong {font-size:17px;}
+.ug-settings .ug-legacy {font-size:14px;color:var(--tone);font-weight:600;}
+.ug-settings .ug-borrow {margin-top:14px;border-top:1px solid var(--line);padding-top:12px;}
+.ug-settings .ug-borrow small {flex:1 1 300px;}
+.ug-borrow.enabled small {flex-basis:100%;}
+.ug-state {font-size:13px;font-weight:650;color:var(--vp-c-text-2);}
+.enabled .ug-state {color:var(--tone);}
+.ug-settings .ug-record button {min-height:40px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;}
+.ug-row label:has([data-ug=link]) {max-width:100%;}
+.ug-settings [data-ug=resume] {scroll-margin-top:120px;}
 .ug-start span { font-size:13px; color:var(--vp-c-text-2); }
 .ug-settings :is(select,button,input):focus-visible { outline:3px solid var(--tone); outline-offset:2px; }
 .ug-settings p { color: var(--vp-c-text-2); margin: 6px 0; }
-.ug-cap, button { color: var(--vp-c-brand-1); font-weight: 600; }
+button { color: var(--vp-c-brand-1); font-weight: 600; }
 .ug-confirm label { display: flex; align-items: center; gap: 7px; cursor: pointer; min-height: 32px; }
 input[type=checkbox] { appearance: auto; width: 16px; height: 16px; flex: none; accent-color: var(--vp-c-brand-1); }
 .ug-row { align-items: end; }
@@ -204,20 +202,22 @@ input[type=checkbox] { appearance: auto; width: 16px; height: 16px; flex: none; 
   .ug-row.caves { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 }
 .ug-borrow, .ug-borrow button, .ug-borrow label { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; }
-.ug-borrow { margin-top:10px; gap:4px 22px; }
+.ug-borrow { gap:8px 22px; }
 .ug-borrow button { min-height:38px; color:inherit; cursor:pointer; }
-.ug-track { display:flex; width:32px; padding:3px; background:var(--vp-c-text-2); border-radius:5px; }
-.ug-track::before { content:''; width:12px; height:12px; border-radius:2px; background:var(--surface); }
+.ug-track { display:flex; width:36px; padding:3px; background:var(--vp-c-text-2); border-radius:20px; }
+.ug-track::before { content:''; width:14px; height:14px; border-radius:50%; background:var(--surface); }
 .enabled .ug-track { justify-content:flex-end; background:var(--tone); }
 .enabled button { color:var(--tone); }
-.ug-borrow label { min-width:0; }
+.ug-borrow label { min-width:0; font-weight:600; }
+.ug-borrow select {font-weight:500; color:var(--tone); border-color:var(--ug-border); background:var(--ug-wash);}
+@container underground (max-width:480px) {
+  .ug-borrow label {width:100%;}
+  .ug-borrow select {flex:1; min-width:0;}
+}
 .ug-borrow small { flex-basis:100%; font-size:13px; color:var(--vp-c-text-2); }
 .ug-check { padding: 10px 12px; background: var(--vp-c-bg-soft); border-radius: 8px; margin-top: 12px; }
 .ug-check p { margin: 0; }
-.ug-check p + p, .ug-count + p { margin-top: 5px; }
-.ug-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
-.ug-count span { font-size: 13px; color: var(--vp-c-text-2); }
-.ug-check:is([data-issue=members],[data-issue=groups]) strong { color: var(--vp-c-warning-1); }
+.ug-check p + p {margin-top:5px;}
 select, input[type=number] { appearance: auto; border: 1px solid var(--vp-c-border); border-radius: 8px; padding: 6px 10px; min-height: 38px; background: var(--vp-c-bg); color: var(--vp-c-text-1); max-width: 100%; }
 .ug-return { background: var(--vp-c-bg-soft); padding: 12px; border-radius: 10px; }
 .apply { padding: 9px 14px; background: var(--vp-c-brand-soft); border-radius: 8px; }

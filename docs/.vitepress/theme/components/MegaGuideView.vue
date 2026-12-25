@@ -4,6 +4,7 @@ import { withBase } from 'vitepress';
 import { hasGuideFixes } from '../../../../scripts/reference-special.mjs';
 import { splitMegaQuery, chapterNumber, farmRoutes } from '../../../../scripts/mega-lookup.mjs';
 import MegaFormResult from './MegaFormResult.vue';
+import SupremeGeodeGuide from './SupremeGeodeGuide.vue';
 import MegaAttemptCost from './MegaAttemptCost.vue';
 import { isChapterRaidOpen } from '../utils/chapterRaidSchedule';
 import megaGuide from '../../data/mega-guide.json';
@@ -21,6 +22,7 @@ const typeMap = (metaData.types || {}) as Record<string, { key: string; zh: stri
 // Each detail replaces the tab body. Keep previous bookmarks, including
 // chapter and route rows, while keeping the main screens small.
 const details = {
+  'sec-geode-shop': 'geodes',
   'sec-stone-cost': 'cost',
   'sec-form-diffs': 'compare',
   'sec-frames': 'collection',
@@ -76,14 +78,13 @@ function syncFromLocation() {
     if (raw === 'collection') anchor = 'sec-frames';
     if (raw === 'opals' || raw === 'gems') anchor = q ? 'sec-form-diffs' : 'sec-gem-sources';
   }
-  if (anchor === 'sec-geode-shop' || anchor === 'sec-coin-pusher') {
-    const page = anchor === 'sec-geode-shop' ? '/guide/underground' : '/reference/casino';
-    window.location.replace(withBase(localePath(page + '#' + anchor)));
+  if (anchor === 'sec-coin-pusher') {
+    window.location.replace(withBase(localePath('/reference/casino#sec-coin-pusher')));
     return;
   }
   const view = detailFor(anchor);
   megaDetail.value = view ? anchor : '';
-  if (view === 'chapters' || view === 'routes' || lookupSections.includes(anchor)) activeTab.value = 'lookup';
+  if (view === 'chapters' || view === 'routes' || (view === 'geodes' && raw !== 'rules') || lookupSections.includes(anchor)) activeTab.value = 'lookup';
   else if (view || ruleSections.includes(anchor)) activeTab.value = 'rules';
   else if (anchor === 'sec-legend-raids' || anchor.startsWith('legend-')) activeTab.value = 'raids';
   else if (raw === 'rules' && q) activeTab.value = 'lookup';
@@ -698,6 +699,12 @@ function viewChapterRaid(id: number) {
   goTo('lookup', `chapter-raid-${id}`);
 }
 
+function showGeodeStones() {
+  resetFilters();
+  stoneCategory.value = 'geode';
+  goTo('lookup', 'sec-lookup');
+}
+
 const STAT_HEADERS = [
   { zh: 'HP', en: 'HP' },
   { zh: '物攻', en: 'Atk' },
@@ -724,7 +731,8 @@ function fmtDiff(v: number): string {
 <template>
   <div class="mega-wrap">
     <template v-if="detail">
-      <template v-if="detail === 'modes'">
+      <SupremeGeodeGuide v-if="detail === 'geodes'" @stones="showGeodeStones" @cost="goTo('rules', 'sec-stone-cost')" />
+      <template v-else-if="detail === 'modes'">
         <section id="sec-mode-list" class="pc-panel mega-sec">
           <div class="pc-section-title">
             <span>{{ t('各玩法能带几只 Mega？', 'How many Megas can you bring?') }}</span>
@@ -1408,7 +1416,7 @@ function fmtDiff(v: number): string {
           <MegaFormResult v-for="result in lookupResults" :key="result.form.id"
             v-bind="result" :shiny="color === true" :accent="typeStyle(result.form.types[0]).backgroundColor"
             :open-now="now === null || !result.stone ? null : openKeys.has(result.stone.key)"
-            @chapter="viewChapterRaid(result.form.id)" @boss="viewSource(result.form.id)" />
+            @chapter="viewChapterRaid(result.form.id)" @boss="viewSource(result.form.id)" @geode="goTo('lookup', 'sec-geode-shop')" />
           <div v-if="!lookupResults.length" class="pc-empty">
             {{ stoneCategory === 'open' && !openKeys.size
               ? t('按当前时段推算，本小时没有开放的章节团体战。', 'No chapter raids are predicted for this hour.')
@@ -1596,7 +1604,7 @@ function fmtDiff(v: number): string {
             </tbody>
           </table>
           <p>{{ t('按当前形态的属性用宝石，双属性可混用。非传说形态用罕见或稀有宝石，8 种传说或原始形态用至尊宝石。', 'Match the current form’s types. Dual types can mix gems. Non-legendary Megas use Uncommon or Rare Gems. The eight Legendary and Primal forms use Supreme Gems.') }}</p>
-          <p>{{ t('至尊宝石来自', 'Find Supreme Gems in ') }}<a :href="withBase(localePath('/guide/underground#sec-geode-shop'))">{{ t('地下 150 层起的至尊晶洞', 'Supreme Geodes from floor 150') }}</a>{{ t('和', ' and ') }}<button type="button" @click="goTo('raids', 'sec-legend-raids')">{{ t('周二团体战首通奖励', 'Tuesday raid first clears') }}</button>{{ t('。', '.') }}</p>
+          <p>{{ t('至尊宝石来自', 'Find Supreme Gems in ') }}<button type="button" @click="goTo('rules', 'sec-geode-shop')">{{ t('地下 150 层起的至尊晶洞', 'Supreme Geodes from floor 150') }}</button>{{ t('和', ' and ') }}<button type="button" @click="goTo('raids', 'sec-legend-raids')">{{ t('周二团体战首通奖励', 'Tuesday raid first clears') }}</button>{{ t('。', '.') }}</p>
           <details id="sec-gem-sources" class="mega-sec">
             <summary>{{ t('宝石属性、合成与升阶限制', 'Gem types, fusion and rank scaling') }}</summary>
             <p>{{ t('16 种形态用罕见宝石，26 种用稀有宝石。双属性优先用库存多的宝石。普通和罕见宝石可 3 合 1，最高合成稀有宝石。至尊宝石不能合成。', '16 forms use Uncommon Gems and 26 use Rare Gems. Dual types spend the more abundant type first. Fuse three matching gems into one up to Rare. Supreme Gems cannot be fused.') }}</p>

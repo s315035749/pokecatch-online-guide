@@ -1,6 +1,6 @@
 ---
 aside: false
-description: Check Elite tiers, simulate teams from My Box and track earned rewards.
+description: Scan Elite tier rewards and shiny capture opportunities with My Box, then review a single battle in more detail.
 ---
 
 <script setup>

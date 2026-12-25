@@ -29,7 +29,7 @@ export function buildDexRules(g, reference, raw) {
       data[i]?.[0] !== lv || data[i]?.[1] !== key)) {
       throw new Error(`Pokédex learnset mismatch: #${id} (${build})`);
     }
-    if (target && families.includes(g.FORMS.baseOf(id))) learnsets.set(id, moves);
+    if (target && (families.includes(g.FORMS.baseOf(id)) || id === 90125)) learnsets.set(id, moves);
   }
   const winterEggs = new Map();
   if (target) {

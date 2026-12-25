@@ -28,9 +28,13 @@ test('主包必须命中完整 SHA-256，版本号和构建号分别核对', () 
   const v31 = { version: '0.6.31', build: '3414d6b575', sha256: 'b82d7dc96753ce27c48ac7cf2aa835ca52eeb3adaf22f505b231b7c0f81ebb4a' };
   const v311 = { version: '0.6.311', build: '3d4b31f6fd', sha256: '6a18c941ea91839108b61f8265e666a5a07daf7dd65d783c345e4c0da5f42d57' };
   const v313 = { version: '0.6.313', build: '9e78ef7b17', sha256: 'ed54d3cde596c9e0a5de48061fb86935bd22705a10fcb1f356622d1901241d35' };
-  const current = [old, latest, v26, v26b, v27, v29, v292, v31, v311, v313].find(ref => ref.build === g.BUILD);
+  const v313b = { ...v313, sha256: 'a96e0042545ac8c59bfdeeff892e53608acd6b16f5d583c1a91e30823ef021b5' };
+  const v32 = { version: '0.6.32', build: 'd26d21e3d6', sha256: 'a209244c0ee7265284ae49e44d7bfd1a301a923fc2432ec23890ff89291ccbf5' };
+  const modern = [v26, v26b, v27, v29, v292, v31, v311, v313, v313b, v32];
+  const digest = verifyReferenceBuild(app).sha256;
+  const current = [old, latest, ...modern].find(ref => ref.build === g.BUILD && ref.sha256 === digest);
   const other = current === latest ? old : latest;
-  assert.equal(target, [v26, v26b, v27, v29, v292, v31, v311, v313].includes(current));
+  assert.equal(target, modern.includes(current));
   assert.equal(separate, current !== old);
   const { version, build } = current;
   assert.deepEqual(verifyReferenceBuild(app), current);
@@ -385,7 +389,7 @@ test('双语攻略按当前构建展示保底、捕获和官方推荐，不推�
   const file = new URL('../docs/.vitepress/theme/components/MegaGuideView.vue', import.meta.url);
   const require = createRequire(file);
   const guide = plain(await buildMegaGuide({ write: false }));
-  const components = ['MegaAttemptCost', 'MegaFormResult', 'MegaGuideView', 'CasinoGuideView', 'SupremeGeodeGuide'].map(name => {
+  const components = ['MegaAttemptCost', 'MegaFormResult', 'SupremeGeodeGuide', 'MegaGuideView', 'CasinoGuideView'].map(name => {
     const source = new URL('./' + name + '.vue', file);
     const { descriptor, errors } = parse(readFileSync(source, 'utf8'), { filename: source.pathname });
     assert.deepEqual(errors, []);
@@ -451,14 +455,15 @@ test('双语攻略按当前构建展示保底、捕获和官方推荐，不推�
     assert.equal(lookup.match(/aria-haspopup="dialog"/g).length, 50);
     for (const id of ['sec-lookup', 'sec-stone-finder', 'sec-stone-list']) assert.ok(lookup.includes('id="' + id + '"'));
     assert.ok(lookup.includes('id="sec-stone-hints"'));
-    assert.ok(lookup.includes('/guide/underground#sec-geode-shop'));
+    assert.ok(lookup.includes(en ? 'Open Supreme Geodes · Floors' : '开启至尊晶洞 · 查看楼层'));
+    assert.ok(!(lookup + rulesPage).includes('/guide/underground#sec-geode-shop'));
     assert.ok(lookup.includes('/reference/casino#sec-coin-pusher'));
     const casino = await render('rules', en, '', 'CasinoGuideView');
-    const underground = await render('rules', en, '', 'SupremeGeodeGuide');
+    const geodes = await render('rules', en, 'sec-geode-shop');
     assert.ok(casino.includes('id="sec-coin-pusher"'));
     assert.ok(casino.includes((target ? 33670 : 33330).toLocaleString('en-US')));
-    assert.ok(underground.includes('id="sec-geode-shop"'));
-    for (const { band } of guide.mechanics.geode4Bands) assert.ok(underground.includes(band));
+    assert.ok(geodes.includes('id="sec-geode-shop"'));
+    for (const { band } of guide.mechanics.geode4Bands) assert.ok(geodes.includes(band));
     assert.equal(lookup.match(/data-stone="/g).length, 42);
     for (const stone of guide.stones) {
       assert.ok(lookup.includes('data-stone="' + stone.key + '"'));

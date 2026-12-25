@@ -34,15 +34,15 @@ function check(r,base){
   for(const mode of modes){
     const plan=r[mode],{used,baseline,delta}=r.borrow[mode];
     const guests=plan.trips.filter(t=>t.loan&&!t.protected);
-    assert.equal(guests.length,used);assert(used<=1);
+    assert.equal(guests.length,used);assert(used<=plan.count);
     assert.equal(new Set(plan.trips.flatMap(t=>t.order)).size,3*plan.count);
     if(base){
       assert.deepEqual(r.borrow.fallback[mode],base[mode]);
       for(const k of fields){near(baseline[k],base[mode][k]);near(delta[k],plan[k]-baseline[k]);}
       if(used)assert(delta.eq>0);
     }else{assert.equal(baseline,null);assert.equal(delta,null);}
-    if(used){
-      const [g]=guests;assert.equal(g.fb,r.borrow.bonus);assert.equal(g.borrowTier,r.borrow.tier);
+    for(const g of guests){
+      assert.equal(g.fb,r.borrow.bonus);assert.equal(g.borrowTier,r.borrow.tier);
       assert(!('points' in g.loan));assert(!g.requiresPoint);assert.deepEqual(g.loan.ban,[]);
       assert.equal(g.experienceKeys.length,2);
     }
@@ -55,7 +55,7 @@ test('five tiers compare full days independently with a stable no-loan baseline 
   for(const [tier,bonus] of [0,.03,.06,.10,.15].entries()){
     const progress=[],r=await s.start(withTier(q,tier),x=>progress.push(x)).result;
     assert.equal(r.borrow.bonus,bonus);assert.equal(r.borrow.tier,tier);assert.equal(r.cached,false);
-    assert.equal(r.borrow.search.pool,1622);assert.equal(r.borrow.income.used,1);
+    assert.equal(r.borrow.search.pool,loanPool().length);assert.equal(r.borrow.income.used,1);
     const picked=r.borrow.search.candidates;
     assert.equal(picked.length,3);assert.equal(new Set(picked.map(m=>m.id)).size,3);
     assert(progress.some(v=>v.phase==='borrow'&&v.done===picked.length));
@@ -128,7 +128,7 @@ test('no gain keeps the original. Missing prerequisites, invalid tiers, infeasib
   assert.equal((await run(old)).borrow.income.used,1);
 });
 
-test('prefix survives pool removal and tier changes. The same template stays reserved',async t=>{
+test('prefix survives pool removal and tier changes. Dispatched individuals stay reserved',async t=>{
   const q=owned([72481,94,130,212,445],2),templates=[template(72481)],run=local(t,templates);
   const first=await run(withTier(q,4));assert.equal(first.easy.count,2);
   const sent=commitWave(first.easy,q.target.themes,q.revision,0,null,{seed:first.seeds.verify,night:false});

@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useLocale } from '../utils/i18n';
 import { flavors, lootTable } from '../utils/blocBoxRewards.mjs';
+import { tasteText } from '../utils/teamSimulation.mjs';
 import BoxMoveSettings from './BoxMoveSettings.vue';
 import BlocBossPayout from './BlocBossPayout.vue';
 import PokemonSlot from './PokemonSlot.vue';
@@ -79,8 +80,7 @@ const thresholds = computed(() => {
           :caption="'Lv.' + m.level + ' · R' + m.rank" variant="avatar" size="md" />
         <BoxMoveSettings :ban="m.ban" :restore="plan.changes.find(c => c.key === m.key)?.restore" />
         <span v-if="m.shiny">{{ tf('异色 · 图鉴 +{n}%', 'Shiny · Dex +{n}%', { n: m.shinyBonus }) }}</span>
-        <span v-for="(value, key) in m.up" :key="key">{{ label(String(key)) }} {{ value }}</span>
-        <span v-if="m.h">{{ tf('忌{f}', 'Dislikes {f}', { f: label(m.h) }) }}</span>
+        <span v-if="m.h || Object.keys(m.up).length" class="taste">{{ tasteText(m, label) }}</span>
       </div>
     </div>
 
@@ -147,6 +147,7 @@ const thresholds = computed(() => {
 }
 .member :deep(.ps-avatar-name), .member :deep(.ps-avatar-cap) { font-size: 13px; color: var(--vp-c-text-1); }
 .member :deep(.box-move-setting) { max-width: 100%; }
+.member .taste { max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; }
 @container boss (max-width: 680px) {
   .roster { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .flavors div { flex-direction: column; gap: 2px; }

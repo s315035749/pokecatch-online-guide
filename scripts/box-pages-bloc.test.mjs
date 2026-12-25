@@ -117,9 +117,24 @@ test('a short roster keeps its actual level, rank, color and taste', async () =>
   assert.match(html, /under ten/);
   assert.match(html, /Lv.71 · R2/);
   assert.match(html, /Shiny · Dex/);
-  assert.match(html, /Spicy 19/);
-  assert.match(html, /Dislikes Dry/);
+  assert.ok(html.includes('Spicy +17.39% / Dry −20%'));
+  assert.ok((await render(Result, { report })).includes('辣 +17.39% / 涩 −20%'));
+  assert.equal(report.recommended.team.find(m => m.level === 71).up.atk, 19);
   assert.doesNotMatch(html, /slots 4–10/);
+});
+
+test('Box taste uses the simulator percentages for full and split boosts in both languages', async () => {
+  const q = example();
+  q.box.mons = q.box.mons.slice(0, 2);
+  Object.assign(q.box.mons[0], { up: { atk: 25 }, h: 'spa' });
+  Object.assign(q.box.mons[1], { up: { spa: 12.5, def: 3 }, h: 'spe' });
+  const report = await solve(q);
+  const en = await render(Result, { report }, 'en-US');
+  const zh = await render(Result, { report });
+  assert.ok(en.includes('Spicy +20% / Dry −20%'));
+  assert.ok(zh.includes('辣 +20% / 涩 −20%'));
+  assert.ok(en.includes('Dry +13% / Sour +3.67% / Sweet −20%'));
+  assert.ok(zh.includes('涩 +13% / 酸 +3.67% / 甜 −20%'));
 });
 
 test('show accepted edits with real paired gains only', async () => {

@@ -1,6 +1,6 @@
 ---
 aside: false
-description: 用我的 Box 估算各精英挑战可推进到哪一阶，查看推荐队伍、已领奖励和待选宝石。
+description: 用我的 Box 快速查看精英五阶奖励与异色捕捉机会，针对单关复核队伍和胜率。
 ---
 
 <script setup>

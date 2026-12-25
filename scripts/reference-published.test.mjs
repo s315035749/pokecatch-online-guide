@@ -19,11 +19,12 @@ const snapshots = new Map([
   ['0.6.292/34d9d7d808', { total: 909, skyEvery: 50, extendedPity: true }],
   ['0.6.31/3414d6b575', { total: 909, skyEvery: 50, extendedPity: true }],
   ['0.6.311/3d4b31f6fd', { total: 909, skyEvery: 50, extendedPity: true }],
-  ['0.6.313/9e78ef7b17', { total: 909, skyEvery: 50, extendedPity: true }]
+  ['0.6.313/9e78ef7b17', { total: 909, skyEvery: 50, extendedPity: true }],
+  ['0.6.32/d26d21e3d6', { total: 910, skyEvery: 50, extendedPity: true }]
 ]);
 const snapshot = snapshots.get(build);
 assert.ok(snapshot, `Unsupported reference: ${build}`);
-const hasPixiePlate = snapshot.total === 909;
+const hasPixiePlate = snapshot.total !== 908;
 
 test('Published Pokédex and both grid layouts match the reference build', () => {
   const expected = snapshot.total;
@@ -37,11 +38,13 @@ test('Published Pokédex and both grid layouts match the reference build', () =>
   assert.equal(dex.size, total);
   const grid = read('pokedex-grid');
   const ids = new Set(dex.keys());
+  const holiday = build === '0.6.32/d26d21e3d6';
+  if (holiday) assert.ok(ids.delete(90125));
   ids.delete(90025);
   ids.delete(90225);
   for (const key of ['lockedIds', 'unlockedIds']) {
     const cells = grid.regions.flatMap(region => region[key]);
-    assert.equal(cells.length, expected - 2, key);
+    assert.equal(cells.length, expected - (holiday ? 3 : 2), key);
     assert.deepEqual(new Set(cells), ids, key);
   }
   assert.equal(dex.has(49317), hasPixiePlate);

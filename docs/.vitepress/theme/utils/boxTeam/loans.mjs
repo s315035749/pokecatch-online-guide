@@ -1,6 +1,7 @@
 import dex from '../../../data/pokemon-index.json' with {type:'json'};
 import db from '../../../data/win-rules.json' with {type:'json'};
 import rules from '../../../data/box-rules.json' with {type:'json'};
+import {canBeShiny} from '../specialForms.mjs';
 import {boxMembers} from '../box.mjs';
 import {moveOptions} from './party.mjs';
 
@@ -23,7 +24,7 @@ export function parseLoans(input){
     check(alias(owner)&&alias(key)&&Number.isSafeInteger(points)&&points>=0&&
       Number.isInteger(id)&&Object.hasOwn(db.stats,id)&&!dex[id].legendary&&!dex[id].mythical&&
       Number.isInteger(level)&&level>=1&&level<=db.cap&&Number.isInteger(rank)&&rank>=0&&rank<=db.maxRank&&
-      [shiny,regionOk,usedToday,away].every(v=>typeof v==='boolean'));
+      (!shiny||canBeShiny(id))&&[shiny,regionOk,usedToday,away].every(v=>typeof v==='boolean'));
     const k=owner+':'+key,prior=owners.get(owner);
     check(!seen.has(k)&&(!prior||prior.points===points&&prior.count<3));
     seen.add(k);owners.set(owner,{points,count:(prior?.count??0)+1});

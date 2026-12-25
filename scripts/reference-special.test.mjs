@@ -27,12 +27,12 @@ const src = readFileSync(new URL('../../cache/app.js', import.meta.url), 'utf8')
 const reference = verifyReferenceBuild(src);
 const { version, build, sha256 } = reference;
 const { shinySystemOffers, shinyPlayerOffers, tradeMarket, separateNormalCapture } = referenceFeatures(reference);
-const correctedHelp = ['725f2cd2bb', '921f27e475', '34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17'].includes(build);
+const correctedHelp = ['725f2cd2bb', '921f27e475', '34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6'].includes(build);
 const legacyBoard = shinySystemOffers && !tradeMarket;
 const legacyListing = shinyPlayerOffers && !tradeMarket;
 const source = { sourceVersion: version, build, sha256 };
 special.checkTradeSource(source);
-const { worldTrade } = tradeInfoFor(version, build);
+const { worldTrade } = tradeInfoFor(version, build, sha256);
 // Both 0.6.26 builds introduced the extended pity tables. Keep the expected
 // generation independent of the generated guide and the trade mechanics.
 const modern = !['293b5bb7e4', 'c3fc96bd86'].includes(build);
@@ -439,7 +439,7 @@ test('未知图腾：旧档单一形态的城都图鉴判定与 28 种收集分�
 
 test('冬日异色蛋：日历开放上限和卡洛斯家族归属', () => {
   const { FIRST, LAST, UPTO, TO } = g.CONFIG.NOEL;
-  assert.deepEqual([FIRST, LAST, UPTO, TO], [6, 25, 24, '2027-01-01T00:00:00+01:00']);
+  assert.deepEqual([FIRST, LAST, UPTO, TO], [6, 25, build === 'd26d21e3d6' ? 25 : 24, '2027-01-01T00:00:00+01:00']);
   for (const [base, evo] of [[698, 699], [712, 713]]) {
     assert.equal(g.Game.regionOfDex(base), 'kalos');
     assert.equal(g.Game.candyFamily(evo), base);
@@ -486,7 +486,7 @@ test('代欧奇希斯普通优先、UTC 周一轮换、分形态捕获记录', (
   }
   assert.equal(special.deoxysWeek(g.Game.time()).id, g.LegendZones.eliteFoe(zone));
   state.elite = { 386: { t: 5, cxf: { 38601: { won: true }, 38602: { won: true, caught: true } } } };
-  assert.deepEqual([...zone.forms].map(id => g.LegendZones.chromaStage(386, id)), ['34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17'].includes(build) ? [2, 2, 3, 2] : [1, 2, 3, 1]);
+  assert.deepEqual([...zone.forms].map(id => g.LegendZones.chromaStage(386, id)), ['34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6'].includes(build) ? [2, 2, 3, 2] : [1, 2, 3, 1]);
 });
 
 test('盖诺赛克特卡带对应阶数，缺任一捕获条件不能挑战', () => {

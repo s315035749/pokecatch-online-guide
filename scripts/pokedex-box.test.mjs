@@ -75,6 +75,17 @@ async function render(box, view, lang, query = '', fromBox = !!box, shiny = fals
   return renderToString(app);
 }
 
+test('Holiday Pikachu is a gift and has no Shiny variant in either language', async () => {
+  for (const [lang, label] of [['zh-CN', '活动赠送'], ['en-US', 'Event gift']]) {
+    for (const shiny of [false, true]) {
+      const html = await render(null, 'cards', lang, '#90125', false, shiny);
+      assert.ok(html.includes(label), label);
+      assert.match(html, /\/pokemon\/25\.png/);
+      assert.doesNotMatch(html, /\/shiny\/25\.png|捕获 0%|Catch 0%/);
+    }
+  }
+});
+
 test('grid, match portraits and cards use the same states while manual progress stays independent', async () => {
   page.importDexProgress('[3]');
   for (const lang of ['zh-CN', 'en-US']) {

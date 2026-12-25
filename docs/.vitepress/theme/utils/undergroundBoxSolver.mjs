@@ -46,7 +46,8 @@ export function checkedRow(row,p,value,minGain){
   const screenGain=adjusted?value(start,p.screen.adjusted).eq-value(start,p.screen.baseline).eq:0;
   const use=gain>Math.max(margin,minGain)&&screenGain>0;
   const chosen=use?p.adjusted:p.baseline;
-  return {...candidate(row),packed:row.packed,...(use?adjusted:base),changes:use?p.proposed:[],
+  return {...candidate(row),...row.resources&&{resources:row.resources},...row.quota&&{quota:row.quota},
+    packed:row.packed,...(use?adjusted:base),changes:use?p.proposed:[],
     measuredGain:gain,acceptedGain:use?gain:0,proposed:p.proposed,margin,screenGain,
     baseline:base,adjusted,baseMean:p.baseline.mean,baseExits:p.baseline.exits,
     trials:chosen.n,exits:chosen.exits,meanFloor:chosen.mean};
@@ -143,7 +144,7 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
     if(tier===undefined&&reports.has(baseKey))return cached(baseKey);
     const templates=tier===undefined?null:loanPool();
     if(job.cancelled)return cancelled();
-    const tierKey=templates&&JSON.stringify(['borrow-1',rules,tier,baseKey,templates]);
+    const tierKey=templates&&JSON.stringify(['borrow-friends-30',rules,tier,baseKey,templates]);
     if(tierKey&&reports.has(tierKey))return cached(tierKey);
     const base=reports.has(baseKey)?cached(baseKey):await solveOne(scope);
     if(job.cancelled)return cancelled();
@@ -157,7 +158,7 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
   }
   async function schedule({input,progress,job,scope,initial,day,box,revision,quality,seeds,
     minGain,windowMinutes,themeSeed,profile,cap,hypothesis}){
-    const {available,borrowing,pool}=dispatchPool(scope,initial,day);
+    const {available,borrowing,pool,limits}=dispatchPool(scope,initial,day,!!hypothesis);
     if(!pool.possible)return fail('impossible','NO_LEGAL_TEAM',{pool,borrowing});
     if(cap===0)return fail('not-found','BUDGET_EXHAUSTED',{pool,checked:0});
     const left=pool.tripUpperBound-initial.trips.length;
@@ -169,7 +170,7 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
     const options={limit:pool.tripUpperBound,width:searchLimits[quality].width,window:windowMinutes,seed:themeSeed,fixed,waves};
     const value=lootModel(profile);
     const topics=left===1&&initial.bays.length===1&&initial.bays[0].job==null?[initial.bays[0].theme]:themes;
-    const draft=left>0?candidateRows(available,left,scope.target.starts,topics,quality):{rows:[],coverage:{}};
+    const draft=left>0?candidateRows(available,left,scope.target.starts,topics,quality,!!hypothesis&&left>1):{rows:[],coverage:{}};
     if(draft.provedEmpty&&!initial.trips.length)return fail('impossible','NO_LEGAL_TEAM',{pool,coverage:draft.coverage});
     let computed=0,reused=0,lastYield=performance.now();
     const parts=ranges(quality,'screen',seeds),verify=ranges(quality,'verify',seeds);
@@ -195,7 +196,11 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
     for(const row of draft.rows){
       if(eligible.length===cap)break;
       const team=dispatchTeam(scope,row);
-      if(team.status==='ready')eligible.push({row,team});
+      if(team.status!=='ready')continue;
+      const guest=loanOf(scope,row);
+      if(hypothesis&&guest)row.resources=row.order.filter(k=>k!==guest.key);
+      if(guest&&limits.has(guest.key))row.quota=limits.get(guest.key);
+      eligible.push({row,team});
     }
     const failure=await scan(eligible,parts);
     if(failure)return failure;
@@ -280,7 +285,7 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
     const income=comparePlans(a,b,false)<=0?a:b,easy=comparePlans(a,b,true)<=0?a:b;
     const recorded=prefixScope(scope,initial.trips);
     for(const plan of [income,easy]){
-      const issue=checkDay(recorded,plan.trips);
+      const issue=checkDay(hypothesis?prefixScope(scope,plan.trips):recorded,plan.trips);
       if(issue)throw Error(issue);
     }
     if(!income.count)return fail('not-found','BUDGET_EXHAUSTED',{pool,coverage:draft.coverage,computed,reused});

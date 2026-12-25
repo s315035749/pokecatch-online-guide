@@ -13,6 +13,7 @@ import { useLocale } from '../utils/i18n';
 import { useBox } from '../utils/useBox';
 import { boxDex, dexCounts, dexImageState } from '../utils/pokedexBox.mjs';
 import PokedexSprite from './PokedexSprite.vue';
+import { canBeShiny } from '../utils/specialForms.mjs';
 import { RARITY_ORDER, rarityLabel, type RarityKey } from '../utils/rarity';
 import PokedexGameGrid from './PokedexGameGrid.vue';
 
@@ -58,7 +59,7 @@ type DexEntry = Acquisition & {
   baseExp: number;
   captureRate: number;
   catchPct: number;
-  catchKind: 'wild' | 'legend' | 'roaming' | 'evo' | 'mega';
+  catchKind: 'wild' | 'legend' | 'roaming' | 'evo' | 'mega' | 'gift';
   evoFrom: EvoLink | null;
   evoTo: EvoLink[];
   habitats: string[];
@@ -337,6 +338,7 @@ function getTypeColor(key: string) {
 function catchLabel(p: DexEntry) {
   if (p.num === 493 && p.id !== 493) return t('石板转换', 'Plate change');
   if (p.megaInfo?.raid) return tf('团战捕获 {n}%', 'Raid catch {n}%', { n: p.catchPct });
+  if (p.catchKind === 'gift') return t('活动赠送', 'Event gift');
   if (p.catchKind === 'mega') return t('超级进化', 'Mega Evo');
   if (p.catchKind === 'roaming') return tf('游走 {n}%', 'Roaming {n}%', { n: p.catchPct });
   if (p.catchKind === 'legend') return tf('传说 {n}%', 'Legendary {n}%', { n: p.catchPct });
@@ -345,7 +347,7 @@ function catchLabel(p: DexEntry) {
 }
 
 function catchBadgeClass(p: DexEntry) {
-  if (p.catchKind === 'mega' && !p.megaInfo?.raid) return 'pc-badge-neutral';
+  if (p.catchKind === 'gift' || (p.catchKind === 'mega' && !p.megaInfo?.raid)) return 'pc-badge-neutral';
   if (p.catchPct <= 2) return 'pc-badge-warn';
   if (p.catchPct >= 30) return 'pc-badge-ok';
   return 'pc-badge-neutral';
@@ -545,13 +547,14 @@ function clearFilters() {
       >
         <div class="dc-top">
           <span class="dc-sprite">
-            <PokedexSprite :mon-id="p.id" :shiny="shiny" :data-box-dex="imageState(p.id)" alt="" width="54" height="54" loading="lazy" decoding="async" />
+            <PokedexSprite :mon-id="p.id" :shiny="shiny && canBeShiny(p.id)" :data-box-dex="imageState(p.id)" alt="" width="54" height="54" loading="lazy" decoding="async" />
           </span>
           <div class="dc-info">
             <div class="dc-head">
               <span class="dc-num">No.{{ formatDexNum(p) }}</span>
               <span class="dc-name">{{ displayMonName(p) }}</span>
-              <span v-if="caught.has(p.id)" class="dc-caught">{{ t('✓ 已抓', '✓ Caught') }}</span>
+              <span v-if="shiny && !canBeShiny(p.id)" class="pc-meta">{{ t('仅普通色', 'Non-Shiny only') }}</span>
+              <span v-else-if="caught.has(p.id)" class="dc-caught">{{ t('✓ 已抓', '✓ Caught') }}</span>
             </div>
             <div class="dc-types">
               <span v-if="p.rarity" class="dc-rarity">{{ rarityLabel(p.rarity, isEn) }}</span>

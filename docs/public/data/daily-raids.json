@@ -1,17 +1,9 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-25T02:32:35.590Z",
+  "updatedAt": "2026-12-20T01:05:33.854Z",
   "source": "dayfile",
-  "latestDate": "2026-12-25",
+  "latestDate": "2026-12-20",
   "days": {
-    "2026-12-25": {
-      "kanto": 85,
-      "johto": 217,
-      "hoenn": 277,
-      "sinnoh": 424,
-      "unova": 508,
-      "kalos": 660
-    },
     "2026-12-20": {
       "kanto": 138,
       "johto": 213,

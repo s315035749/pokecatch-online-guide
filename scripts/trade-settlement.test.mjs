@@ -30,13 +30,27 @@ if (referenceFeatures(ref).tradeMarket) {
   const { g } = await createEngine({ autoUpdate: false, cacheDir });
   const wt = g.WorldTrade;
   // Pinned builds use different local names for these functions.
-  const v313 = ref.build === '9e78ef7b17';
+  const v32 = ref.build === 'd26d21e3d6';
+  const v313 = ref.build === '9e78ef7b17' || v32;
   const firstRate = v313 ? [0, .06, .13, .8] : [0, .07, .17, .8];
   const floorRate = v313 ? [0, .009, .009, .12] : [0, .012, .012, .12];
   const v311 = ref.build === '3d4b31f6fd';
   const v31 = ref.build === '3414d6b575';
   const current = ref.build === '34d9d7d808';
-  const player = new Script(v313 ? `
+  const player = new Script(v32 ? `
+    const ${part('i=c=>c?.shiny&&Ve.WORLD_TRADE?.SHINY_SLOW', 'function Xe(c,ie=Date.now())')};
+    ${part('function Xe(c,ie=Date.now())', 'const O=(c="")=>`<i class="ot-wish-ic')}
+    const ${part('z=[5,20],Y=()=>', ',A=(c,ie)=>c==null?')};
+    const ${part('R=c=>E.regionOfDex(c),n=()=>', ',za=c=>E.S.seen[c]')};
+    const ${part('ct=()=>!!E.S.link;let Na=null;', ',ze=c=>{const ie=Math.max(0,Math.ceil')};
+    const ${part('et=c=>Math.round(E.tradeFee(c)/2)', ',rt=(c,ie)=>')};
+    ${part('function je(c){const ie=new Set([...E.S.mons', 'const ba=()=>`pokecatch-trades-sp-')}
+    ${part('function qa(c,ie){const s=new Set(je(c))', 'let ht=null;function ms()')}
+    ${part('function Sa(c){H(c);const ie=E.putInMon', 'function St(c)')}
+    ${part('const Ls=c=>{c?.paid>0&&(', ',Js=c=>{c.fee>0&&(')};
+    ${part('async function hn(c=E.S.tradeOut)', 'let zn=!1;async function Ro')}
+    ({ post:Wa, check:Xe, settle:Xt, withdraw:hn, demand:we, available:Q, full:Te,
+       fee:et, wish:fe, mystery:qa, boardMystery:fa, roll:se, sameSide:ra })` : v313 ? `
     const ${part('i=c=>c?.shiny&&Ke.WORLD_TRADE?.SHINY_SLOW', 'function Ye(c,fe=Date.now())')};
     ${part('function Ye(c,fe=Date.now())', 'const D=(c="")=>`<i class="ot-wish-ic')}
     const ${part('w=[5,20],F=()=>', ',L=(c,fe)=>c==null?')};
@@ -104,7 +118,9 @@ if (referenceFeatures(ref).tradeMarket) {
     ${part('async function Fn(t=E.S.tradeOut)', 'let lo=!1;async function Un')}
     ({ post:Ia, check:Ta, settle:Ka, withdraw:Fn, demand:pe, available:ve, full:Xe,
        fee:Ha, wish:me, mystery:Vt, boardMystery:_e, roll:ie, sameSide:ta })`);
-  const day = new Script(v313 ? `
+  const day = new Script(v32 ? `
+    ${part('const L=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris"}).format(new Date);function ge()', ',me=(k,$)=>{const R=k===666&&')}
+    ({ day:F, tier:q, caps:ge, shinyLeft:he, countShiny:Z })` : v313 ? `
     ${part('const q=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris"}).format(new Date);function ce()', ',K=(m,M)=>{const U=m===666&&')}
     ({ day:I, tier:R, caps:ce, shinyLeft:Q, countShiny:j })` : v311 ? `
     ${part('const he=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris"}).format(new Date);function q()', ',A=(V,x)=>{const I=V===666&&')}
@@ -157,6 +173,11 @@ if (referenceFeatures(ref).tradeMarket) {
       $: game, Ke: g.CONFIG, Ra: 0, $e: () => trades, La: () => null, go: env.mo,
       N: String, H: noop, Be: noop, oe: noop, St: () => true, En: noop, Vs: noop,
       Xn: env.Gn, Co: noop, Ie: env.Ms, Me: () => [], cs: env.Kt
+    });
+    if (v32) Object.assign(env, {
+      E: game, Ve: g.CONFIG, ya: 0, qe: () => trades, ja: () => null, Un: env.mo,
+      D: String, G: noop, Be: noop, re: noop, St: () => true, Rn: noop, Hs: noop,
+      Vn: env.Gn, Oo: noop, tt: env.Ms, $e: () => [], ms: env.Kt
     });
     const api = player.runInNewContext(env, { timeout: 1000 });
     function post(want = 4, shiny = true) {
@@ -363,7 +384,11 @@ if (referenceFeatures(ref).tradeMarket) {
 
   // The original generator is evaluated with controlled RNG draws. No hourly
   // seed implementation is copied; mood comes from the isolated engine.
-  const generator = new Script(v313 ? `
+  const generator = new Script(v32 ? `
+    ${part('const sa=(k,$)=>{const R=new Float64Array(k.length)', 'function fe(k){const $=t().SHINY_MOOD')}
+    ${part('function T(k,$,R,n,I){const ae=r(),Pe=t()', 'function f(k,$,R){const{batches:n}')}
+    const pool=Q(['kanto'],()=>true,'all');
+    ({pool, data:ee(pool), keep:Ie, make:T(time,pool,mine,()=>.5,out)})` : v313 ? `
     ${part('const Ne=(m,M)=>{const U=new Float64Array(m.length)', 'function Se(m){const M=t().SHINY_MOOD')}
     ${part('function A(m,M,U,o,Re){const Ge=r(),De=t()', 'function h(m,M,U){const{batches:o}')}
     const pool=se(['kanto'],()=>true,'all');
@@ -396,6 +421,8 @@ if (referenceFeatures(ref).tradeMarket) {
       ya: drawsFor,
       ...v313 && { r: () => game, t: () => config, Y: id => id, H: id => id, re: () => 1,
         jn: Date, L: mine, Se: m => wt.mood(m * minute), le: () => ({}), y: key => key, Ke: drawsFor },
+      ...v32 && { G: id => id, A: mine, fe: m => wt.mood(m * minute), se: () => 1,
+        ne: () => ({}), g: key => key, Ve: drawsFor },
       ...v311 && { o: () => game, t: () => config, _: id => id, K: id => id, re: () => 1,
         An: Date, ue: mine, ie: m => wt.mood(m * minute), le: () => ({}), y: key => key, We: drawsFor },
       ...v31 && { o: () => game, t: () => config, H: id => id, K: id => id, ie: () => 1,

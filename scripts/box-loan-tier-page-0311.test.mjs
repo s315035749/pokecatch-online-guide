@@ -32,7 +32,9 @@ function component(name,en=false){
     '../utils/boxTeam/simulation.mjs':{sideForSimulation,useBoxClock:()=>({night:vue.ref(false)})},
     '../utils/undergroundSimulation.mjs':simulation,
     './TeamSimulationLink.vue':{props:['request'],render(){return vue.h('i',this.request.team.map(m=>m.id).join('/'));}},
-    './PokemonSlot.vue':()=>null,'./BoxMoveSettings.vue':()=>null};
+    './PokemonSlot.vue':{props:['variant','id','shiny','badgeText'],render(){return this.variant==='avatar'
+      ?vue.h('img',{'data-id':this.id,'data-shiny':String(this.shiny)}):vue.h('i',this.badgeText);}},
+    './UndergroundTripStats.vue':()=>null,'./BoxMoveSettings.vue':()=>null};
   const mod={exports:{}};
   new Function('module','require',code)(mod,id=>imports[id]);
   return mod.exports.default;
@@ -115,14 +117,16 @@ function fixture(){
 }
 const render=(q,plan='income',en=false)=>renderer.renderToString(vue.createSSRApp(component('UndergroundBoxResults',en),{...q,plan}));
 
-test('per-plan comparisons preserve trade-offs and show only the actual guest, never a Box conflict',async()=>{
+test('show only the selected guest, sprite and color without redundant summaries',async()=>{
   const q=fixture(),zh=await render(q),en=await render(q,'easy',true);
-  assert.match(zh,/建议借.*P72481/);assert.match(zh,/神奥和借员所属地区联盟/);
-  assert.match(zh,/同一好友.*3 只/);assert.match(zh,/巴黎时间午夜/);
-  assert.match(en,/3 Pokémon per friend/);assert.match(en,/midnight in Paris/);
-  assert.match(zh,/全天 20.00/);assert.match(zh,/真碎片 \+3.00/);
-  assert.match(en,/26.00 in daily shard value/);assert.match(en,/-2.00 daily shard value.*1 fewer visit/);
-  assert.match(en,/Sinnoh and the guest’s region/);assert.match(en,/212\/72481\/445/);
+  for(const [html,label,color] of [[zh,'建议借','异色'],[en,'Borrow','Shiny']]){
+    const advice=html.match(/data-ug="borrow-result"[^>]*>(.*?)<\/div><!--\]--><\/div>/s)?.[1];
+    assert.ok(advice?.includes(label));assert.match(advice,/data-id="72481" data-shiny="true"/);
+    assert.ok(advice.includes('P72481')&&advice.includes(color));
+    assert.doesNotMatch(advice,/<p|<small|<details|%/);
+    assert.doesNotMatch(html,/data-delta|ug-day|ug-gap|ug-instructions|ug-note|ug-schedule|ug-loan-rules/);
+  }
+  assert.match(en,/212\/72481\/445/);
   assert.doesNotMatch(en,/data-member="1"|daycare-pickup|Check the raid/);
   const trip=q.report.income.trips[0];
   const replay=simulation.boxTripRequest(q.box,trip,{night:false,seed:23001});
@@ -131,13 +135,27 @@ test('per-plan comparisons preserve trade-offs and show only the actual guest, n
   assert.ok(result.team.every(x=>!('index' in x||'source' in x||'owner' in x)));
 });
 
+test('ten independent loans of the same form share one icon and an explicit quantity',async()=>{
+  const q=fixture(), plan=q.report.income;
+  const source=plan.trips[0];
+  plan.trips=Array.from({length:10},(_,i)=>({...source,order:['1:0','loan:1:friend'+i+':uid'+i,'1:2'],loan:{...source.loan,owner:'friend'+i,key:'uid'+i}}));
+  const ten=await render(q);
+  assert.equal(ten.split('class="ug-borrow-member"').length-1,1);
+  assert.match(ten,/×10/);
+  plan.trips[0].protected=true;
+  plan.trips[1].loan.shiny=false;
+  const mixed=await render(q);
+  assert.equal(mixed.split('class="ug-borrow-member"').length-1,2);
+  assert.match(mixed,/×8/);
+});
+
 test('missing baseline, a reserved loan and no new gain remain distinct',async()=>{
   const q=fixture(),{borrow,income,easy}=q.report;
   for(const c of [borrow.income,borrow.easy])Object.assign(c,{baseline:null,delta:null});
-  const absent=await render(q);assert.match(absent,/不借无法成队/);assert.doesNotMatch(absent,/NaN|比不借/);
+  const absent=await render(q);assert.match(absent,/建议借/);assert.doesNotMatch(absent,/ug-fallback/);assert.doesNotMatch(absent,/NaN|比不借/);
   for(const plan of [income,easy])plan.trips[0].protected=true;
   borrow.income=borrow.easy={used:0,baseline:{...income},delta:{eq:0,visits:0}};
-  const held=await render(q);assert.match(held,/已借/);assert.match(held,/未找到更好的借位/);
+  const held=await render(q);assert.match(held,/已借/);assert.doesNotMatch(held,/borrow-result|data-delta/);
   assert.doesNotMatch(held,/巴黎时间午夜/);
   assert.doesNotMatch(held,/建议借|不含好友加成/);
   borrow.status='budget-exhausted';
@@ -154,8 +172,7 @@ test('switching to an owned-only plan drops the other plan’s guest and compari
   delete trip.loan;delete trip.loanShinyBonus;trip.order[1]='1:1';
   borrow.easy={used:0,baseline:{...easy},delta:{eq:0,visits:0}};
   const view=await render(q,'easy');
-  assert.match(view,/data-delta="income"[^>]*>[^<]*\+4.00/);
-  assert.match(view,/data-delta="easy"[^>]*>[^<]*未找到/);
+  assert.doesNotMatch(view,/borrow-result|data-delta/);
   assert.match(view,/data-member="1"/);assert.doesNotMatch(view,/建议借|ug-guest|不借预计全天/);
   delete q.report.borrow;
   assert.match(await render(q,'easy'),/没有借位对照数据/);

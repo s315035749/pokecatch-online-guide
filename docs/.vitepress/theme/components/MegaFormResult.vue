@@ -18,7 +18,7 @@ const props = defineProps<{
   openNow: boolean | null;
   accent: string;
 }>();
-defineEmits<{ boss: []; chapter: [] }>();
+defineEmits<{ boss: []; chapter: []; geode: [] }>();
 
 const { t, tf, localePath, isEn } = useLocale();
 const chapter = guide.chapterRaids.find(r => r.megaId === props.form.id);
@@ -86,7 +86,7 @@ function milestone(source: Route['source']) {
         </template>
         <template v-else-if="source.channel === 'geode'">
           <b>{{ t('地下通道 · 150 层起', 'Underground · Floor 150+') }}</b>
-          <a :href="withBase(localePath('/guide/underground#sec-geode-shop'))">{{ t('开启至尊晶洞 · 查看楼层', 'Open Supreme Geodes · Floors') }} →</a>
+          <button type="button" @click="$emit('geode')">{{ t('开启至尊晶洞 · 查看楼层', 'Open Supreme Geodes · Floors') }} →</button>
         </template>
         <template v-else-if="source.channel === 'casino'">
           <a :href="withBase(localePath('/reference/casino#sec-coin-pusher'))">{{ t('密阿雷市游戏城 · 推币机', 'Lumiose Game Corner · Coin Pusher') }} →</a>

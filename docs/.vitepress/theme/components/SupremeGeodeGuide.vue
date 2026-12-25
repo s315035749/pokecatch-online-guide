@@ -1,24 +1,17 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { withBase } from 'vitepress';
 import { useLocale } from '../utils/i18n';
 import megaGuide from '../../data/mega-guide.json';
 
-const { t, tf, localePath } = useLocale();
+defineEmits<{ stones: []; cost: [] }>();
+const { t, tf } = useLocale();
 const { mechanics } = megaGuide;
 const geodeCurve = mechanics.geodePity;
 const pct = (value: number) => Number((value * 100).toFixed(2)) + '%';
-const panel = ref<HTMLDetailsElement>();
-onMounted(() => {
-  if (window.location.hash !== '#sec-geode-shop') return;
-  panel.value!.open = true;
-  panel.value!.scrollIntoView({ block: 'start' });
-});
 </script>
 
 <template>
-  <details id="sec-geode-shop" ref="panel" class="pc-details geodes">
-    <summary>{{ t('至尊晶洞 · 楼层、宝石与超级石', 'Supreme Geodes · floors, gems and Mega Stones') }}</summary>
+  <section id="sec-geode-shop" class="pc-panel geodes">
+    <div class="pc-section-title">{{ t('至尊晶洞 · 楼层、宝石与超级石', 'Supreme Geodes · floors, gems and Mega Stones') }}</div>
     <div class="pc-table-wrap" style="margin-bottom: 12px;">
       <table class="pc-table">
         <thead>
@@ -47,16 +40,15 @@ onMounted(() => {
       <li>{{ t('地下柜台目前不出售至尊宝石。', 'The Underground Counter does not currently sell Supreme Gems.') }}</li>
     </ul>
     <div class="geode-links">
-      <a :href="withBase(localePath('/reference/mega?tab=lookup&cat=geode'))">{{ t('查看三种超级石', 'View all three Mega Stones') }} →</a>
-      <a :href="withBase(localePath('/reference/mega?tab=rules#sec-stone-cost'))">{{ t('保底计算', 'Drop calculator') }} →</a>
+      <button type="button" @click="$emit('stones')">{{ t('查看三种超级石', 'View all three Mega Stones') }} →</button>
+      <button type="button" @click="$emit('cost')">{{ t('保底计算', 'Drop calculator') }} →</button>
     </div>
-  </details>
+  </section>
 </template>
 
 <style scoped>
 .geodes { scroll-margin-top: 155px; margin-block: 10px; min-width: 0; }
-.geodes summary { cursor: pointer; font-weight: 650; }
 .geode-notes { line-height: 1.6; font-size: var(--pc-fs-md); padding-inline-start: 20px; }
 .geode-links { display: flex; gap: 6px 18px; flex-wrap: wrap; }
-.geode-links a { color: var(--vp-c-brand-1); font-weight: 600; }
+.geode-links button { color: var(--vp-c-brand-1); font-weight: 600; min-height: 36px; }
 </style>

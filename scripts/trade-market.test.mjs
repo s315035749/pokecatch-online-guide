@@ -12,19 +12,22 @@ const start = golden - minute;
 const offer = (giveId, wantId, postedAtMs = start, jitterRoll) =>
   getTradeOfferStages({ giveId, wantId, postedAtMs, jitterRoll });
 
-test('0.6.313 市场快照与 0.6.311 历史快照分开验证', async () => {
+test('0.6.32 市场快照与 0.6.313、0.6.311 历史快照分开验证', async () => {
   const { marketSnapshot, tradeInfoFor } = await import('./reference-special.mjs');
-  const old = marketSnapshot('3d4b31f6fd'), latest = marketSnapshot('9e78ef7b17');
+  const old = marketSnapshot('3d4b31f6fd'), prior = marketSnapshot('9e78ef7b17'), latest = marketSnapshot('d26d21e3d6');
+  assert.equal(prior.version, '0.6.313');
+  assert.notEqual(latest.sha256, prior.sha256);
+  assert.deepEqual(latest.rules, prior.rules);
   assert.equal(old.version, '0.6.311');
   assert.equal(old.rules.SHINY_NEW, undefined);
   assert.deepEqual(old.rules.SHINY_TICK_FIRST, [0, .07, .17, .8]);
   assert.deepEqual(old.rules.SHINY_TICK_P, [0, .012, .012, .12]);
-  assert.equal(TRADE_MARKET_VERSION, '0.6.313');
-  assert.equal(TRADE_MARKET_BUILD, '9e78ef7b17');
+  assert.equal(TRADE_MARKET_VERSION, '0.6.32');
+  assert.equal(TRADE_MARKET_BUILD, 'd26d21e3d6');
   assert.deepEqual(latest.rules.SHINY_TICK_FIRST, [0, .06, .13, .8]);
   assert.deepEqual(latest.rules.SHINY_TICK_P, [0, .009, .009, .12]);
   assert.deepEqual(latest.rules.SHINY_NEW, [[.15, 1], [.3, .45], [.5, .23], [.7, .16], [.9, .23]]);
-  for (const id of ['921f27e475', '34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17']) {
+  for (const id of ['921f27e475', '34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6']) {
     const data = marketSnapshot(id);
     assert.equal(tradeInfoFor(data.version, id).worldTrade.sha256, data.sha256);
   }
@@ -53,7 +56,7 @@ test('黄金时段只覆盖指定 UTC 小时；普通火爆和次日同一时段
   assert.deepEqual(getTradeMarket(golden), {
     index: 3, key: 'rush', speedMultiplier: 2.5, acceptMultiplier: 3, weight: .05,
     startsAtMs: golden, endsAtMs: golden + 60 * minute, remainingMs: 60 * minute,
-    version: '0.6.313', build: '9e78ef7b17', isGolden: true
+    version: '0.6.32', build: 'd26d21e3d6', isGolden: true
   });
   assert.equal(getTradeMarket(golden + 60 * minute - 1).isGolden, true);
   assert.equal(getTradeMarket(golden + 60 * minute).isGolden, false);

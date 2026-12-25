@@ -39,7 +39,7 @@ function fill(sorted,taken,first){
 // Rank additions against the actual weak spots in the two owned schedules.
 // A missing third member is evaluated using the best legal pair per cave.
 // This pass uses move and stat estimates only, never a full expedition.
-export function shortlistLoans(owners,guests,plans,topics,quality){
+export function shortlistLoans(owners,guests,plans,topics,quality,joint=false){
   const limit={quick:3,standard:4,deep:5}[quality];
   if(owners.length<2||!guests.length)return {ranked:0,picks:[]};
   const rated=owners.map(rate),byKey=new Map(rated.map(v=>[v.m.key,v]));
@@ -76,6 +76,16 @@ export function shortlistLoans(owners,guests,plans,topics,quality){
       pass===0&&picks.some(v=>v.topic===row.topic))continue;
     picks.push(row);unique.add(row.m.key);
   }
+  // Three distinct picker groups leave an option even when both owners
+  // conflict with the top forms (notably two different Mega candidates).
+  if(joint){
+    const groups=new Set(picks.map(r=>beingOf(r.m)));
+    for(const row of ranked){
+      if(groups.size>=3)break;
+      if(groups.has(beingOf(row.m)))continue;
+      groups.add(beingOf(row.m));picks.push(row);
+    }
+  }
   return {ranked:ranked.length,picks};
 }
 function pack(ranked,limit){
@@ -94,11 +104,40 @@ function pack(ranked,limit){
   return out;
 }
 
+// Reserve compatible owner pairs before spending three owners on one
+// departure. A form is reusable across pairs, an owned member never is.
+function packTemplates(sorted,guests,limit,scarce=false){
+  const left=sorted.filter(m=>m.source!=='loan'),out=[];
+  while(out.length<limit&&left.length>=2){
+    if(scarce){
+      const freq=new Map();
+      for(const m of left)freq.set(beingOf(m),(freq.get(beingOf(m))??0)+1);
+      left.sort((a,b)=>freq.get(beingOf(b))-freq.get(beingOf(a)));
+    }
+    // Each template needs only its first two compatible owners. Prefer
+    // the earliest pair in the current order, then the stronger guest.
+    let team,best=Infinity;
+    for(const guest of guests){
+      const p=fill(left,new Set(),guest);
+      if(!p)continue;
+      const score=left.indexOf(p[1])*left.length+left.indexOf(p[2]);
+      if(score<best){best=score;team=p;}
+      if(best===1)break;
+    }
+    if(!team)break;
+    out.push(team);
+    for(const m of team.slice(1))left.splice(left.indexOf(m),1);
+  }
+  return out;
+}
+
 // Counting every combination is reserved for a small inventory. A negative
 // result for a truncated list is not an impossibility certificate.
-export function candidateRows(members,limit,starts,topics,quality){
+export function candidateRows(members,limit,starts,topics,quality,joint=false){
   const config=searchLimits[quality],ranked=members.map(rate).sort((a,b)=>b.mean-a.mean);
-  const packed=pack(ranked,limit),small=members.length<=9;
+  const all=ranked.map(v=>v.m),offers=all.filter(m=>m.source==='loan');
+  const packed=joint?packTemplates(all,offers,limit,true):pack(ranked,limit);
+  const small=members.length<=9||joint&&members.length-offers.length<=4;
   const exhaustive=[];
   if(small||!packed.length){
     const pool=small?members:members.slice(0,40);
@@ -125,7 +164,22 @@ export function candidateRows(members,limit,starts,topics,quality){
     // A guest may free an owner for another trip even if its raw stats
     // miss the strongest leads. Try guests with distinct owner pairs.
     const guests=sorted.filter(m=>m.source==='loan');
-    if(guests.length){
+    if(joint){
+      // A single screen per cave. Compare alternatives for each pair,
+      // without enumerating provider assignments or whole-day products.
+      const pairs=packTemplates(sorted,guests,limit);
+      for(const [,a,b] of pairs){
+        const choices=guests.filter(g=>legal([a,b,g]));
+        for(const m of choices.slice(0,quality==='deep'?3:2))add(arrange([a,b,m]),levels[0]);
+        const best=arrange([a,b,choices[0]]);
+        for(const f of levels.slice(1,1+config.starts))add(best,f);
+      }
+      // Include a strong legal pair for every shortlisted form.
+      for(const m of guests){
+        const p=fill(sorted,new Set(),m);
+        if(p)add(arrange(p),levels[0]);
+      }
+    }else if(guests.length){
       const owners=sorted.filter(m=>m.source!=='loan'),taken=new Set();
       for(const m of guests.slice(0,Math.max(config.heads,limit))){
         const team=fill(owners,taken,m)??fill(owners,new Set(),m);
@@ -156,10 +210,10 @@ export function candidateRows(members,limit,starts,topics,quality){
       for(const start of alternatives.slice(0,config.starts))add(p,start);
     }
     if(small){
-      const tiny=members.length<=6;
+      const tiny=joint?members.length-guests.length<=4:members.length<=6;
       for(const p of exhaustive.slice(0,tiny?exhaustive.length:config.variants)){
         const base=arrange(p);
-        const count=tiny?(quality==='deep'?6:quality==='standard'?3:1):1;
+        const count=tiny&&!joint?(quality==='deep'?6:quality==='standard'?3:1):1;
         for(const perm of orders.slice(0,count))add(perm.map(i=>base[i]),levels[0]);
       }
     }

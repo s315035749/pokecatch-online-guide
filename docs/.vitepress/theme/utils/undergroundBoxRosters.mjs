@@ -1,13 +1,20 @@
+// A template can be supplied again by another eligible individual. Only
+// actual individuals occupy a slot in the conflict set. Refreshed real
+// listings may have more distinct offers than remaining daily credits.
+export const resources=row=>row.resources??row.order;
+export const quotaFull=(row,selected)=>row.quota&&selected.filter(t=>
+  t.quota?.owner===row.quota.owner).length>=row.quota.limit;
+
 // Select complete, disjoint rosters. A high individual score can be a poor
 // trade if that team consumes members needed by several other caves.
 export function bestRoster(rows,count,caps,budget,accept){
   const frequency=new Map();
-  for(const row of rows)for(const key of row.order)
+  for(const row of rows)for(const key of resources(row))
     frequency.set(key,(frequency.get(key)??0)+1);
   // Every row belongs to one group sharing a member. At most one row per
   // group can be used, so the best scores in distinct groups bound the rest.
   const choices=rows.filter(t=>caps[t.theme]).sort((a,b)=>b.eq-a.eq||a.minutes-b.minutes)
-    .map(row=>({row,group:row.order.reduce((a,b)=>frequency.get(a)>frequency.get(b)?a:b)}));
+    .map(row=>({row,group:resources(row).reduce((a,b)=>frequency.get(a)>frequency.get(b)?a:b)}));
   const selected=[],used={},groups=new Set();
   let expanded=0,pruned=0,score=-Infinity,best;
   function search(pool,left,total){
@@ -30,13 +37,14 @@ export function bestRoster(rows,count,caps,budget,accept){
     for(let i=0;i<=pool.length-left&&expanded<budget;i++){
       const {row}=pool[i],k=row.theme;
       if(total+row.eq*left<=score)break;
+      if(quotaFull(row,selected))continue;
       selected.push(row);
       used[k]=(used[k]??0)+1;
       const next=[];
       if(left>1)for(let j=i+1;j<pool.length;j++){
         const candidate=pool[j].row;
         if(candidate.theme===k&&used[k]===caps[k])continue;
-        if(!candidate.order.some(id=>row.order.includes(id)))next.push(pool[j]);
+        if(!resources(candidate).some(id=>resources(row).includes(id)))next.push(pool[j]);
       }
       search(next,left-1,total+row.eq);
       used[k]--;

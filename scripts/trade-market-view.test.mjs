@@ -52,8 +52,8 @@ async function render({ lang = 'zh-CN', now = null, pair = {}, picker } = {}) {
 test('中英文静态首屏无过时倒计时，收集工具链接保留语言和站点前缀', async () => {
   const zh = await render();
   const en = await render({ lang: 'en-US' });
-  assert.match(zh, /市场规则预览 0\.6\.313 · 9e78ef7b17/);
-  assert.match(en, /Market rules preview 0\.6\.313 · 9e78ef7b17/);
+  assert.match(zh, /市场规则预览 0\.6\.32 · d26d21e3d6/);
+  assert.match(en, /Market rules preview 0\.6\.32 · d26d21e3d6/);
   assert.match(zh, /6%、13%、80%.*0\.9%、0\.9%、12%.*整单成交率/);
   assert.match(en, /6%, 13% or 80%.*0\.9%, 0\.9% or 12%.*entire listing/);
   assert.match(zh, /45%、23%、16%、23%.*取消神秘状态/);

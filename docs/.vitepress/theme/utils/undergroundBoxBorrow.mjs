@@ -1,3 +1,4 @@
+import {assumedFriends,sourceDemand} from './undergroundBoxLoans.mjs';
 import {capacity,requestContext} from './boxTeam/request.mjs';
 import {shortlistLoans} from './undergroundBoxCandidates.mjs';
 import {comparePlans} from './undergroundBoxDay.mjs';
@@ -7,21 +8,19 @@ export const tierBonus=Object.freeze([0,.03,.06,.10,.15]);
 export {loanPool as defaultLoanPool};
 const metrics=['eq','shards','geodeEq','count','visits','minutes'];
 const summary=(plan,base)=>Object.fromEntries(metrics.map(k=>[k,plan[k]-(base?base[k]:0)]));
-const used=plan=>plan.trips.some(t=>t.loan&&!t.protected);
 const modes=['income','easy'];
 function comparison(base,plan){
-  return {baseline:base?summary(base):null,delta:base&&plan?summary(plan,base):null,used:Number(!!plan&&used(plan))};
+  return {baseline:base?summary(base):null,delta:base&&plan?summary(plan,base):null,...sourceDemand(plan?.trips??[])};
 }
 export function difference(income,easy){
   return {eq:income.eq-easy.eq,shards:income.shards-easy.shards,
     visits:income.visits-easy.visits,minutes:income.minutes-easy.minutes};
 }
 
-// Each virtual offer is a distinct, stable identity across re-plans. Its
-// availability is conditional on the lender and leagues, never inferred from
-// the player's Box. The common request still enforces the actual link.
+// These keys identify combat templates, never an actual daily reservation.
+// A selected copy receives its own source and key after scheduling.
 function offer(m){
-  return {...m,owner:'template_'+m.id,key:m.shiny?'shiny':'normal',
+  return {...m,owner:'pool_'+m.id,key:m.shiny?'shiny':'normal',
     points:0,regionOk:true,usedToday:false,away:false};
 }
 export async function compareBorrow({scope,initial,context,templates,tier,quality,baseline,solve,progress,job}){
@@ -34,29 +33,34 @@ export async function compareBorrow({scope,initial,context,templates,tier,qualit
     const all=requestContext({mode:'underground',context,night:scope.night,target:scope.target,
       loans:templates.map(offer)},scope.stock);
     if(all.status!=='ready')return all;
-    const available=m=>!initial.used.has(m.key)&&!all.byKey.get(m.key);
+    const available=m=>!all.byKey.get(m.key)&&(m.source==='loan'||!initial.used.has(m.key));
     const owners=all.stock.members.filter(available),guests=(all.loans??[]).filter(available);
     const plans=baseline.income?[baseline.income,baseline.easy]:[];
     const topics=owners.length<5&&initial.bays.every(b=>b.job==null&&!b.conditional)
       ?initial.bays.map(b=>b.theme):scope.target.themes;
-    const {ranked,picks}=capacity(all).possible?shortlistLoans(owners,guests,plans,topics,quality):{ranked:0,picks:[]};
+    const limit=Math.min(Math.floor(owners.length/2),scope.target.maxTrips-initial.trips.length);
+    const {ranked,picks}=capacity(all).possible?shortlistLoans(owners,guests,plans,topics,quality,limit>1):{ranked:0,picks:[]};
     trace.ranked=ranked;
-    for(const {m,topic} of picks){
+    // One possible departure keeps the original per-form comparison. For a
+    // longer day, screen templates together and pack their teams jointly.
+    const groups=limit>1&&picks.length?[picks]:picks.map(p=>[p]);
+    trace.templates=picks.map(({m,topic})=>({id:m.id,shiny:m.shiny,topic}));
+    for(const group of groups){
       if(job.cancelled)return {status:'cancelled'};
-      progress({phase:'borrow',done:candidates.length,total:picks.length,jobId:job.id,computed,reused});
+      progress({phase:'borrow',done:candidates.length,total:groups.length,jobId:job.id,computed,reused});
       if(job.cancelled)return {status:'cancelled'};
-      // The shared scheduler and the daily capacity calculation see one
-      // potential guest, never the whole set of hypothetical providers.
-      const single={...all,loans:[m],loanByKey:new Map([[m.key,m]])};
-      const result=await solve(single,hypothesis);
+      const loans=group.map(p=>p.m);
+      const pool={...all,loans,loanByKey:new Map(loans.map(m=>[m.key,m]))};
+      const result=await solve(pool,hypothesis);
       if(job.cancelled||!['complete','partial','impossible','not-found'].includes(result.status))return result;
       computed+=result.computed??0;reused+=result.reused??0;
       exhausted||=result.reason==='BUDGET_EXHAUSTED';
-      const row={id:m.id,shiny:m.shiny,topic,status:result.status,computed:result.computed,reused:result.reused};
+      const row={...(limit===1?trace.templates[candidates.length]:{templates:group.length}),
+        status:result.status,computed:result.computed,reused:result.reused};
       candidates.push(row);
       for(const mode of modes){
         const plan=result[mode];
-        if(!plan||!used(plan))continue;
+        if(!plan?.trips.some(t=>t.loan&&!t.protected))continue;
         row[mode]=summary(plan);
         // A better search path without a guest earns no borrowing credit.
         // Require a positive all-day gain, then apply the original objective.
@@ -67,10 +71,10 @@ export async function compareBorrow({scope,initial,context,templates,tier,qualit
         }
       }
     }
-    if(picks.length)progress({phase:'borrow',done:picks.length,total:picks.length,jobId:job.id,computed,reused});
+    if(groups.length)progress({phase:'borrow',done:groups.length,total:groups.length,jobId:job.id,computed,reused});
   }
   const {income,easy}=best;
-  const borrow={tier,bonus,income:comparison(baseline.income,income),easy:comparison(baseline.easy,easy),
+  const borrow={tier,bonus,assumedFriends,income:comparison(baseline.income,income),easy:comparison(baseline.easy,easy),
     baselineStatus:baseline.status,search:trace};
   if(!income){
     const failure=exhausted?{...baseline,status:'not-found',reason:'BUDGET_EXHAUSTED'}:baseline;

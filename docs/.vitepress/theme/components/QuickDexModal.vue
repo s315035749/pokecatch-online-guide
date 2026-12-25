@@ -9,6 +9,7 @@ import { getTypeTextColor } from '../utils/typeColor';
 import { backQuickDex, closeQuickDex, openQuickDex, quickDexHistory, quickDexId } from '../utils/quickDex';
 import { useLocale } from '../utils/i18n';
 import PokedexSprite from './PokedexSprite.vue';
+import { canBeShiny } from '../utils/specialForms.mjs';
 import { rarityGemLabel, rarityLabel, type RarityKey } from '../utils/rarity';
 import { dexSheet, formatDexNum, toggleDexCaught, useDexProgress } from '../utils/dexProgress';
 
@@ -54,7 +55,7 @@ type DexEntry = Acquisition & {
   baseExp: number;
   captureRate: number;
   catchPct: number;
-  catchKind: 'wild' | 'legend' | 'roaming' | 'evo' | 'mega';
+  catchKind: 'wild' | 'legend' | 'roaming' | 'evo' | 'mega' | 'gift';
   evoFrom: EvoLink | null;
   evoTo: EvoLink[];
   habitats: string[];
@@ -372,11 +373,12 @@ onUnmounted(() => {
             </h3>
 
             <div class="qd-head-actions">
-              <span v-if="boxState" class="pc-meta" :class="{ 'qd-caught': boxState === 'caught' }">
+              <span v-if="sheetShiny && !canBeShiny(selectedMon.id)" class="pc-meta">{{ t('仅普通色', 'Non-Shiny only') }}</span>
+              <span v-else-if="boxState" class="pc-meta" :class="{ 'qd-caught': boxState === 'caught' }">
                 {{ boxState === 'caught' ? t('已持有', 'Owned') : boxState === 'seen' ? t('见过或曾持有', 'Seen or previously owned') : t('未知', 'Unknown') }}
               </span>
               <button
-                v-if="!dexSheet?.fromBox"
+                v-if="!dexSheet?.fromBox && (!sheetShiny || canBeShiny(selectedMon.id))"
                 type="button"
                 class="pc-btn pc-btn-sm"
                 :class="{ 'qd-caught': caught.has(selectedMon.id) }"
@@ -419,7 +421,7 @@ onUnmounted(() => {
             <div class="qd-title-row">
               <div class="qd-scene">
                 <img :src="sceneUrl" class="qd-landscape" alt="" width="96" height="38" />
-                <PokedexSprite :mon-id="selectedMon.id" :shiny="sheetShiny" :alt="monName(selectedMon)" width="112" height="112" class="qd-sprite" />
+                <PokedexSprite :mon-id="selectedMon.id" :shiny="sheetShiny && canBeShiny(selectedMon.id)" :alt="monName(selectedMon)" width="112" height="112" class="qd-sprite" />
               </div>
               <div class="qd-title-meta">
                 <div class="qd-types">
@@ -445,6 +447,10 @@ onUnmounted(() => {
                       <dt>{{ t('团战单球捕获率', 'Raid catch rate per Ball') }}</dt>
                       <dd>{{ selectedMon.catchPct }}%</dd>
                     </template>
+                    <template v-else-if="selectedMon.catchKind === 'gift'">
+                      <dt>{{ t('获取方式', 'Acquisition') }}</dt>
+                      <dd>{{ t('活动赠送', 'Event gift') }}</dd>
+                    </template>
                     <template v-else-if="changesPlate || selectedMon.catchKind === 'mega'">
                       <dt>{{ t('获取方式', 'Acquisition') }}</dt>
                       <dd>{{ changesPlate ? t('石板转换', 'Plate change') : t('超级进化', 'Mega evolution') }}</dd>
@@ -454,7 +460,7 @@ onUnmounted(() => {
                       <dd>{{ selectedMon.catchPct }}%</dd>
                     </template>
                   </div>
-                  <div><dt>{{ t('原版捕获度', 'Capture value') }}</dt><dd>{{ selectedMon.captureRate }}</dd></div>
+                  <div v-if="selectedMon.catchKind !== 'gift'"><dt>{{ t('原版捕获度', 'Capture value') }}</dt><dd>{{ selectedMon.captureRate }}</dd></div>
                   <div><dt>{{ t('基础经验', 'Base Exp') }}</dt><dd>{{ selectedMon.baseExp }}</dd></div>
                 </dl>
               </div>
@@ -473,7 +479,7 @@ onUnmounted(() => {
                   :class="{ active: f.id === selectedMon.id }"
                   @click="switchInModal(f.id)"
                 >
-                  <PokedexSprite :mon-id="f.id" :shiny="sheetShiny" alt="" width="32" height="32" class="qd-form-spr" loading="lazy" />
+                  <PokedexSprite :mon-id="f.id" :shiny="sheetShiny && canBeShiny(f.id)" alt="" width="32" height="32" class="qd-form-spr" loading="lazy" />
                   <span>{{ monName(f) }}</span>
                 </button>
               </div>

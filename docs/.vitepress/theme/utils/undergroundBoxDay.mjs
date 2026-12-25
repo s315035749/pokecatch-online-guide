@@ -1,8 +1,8 @@
 import {randomStream} from './winFloors.mjs';
 import {available} from './winModes.mjs';
 import {validateDay} from './boxTeam/request.mjs';
-import {prefixScope} from './undergroundBoxLoans.mjs';
-import {bestRoster} from './undergroundBoxRosters.mjs';
+import {prefixScope,overQuota} from './undergroundBoxLoans.mjs';
+import {bestRoster,resources,quotaFull} from './undergroundBoxRosters.mjs';
 
 export const themes=available.underground.map(x=>x.id);
 const sum=(xs,f)=>xs.reduce((s,x)=>s+f(x),0);
@@ -35,7 +35,7 @@ function launch(state,slot,row,seed){
     conditional:b.conditional,projectedNext:next};
   bays[slot]={...b,job:state.trips.length,next,n:b.n+1};
   const used=new Set(state.used);
-  for(const key of row.order)used.add(key);
+  for(const key of resources(row))used.add(key);
   return {...state,trips:[...state.trips,trip],bays,used,eq:state.eq+row.eq};
 }
 function collect(state,time,seed){
@@ -53,6 +53,7 @@ export function checkDay(scope,trips){
   if(trips.length>scope.target.maxTrips)return 'TRIP_COUNT';
   const checked=validateDay(scope,trips);
   if(checked.status!=='ready'&&checked.status!=='partial')return checked.reason;
+  if(overQuota(scope,trips))return 'LOAN_QUOTA';
   const busy=new Map();
   let lastWave=-1,lastStart=0;
   for(const t of trips){
@@ -215,7 +216,7 @@ function arrange(ctx,roster,window,visits){
 export function planWaves(initial,rows,{limit,window,width,easy=false,waves=waveContext(initial)}){
   const {first}=waves;
   const pool=[...rows.values()].flat().filter(t=>t.minutes+first.now<=window&&
-    !t.order.some(k=>first.used.has(k)));
+    !resources(t).some(k=>first.used.has(k)));
   let expanded=0,pruned=0,limited=false;
   for(let count=Math.min(limit-first.trips.length,pool.length);count>0;count--){
     const {caps,quickCaps,minimum,visits}=waves.profiles(count);
@@ -250,7 +251,7 @@ export function planDay(initial,rows,{limit,window,seed,width=64,easy=false,gree
         for(const [i,b] of state.bays.entries()){
           if(b.job!=null)continue;
           for(const row of rows.get(b.theme)??[]){
-            if(state.now+row.minutes>window||row.order.some(k=>state.used.has(k)))continue;
+            if(state.now+row.minutes>window||resources(row).some(k=>state.used.has(k))||quotaFull(row,state.trips))continue;
             const child=launch(state,i,row,seed);
             expanded++;
             // Different past orders are interchangeable only with identical

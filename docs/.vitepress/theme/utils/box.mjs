@@ -1,3 +1,4 @@
+import {canBeShiny} from './specialForms.mjs';
 import dex from '../../data/pokemon-index.json' with {type:'json'};
 import rules from '../../data/box-rules.json' with {type:'json'};
 import targets from '../../data/win-targets.json' with {type:'json'};
@@ -127,7 +128,7 @@ export function parseBox(text){
   const shinyDex=dexIds(box.shinyDex);
   const mons=box.mons.map(({id,level,rank,shiny,source,away,up,h,ban})=>{
     check(Number.isInteger(id)&&Object.hasOwn(db.stats,id)&&int(level,100)&&level>0&&int(rank,db.maxRank)&&
-      typeof shiny==='boolean'&&typeof away==='boolean'&&['box','under','daycare'].includes(source)&&
+      typeof shiny==='boolean'&&(!shiny||canBeShiny(id))&&typeof away==='boolean'&&['box','under','daycare'].includes(source)&&
       (h===''||stat(h))&&up&&typeof up==='object'&&!Array.isArray(up)&&
       Object.keys(up).length<=rules.taste.raised&&
       Object.entries(up).every(([k,v])=>stat(k)&&k!==h&&Number.isFinite(v)&&v>0&&v<=rules.taste.max)&&
