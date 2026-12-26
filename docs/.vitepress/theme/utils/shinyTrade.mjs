@@ -11,8 +11,8 @@ function condition(edge, arrival) {
   const day = dayItems.has(edge.id);
   const night = nightItems.has(edge.id);
   const level = /^Lv\.(\d+)/.exec(edge.cond);
-  const zh = edge.cond.replace(/^道具：/, '') + (day ? ' · 白天' : night ? ' · 夜晚' : '');
-  const en = edge.condEn.replace(/^Item: /, '') + (day ? ' · Day' : night ? ' · Night' : '');
+  const zh = edge.cond.replace(/^道具：/, '').replace(/ · (白天|夜晚)$/, '') + (day ? ' · 白天' : night ? ' · 夜晚' : '');
+  const en = edge.condEn.replace(/^Item: /, '').replace(/ · (Daytime|Nighttime)$/, '') + (day ? ' · Day' : night ? ' · Night' : '');
   return { zh, en, extra: Number(!level) + Number(zh.includes(' · ')), level: level ? Number(level[1]) : 0 };
 }
 
@@ -62,11 +62,14 @@ export function createTradeDex(list, grid) {
     return result;
   }
 
-  // ONLINE_TRADE.NO_SHINY: Ditto still counts toward Kanto's 146.
+  // The Dex merges all Unown. The request picker separates A from B–Z, ! and ? by tier.
+  // Represent the latter once and keep the actual request ID for the rarity and portrait.
   const targets = [...species].filter(id => id !== 132).map(id => {
     const mon = byId.get(id);
     return { tier: mon.rarity, paths: routes(mon, [{ id }], 0, 0) };
   });
+  const letter = list.find(m => m.cat === 'unown' && m.rarity !== byId.get(201).rarity);
+  if (letter) targets.push({ tier: letter.rarity, paths: routes(letter, [{ id: letter.id }], 0, 0) });
 
   function rank(region, tier, known) {
     const picks = [];
@@ -74,9 +77,9 @@ export function createTradeDex(list, grid) {
       if (target.tier !== tier) continue;
       let best;
       for (const path of target.paths) {
-        // On-arrival evolution precedes collection. Don't promise the unevolved entry,
-        // or infer that a registered evolution is still in the player's possession.
-        const added = path.steps.slice(path.steps[1]?.arrival ? 1 : 0).map(s => s.id)
+        // Game.putInMon registers the requested Shiny before evolving it on arrival.
+        // Only the evolved individual is kept. A previous registration still counts.
+        const added = path.steps.map(s => baseId(s.id))
           .filter(id => byId.get(id).region === region && !known.has(id));
         if (!added.length) continue;
         const option = { ...path, added, gain: added.length };

@@ -4,6 +4,7 @@ import {turnQueue} from '../docs/.vitepress/theme/utils/winCombat.mjs';
 import {randomStream} from '../docs/.vitepress/theme/utils/winFloors.mjs';
 import {defaultMember} from '../docs/.vitepress/theme/utils/winModes.mjs';
 import {simulateBatch} from '../docs/.vitepress/theme/utils/winRate.mjs';
+import db from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
 
 const actor=(spe,status='')=>({mon:{stats:{spe}},status});
 function check(team,slots,roll,order,draws){
@@ -80,14 +81,19 @@ test('Shared combat keeps seeded floor and turn totals across automatic switches
   const q={mode:'candy',target:'water',date:'2026-12-25',fromFloor:1,night:false,runs:1,seed:23008,
     team:[462,130,103,74481,289,82].map((id,i)=>({...defaultMember(id,[100,100,97,100,94,96][i]),
       ban:id===103?['leaf-storm']:[]}))};
-  const run=autoSwitch=>{
-    const {counts,turns}=simulateBatch({...q,autoSwitch});
+  const run=(autoSwitch,tieRule)=>{
+    const {counts,turns}=simulateBatch({...q,autoSwitch,tieRule});
     return [counts,turns];
   };
-  assert.deepEqual(run(true),[{53:1},407]);
-  assert.deepEqual(run(false),[{48:1},379]);
-  assert.deepEqual(run(true),[{53:1},407]);
+  const current=['0.6.33','0.6.332'].includes(db.version);
+  const expected=current?[{48:1},348]:[{53:1},407];
+  assert.deepEqual(run(true),expected);
+  assert.deepEqual(run(false),current?[{47:1},375]:[{48:1},379]);
+  assert.deepEqual(run(true),expected);
+  // Chrome 159 compares tied neighbours in insertion order. Exercise the
+  // browser trajectory separately from the Node VM's native Array.sort.
+  if(current)assert.deepEqual(run(true,'linear'),[{53:1},419]);
   const ug=simulateBatch({mode:'underground',target:'flooded',fromFloor:1,night:false,runs:1,
     seed:23007,autoSwitch:true,team:[12,26,25].map(id=>defaultMember(id,70))});
-  assert.deepEqual([ug.counts,ug.turns],[{49:1},100]);
+  assert.deepEqual([ug.counts,ug.turns],[{49:1},current?96:100]);
 });

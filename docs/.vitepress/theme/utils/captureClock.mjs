@@ -3,15 +3,40 @@ import targets from '../../data/win-targets.json' with {type:'json'};
 import {available} from './winModes.mjs';
 import {isGenesectDrive} from './challengeForms.mjs';
 
-// CONFIG and LegendZones, audited in research/capture-clock and rechecked with 0.6.32.
-// A normal zone with areas repeats four wild nodes before each boss. Elite
-// captures (including chroma) skip those nodes even in the same location.
-const auditedBuild=(rules.build==='34d9d7d808'&&rules.version==='0.6.292')||
-  (rules.build==='3414d6b575'&&rules.version==='0.6.31')||
-  (rules.build==='3d4b31f6fd'&&rules.version==='0.6.311')||
-  (rules.build==='9e78ef7b17'&&rules.version==='0.6.313')||
-  (rules.build==='d26d21e3d6'&&rules.version==='0.6.32'&&
-    rules.sha256==='a209244c0ee7265284ae49e44d7bfd1a301a923fc2432ec23890ff89291ccbf5');
+// Both the rule digest and the target table must refer to the audited release.
+export function auditedBuild({version,build,sha256},table){
+  if(table.version!==version||table.build!==build)return false;
+  return (build==='34d9d7d808'&&version==='0.6.292')||
+    (build==='3414d6b575'&&version==='0.6.31')||
+    (build==='3d4b31f6fd'&&version==='0.6.311')||
+    (build==='9e78ef7b17'&&version==='0.6.313')||
+    (build==='d26d21e3d6'&&version==='0.6.32'&&
+      sha256==='a209244c0ee7265284ae49e44d7bfd1a301a923fc2432ec23890ff89291ccbf5')||
+    (build==='85caf67db8'&&version==='0.6.33'&&
+      sha256==='b88fc5fa8a885616082db9fe458ee8b8216ec60a9ee9bbd3775764d9929c3dad')||
+    (build==='e2057e16bb'&&version==='0.6.332'&&
+      ['6c8ff59690b3d37b59ad5ceb15d233ccaf3992e8e46c1346df2325d122954367',
+       'c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734'].includes(sha256));
+}
+const supported=auditedBuild(rules,targets);
+
+const hasLegendPity=rules.version==='0.6.33'||rules.version==='0.6.332';
+
+// LEGEND_PITY uses failed throws on the actual form, never battles.
+// Unboosted normal static bosses only. Start at zero without an explicit count.
+// E[k] = 1 + (1 - p[k]) E[k+1], with a geometric tail at the cap.
+function throwsToCatch(mode,p,misses){
+  if(mode!=='zone'||!hasLegendPity)return 1/p;
+  if(!Number.isSafeInteger(misses)||misses<0)throw new RangeError('Invalid failed throw count');
+  const cap=.6,step=.001,from=250;
+  let mean=1/cap;
+  for(let k=from+Math.ceil((cap-p)/step)-2;k>=misses;k--){
+    mean=1+(1-p-Math.max(0,k-from+1)*step)*mean;
+  }
+  return mean;
+}
+
+// A normal area has four wild nodes before the boss. Elite captures skip them.
 const approach=new Set([145,144,146,150,250,249,251,377,378,379,385,480,482,483,484,485,492,49201,384]);
 const gates=new Map([
   [483,'day'],[484,'night'],[643,'day'],[644,'night'],[648,'day'],[64801,'night'],
@@ -26,11 +51,11 @@ const gates=new Map([
  * Counts battleStart and the settlement tick. The Elapsed fields instead
  * start at the instant the first tick fires and end at settlement.
  */
-export function captureClock(condition,stats,{speed=1}={}){
+export function captureClock(condition,stats,{speed=1,misses=0}={}){
   const {target,tier}=condition;
   const mode=condition.mode==='elite'?condition.encounter:condition.mode;
   const empty={battleSeconds:null,battleElapsedSeconds:null,expectedSeconds:null,expectedElapsedSeconds:null};
-  if(!auditedBuild||
+  if(!supported||
     !['zone','mega','chroma','roam','chapterRaid','worldCatch'].includes(mode)||
     (mode==='zone'&&tier>0)||
     !(available[mode].some(z=>z.id===target)||mode==='chroma'&&isGenesectDrive(target))){
@@ -50,8 +75,10 @@ export function captureClock(condition,stats,{speed=1}={}){
     battleSeconds:seconds(avgSteps),battleElapsedSeconds:seconds(avgSteps-1)};
   if(mode==='chapterRaid')return {...out,status:'no-throw'};
   if(!(catchRate>0&&catchRate<=1))return {...out,status:'no-probability'};
-  const q=rate*catchRate;
-  const ball={...out,catchChance:q};
+  const expectedThrows=throwsToCatch(mode,catchRate,misses);
+  const nextRate=mode==='zone'&&hasLegendPity?
+    Math.min(.6,catchRate+Math.max(0,misses-249)*.001):catchRate;
+  const ball={...out,catchChance:rate*nextRate,expectedThrows,expectedRuns:rate?expectedThrows/rate:null};
   if(!rate)return {...ball,status:'zero-wins'};
   if(mode==='roam')return {...ball,status:'roaming'};
   if(mode==='worldCatch')return {...ball,status:'world-window'};
@@ -59,14 +86,15 @@ export function captureClock(condition,stats,{speed=1}={}){
   // Static wipe and missed ball each cost one zoneLoop. A ranked stall
   // returning defeat restarts directly. Old averages may omit that split.
   if(mode!=='zone'&&rate<1&&directDefeats==null){
+    const q=rate*catchRate;
     // All losses reset immediately vs all losses consume a loop. This is
     // a bound on missing retry costs, not an interval for the win rate.
     return {...ball,status:'unknown-retries',
       retryBoundsSeconds:[seconds((avgSteps+rate-q)/q),seconds((avgSteps+1-q)/q)]};
   }
-  const loops=Math.max(0,1-q-(directDefeats??0)/n)/q;
-  const expectedSteps=avgSteps/q+loops;
-  return {...ball,status:'continuous',expectedRuns:1/q,expectedThrows:1/catchRate,
+  const loops=Math.max(0,ball.expectedRuns*(1-(directDefeats??0)/n)-1);
+  const expectedSteps=avgSteps*ball.expectedRuns+loops;
+  return {...ball,status:'continuous',
     expectedLoops:loops,expectedSteps,expectedSeconds:seconds(expectedSteps),
     expectedElapsedSeconds:seconds(expectedSteps-1)};
 }
@@ -81,28 +109,28 @@ const baseRates={zone:targets.normalCatch,chroma:targets.catchRate,mega:targets.
  * Boss-only totals assume repeated entries in the same state, excluding the
  * approach, resets between encounters, availability gaps and search time.
  */
-export function captureMetrics(condition,stats){
+export function captureMetrics(condition,stats,{misses=0}={}){
   const empty={baseRate:null,battleSeconds:null,attempts:null,totalSeconds:null,scope:'unsupported'};
-  if(!condition||!auditedBuild)return empty;
+  if(!condition||!supported)return empty;
   const mode=condition.mode==='elite'?condition.encounter:condition.mode;
   // Daily raids have a pity counter, and no verified step count in this model.
   if(condition.mode==='raid'&&available.raid.some(row=>row.id===condition.target)){
     return {...empty,baseRate:targets.raid.catch};
   }
-  const clock=captureClock(condition,stats,{speed:4});
+  const clock=captureClock(condition,stats,{speed:4,misses});
   if(clock.status==='unsupported'||mode==='chapterRaid')return empty;
   const baseRate=baseRates[mode];
-  const {battleSeconds,catchChance}=clock;
+  const {battleSeconds}=clock;
   if(battleSeconds==null){
     // A legacy simulation can still have a measured win rate without steps.
     const {n,rate,catchRate}=stats??{};
-    const attempts=n>0&&rate>0&&rate<=1&&catchRate>0&&catchRate<=1?1/(rate*catchRate):null;
+    const attempts=n>0&&rate>0&&rate<=1&&catchRate>0&&catchRate<=1?throwsToCatch(mode,catchRate,misses)/rate:null;
     return {...empty,baseRate,attempts};
   }
   if(clock.status==='continuous'){
     return {baseRate,battleSeconds,attempts:clock.expectedRuns,totalSeconds:clock.expectedSeconds,scope:'continuous'};
   }
-  const attempts=catchChance>0?1/catchChance:null;
+  const attempts=clock.expectedRuns??null;
   const bossOnly=['approach','roaming','world-window'].includes(clock.status);
   return {baseRate,battleSeconds,attempts,totalSeconds:bossOnly?battleSeconds*attempts:null,scope:'boss-only'};
 }

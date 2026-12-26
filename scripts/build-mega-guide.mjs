@@ -47,7 +47,8 @@ const WEATHER_ZH = {
   fog: '浓雾',
   breeze: '微风',
   gale: '狂风',
-  ash: '火山灰'
+  ash: '火山灰',
+  psyche: '精神场地'
 };
 const WEATHER_EN = {
   day: 'Day',
@@ -62,7 +63,8 @@ const WEATHER_EN = {
   fog: 'Fog',
   breeze: 'Breeze',
   gale: 'Gale',
-  ash: 'Volcanic Ash'
+  ash: 'Volcanic Ash',
+  psyche: 'Psychic Terrain'
 };
 
 const ZONE_LABELS = {
@@ -387,10 +389,10 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
 
     const p = source.pity;
     const zhText = p
-      ? `通关卡洛斯联盟后，在下列路线击败符合条件的野生${famZh}。基础掉率 ${rateTxt}${sharedZh}。第 ${p.firstBoost} 次起每次增加 ${p.step * 100} 个百分点。平均 ${p.expectedDefeats.toFixed(2)} 次，最迟第 ${p.guarantee} 次出石，出石后清零。`
+      ? `通关卡洛斯联盟后，在下列路线击败符合条件的野生${famZh}。群战胜利后按敌人数逐次判定，首次出石即停止。基础掉率 ${rateTxt}${sharedZh}。第 ${p.firstBoost} 次起每次增加 ${p.step * 100} 个百分点。平均 ${p.expectedDefeats.toFixed(2)} 次，最迟第 ${p.guarantee} 次出石，出石后清零。`
       : `通关卡洛斯联盟后，在下列路线每击败一只符合条件的野生${famZh}，有 ${rateTxt} 概率掉落${sharedZh}。`;
     const enText = p
-      ? `After the Kalos League, defeat eligible wild ${famEn} on these routes. Base chance: ${rateTxt}${sharedEn}. Add ${p.step * 100} percentage points per defeat from defeat ${p.firstBoost}. A stone drops after ${p.expectedDefeats.toFixed(2)} defeats on average, by defeat ${p.guarantee} at the latest. A drop resets the counter.`
+      ? `After the Kalos League, defeat eligible wild ${famEn} on these routes. Hordes roll once per foe after victory until a stone drops. Base chance: ${rateTxt}${sharedEn}. Add ${p.step * 100} percentage points per roll from roll ${p.firstBoost}. A stone drops after ${p.expectedDefeats.toFixed(2)} rolls on average, by roll ${p.guarantee} at the latest. A drop resets the counter.`
       : `After the Kalos League, each eligible wild ${famEn} defeated on these routes has a ${rateTxt} drop chance${sharedEn}.`;
 
     for (const key of keys) {
@@ -643,6 +645,7 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
       weather: z.weather || null,
       weatherZh: z.weather ? WEATHER_ZH[z.weather] || z.weather : '无指定天气',
       weatherEn: z.weather ? WEATHER_EN[z.weather] || z.weather : 'Any weather',
+      weatherDamage: { ...g.WEATHER.damageOf(z) },
       burstKey: z.burst,
       burstZh: burstMove?.nameZh || z.burst,
       burstEn: burstMove?.nameEn || z.burst,
@@ -1207,6 +1210,7 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
       geodeStoneKeys: g.CONFIG.UNDERGROUND.MEGA_STONES.KEYS,
       audiniteEggs: g.Mega.NURSE_EGGS,
       chapterWindowThreshold: g.CONFIG.MEGA_CHAPTER.EVENT,
+      // Event path only. Natural rain/snow and individual Rowap effects can add hours.
       chapterWindowEffectivePct: Number((100 * g.CONFIG.MEGA_CHAPTER.EVENT / (1 + g.CONFIG.MEGA_CHAPTER.EVENT)).toFixed(2)),
       chapterDropRate: g.CONFIG.MEGA_CHAPTER.GEM,
       chapterShinyRate: g.CONFIG.MEGA_CHAPTER.SHINY,

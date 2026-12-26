@@ -27,7 +27,7 @@ import RouteReport from './RouteReport.vue';
 import ClimbReport from './ClimbReport.vue';
 
 import {canBeShiny} from '../utils/specialForms.mjs';
-import { available, battlePlan, challengeStage, challengeRosters, climbing, defaultMember, modeLimit, sameBuild, validMember } from '../utils/winModes.mjs';
+import { available, battleEnvironment, battlePlan, challengeStage, challengeRosters, climbing, defaultMember, modeLimit, sameBuild, validMember } from '../utils/winModes.mjs';
 const { t, pokeName, regionName, typeName, isEn, localePath } = useLocale();
 const { trUgTheme } = useDomainI18n();
 const chooserOpen=ref(false),selected=ref(0),report=ref(null);
@@ -175,7 +175,8 @@ const opponents=computed(()=>{
 });
 const arenaTitle=computed(()=>isFloor.value?modeName.value:bossName(match.value));
 const arenaSubtitle=computed(()=>isFloor.value?bossName(match.value)+' · '+floorLabel.value:modeName.value+(inChallenge.value?' · '+stageLabels.value[stage.value]:mode.value==='league'?' · '+t('精英 ','Tier ')+battle.value.tier:mode.value==='bloc'?' · 150 s':''));
-const weather=computed(()=>({blizzard:t('暴风雪','Blizzard'),storm:t('雷暴','Storm'),snow:t('下雪','Snow'),sun:t('晴天','Sun'),ash:t('火山灰','Ash'),rain:t('下雨','Rain'),gale:t('强风','Gale'),breeze:t('微风','Breeze'),fog:t('雾','Fog'),sand:t('沙暴','Sand')})[match.value.weather]||t('无天气加成','Clear'));
+const environment=computed(()=>battleEnvironment(battleMode.value,match.value,night.value));
+const weather=computed(()=>({psyche:t('精神场地','Psychic Terrain'),blizzard:t('暴风雪','Blizzard'),storm:t('雷暴','Storm'),snow:t('下雪','Snow'),sun:t('晴天','Sun'),ash:t('火山灰','Ash'),rain:t('下雨','Rain'),gale:t('强风','Gale'),breeze:t('微风','Breeze'),fog:t('雾','Fog'),sand:t('沙暴','Sand')})[environment.value.weather]||t('无天气加成','Clear'));
 const hint=computed(()=>({
   zone:t('无捕捉增益时，胜后捕捉率为 3/255（约 1.18%）。僵局按双方全队剩余 HP 比例判定，倒下的成员仍计入总 HP 上限。','Base catch chance on a win is 3/255 (about 1.18%). Stalemates compare remaining HP as a share of team maximum HP, including fainted members.'),
   roam:t('胜后默认有 4% 的捕捉机会。持有大师球时会消耗一颗并捕获。','Catch chance on a win is 4%. An available Master Ball is consumed for a guaranteed catch.'),
@@ -199,7 +200,7 @@ const climbHint=computed(()=>forecast.value
     :t('连续挑战到战败，模拟最多计算到第 1,000 层。','Run until defeat. The simulator stops at floor 1,000.')
   :t('区间试算假设从起始层满血出战，包含首尾两层，不计此前战斗的消耗。','Range tests include both endpoints and assume full HP at the start, ignoring damage from earlier floors.'));
 const validRef=computed(()=>sameBuild&&battleMode.value==='zone');
-const fields=computed(()=>({...battle.value,target:target.value,night:night.value,runs:runs.value,seed:seed.value,
+const fields=computed(()=>({...battle.value,target:target.value,night:environment.value.night,runs:runs.value,seed:seed.value,
   ...(isFloor.value?{fromFloor:fromFloor.value,...(forecast.value?{}:{toFloor:climb.value.end})}:{}),
   ...(dated.value?{date:date.value}:{}),
   ...(battleMode.value==='roam'?{masterBall:masterBall.value}:{}),
@@ -217,7 +218,7 @@ const request=computed(()=>{
   return {...setting.value,team:party};
 });
 const autoSwitch=computed(()=>effectiveSwitch(mode.value,request.value.autoSwitch));
-const situation=computed(()=>JSON.stringify({...setting.value,night:!timed.value&&night.value,autoSwitch:autoSwitch.value}));
+const situation=computed(()=>JSON.stringify({...setting.value,night:!timed.value&&environment.value.night,autoSwitch:autoSwitch.value}));
 const unovaNight=computed(()=>!guided.value&&mode.value==='league'&&target.value==='unova'&&night.value);
 const battleSettings=computed(()=>[
   request.value.date&&request.value.date+' '+(mode.value==='tower'?'UTC':t('巴黎','Paris')),
@@ -243,7 +244,7 @@ const performanceRows=computed(()=>{
     .sort((a,b)=>result.value.damage[b]-result.value.damage[a]).slice(0,12):request.value.team.map((_,i)=>i);
   return indices.map(i=>({i,m:request.value.team[i]}));
 });
-const referenceMatch=computed(()=>validRef.value && reference.samples.find(s=>s.mode===battleMode.value && s.target===target.value && s.tier===battle.value.tier && s.night===night.value && s.seed===seed.value && s.runs===runs.value && s.team.length===team.value.length && s.team.every((m,i)=>{
+const referenceMatch=computed(()=>validRef.value && reference.samples.find(s=>s.mode===battleMode.value && s.target===target.value && s.tier===battle.value.tier && s.night===environment.value.night && s.seed===seed.value && s.runs===runs.value && s.team.length===team.value.length && s.team.every((m,i)=>{
   const x=team.value[i];return x.id===m.id && x.level===m.level && x.rank===m.rank && x.shiny===m.shiny && !x.taste && !x.up && !x.ban?.length && (!x.shiny || x.shinyBonus===(m.shinyBonus??0));
 })));
 const editing=ref(-1), findMember=ref(null);
@@ -400,7 +401,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
       <SimModes :mode="mode" @choose="changeMode"/>
       <div class="workspace">
         <div class="editor">
-          <SimArena :mode="mode" :mode-label="modeName" :night="!timed&&night" :title="arenaTitle" :subtitle="arenaSubtitle"
+          <SimArena :mode="mode" :mode-label="modeName" :night="!timed&&environment.night" :title="arenaTitle" :subtitle="arenaSubtitle"
             :party="ready" :foes="opponents" :can-choose="isRoster" :open="chooserOpen" @toggle="chooserOpen=!chooserOpen"/>
           <aside v-if="isRoster&&chooserOpen" class="chooser" :aria-label="t('选择对手','Choose opponent')">
             <div class="rail-filter"><select v-model="region" :aria-label="t('地区','Region')"><option value="">{{ t('全部地区','All regions') }}</option><option v-for="r in regions" :value="r.key" :key="r.key">{{ regionName(r.key) }}</option></select>
@@ -451,7 +452,8 @@ const count=n=>Math.round(n).toLocaleString('en-US');
               <span v-if="mode==='bloc'">{{ t('从 Lv.50 连续挑战至 R10','Start at Lv.50 and advance to R10') }}</span>
               <template v-if="mode==='worldboss'"><label>{{ t('目标伤害','Damage goal') }}<input type="number" min="1" max="1000000000" class="seed" v-model.number="targetDmg"/></label><label>{{ t('倍率','Boost') }}<select v-model="boost"><option v-for="n in [1,1.5,2]" :value="n" :key="n">×{{ n }}</option></select></label></template>
               <label v-if="guided&&['elite','candy'].includes(incoming.request.mode)"><input type="checkbox" v-model="switchSetting"/>{{ t('自动替换','Auto-switch') }}</label>
-              <select v-if="!timed" v-model="night" :aria-label="t('时段','Time')"><option :value="false">{{ t('白天','Day') }}</option><option :value="true">{{ t('夜晚','Night') }}</option></select><span v-if="!timed">{{ weather }}</span>
+              <span v-if="!timed&&environment.fixed">{{ environment.night?t('固定夜晚','Fixed night'):t('固定白天','Fixed day') }}</span>
+              <select v-else-if="!timed" v-model="night" :aria-label="t('时段','Time')"><option :value="false">{{ t('白天','Day') }}</option><option :value="true">{{ t('夜晚','Night') }}</option></select><span v-if="!timed">{{ weather }}</span>
             </div>
             <small v-if="mode==='league'" class="hint">{{ t('各战末位对手','Last opponent in each battle') }}</small>
             <div v-if="opponents.length && !isRoster && !timed && mode!=='worldCatch' && mode!=='duel'" class="opponents"><div v-for="([id,lv],i) in opponents" :key="i" class="foe"><PokedexSprite :mon-id="id" alt=""/><div><b>{{ pokeName(id) }}</b><small>Lv.{{ lv }} · {{ (isEn ? index[id].types : index[id].typesZh).join(' / ') }}</small></div></div></div>

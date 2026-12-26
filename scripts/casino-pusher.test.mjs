@@ -36,12 +36,12 @@ test('rejects forged rules, mismatched builds and incorrect in-memory layouts', 
 
 // 在已核验的主包中截取原始计数分支。仅替代界面和存储依赖，普通天降由引擎 path 判定。
 const local = src.slice(src.indexOf('="alakazite"', src.indexOf('.CasinoPushOn=')));
-const owned = local.match(/([\w$]+)=\(\)=>!!a\.Mega\?\.found\(([\w$]+),!1\)&&a\.Mega\.found\(\2,!0\)/);
+const owned = local.match(/([\w$]+)=\(\)=>!!([\w$]+)\.Mega\?\.found\(([\w$]+),!1\)&&\2\.Mega\.found\(\3,!0\)/);
 const busy = local.match(/([\w$]+)=\(\)=>([\w$]+)\.coins\.concat\(\2\.air\)\.some\([^)]+\)\|\|([\w$]+)\.some\([^)]+\)\|\|([\w$]+)\.some\([^)]+\)/);
 const drop = local.match(/if\(([\w$]+)\.sky\)\{[^{}]+\}(else if\(![\w$]+\(\)&&![\w$]+\(\)&&!([\w$]+)\)\{const [\w$]+=([\w$]+)\(\)\.push\|\|=\{\};[^;]+?\.mc>=([\w$]+)&&\([\w$]+\.mc=0,([\w$]+)\(\),[^;]+?slot:([\w$]+)\.DEF\.SKY\.megaSlot,x:([\w$]+)\.W[^;]+?\)\})return/);
 assert.ok(owned && busy && drop);
 const counter = new Script(`
-  const ${owned[2]} = 'alakazite', ${owned[0]}, ${busy[0]};
+  const ${owned[3]} = 'alakazite', ${owned[0]}, ${busy[0]};
   const ${busy[2]} = board, ${busy[3]} = falling, ${busy[4]} = queued;
   const ${drop[3]} = cooldown, ${drop[4]} = () => save, ${drop[5]} = threshold, ${drop[6]} = () => {};
   const ${drop[7]} = engine, ${drop[8]} = engine.DEF;
@@ -63,7 +63,7 @@ function run({ count, gauge = 0, limit = 1, both = false, cooldown = 0, where } 
   const falling = where === 'falling' ? [{ s: stone }] : [];
   const queued = where === 'queued' ? [{ p: { sky: { kind: 'mega' } } }] : [];
   return structuredClone(counter.runInNewContext({ engine, board, save, limit, cooldown, falling, queued,
-    threshold: p.eligibleThreshold, a: { Mega: { found: (_, shiny) => !shiny || both } } }, { timeout: 1000 }));
+    threshold: p.eligibleThreshold, [owned[2]]: { Mega: { found: (_, shiny) => !shiny || both } } }, { timeout: 1000 }));
 }
 
 test('ordinary sky drops take priority, including an old sky gauge above the new cap', () => {
@@ -113,12 +113,12 @@ test('only bottom bins 2 and 4 pay; sides and lost bins return a teleport event'
 test('color is chosen at payout, with a strict 10% boundary and a guaranteed missing color', () => {
   const grant = local.match(/\.item==="mega"\)\{(const [^;]+Math\.random\(\)<\.1\);[\w$]+\?\.give\([^;]+\);)/);
   assert.ok(grant);
-  const script = new Script(`const ${owned[2]} = 'alakazite'; ${grant[1]}`);
+  const script = new Script(`const ${owned[3]} = 'alakazite'; ${grant[1]}`);
   for (const [normal, shiny, roll, expected] of [[false, false, .099, true], [false, false, .1, false],
     [true, false, .99, true], [false, true, 0, false]]) {
     const grants = [];
     const Mega = { found: (_, rare) => rare ? shiny : normal, give: (...args) => grants.push(args) };
-    script.runInNewContext({ a: { Mega }, Math: { random: () => roll } }, { timeout: 1000 });
+    script.runInNewContext({ [owned[2]]: { Mega }, Math: { random: () => roll } }, { timeout: 1000 });
     assert.deepEqual(grants, [['alakazite', expected]]);
   }
 });

@@ -244,7 +244,7 @@ const questions = computed(() => [
         </tbody>
       </table>
     </div>
-    <p>{{ tf('原始盖欧卡在独立普通捕获和精英Ⅰ的基础血量倍率为 4.5，基础伤害系数为 0.71。降低队员阶级不会改变这两个数值。独立普通捕获每次判定的成功率为 {chance}。', 'In both Normal Capture and Elite I, Primal Kyogre has a base HP multiplier of 4.5 and a base damage coefficient of 0.71. Lowering team ranks does not change either value. Each Normal Capture attempt has a {chance} chance of success.', { chance: fixed(rules.normalCaptureChance * 100, 0) + '%' }) }}</p>
+    <p>{{ tf('原始盖欧卡在独立普通捕获和精英Ⅰ的基础血量倍率为 {hp}，基础伤害系数为 {power}。降低队员阶级不会改变这两个数值。独立普通捕获每次投球的成功率为 {chance}。', 'In both Normal Capture and Elite I, Primal Kyogre has a base HP multiplier of {hp} and a base damage coefficient of {power}. Lowering team ranks does not change either value. Each throw in Normal Capture has a {chance} chance of success.', { ...rules.primalKyogre, chance: fixed(rules.normalCaptureChance * 100, 0) + '%' }) }}</p>
     <details class="ba-detail">
       <summary>{{ t('查看实际生效阶级和属性倍率公式', 'Show effective rank and stat formulas') }}</summary>
       <p>{{ tf('超过目标阶级时，实际生效阶级 = 目标阶级 + (自身阶级 − 目标阶级) × {over}。', 'Above the target tier, effective rank = target tier + (rank − target tier) × {over}.', { over }) }}</p>

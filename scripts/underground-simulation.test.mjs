@@ -1,10 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { example, nodeSolver } from './box-underground-example.mjs';
-import { simulate } from '../docs/.vitepress/theme/utils/winRate.mjs';
+import { simulate, simulateBatch } from '../docs/.vitepress/theme/utils/winRate.mjs';
 import { battlePlan, validMember } from '../docs/.vitepress/theme/utils/winModes.mjs';
 import { moveOptions, partyIssue } from '../docs/.vitepress/theme/utils/boxTeam/party.mjs';
 import { boxMembers } from '../docs/.vitepress/theme/utils/box.mjs';
+
+test('a defeated loan still counts for native wall timing without changing the battle',()=>{
+  const team=[[64602,false,'spa'],[598,true,'atk'],[74451,true,'atk']].map(([id,shiny,stat])=>({
+    id,shiny,shinyBonus:shiny?20:0,level:100,rank:5,up:{[stat]:25},h:stat==='spa'?'atk':'spa',taste:'',ban:[]
+  }));
+  const play=()=>simulateBatch({mode:'underground',target:'flooded',fromFloor:150,night:false,team,
+    runs:1,seed:154000014,perSeed:true,underTiming:true}).trials[0];
+  const owned=play();
+  team[1].source='loan';
+  const borrowed=play();
+  assert.deepEqual([owned.aliveAfter[163],borrowed.aliveAfter[163]],[2,3]);
+  assert.deepEqual([borrowed.stage,borrowed.underSteps],[365,2325]);
+  assert.deepEqual({...borrowed,aliveAfter:owned.aliveAfter},owned);
+});
 import { afterVisit, commitWave, conditions, freshDay } from '../docs/.vitepress/theme/utils/undergroundBoxPage.mjs';
 import { boxTripRequest, dailyTripRequest, pushTripRequest } from '../docs/.vitepress/theme/utils/undergroundSimulation.mjs';
 import { createPartyPlanner, lineup } from '../docs/.vitepress/theme/utils/undergroundAlternatives.mjs';

@@ -1,0 +1,6 @@
+.ledger { margin-block:10px; font-size:14px; }
+.ledger summary { cursor:pointer; font-weight:650; color:var(--accent); }
+.ledger p { margin:8px 0; line-height:1.55; }
+.geodes,.guests { display:flex; flex-wrap:wrap; gap:6px; }
+.geodes div,.guests span { padding:5px 8px; background:var(--tint); border-radius:6px; }
+.geodes small { margin-inline-start:6px; }

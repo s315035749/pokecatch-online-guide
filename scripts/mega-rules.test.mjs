@@ -30,7 +30,11 @@ test('主包必须命中完整 SHA-256，版本号和构建号分别核对', () 
   const v313 = { version: '0.6.313', build: '9e78ef7b17', sha256: 'ed54d3cde596c9e0a5de48061fb86935bd22705a10fcb1f356622d1901241d35' };
   const v313b = { ...v313, sha256: 'a96e0042545ac8c59bfdeeff892e53608acd6b16f5d583c1a91e30823ef021b5' };
   const v32 = { version: '0.6.32', build: 'd26d21e3d6', sha256: 'a209244c0ee7265284ae49e44d7bfd1a301a923fc2432ec23890ff89291ccbf5' };
-  const modern = [v26, v26b, v27, v29, v292, v31, v311, v313, v313b, v32];
+  const v32b = { ...v32, sha256: '84d26a2ecc717f1928f64b7470f8b66652a7e8346cae6fb7f8c07fb768cbfe40' };
+  const v33 = { version: '0.6.33', build: '85caf67db8', sha256: 'b88fc5fa8a885616082db9fe458ee8b8216ec60a9ee9bbd3775764d9929c3dad' };
+  const v332 = { version: '0.6.332', build: 'e2057e16bb', sha256: '6c8ff59690b3d37b59ad5ceb15d233ccaf3992e8e46c1346df2325d122954367' };
+  const v332b = { ...v332, sha256: 'c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734' };
+  const modern = [v26, v26b, v27, v29, v292, v31, v311, v313, v313b, v32, v32b, v33, v332, v332b];
   const digest = verifyReferenceBuild(app).sha256;
   const current = [old, latest, ...modern].find(ref => ref.build === g.BUILD && ref.sha256 === digest);
   const other = current === latest ? old : latest;
@@ -283,6 +287,20 @@ test('仅内存生成：42 石、84 色槽、50 形态、7 组同图、8 位传�
   assert.deepEqual(plain(data.legendRaids.map(r => r.foeId)), plain(g.MegaRaid.BOSSES));
   assert.equal(data.mechanics.firstRaidDate, '');
   assert.equal(data.legendRaids.length, 8);
+  for (const boss of data.legendRaids.filter(b => b.weather === 'psyche')) {
+    assert.deepEqual([boss.weatherZh, boss.weatherEn], ['精神场地', 'Psychic Terrain']);
+    assert.deepEqual(boss.weatherDamage, plain(g.LegendZones.get(boss.foeId).weatherDamage));
+  }
+  if (g.BUILD === 'e2057e16bb') {
+    assert.deepEqual(data.chapterRaids.filter(r => r.naturalWeather).map(r => r.chapter), [5,39,40]);
+    const hound = data.stones.find(s => s.key === 'houndoominite');
+    assert.deepEqual(hound.wildLocations.filter(p => p.chapter === 23).map(p => p.en),
+      ['Ch.23 Johto · Basement (Night)', 'Ch.23 Johto · Radio Tower (Night)']);
+    const { farmRoutes } = await import('./mega-lookup.mjs');
+    const routes = phase => farmRoutes(hound, { category: 'wild', chapter: 23, phase, weather: 'all' });
+    assert.equal(routes('night')[0].places.length, 2);
+    for (const phase of ['day', 'morning']) assert.equal(routes(phase).length, 0);
+  }
   const { official, wildPity, geodePity } = data.mechanics;
   // The two Charizard stones share eligible defeats. Check them as a group
   // against an independent mean and against the legacy fixed-rate prediction.
@@ -497,6 +515,17 @@ test('双语攻略按当前构建展示保底、捕获和官方推荐，不推�
     assert.ok(pages['sec-mode-list'].includes(en ? 'borrow up to 4' : '最多借 4 只'));
     assert.ok(pages['sec-mode-list'].includes(en ? 'Daily trainers fill' : '由当日训练家补齐'));
     assert.ok(pages['sec-chapter-raids'].includes(en ? 'up to 1 loan' : '最多借 1 只'));
+    assert.ok(pages['sec-chapter-raids'].includes(en ? 'Rowap Berry' : '雾莲果'));
+    assert.match(pages['sec-multi-farm'], en ? /Hordes roll once per foe.*first stone/ : /群战胜利后按敌人数逐次判定，首次出石即停止/);
+    if (g.BUILD === 'e2057e16bb') {
+      for (const [id, types] of [[71501, ['flying', 'fairy']], [71502, ['bug', 'ghost']]]) {
+        const row = raids.split('id="legend-' + id + '"')[1].split('</tr>')[0];
+        assert.ok(row.includes(en ? 'Psychic Terrain' : '精神场地'));
+        assert.match(row, /psychic ×1\.1/);
+        for (const type of types) assert.ok(row.includes(type + ' ×0.75'));
+        assert.equal(row.match(/×0\.75/g).length, 2);
+      }
+    }
     assert.doesNotMatch(all, /不占己方名额|uses a separate slot|do not count against your limit/);
     assert.doesNotMatch(all, /八周|8 周轮换|预测日期|eight-week|predicted date|2026-12-15|undefined/i);
     assert.doesNotMatch(all, /NaN/);
@@ -593,7 +622,7 @@ test('已解锁的章节仅在指定节点同步小时天气', async () => {
       const other = { ...node, name: 'other' };
       assert.equal(g.MegaChapters.calm(other, raid.weather), raid.weather);
       for (let slot = 500000; slot < 500168; slot++) {
-        const expected = isChapterRaidOpen(raid.key, slot, raid.threshold) ? raid.weather : null;
+        const expected = isChapterRaidOpen(raid.key, slot, raid.threshold, raid.naturalWeather) ? raid.weather : null;
         assert.equal(g.MegaChapters.weatherAt(other, slot), null);
         for (const name of [raid.battleAt, ...raid.weatherOnlyAt]) {
           assert.equal(g.MegaChapters.weatherAt({ ...node, name }, slot), expected, `${raid.key}/${name}/${slot}`);

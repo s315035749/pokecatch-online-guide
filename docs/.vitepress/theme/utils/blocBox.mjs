@@ -7,7 +7,7 @@ import {profile,candidates} from './blocBoxCandidates.mjs';
 import {blocCalendar,lootTable,rewards,byReward,confirmEdit,improved} from './blocBoxRewards.mjs';
 
 export {blocCalendar};
-export const strategy=version+'/bloc-2';
+export const strategy=version+'/bloc-3';
 export const searchBudget={
   quick:{orders:36,promote:0,runoff:0,samples:10,finalists:2},
   standard:{orders:108,promote:18,runoff:8,samples:100,finalists:3},

@@ -25,18 +25,47 @@ const hasPixiePlate = version !== '0.6.245';
 if (tradeMarket) test('共享市场候选与本次生成的图鉴、原版评分和形态一致', async () => {
   const { buildTradeMarket } = await import('./build-trade-market.mjs');
   const { marketSnapshot } = await import('./reference-special.mjs');
-  const market = marketSnapshot(build);
-  assert.deepEqual(buildTradeMarket(g), market);
+  const market = marketSnapshot(build, reference.sha256);
+  assert.deepEqual(buildTradeMarket(g, reference.sha256), market);
   assert.equal(market.species.length, 769);
   for (const [id, , , baseId] of market.species) assert.ok(dex.has(id) && dex.has(baseId), String(id));
 });
 g.Game.load();
 
+test('item evolution times match the engine in both directions and both guide languages', () => {
+  const tables = ['reference', 'en/reference'].map(dir =>
+    readFileSync(new URL('../docs/' + dir + '/evolutions.md', import.meta.url), 'utf8').split(/\r?\n/));
+  const timed = [];
+  for (const [from, choices] of Object.entries(g.EVOLUTIONS)) {
+    for (const { to, item } of choices) {
+      if (!item) continue;
+      const when = g.CONFIG.TIME_EVOLUTIONS[to];
+      const edge = dex.get(+from).evoTo.find(e => e.id === to);
+      const back = dex.get(to).evoFrom;
+      assert.equal(back.id, +from);
+      for (const [i, key] of ['cond', 'condEn'].entries()) {
+        const time = when === 'day' ? ['白天', 'Daytime'] : ['夜晚', 'Nighttime'];
+        const expected = when ? [time[i]] : [];
+        const labels = s => s.match(/白天|夜晚|Daytime|Nighttime/g) ?? [];
+        assert.deepEqual(labels(edge[key]), expected, from + ' → ' + to);
+        assert.equal(edge[key], back[key]);
+        if (when) {
+          const row = tables[i].find(line => line.includes('(#' + from + ')') && line.includes('(#' + to + ')'));
+          assert.ok(row, from + ' → ' + to);
+          assert.deepEqual(labels(row), expected, row);
+        }
+      }
+      if (when) timed.push(to);
+    }
+  }
+  assert.deepEqual(timed.sort((a, b) => a - b), [113, 196, 197, 315, 358, 448, 461, 472]);
+});
+
 test('stone sources agree with both the dex and Mega.DROPS, independently of base encounters', () => {
   assert.equal(mega.build, engine.manifest.build);
   assert.equal(mega.gameVersion, g.CONFIG.VERSION);
   assert.equal(dex.size, g.POKEDEX.length);
-  assert.equal(dex.size, build === 'd26d21e3d6' ? 910 : hasPixiePlate ? 909 : 908);
+  assert.equal(dex.size, ['d26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb'].includes(build) ? 910 : hasPixiePlate ? 909 : 908);
   assert.equal(total, dex.size);
   assert.deepEqual(new Set(dex.keys()), new Set(g.POKEDEX.map(p => p.id)));
   assert.equal(mega.forms.length, 50);
@@ -205,7 +234,7 @@ test('published learnsets preserve the engine level, move and original species f
   }
   assert.deepEqual(dexRules, { version, build, unownSpeciesIds: [...g.UNOWN.ids] });
   const forms = entries.filter(p => p.num !== p.id && p.id !== 90125);
-  assert.equal(entries.some(p => p.id === 90125), build === 'd26d21e3d6');
+  assert.equal(entries.some(p => p.id === 90125), ['d26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb'].includes(build));
   assert.equal(forms.length, 34);
   assert.equal(forms.reduce((n, p) => n + p.learnset.length, 0), 620);
   for (const { id, learnset } of entries) {

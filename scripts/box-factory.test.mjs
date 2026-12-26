@@ -9,7 +9,7 @@ import {boxSimulation} from '../docs/.vitepress/theme/utils/boxTeam/simulationLi
 import {teamSimulation} from '../docs/.vitepress/theme/utils/teamSimulation.mjs';
 import {prepare,simulate,simulateBatch} from '../docs/.vitepress/theme/utils/winRate.mjs';
 import {receipts} from '../docs/.vitepress/theme/utils/candyBoxRewards.mjs';
-import {profileRows,proposals,variants} from '../docs/.vitepress/theme/utils/candyBoxSearch.mjs';
+import {openingSlots,profileRows,proposals,variants} from '../docs/.vitepress/theme/utils/candyBoxSearch.mjs';
 import guide from '../docs/.vitepress/data/candy-guide.json' with {type:'json'};
 import db from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
 import rules from '../docs/.vitepress/data/box-rules.json' with {type:'json'};
@@ -110,6 +110,17 @@ test('a Box without either public team still returns a legal ordered squad and b
   assert.equal(p.selected.outcomes.reduce((n,x)=>n+x.count,0),100);
 });
 
+test('factory doubles preview uses the actual joint switch rating and keeps reserve order',()=>{
+  // Chrome 159, original 0.6.33, first battle seed 92010001 after the trainer name.
+  const team=[462,130,103,74481,289,82].map((id,i)=>({key:i+1,id,level:[100,100,97,100,94,96][i],
+    rank:0,shiny:false,taste:'',ban:id===103?['leaf-storm']:[]}));
+  const slots=(date,autoSwitch)=>openingSlots(team,{date,autoSwitch,night:false,target:'water'}).double;
+  assert.deepEqual(slots('2026-12-25',true),{field:[2,3],bench:[1,4,5,6]});
+  assert.deepEqual(slots('2026-12-30',true),{field:[2,5],bench:[1,3,4,6]});
+  for(const date of ['2026-12-25','2026-12-30'])
+    assert.deepEqual(slots(date,false),{field:[1,2],bench:[3,4,5,6]});
+});
+
 test('48 and 49 share a receipt, 50 claims once, joined batches reject reused trials',()=>{
   const q={mode:'candy',fromFloor:1};
   const a={seed:1,n:2,counts:{48:1,49:1},wins:0,turns:0,damage:0,exits:0};
@@ -129,10 +140,31 @@ test('single legal restoration earns more on separate paired seeds, uncertain ed
   const before=structuredClone(m);
   const {recommendation:p}=await s.start({...q,metric:'xl'}).result;
   assert.deepEqual(p.changes,[{key:'11:0',restore:['leaf-storm']}]);
-  // Browser game receipts for the same paired seeds. The VM's extra tie
-  // comparisons give 13.55 XL instead of the browser's 14.65.
   assert.deepEqual([p.baseline.first,p.baseline.n],[23001,100]);
-  assert.deepEqual([p.baseline.xl,p.adjusted.xl,p.delta.xl],[0,14.65,14.65]);
+  assert.equal(p.baseline.xl,0);
+  assert.equal(p.delta.xl,p.adjusted.xl);
+  const input={...p.condition,team:p.team,seed:23001,runs:100,perSeed:true};
+  assert.deepEqual([...input.team[0].ban].sort(),before.ban.filter(k=>k!=='leaf-storm').sort());
+  const incoming=prepare(input).foes;
+  // 0.6.33. The first changed attack is Kingler's hit at action three.
+  // Samurott's new attack changes the five-floor payouts on this seed panel.
+  assert.deepEqual([1,14].map(i=>[incoming[i].id,incoming[i].options[0].incoming.main.move.key]),
+    [[99,'hammer-arm'],[503,'megahorn']]);
+  // Native queues depend on the JS engine. Check the worker against the same
+  // runtime, then replay the Chrome 159 order explicitly, even on Node 22.
+  const local=simulateBatch(input);
+  assert.deepEqual(p.adjusted.counts,local.counts);
+  const paid=r=>r.outcomes.map(x=>[x.last,x.rare,x.xl,x.big,x.count]);
+  const browser=simulateBatch({...input,tieRule:'linear'});
+  const browserPaid=receipts(summarize(input,[browser]));
+  assert.deepEqual(paid(browserPaid),[[0,0,0,0,22],[5,0,8,0,27],[10,5,17,0,24],[15,5,27,0,20],[20,10,38,0,7]]);
+  assert.equal(browserPaid.xl,14.30);
+  assert.equal(browser.trials[9].stage,2); // 23010 misses the first payout
+  if(process.versions.v8.startsWith('12.4.')){
+    assert.equal(local.trials[9].stage,7);
+    assert.deepEqual(paid(p.adjusted),[[0,0,0,0,24],[5,0,8,0,29],[10,5,17,0,24],[15,5,27,0,17],[20,10,38,0,6]]);
+    assert.equal(p.adjusted.xl,13.27);
+  }
   assert(p.delta.xl>p.margin.xl);
   assert.equal(p.baseline.first,p.adjusted.first);
   assert(p.screen.baseline.last<p.baseline.first);

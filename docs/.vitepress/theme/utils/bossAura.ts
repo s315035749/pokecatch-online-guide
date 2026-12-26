@@ -1,7 +1,8 @@
 // Snapshot checked by scripts/boss-aura.test.mjs against the isolated game engine.
 // The site-wide cache can target another build, so do not use its version label here.
 export const rules = {
-  version: '0.6.32', build: 'd26d21e3d6', levelCap: 100, maxRank: 5,
+  version: '0.6.332', build: 'e2057e16bb', levelCap: 100, maxRank: 5,
+  primalKyogre: { hp: 3.9, power: 0.64 },
   rankStat: 1.15, exponent: 1, over: 0.1, normalCaptureChance: 0.01
 } as const;
 

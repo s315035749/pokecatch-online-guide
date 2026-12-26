@@ -108,13 +108,14 @@ export function* floorPlan(q,row,variant){
   const rand=randomStream(q.seed+variant);
   // Two initial state IDs and one ID per party member precede the route rolls.
   for(let i=0;i<2+q.team.length;i++)rand();
-  let heal=false;
+  let heal=false,camps=0;
   const date=q.date??referenceDay;
   const end=q.toFloor??floorLimit(q.mode);
   for(let floor=q.fromFloor;floor<=end;floor++){
     const out=[];
     const add=(team,guard=false)=>{
-      out.push({team,floor,heal,guard,kind:'trainer',end:false});
+      out.push({team,floor,heal,guard,kind:'trainer',end:false,...(camps?{camps}:{})});
+      camps=0;
       heal=false;
     };
     if(q.mode==='tower'){
@@ -142,7 +143,9 @@ export function* floorPlan(q,row,variant){
       const count=Math.floor(extra)+Number(extra%1>0&&rand()<extra%1);
       for(let j=0;j<count;j++)encounter(row.wild);
       heal=rand()<c.camp;
-      if(floor%c.guard===0){heal=true;encounter(row.guard,true);}
+      camps=Number(heal);
+      if(floor%c.guard===0){heal=true;camps++;encounter(row.guard,true);}
+      if(q.underTiming&&camps)out.at(-1).campAfter=true;
     }
     out.at(-1).end=true;
     yield* out;

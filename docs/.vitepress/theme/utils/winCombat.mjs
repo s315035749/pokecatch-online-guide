@@ -42,15 +42,15 @@ function choices(a,b,weather,night,tower){
   }
   const main=damage.reduce((a,b)=>b.score>a.score?b:a);
   // At large level gaps even the best incoming attack can round down to zero.
-  // The Tower rates a hit at a minimum of one HP before weighting by accuracy.
+  // Rate a hit at a minimum of one HP before weighting by accuracy.
   const hit=Math.floor((main.slope*main.move.power+2)*main.mult*0.925);
-  const expected=(tower?Math.max(1,hit):hit)*main.move.accuracy;
-  const turns=Math.max(1,b.max/Math.max(0.001,expected));
+  const expected=(tower||db.battle?Math.max(1,hit):hit)*main.move.accuracy;
+  const turns=db.battle&&!expected?1000:Math.max(1,b.max/Math.max(0.001,expected));
   return {damage,effects,main,turns};
 }
 function prepareGroup(group,model,offset,matchups){
   const {allies,tier,zone,boss,condition:q}=model;
-  const weather=model.weatherDamage??db.weather[model.weather]??{};
+  const weather=group.damage??model.weatherDamage??db.weather[group.weather??model.weather]??{};
   const gym=group.kind==='gym',power=group.power??1;
   const multiplier=gym?db.gymScale*power*Math.max(1,db.size/group.team.length)**db.gymExp:1;
   group.power=(gym?db.gymDamage:db.enemyDamage[group.kind])*power;
@@ -70,7 +70,8 @@ function prepareGroup(group,model,offset,matchups){
     mon.boss=boss&&model.mode!=='event';
     mon.elite=tier;
     const matchup=a=>{
-      const out=choices(a,mon,weather,q.night,model.tower),incoming=choices(mon,a,weather,q.night,model.tower);
+      const night=group.night??model.night??q.night;
+      const out=choices(a,mon,weather,night,model.tower),incoming=choices(mon,a,weather,night,model.tower);
       // These trainer fights never use the boss counter or burst tables.
       if(model.undergroundBatch)return {out,incoming,value:Math.log2(incoming.turns/out.turns)};
       const pool=incoming.damage.filter(x=>!x.move.typeless);
@@ -245,6 +246,7 @@ function hit(a,v,opts,scale,rand,forced,review,onStatus,spread=false){
     attack=best(opts,a,v);
     const status=opts.effects.findLast(m=>available(v,m.effect));
     if(status&&(rand()<db.statusChance||attack.move.typeless)){
+      a.trace?.(a,v,status,0);
       if(rand()<status.chance*statusChance(v,status.effect)){
         inflict(v,status.effect,a,rand);
         onStatus?.();
@@ -256,6 +258,7 @@ function hit(a,v,opts,scale,rand,forced,review,onStatus,spread=false){
   if((spread||!a.miss)&&rand()>move.accuracy){
     if(review&&!a.mon.enemy)review.misses++;
     if(!spread)a.miss=true;
+    a.trace?.(a,v,move,0);
     return 0;
   }
   if(!spread)a.miss=false;
@@ -284,6 +287,7 @@ function hit(a,v,opts,scale,rand,forced,review,onStatus,spread=false){
   // The in-game damage meter credits the full last hit, including overkill.
   a.damage+=amount;
   v.hp-=amount;
+  a.trace?.(a,v,move,amount);
   if((!forced||spread)&&v.hp>0){
     if(v.status==='freeze'&&move.type==='fire')unlock(v);
     const effect=move.effect==='tri'?['burn','paralysis','freeze'][Math.floor(rand()*3)]:move.effect;
@@ -299,6 +303,13 @@ const speed=a=>a.mon.stats.spe*(a.status==='paralysis'?0.25:1);
 // a sorted run cannot give one side a second chance against the same foe.
 export function turnQueue(field,front,rand,trial){
   const queue=[...field,...front];
+  // Use the running engine's own short-array sort for paired native runs.
+  // The order of equal-speed comparisons depends on the JS runtime.
+  if(trial?.native){
+    queue.sort((a,b)=>speed(b)-speed(a)||rand()-0.5);
+    for(let i=2;i<queue.length;i++)if(speed(queue[i])===speed(queue[i-2]))trial.multi=true;
+    return queue;
+  }
   // Binary insertion is the other observed browser order. Only explicit
   // paired replays use it. A single tied pair still gets exactly one roll.
   if(trial?.binary){
@@ -334,6 +345,16 @@ export function turnQueue(field,front,rand,trial){
   }
   return queue;
 }
+export function matchupRating(options,multiple){
+  if(!multiple||options.length<2)return options.reduce((n,x)=>n+x.value,0)/options.length;
+  let incoming=0,out=0,weak=0;
+  for(const pair of options){
+    incoming+=1/pair.incoming.turns;
+    out=Math.max(out,1/pair.out.turns);
+    weak=Math.max(weak,pair.incoming.main.eff);
+  }
+  return Math.log2(out/incoming)-(weak>=4?1.5:weak>=2?0.5:0);
+}
 function selectTeam(side,enemies,slots,current,model){
   // Underground always brings one fighter against one opponent. The
   // dispatch shuffles side before each encounter. Keep that order on ties.
@@ -362,7 +383,10 @@ function selectTeam(side,enemies,slots,current,model){
     }
   }
   const team=side.filter(alive);
-  const rate=m=>enemies.reduce((s,e)=>s+e.mon.options[m.index].value,0)/enemies.length+(current.includes(m)?0.1:0);
+  const rate=m=>{
+    const options=enemies.map(e=>e.mon.options[m.index]);
+    return matchupRating(options,db.battle?.jointSwitch&&!model.horde)+(current.includes(m)?0.1:0);
+  };
   if((tower??model.condition).autoSwitch!==false){
     for(const m of team)m.rating=rate(m);
     team.sort((a,b)=>b.rating-a.rating);
@@ -433,8 +457,10 @@ function retaliate(foe,field,group,model,rand){
     const attack=!burst?p.counter:burstKey?
       p.incoming.damage.find(x=>x.move.key===burstKey):p.burst??best(p.incoming,foe,victim);
     if(attack)hit(foe,victim,p.incoming,raw*(burst?db.burst:db.counter),rand,attack);
-    else if(!foe.miss&&rand()>moves[burstKey].accuracy)foe.miss=true;
-    else foe.miss=false;
+    else{
+      foe.miss=!foe.miss&&rand()>moves[burstKey].accuracy;
+      foe.trace?.(foe,victim,moves[burstKey],0);
+    }
   }
 }
 // The same array is used by battle() through each knockout and refill.
@@ -470,10 +496,13 @@ export function boundaryResult(mode,tier,side,enemies){
 function battle(group,model,side,rand,review,rotate){
   const single=model.undergroundBatch;
   const enemies=group.monsters.map(fresh);
+  if(model.trace)for(const m of enemies)m.trace=model.trace;
   const max=group.kind==='static'||model.boss?db.size:group.slots??(
     group.kind==='trainer'&&enemies.length>=3&&db.triple.REGIONS.includes(group.region)&&rand()<db.triple.CHANCE?3:
     group.kind==='trainer'&&enemies.length>=2&&rand()<db.double?2:1);
   let front=enemies.slice(0,Math.min(max,3)),field=selectTeam(side,front,max,[],model);
+  model.entry?.(field,front,side);
+  model.order?.(field,front);
   if(review)Object.assign(review,{slots:max,enemies});
   // One Adventure.step opens a boss battle. Live queue entries each use
   // one more step, including status skips. Counters and throws are inline.
@@ -486,7 +515,7 @@ function battle(group,model,side,rand,review,rotate){
     if(turns>=limit||calm>=db.stall){
       const ruling=boundaryResult(model.mode,model.tier,side,enemies);
       if(review)review.finish={cause:turns>=limit?'limit':'stall'};
-      if(ruling==='fled')return {turns,exited:true,knockouts:enemies.filter(m=>!alive(m)).length};
+      if(ruling==='fled')return {turns,steps:steps+1,exited:true,knockouts:enemies.filter(m=>!alive(m)).length};
       // The limit check takes its own step. Ranked timeouts reset the zone
       // immediately, unlike a static wipe followed by zoneLoop.
       return {turns,loss:ruling==='defeat'?front[0]:null,steps:steps+1,directDefeat:!!model.tier&&ruling==='defeat'};
@@ -541,16 +570,21 @@ function battle(group,model,side,rand,review,rotate){
       }
       if(single){
         if(!alive(front[0]))return {turns,steps};
-        if(!alive(field[0]))field=selectTeam(side,front,max,field,model);
+        if(!alive(field[0])){
+          field=selectTeam(side,front,max,field,model);
+          if(field.length)steps++; // Adventure.step emits send before the next action
+          if(field.length)model.order?.(field,front);
+        }
         continue;
       }
       if(!front.every(alive)||!field.every(alive)){
         const opponents=enemies.filter(alive).slice(0,Math.min(max,3));
-        front=rotate||model.mode==='candy'?keepSlots(front,opponents):opponents;
+        const refill=rotate||model.mode==='candy'||db.battle;
+        front=refill?keepSlots(front,opponents):opponents;
         if(rotate)rotate(group.floor);
         if(front.length){
           const next=selectTeam(side,front,max,field,model);
-          if(rotate||model.mode==='candy')for(const m of field)if(!next.includes(m)){
+          if(refill)for(const m of field)if(!next.includes(m)){
             m.confusion=0;
             // Switching out cancels the pending action even if this member
             // returns later in the same round after another knockout.
@@ -558,6 +592,8 @@ function battle(group,model,side,rand,review,rotate){
             if(pending>=0)queue[pending]=null;
           }
           field=next;
+          if(field.length&&model.mode==='underground')steps++;
+          if(field.length)model.order?.(field,front);
         }
       }
     }
@@ -567,6 +603,12 @@ function battle(group,model,side,rand,review,rotate){
 }
 export function fight(model,rand,groups=model.groups,observe){
   const side=model.allies.map(fresh);
+  // Tower rotation can bring in a reserve after the floor has opened.
+  if(model.trace)for(const m of side)m.trace=model.trace;
+  if(db.battle&&!model.condition.tieRule)model.turnTrial??={native:true};
+  const road=model.mode==='underground'&&db.battle?[...side]:null;
+  const dispatch=road&&[...side];
+  const under=road&&model.condition.underTiming?{underSteps:0,aliveAfter:[],lastClearSteps:0}:null;
   const rotate=model.tower&&rotation(model,side);
   let exits=0,bossExits=0;
   let turns=0,stage=0,cleared=0,failure,stop,guardId,levelStop;
@@ -593,12 +635,24 @@ export function fight(model,rand,groups=model.groups,observe){
       for(let i=0;i<group.team.length;i++)rand();
     }
     // Underground shuffles the team before each encounter. This breaks ties in auto-switch scores.
-    const lineup=model.mode==='underground'?[...side]:ready;
+    const lineup=road??(model.mode==='underground'?[...side]:ready);
     if(lineup!==ready){
-      for(let i=lineup.length-1;i>0;i--){
-        const j=Math.floor(rand()*(i+1));
-        [lineup[i],lineup[j]]=[lineup[j],lineup[i]];
+      // A dispatch shuffles both team and road, even on a healing node.
+      // Only the cumulative road order is used for the next selection.
+      for(let node=road?(group.camps??0):0;node>=0;node--){
+        if(road)for(let i=dispatch.length-1;i>0;i--){
+          const j=Math.floor(rand()*(i+1));
+          [dispatch[i],dispatch[j]]=[dispatch[j],dispatch[i]];
+        }
+        for(let i=lineup.length-1;i>0;i--){
+          const j=Math.floor(rand()*(i+1));
+          [lineup[i],lineup[j]]=[lineup[j],lineup[i]];
+        }
+        // A camp restores road from the shuffled dispatch, including
+        // consecutive random and guaranteed pre-guard camps.
+        if(node)for(let i=0;i<lineup.length;i++)lineup[i]=dispatch[i];
       }
+      if(road)rand(); // opponent UID
     }
     // Route statistics and climb replays observe battles without extra rolls.
     const review=observe&&{
@@ -608,6 +662,22 @@ export function fight(model,rand,groups=model.groups,observe){
       missedActions:{},allyCrits:0,foeCrits:0,misses:0
     };
     const result=battle(group,model,lineup,rand,review,rotate);
+    if(under){
+      // A normal camp belongs to the floor just cleared. Both camps
+      // before a guard belong to the guard's own floor.
+      under.underSteps+=result.steps+(group.guard?group.camps:0);
+      if(group.end&&!result.loss){
+        if(group.campAfter)under.underSteps++;
+        under.lastClearSteps=under.underSteps;
+        under.aliveAfter.push(group.campAfter?side.length:
+          // The native wall clock reads the loan's untouched sandbox slot.
+          // Only this count differs. Combat still uses the actual remaining HP.
+          side.reduce((n,m)=>n+Number(model.condition.team[m.index].source==='loan'||Math.round(m.hp/m.mon.max*100)>0),0));
+      }
+    }
+    // The endgame badge enables a coin check after a trainer victory,
+    // consuming a roll even when the configured chance is zero.
+    if(road&&!result.loss&&!result.exited&&model.condition.casino!==false&&rand()<db.battle.trainerChance)rand();
     if(model.boss&&model.mode!=='raid'&&(model.catchRate||model.mode==='chapterRaid')){
       timing={steps:result.steps,directDefeat:!!result.directDefeat};
     }
@@ -627,6 +697,6 @@ export function fight(model,rand,groups=model.groups,observe){
     cleared+=result.knockouts??group.team.length;
     if(group.end)stage++;
   }
-  return {...timing,win:failure==null&&!levelStop,levelStop,ready:rotate?side.map(m=>!!m.ready):undefined,
+  return {...timing,...under,win:failure==null&&!levelStop,levelStop,ready:rotate?side.map(m=>!!m.ready):undefined,
     exits,...(rotate?{bossExits}:{}),turns,damage:side.map(a=>a.damage),alive:side.map(alive),stage,cleared,failure,stop,guardId};
 }

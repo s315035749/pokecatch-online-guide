@@ -63,7 +63,7 @@ test('regional denominators, thresholds, eligibility and full Dex', () => {
       assert.equal(new Set(choices.map(p => p.id)).size, choices.length);
       for (const pick of choices) {
         const mon = byId.get(pick.id);
-        assert.equal(mon.id, mon.num);
+        if (mon.id !== mon.num) assert.deepEqual([mon.num, mon.cat, tier], [201, 'unown', 'uncommon']);
         assert.equal(mon.rarity, tier);
         assert.ok(!mon.tradeInfo && mon.id !== 132);
         assert.ok(pick.added.every(id => ids.includes(id)));
@@ -84,16 +84,44 @@ test('one branch, no other-region credit, timed items and forms', () => {
   assert.deepEqual(target(265,'hoenn',[266]).added, [265,268,269]);
   assert.deepEqual(target(133,'kanto').added, [133,134]);
   assert.deepEqual(target(133,'johto',[196]).added, [197]);
-  assert.equal(target(133,'johto',[196]).steps[1].via.en, 'Soothe Bell · Night');
+  const via = target(133,'johto',[196]).steps[1].via;
+  assert.equal(via.en, 'Soothe Bell · Night');
+  assert.equal(via.zh, '安抚之铃 · 夜晚');
   assert.deepEqual(target(664,'kalos').added, [664,665,666]);
   assert.deepEqual(readShinies('[66603,66615,666,20101,70031,610,442,151,999999]'), new Set([666,201,3]));
   assert.equal(readShinies('{').size,0);
 });
 
 test('arrival trade evolution is distinct from using an item later or bringing a partner', () => {
-  assert.deepEqual(target(64,'kanto').added, [65]);
+  assert.deepEqual(target(64,'kanto').added, [64,65]);
   assert.ok(target(64,'kanto').steps[1].arrival);
-  assert.equal(target(64,'kanto',[65]), undefined);
+  assert.deepEqual(target(64,'kanto',[65]).added, [64]);
+  assert.deepEqual(target(64,'kanto',[64]).added, [65]);
+  assert.equal(target(64,'kanto',[64,65]), undefined);
   assert.equal(target(63,'kanto').steps[2].via.en, 'Link Cable');
   assert.match(target(588,'unova').steps[1].via.en, /Shelmet/);
+});
+
+test('each automatic evolution adds both missing registrations and sorts ahead of paid item paths', () => {
+  for (const id of [64,67,75,93,525,533,708,710]) {
+    const { region, rarity } = byId.get(id);
+    const options = rank(region, rarity, new Set());
+    const arrival = options.find(p => p.id === id);
+    assert.deepEqual(arrival.added, [id, id+1]);
+    assert.equal(arrival.extra, 0);
+    assert.ok(options.slice(0, options.indexOf(arrival)).every(p => p.gain > 2 || p.gain === 2 && !p.extra));
+  }
+});
+
+test('Unown B through ? share one Uncommon option, independent of the Common A request', () => {
+  const missing = regions.find(r => r.key === 'johto').ids.filter(id => id !== 201);
+  const options = tier => rank('johto', tier, new Set(missing));
+  assert.deepEqual(options('common').map(p => p.id), [201]);
+  const uncommon = options('uncommon');
+  assert.deepEqual(uncommon.map(p => p.id), [20101]);
+  assert.deepEqual(uncommon[0].added, [201]);
+  assert.deepEqual(options('rare'), []);
+  for (const id of [201,20101,20126,20127]) {
+    for (const tier of tiers) assert.deepEqual(rank('johto', tier, registeredSpecies([...missing,id])), []);
+  }
 });

@@ -2,18 +2,27 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { pickBox, parseBox } from '../docs/.vitepress/theme/utils/box.mjs';
-import { marketSnapshot } from './reference-special.mjs';
+import { referenceFeatures } from './reference-build.mjs';
+import { marketSnapshot, tradeInfoFor } from './reference-special.mjs';
 
 const read = name => JSON.parse(readFileSync(new URL('../docs/.vitepress/data/'+name+'.json',import.meta.url)));
 const db=read('win-rules'), box=read('box-rules'), dex=read('pokedex-full'), index=read('pokemon-index');
 const holiday=dex.list.find(p=>p.id===90125);
 const unique=[17201,90025,90125,90225], noShiny=[90125,90225];
 
+test('The original 0.6.32 gift and published market source remain independently addressable',()=>{
+  const source={version:'0.6.32',build:'d26d21e3d6',sha256:'a209244c0ee7265284ae49e44d7bfd1a301a923fc2432ec23890ff89291ccbf5'};
+  assert.equal(referenceFeatures(source).tradeMarket,true);
+  const market=marketSnapshot(source.build);
+  assert.deepEqual([market.version,market.build,market.sha256],Object.values(source));
+  assert.ok(!market.species.some(([id])=>unique.includes(id)));
+});
+
 test('Holiday Pikachu has its own battle stats, gift and effective learnset',()=>{
-  for(const entry of [db,box,read('win-reference'),read('win-targets'),dex.dexRules]){
-    assert.deepEqual([entry.version,entry.build],['0.6.32','d26d21e3d6']);
+  assert.equal(referenceFeatures(db).tradeMarket,true);
+  for(const entry of [box,read('win-reference'),read('win-targets'),dex.dexRules]){
+    assert.deepEqual([entry.version,entry.build],[db.version,db.build]);
   }
-  assert.equal(db.sha256,'a209244c0ee7265284ae49e44d7bfd1a301a923fc2432ec23890ff89291ccbf5');
   assert.deepEqual([holiday.num,holiday.nameZh,holiday.nameEn,holiday.bst],[25,'圣诞皮卡丘','Holiday Pikachu',380]);
   assert.equal(holiday.catchKind,'gift');
   assert.match(holiday.habitats[0],/12 月 25 日.*普通色 Lv.30/);
@@ -44,7 +53,8 @@ test('Unique, color lock, regional progress and trade eligibility are separate',
     for(const ids of [r.lockedIds,r.unlockedIds,box.pools[r.key]])assert.ok(!ids.includes(90125));
   }
   const trade=marketSnapshot(db.build);
-  assert.equal(trade.sha256,db.sha256);
+  assert.equal(tradeInfoFor(db.version,db.build,db.sha256).worldTrade.sha256,db.sha256);
+  assert.equal(trade.sha256,tradeInfoFor(db.version,db.build).worldTrade.sha256);
   assert.equal(trade.species.length,769);
   assert.ok(!trade.species.some(([id])=>unique.includes(id)));
   assert.deepEqual(trade.species,marketSnapshot('9e78ef7b17').species);

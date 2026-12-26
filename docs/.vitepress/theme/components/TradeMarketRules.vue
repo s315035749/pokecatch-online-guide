@@ -7,15 +7,15 @@ const { t } = useLocale();
 <template>
   <section>
     <h2>{{ t('交换规则', 'Trade rules') }}</h2>
-    <p>{{ t('普通和异色共用 3 个挂单位置。普通单有效 60 分钟，异色单有效 180 分钟。到期未成交，退回宝可梦和手续费；提前撤回已发布的挂单只退宝可梦。', 'Regular and Shiny listings share three slots. Regular listings last 60 minutes and Shiny listings last 180. Expired, unmatched listings return both the Pokémon and the fee. Withdrawing a posted listing early returns only the Pokémon.') }}</p>
+    <p>{{ t('普通和异色共用 3 个挂单位置。各档额度足够时可同时挂 3 笔异色。普通单有效 60 分钟，异色单有效 180 分钟。到期未成交，退回宝可梦和手续费。提前撤回只退宝可梦。', 'Regular and Shiny listings share three slots. All three can be Shiny if you have enough quota in each tier. Regular listings last 60 minutes and Shiny listings last 180. Expired, unmatched listings return both the Pokémon and the fee. Early withdrawal returns only the Pokémon.') }}</p>
     <details>
       <summary>{{ t('普通交换与异色交换怎样判定？', 'How do regular and Shiny checks differ?') }}</summary>
-      <p>{{ t('需求看双方价值。形态按本体计分，种族值、稀有程度、进化阶段和家族热度都会影响价值。热度来自游戏内配置，不是实时玩家订单数。双方按同等级比较，送出方的个体值也会影响结果。', 'Demand compares both values at the same level. Forms use the base species score. Base stats, scarcity, evolution, family popularity and the offered Pokémon’s IVs matter. Popularity comes from game data, not live orders.') }}</p>
+      <p>{{ t('普通交换按本体的种族值、稀有程度、进化阶段和家族热度估值。异色另有本体价格。双方按同等级比较，送出方个体值也会影响需求。', 'Regular trades use base stats, scarcity, evolution and family popularity. Shinies have a separate price per base species. Both sides use the same level. The offered Pokémon’s IVs also affect demand.') }}</p>
       <p>{{ t('普通单只对基础等待做一次随机浮动，范围从减少 20% 到增加不足 20%。等待必须短于 60 分钟才有接单时间，行情不影响普通单。', 'Regular listings vary the base wait once, from 20% shorter to just under 20% longer. The wait must be under 60 minutes to schedule a match. Market speed has no effect.') }}</p>
-      <p>{{ t('异色单按基础等待分档：不超过 5 分钟为需求高，超过 5 至 20 分钟为有需求，超过 20 至 60 分钟为需求低，超过 60 分钟为没人想要。首次等待基数是基础等待的 3 倍，最低 3 分钟。先做一次同样的随机浮动，再按发布时行情计速，所以实际可能不到 3 分钟。', 'Shiny demand uses the base wait: high up to 5 minutes, moderate over 5 through 20, low over 20 through 60, and none beyond 60. The first wait starts at triple the base wait, with a 3-minute minimum before the same random variation and posting speed apply. The actual wait can be shorter than 3 minutes.') }}</p>
-      <p>{{ t('需求低、有需求、需求高的后续间隔基数分别为 20、8、3 分钟，不再随机浮动。每段按起点行情计速，跨整点不重算。第 175 分钟仍可判定，最后 5 分钟不新增判定。', 'Repeat waits start at 20, 8 and 3 minutes for low, moderate and high demand. No further random variation applies. Speed is fixed at the start of each wait, even across the hour. Checks can occur at minute 175, but not in the last 5 minutes.') }}</p>
+      <p>{{ t('异色单看送出价值除以目标价值。比值低于 0.45 时没人想要，达到 0.45、0.8、2.5 时依次为需求低、有需求、需求高。卡洛斯异色从 2026 年 12 月 7 日 UTC 起按 3 倍计价，额外加成每 18 个整天减半。挂单后锁定需求。', 'Divide the offered Shiny value by the requested value. Below 0.45 there is no demand. Low, moderate and high demand start at 0.45, 0.8 and 2.5. Kalos Shinies started at triple value on 7 December 2026 UTC. The bonus halves every 18 full days. Demand locks in when you post.') }}</p>
+      <p>{{ t('异色基础等待为 8 × (1.25 ÷ 价值比)^2.5 分钟，最低 1 分钟。低、中、高需求首次等待分别乘 3、3、12，最低分别为 3、3、12 分钟。首次浮动 −20% 至不足 +20%。后续间隔分别为 20、8、12 分钟。每段都除以起点行情速度，跨整点不重算。第 175 分钟仍可判定，最后 5 分钟不新增判定。', 'Base wait in minutes is 8 × (1.25 ÷ value ratio)^2.5, with a minimum of 1. For low, moderate and high demand, multiply by 3, 3 or 12, with minimum waits of 3, 3 or 12 minutes. Only the first wait varies from −20% to just under +20%. Repeat waits are 20, 8 or 12 minutes. Divide each wait by market speed at its start. Crossing the hour does not reset it. Checks can occur at minute 175, but not in the last 5 minutes.') }}</p>
       <p>{{ t('需求低、有需求、需求高的首次判定阈值分别是 6%、13%、80%。后续每次乘以 82%，下限分别是 0.9%、0.9%、12%。这些数值只适用于单次判定，不能当作整单成交率。', 'The first check uses 6%, 13% or 80% for low, moderate or high demand. Each later check multiplies the threshold by 82%, down to 0.9%, 0.9% or 12%, respectively. These thresholds apply to one check, not the entire listing.') }}</p>
-      <p>{{ t('有需求档超过 90 分钟后，先取下限再乘以四分之一，最低为 0.225%。需求高的挂单最迟在第 30 分钟通过判定，仍须满足收货和额度条件。没人想要的挂单没有判定。', 'After minute 90, moderate demand applies a quarter multiplier after the floor, for a minimum of 0.225%. High demand passes the check by minute 30, subject to delivery and quota checks. No demand means no checks.') }}</p>
+      <p>{{ t('有需求档超过 90 分钟后，先取下限再乘以四分之一，最低为 0.225%。需求高的挂单最迟在第 120 分钟通过判定，仍须满足收货和额度条件。没人想要的挂单没有判定。', 'After minute 90, moderate demand applies a quarter multiplier after the floor, for a minimum of 0.225%. High demand passes the check by minute 120, subject to delivery and quota checks. No demand means no checks.') }}</p>
       <p>{{ t('异色图鉴完成度和系统报价倍率不直接改变主动挂单的阈值。一次未命中仍可继续判定。', 'Shiny Dex progress and the system offer multiplier do not change listing thresholds. A missed check does not end a listing.') }}</p>
     </details>
     <details>
@@ -60,7 +60,7 @@ const { t } = useLocale();
     <details>
       <summary>{{ t('报价数量、存续时间与价值匹配', 'Offer volume, lifetime and value matching') }}</summary>
       <p>{{ t('系统报价最长保留 240 分钟。物种基础权重为 5，常规上限为 10。价值前 10% 的热门物种另按排名分配 14 至 7 的权重。', 'System offers last up to 240 minutes. Species have a base weight of 5 and a usual cap of 10. The top 10% by value have weights from 14 to 7 by rank.') }}</p>
-      <p>{{ t('普通非换形态报价和部分指定异色请求优先匹配价值相差不超过 1.8 倍的候选。异色在同档范围内等机会选择，没有合适项时可选价值最接近的候选。任意异色还可能设最低价值。', 'Regular non-form swaps and some specific Shiny requests favor values within a factor of 1.8. Matching Shiny candidates in the same tier are sampled uniformly in this band, falling back to the closest value. Any-Shiny requests can set a minimum value.') }}</p>
+      <p>{{ t('普通非换形态报价和部分指定异色请求优先匹配价值相差不超过 1.8 倍的候选。卡洛斯以外的异色找不到合适项时可选价值最接近的候选。卡洛斯异色会改找同档未登记的卡洛斯异色，没有候选时跳过该报价。任意异色还可能设最低价值。', 'Regular non-form swaps and some specific Shiny requests favor values within a factor of 1.8. Outside this band, a non-Kalos Shiny can use the closest match. A Kalos Shiny seeks an unregistered Kalos Shiny in its tier instead and drops the offer if none qualify. Any-Shiny requests can set a minimum value.') }}</p>
     </details>
     <details>
       <summary>{{ t('系统报价倍率影响什么？', 'What does the system multiplier affect?') }}</summary>
@@ -69,8 +69,8 @@ const { t } = useLocale();
     </details>
     <details>
       <summary>{{ t('为什么系统会改给已登记的异色？', 'Why might the system offer an already registered Shiny?') }}</summary>
-      <p>{{ t('系统生成可满足的异色请求时，如果原奖励是未登记的本体或神秘异色，且同档至少有两个本体已登记普通和异色，就会再判定是否保留原奖励。愿望、同种换形态和已走重复分支的报价跳过这一步。', 'When a system request can be met, a new base species or Mystery Shiny gets a separate keep roll if at least two base species in the tier are registered in both colors. Wishes, form swaps and offers already on the duplicate branch skip this roll.') }}</p>
-      <p>{{ t('本侧同档异色登记率在 15% 及以下时保留原奖励。登记率达到 30%、50%、70%、90% 时，保留阈值分别为 45%、23%、16%、23%。档间线性变化，90% 以上维持 23%。未保留时会取消神秘状态，尝试改给已登记的异色。', 'The original reward stays at up to 15% Shiny coverage on this side and tier. At 30%, 50%, 70% and 90% coverage, the keep thresholds are 45%, 23%, 16% and 23%. They vary linearly between points and stay at 23% above 90%. A miss removes mystery status and tries to substitute a registered Shiny.') }}</p>
+      <p>{{ t('系统生成可满足的异色请求时，未登记的本体或神秘异色有 15% 的机会保留原奖励，与登记率无关。未保留时取消神秘状态，改给同档已登记普通和异色的其他本体。没有合适替代时，这条报价不会出现。', 'For a matchable request, a new base species or Mystery Shiny has a 15% chance to stay, regardless of Dex coverage. A miss removes mystery status and substitutes another species in the tier registered in both colors. Without a substitute, the offer is dropped.') }}</p>
+      <p>{{ t('愿望、同种换形态和已走重复分支的报价跳过这次判定。系统没有每日必出新异色的保证。', 'Wishes, form swaps and offers already on the duplicate branch skip this roll. There is no daily guarantee of a new Shiny.') }}</p>
     </details>
     <details>
       <summary>{{ t('任意异色与神秘交换有什么区别？', 'Any Shiny or a mystery trade?') }}</summary>

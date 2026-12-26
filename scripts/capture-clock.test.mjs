@@ -64,8 +64,8 @@ test('separate gated and encounter-only estimates from direct, repeatable static
     assert.equal(t.expectedSeconds,null);
   }
   const direct=captureClock({mode:'zone',target:382},{...sample,catchRate:3/255});
-  close(direct.expectedThrows,85);
-  close(direct.expectedRuns,170);
+  close(direct.expectedThrows,82.1449959564908);
+  close(direct.expectedRuns,164.2899919129816);
   for(const [mode,target,gate] of [['chroma',150,null],['mega',71501,'mega'],['chroma',71501,'mega'],
     ['chroma',483,'day'],['zone',491,'new'],['zone',386,'rotation']]){
     const t=captureClock({mode,target},sample);
@@ -90,12 +90,12 @@ test('Mewtwo: 100 native trials match public simulation and unequally sized Box 
   assert.equal(captureClock(box,summarize(box,[legacy,b])).status,'no-data');
 });
 
-// 0.6.31 build 3414d6b575. Replayed in research/version-review/0.6.31/timing.mjs.
+// 0.6.33 build 85caf67db8. Replayed in research/elite-clock-0633/paired.mjs.
 test('native boss-only entry and terminal steps across encounters, independent of a capture roll',()=>{
   const team=[248,94,212,47,442,130].map(id=>({...defaultMember(id),rank:5,shiny:true,shinyBonus:20}));
   for(const [encounter,target,seed,steps,wins] of [
-    ['zone',150,630000,492,12],['zone',382,631000,843,12],['chroma',150,632000,2251,0],
-    ['mega',71501,654000,959,2],['chapterRaid',70181,653000,798,12],['roam',243,655000,539,12]
+    ['zone',150,96010000,485,12],['zone',382,96010100,864,12],['chroma',150,96010200,2207,0],
+    ['mega',71501,96010300,951,1],['chapterRaid',70181,96010400,816,12],['roam',243,96010500,529,12]
   ]){
     const q={...box,encounter,target,team,runs:12,seed,...encounter==='chapterRaid'&&{shinyFoe:false}};
     const b=simulateBatch(q);

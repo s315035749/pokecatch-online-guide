@@ -343,7 +343,7 @@ function sharedNotes(g, byId) {
     const deoxys = rotation.includes(formId);
     const shared = specialNotes(formId);
     const shiny = deoxys ? deoxysSteps[2] : drive ? genesectSteps.at(-1) : shared;
-    const unlockText = ['34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6'].includes(g.BUILD) || drive ? shiny : deoxys ? legacyDeoxys : legacyGenesect;
+    const unlockText = ['34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb'].includes(g.BUILD) || drive ? shiny : deoxys ? legacyDeoxys : legacyGenesect;
     if (!shared.zh.endsWith(shiny.zh) || !shared.en.endsWith(shiny.en)) throw new Error(`Shiny note mismatch: ${formId}`);
     const shinyUnlock = {
       kind: deoxys ? 'weekly' : drive ? 'chromaOf' : 'elite',

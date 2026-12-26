@@ -1,23 +1,19 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import official from '../../data/official-mega-raid-tips.json';
 import { useLocale } from '../utils/i18n';
 import { openQuickDex } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
 
-const props = defineProps<{ bossId: number }>();
-const { t, pokeName } = useLocale();
-const byBoss: Record<string, number[]> = official.tips;
-const members = computed(() => byBoss[props.bossId] ?? []);
+defineProps<{ members: { id: number; nameZh: string; nameEn: string }[] }>();
+const { t } = useLocale();
 </script>
 
 <template>
   <div v-if="members.length" class="official-tips">
     <div class="pc-meta">{{ t('官方推荐的是可选宝可梦，本站实测阵容另行排名。', 'These official picks are individual Pokémon. Our tested teams are ranked separately.') }}</div>
     <div class="tip-grid">
-      <button v-for="id in members" :key="id" type="button" @click="openQuickDex(id)">
+      <button v-for="{ id, nameZh, nameEn } in members" :key="id" type="button" @click="openQuickDex(id)">
         <img :src="pokemonSpriteUrl(id)" alt="" width="44" height="44" loading="lazy" />
-        <span>{{ pokeName(id) }}</span>
+        <span>{{ t(nameZh, nameEn) }}</span>
       </button>
     </div>
   </div>

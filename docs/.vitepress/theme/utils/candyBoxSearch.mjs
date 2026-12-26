@@ -1,5 +1,5 @@
 import db from '../../data/win-rules.json' with {type:'json'};
-import {unit,prepareGroups} from './winCombat.mjs';
+import {unit,prepareGroups,matchupRating} from './winCombat.mjs';
 import {candyFloor} from './winFloors.mjs';
 import {moveOptions,partyIssue} from './boxTeam/party.mjs';
 import {orderedTeam} from './boxTeam/request.mjs';
@@ -20,7 +20,7 @@ export function openingSlots(team,condition){
   const foes=matchups(team,condition,true);
   function slots(n){
     const rows=team.map((m,i)=>({key:m.key,
-      score:foes.slice(0,n).reduce((s,f)=>s+f.options[i].value,0)/n}));
+      score:matchupRating(foes.slice(0,n).map(f=>f.options[i]),db.battle?.jointSwitch)}));
     if(condition.autoSwitch)rows.sort((a,b)=>b.score-a.score);
     const keys=rows.map(x=>x.key);
     // With switching on, later replacements depend on the fresh matchup.

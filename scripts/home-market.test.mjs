@@ -1,12 +1,81 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as source from '../shared/trade-market.mjs';
 import { HOUR, countdown, marketWindow, watchMarketClock } from '../docs/.vitepress/theme/utils/homeMarket.mjs';
 
 const at = iso => marketWindow(Date.parse(iso), source);
+
+// Exercise the same reader with the verified 0.6.33 snapshot, independently
+// of which snapshot has been promoted for the market guide.
+async function loadMarket033() {
+  const reader = new URL('../shared/trade-market.mjs?home-test=033', import.meta.url);
+  const fixture = new URL('./reference-trade-033.json', import.meta.url);
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      if (context.parentURL === reader.href && specifier === './trade-market-data.json') {
+        return { url: fixture.href, shortCircuit: true };
+      }
+      return next(specifier, context);
+    }
+  });
+  try { return await import(reader.href); } finally { hook.deregister(); }
+}
+const market033 = await loadMarket033();
+
+test('0.6.33 snapshot supplies the current hour, next 24 slots and one-off golden hour', () => {
+  const t = Date.parse('2026-12-19T14:59:59.999Z');
+  const window = marketWindow(t, market033);
+  assert.ok(window, 'the verified 0.6.33 market must be available');
+  assert.equal(window.current.version, '0.6.33');
+  assert.equal(window.current.build, '85caf67db8');
+  assert.equal(window.current.remainingMs, 1);
+  assert.equal(window.future.length, 24);
+  assert.equal(window.future[0].isGolden, true);
+  assert.deepEqual(window.future[0], marketWindow(t + 1, market033).current);
+  assert.equal(window.future.filter(slot => slot.isGolden).length, 1);
+  assert.equal(marketWindow(t + 1 + 24 * HOUR, market033).current.isGolden, false);
+  const midnight = marketWindow(Date.parse('2026-12-19T23:59:59.999Z'), market033);
+  assert.equal(midnight.future.map(slot => slot.index).join(''), '101111110101231201121011');
+  assert.equal(midnight.busy.startsAtMs, Date.parse('2026-12-20T12:00Z'));
+  assert.equal(midnight.rush.startsAtMs, Date.parse('2026-12-20T13:00Z'));
+});
+
+test('0.6.332 uses the verified current snapshot and crosses midnight without repeating the golden hour', () => {
+  const { current, future } = at('2026-12-19T15:59:59.999Z');
+  assert.deepEqual([current.version, current.build, current.isGolden], ['0.6.332', 'e2057e16bb', true]);
+  assert.equal(future.length, 24);
+  assert.ok(future.every((s, i) => !s.isGolden && s.startsAtMs === current.endsAtMs + i * HOUR));
+});
+
+test('reject unknown and mixed releases even when slots match the claimed release', () => {
+  const now = Date.parse('2026-12-26T00:00Z');
+  for (const [version, build] of [
+    ['0.6.33', 'd26d21e3d6'], ['0.6.32', '85caf67db8'],
+    ['0.6.332', '85caf67db8'], ['0.6.33', 'e2057e16bb'],
+    ['unknown', '85caf67db8'], ['0.6.33', 'unknown']
+  ]) {
+    const provider = { ...market033, TRADE_MARKET_VERSION: version, TRADE_MARKET_BUILD: build,
+      getTradeMarket: time => ({ ...market033.getTradeMarket(time), version, build }) };
+    assert.equal(marketWindow(now, provider), null);
+  }
+});
+
+test('0.6.33 rejects stale or missing current data and hides a forecast missing even its last slot', () => {
+  const now = Date.parse('2026-12-26T00:00Z');
+  assert.equal(marketWindow(now, { ...market033, TRADE_MARKET_TIERS: undefined }), null);
+  assert.equal(marketWindow(now, { ...market033, getTradeMarket: () => market033.getTradeMarket(now - HOUR) }), null);
+  assert.equal(marketWindow(now, { ...market033, getTradeMarket: () => null }), null);
+  assert.equal(marketWindow(now, { ...market033, getTradeMarket: () => ({
+    ...market033.getTradeMarket(now), version: '0.6.32', build: 'd26d21e3d6'
+  }) }), null);
+  const missing = marketWindow(now, { ...market033, getTradeMarket: time =>
+    time === now + 24 * HOUR ? null : market033.getTradeMarket(time) });
+  assert.deepEqual(missing, { current: market033.getTradeMarket(now), future: [], busy: undefined, rush: undefined });
+});
 
 test('golden override is not daily; a normal rush is not a golden hour', () => {
   const golden = Date.parse('2026-12-19T15:00Z');
@@ -85,13 +154,14 @@ test('hourly updates use wall time after tab suspension, bfcache restore and clo
 
 // Run only when the isolated official build is supplied. Never update the shared cache.
 if (process.env.HOME_MARKET_CACHE || process.env.HOME_MARKET_ENGINE) {
-  test('shared market and next 24 hours agree with the verified 0.6.311, 0.6.313 or 0.6.32 WorldTrade', async () => {
+  test('shared hourly market and 24-hour outlook match the verified WorldTrade engine', async () => {
     const { HOME_MARKET_CACHE: cacheDir, HOME_MARKET_ENGINE: engine } = process.env;
     assert.ok(cacheDir && engine, 'Set both the isolated cache and the engine path');
     const manifest = JSON.parse(readFileSync(join(cacheDir, 'manifest.json'), 'utf8'));
     const { verifyReferenceBuild } = await import('./reference-build.mjs');
     const ref = verifyReferenceBuild(readFileSync(join(cacheDir, 'app.js')), manifest);
-    assert.ok(['3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6'].includes(ref.build));
+    assert.ok(['3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6', '85caf67db8', 'e2057e16bb'].includes(ref.build));
+    const provider = ref.build === '85caf67db8' ? market033 : source;
     assert.equal(manifest.build, ref.build);
     assert.equal(manifest.appUrl, `https://pokecatch-online.app/bundle/app.${ref.sha256.slice(0, 10)}.js`);
     const { createEngine } = await import(pathToFileURL(engine).href);
@@ -99,9 +169,9 @@ if (process.env.HOME_MARKET_CACHE || process.env.HOME_MARKET_ENGINE) {
     const { WorldTrade: trade, CONFIG: { WORLD_TRADE: rules } } = g;
     const start = Date.parse('2026-12-18T00:00Z');
     for (let at = start; at < start + 195 * 24 * HOUR; at += HOUR) {
-      const m = marketWindow(at, source);
+      const m = marketWindow(at, provider);
       for (const instant of [at, at + HOUR - 1]) {
-        const slot = source.getTradeMarket(instant);
+        const slot = provider.getTradeMarket(instant);
         assert.equal(slot.index, trade.moodLevel(instant));
         assert.equal(slot.acceptMultiplier, trade.mood(instant));
         assert.equal(slot.speedMultiplier, trade.speed(instant));

@@ -10,9 +10,8 @@ import * as dispatch from '../docs/.vitepress/theme/utils/undergroundBoxPage.mjs
 import * as simulation from '../docs/.vitepress/theme/utils/undergroundSimulation.mjs';
 import * as box from '../docs/.vitepress/theme/utils/box.mjs';
 import * as themes from '../docs/.vitepress/theme/utils/undergroundThemes.mjs';
-import * as projection from '../docs/.vitepress/theme/utils/undergroundProjection.mjs';
-import measured from '../docs/.vitepress/data/underground-daily-alternatives.json' with {type:'json'};
-import training from '../docs/.vitepress/data/underground-daily-loadouts.json' with {type:'json'};
+import * as publicDay from '../docs/.vitepress/theme/utils/undergroundPublic.mjs';
+import published from '../docs/.vitepress/data/underground-public.json' with {type:'json'};
 
 // Exercise the actual setup with Vue model bindings, without a DOM, a game engine or a solver.
 const components=new URL('../docs/.vitepress/theme/components/',import.meta.url);
@@ -25,7 +24,7 @@ function compile(name){
   const {code}=transformSync(content,{format:'cjs',loader:'ts'});
   const imports={vue,'../utils/undergroundThemes.mjs':themes,'../utils/box.mjs':box,
     '../utils/undergroundBoxPage.mjs':dispatch,'../utils/undergroundSimulation.mjs':simulation,
-    '../utils/undergroundProjection.mjs':projection,
+    '../utils/undergroundPublic.mjs':publicDay,
     '../utils/i18n':{useLocale:()=>locale},'../utils/domainI18n':{useDomainI18n:()=>({trUgTheme:k=>k})}};
   const mod={exports:{}};
   new Function('module','require',code)(mod,id=>id.endsWith('.json')?
@@ -40,37 +39,47 @@ async function mount(component,props={}){
   return page;
 }
 
-test('all 15 cave openings keep both published schedules, training and trip estimates',async()=>{
+test('15 openings keep all four published schedules, training and trip estimates in the classic picker',async()=>{
   const page=await mount(daily);
-  const stat={'辣':'atk','涩':'spa','酸':'def','苦':'spd','甜':'spe'};
-  for(const [key,profile] of Object.entries(page.data.profiles)){
-    assert.equal(profile.routes.length,15);
-    for(const route of profile.routes){
-      page.resetStart();page.selectProfile(key);
-      const available=page.data.themeKeys.filter(k=>!route.missing.includes(k));
-      for(const cave of available.reverse())page.toggleTheme(cave);
-      assert.equal(page.waveRange(key),String(route.waves.length));
-      assert.equal(page.openingFor(key).holdoutWallMin,route.holdoutWallMin);
-      page.confirmStart();
-      assert.deepEqual(page.waves.value.map(w=>w.map(team=>team.id)),route.waves);
-      assert.equal(page.waves.value.flat().length,10);
-      for(const team of page.waves.value.flat()){
-        const request=page.simulation(team);
-        assert.deepEqual(request.team.map(m=>m.id),team.ids.map(Math.abs));
-        assert.ok(request.autoSwitch&&request.team.every(m=>!m.ban.length));
-        assert.equal(request.fromFloor,team.fromFloor);
-        for(const m of request.team){
-          const member=training.members[m.id];
-          assert.equal(m.shiny,member.shiny);
-          assert.equal(m.taste,stat[member.flavor]);
-          assert.equal(m.penalty,stat[member.hate]);
-          assert.equal(m.tastePct,20);
+  assert.equal(page.day.value,undefined);
+  assert.equal(page.progress.value,null);
+  const openings=new Set(Object.values(published.days).map(row=>row.screen));
+  assert.equal(openings.size,15);
+  for(const goal of ['growth','salvage']){
+    page.goal.value=goal;
+    for(const s of openings){
+      for(const i of [...s].reverse())page.pick(Number(i));
+      assert.equal(page.screen.value,s);
+      assert.equal(page.progress.value,null);
+      assert.deepEqual(page.profiles.value.map(p=>p.key),['A','C']);
+      for(const profile of page.profiles.value){
+        page.arm.value=profile.key;
+        const id=[goal,profile.key,s].join('/');
+        const expected=published.days[id];
+        assert.equal(profile.id,id);
+        assert.equal(profile.eq,expected.eq);
+        assert.equal(profile.shards,expected.shards);
+        assert.equal(profile.loans,expected.loans);
+        assert.equal(profile.minutes,expected.waves.reduce((sum,n)=>sum+n));
+        assert.equal(page.waves.value.length,5);
+        assert(page.waves.value.every(wave=>wave.length===2));
+        assert.deepEqual(page.waves.value.flat(),expected.trips.map(k=>published.trips[k]));
+        for(const trip of page.waves.value.flat()){
+          const request=publicDay.tripRequest(published.members,trip);
+          assert.equal(request.target,trip.theme);
+          assert.equal(request.fromFloor,trip.fromFloor);
+          assert(request.autoSwitch&&request.team.every(m=>!m.ban.length));
+          assert.deepEqual(request.team.map(m=>m.shiny?m.id:-m.id),trip.ids);
+          request.team.forEach((m,i)=>{
+            const member=published.members[trip.ids[i]];
+            assert.deepEqual(m.up,member.up);
+            assert.equal(m.h,member.h);
+            assert.equal(m.shinyBonus,m.shiny?20:0);
+          });
         }
-        const row=measured.teams[team.id];
-        assert.deepEqual(page.trip(team),key==='allRobust'
-          ? {floor:row.floor,minutes:row.min,value:row.eq}
-          : {floor:team.holdout.meanFloor,minutes:team.holdout.meanMin,value:team.holdout.meanEq});
       }
+      for(const i of s)page.pick(Number(i));
+      assert.equal(page.day.value,undefined);
     }
   }
 });

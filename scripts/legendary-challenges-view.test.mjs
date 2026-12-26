@@ -46,7 +46,7 @@ assert.deepEqual(tipsSfc.errors, []);
 const tipsModule = compile(compileScript(tipsSfc.descriptor, {
   id: 'data-v-raid-tips-test', inlineTemplate: true, templateOptions: { ssr: true }
 }).content);
-const official = JSON.parse(readFileSync(new URL('../../data/official-mega-raid-tips.json', file), 'utf8'));
+const official = JSON.parse(readFileSync(new URL('../../data/mega-guide.json', file), 'utf8'));
 
 test('compiles client template, SSR, script and scoped styles', () => {
   const client = compileTemplate(options);
@@ -131,7 +131,7 @@ function view(ctx, normal = sample(), elite = sample(), chroma = sample(), megaR
       bosses: { 720: chroma, ...Object.fromEntries(megaRaids.map(raid => [raid.foeId, chroma])) }, catchRate: 0.1
     },
     '../../data/league-challenges.json': { leagues: snapshot?.leagues ?? [] },
-    '../../data/official-mega-raid-tips.json': official,
+    '../../data/mega-guide.json': official,
     '../../data/mega-raid-challenges.json': { bosses: megaRaids },
     '../../data/chapter-mega-raids.json': { bosses: snapshot?.chapters ?? [{ foeId: 901 }] },
     '../../data/meta.json': { types: {} }, '../../data/pokedex-full.json': { list: megaForms },
@@ -198,6 +198,67 @@ test('repeat raid translates actual rank, gem, shiny Dex and taste requirements'
   assert.equal(trCostText(summary), summary);
 });
 
+test('the home banner uses the same bilingual picks when the calendar changes',async()=>{
+  const filename='LegendaryRaidBanner.vue';
+  const {descriptor}=parse(readFileSync(new URL(filename,file),'utf8'),{filename});
+  const script=compileScript(descriptor,{id});
+  const template=compileTemplate({id,filename,ssr:true,ssrCssVars:descriptor.cssVars,
+    source:descriptor.template.content,compilerOptions:{bindingMetadata:script.bindings}});
+  assert.deepEqual(template.errors,[]);
+  let change,english=false;
+  const t=(zh,en)=>english?en:zh,identity=x=>x;
+  const modules={
+    vue:{...vue,onMounted(){},onUnmounted(){}},'vue/server-renderer':renderer,vitepress:{withBase:identity},
+    '../../data/mega-guide.json':official,
+    '../../data/meta.json':JSON.parse(readFileSync(new URL('../../data/meta.json',file))),
+    '../utils/i18n':{useLocale:()=>({t,tf:t,typeName:identity,localePath:identity})},
+    '../utils/legendaryRaidSchedule':{
+      createLegendaryRaidSync(list,update){assert.equal(list,official.legendRaids);change=update;return {};},
+      raidCountdown:()=>({days:0,time:'01:00'})
+    },
+    '../utils/quickDex':{},'../utils/sprite':{pokemonSpriteUrl:String},'../utils/typeColor':{getTypeTextColor:identity}
+  };
+  function load(factory){
+    const m={exports:{}};
+    factory(m,k=>modules[k]);
+    return m.exports;
+  }
+  modules['./OfficialMegaRaidTips.vue']=load(tipsModule).default;
+  const state=load(compile(script.content)).default.setup({},{expose(){}});
+  const {ssrRender}=load(compile(template.code));
+  state.now.value=Date.UTC(2027,0,19,12);
+  for(const raid of official.legendRaids){
+    change(raid.foeId,{week:'2027-01-19',active:true});
+    assert.equal(state.expanded.value,false);
+    state.expanded.value=true;
+    for(english of [false,true]){
+      const app=vue.createSSRApp({setup:()=>state,ssrRender});
+      app.component('FeatureVersion',{render:()=>null});
+      const page=await renderer.renderToString(app);
+      const list=page.slice(page.indexOf('id="legend-official-picks"'));
+      assert.deepEqual([...list.matchAll(/<img\b[^>]*\bsrc="(\d+)"/g)].map(m=>+m[1]),raid.officialTips.map(m=>m.id));
+      for(const m of raid.officialTips)assert.ok(list.includes('>'+(english?m.nameEn:m.nameZh)+'<'));
+    }
+  }
+});
+
+test('normal rules expose current form-specific multipliers and the missed-throw boundary in both languages',async ctx=>{
+  const bosses=JSON.parse(readFileSync(new URL('../../data/legend-challenges.json',file))).bosses;
+  const {vm,html,location}=view(ctx,sample(),sample(),sample(),raids,{bosses});
+  for(const [id,hp,power] of [[717,5.62,.439],[718,10.01,.53],[719,10.07,.826],[720,19.94,.542],[72001,20.17,.168]]){
+    location.search='?mode=boss&boss='+id+'&diff=0';
+    vm.selectChallengeFromUrl();
+    await vue.nextTick();
+    assert.deepEqual(vm.normalKnobs,{hp,power});
+    for(const en of [false,true]){
+      vm.isEn=en;
+      const page=await html();
+      assert.ok(page.includes('HP ×'+hp+(en?', damage ×':'，伤害 ×')+power));
+      assert.ok(page.includes(en?'throw 251':'第 251 球'));
+    }
+  }
+});
+
 test('every Tuesday raid defaults to capture and preserves explicit Elite and Shiny links', async ctx => {
   const chroma = sample();
   const { vm, location, html } = view(ctx, sample(), sample(), chroma, raids);
@@ -227,7 +288,16 @@ test('every Tuesday raid defaults to capture and preserves explicit Elite and Sh
     assert.ok(content.indexOf('>本站实测阵容</strong>', end) > end, 'Tested teams must follow the picks');
     const picks = Array.from(content.slice(start, end).matchAll(/<img\b[^>]*\bsrc="(\d+)"/g), m => Number(m[1]));
     assert.equal(picks.length, 12, 'Official picks for boss ' + raid.foeId);
-    assert.deepEqual(picks, official.tips[raid.foeId]);
+    const tips = official.legendRaids.find(row => row.foeId === raid.foeId).officialTips;
+    assert.deepEqual(picks, tips.map(m => m.id));
+    vm.isEn = true;
+    const english = await html();
+    vm.isEn = false;
+    assert.ok(english.includes('Official Pokémon picks'));
+    for (const m of tips) {
+      assert.ok(content.slice(start, end).includes('>' + m.nameZh + '<'));
+      assert.ok(english.includes('>' + m.nameEn + '<'));
+    }
     assert.ok(!content.includes('周二轮换 #'));
     assert.deepEqual(vm.diffOptions.map(d => d.key), ['capture', '1', '2', '3', '4', '5', 'chroma']);
     for (const { key, bucket } of vm.diffOptions) {
@@ -915,6 +985,12 @@ test('Primal Groudon filters every distinct team and applies all conditions to t
     const page=await html();
     assert.match(page,/更多筛选/);assert.doesNotMatch(page,/只换第 2 位|另练|原榜配队|核心池配队/);
     assert.equal(page.split('team-row').length-1,all.length);
+    assert.equal(page.split('历史成绩来自 0.6.31').length-1,newCount);
+    if (key==='1') {
+      vm.isEn=true;
+      assert.equal((await html()).split('Recorded in 0.6.31').length-1,newCount);
+      vm.isEn=false;
+    }
     for(const id of [382,70031,70801,226,465])for(const field of ['missing','noShiny','noTaste']){
       vm.toggleMemberConstraint(id,field);await vue.nextTick();
       const allowed=all.flatMap(row=>row.eligibleVariants.filter(v=>{

@@ -7,6 +7,7 @@ import {createRecommendationSolver} from '../docs/.vitepress/theme/utils/boxTeam
 import {keepReport} from '../docs/.vitepress/theme/utils/boxTeam/session.js';
 import {useBoxRecommendations} from '../docs/.vitepress/theme/utils/boxTeam/useBoxRecommendations.js';
 import {loanPool} from '../docs/.vitepress/theme/utils/undergroundLoanPool.mjs';
+import {reserveSwaps} from '../docs/.vitepress/theme/utils/undergroundBoxCandidates.mjs';
 import {lootModel,withFriendBonus} from '../docs/.vitepress/theme/utils/undergroundBoxLoot.mjs';
 import {commitWave,tripMembers,afterVisit} from '../docs/.vitepress/theme/utils/undergroundBoxPage.mjs';
 import {boxTripRequest} from '../docs/.vitepress/theme/utils/undergroundSimulation.mjs';
@@ -133,6 +134,48 @@ test('one template can cover ten trips through ten of thirty friends, with fresh
   assert(!off.borrow);
 });
 
+test('a higher rank copy outside the global shortlist can replace one member of a full owned trio',async t=>{
+  const q=input(5,4);
+  q.target.themes=['galleries','ancient','crystal','volcanic'];
+  q.target.starts=[50];
+  const shiny=id=>templates.find(m=>m.id===id&&m.shiny);
+  q.box.mons=[74601,376,55501,462,609].map((id,i)=>({...shiny(id),source:'box',away:false,
+    rank:i===1||i===2?3:5}));
+  const pool=[71421,74451,637,609,55501].map(shiny);
+  const run=fixture(t,pool,(cave,keys,guest)=>{
+    if(cave==='ancient'&&keys.join()==='0,1,2')return 230;
+    if(cave==='ancient'&&keys.join()==='0,1'&&guest===55501)return 269;
+    if(cave==='galleries'&&keys.join()==='3,4'&&guest)return 302;
+    return 60;
+  });
+  const report=await run(tier(q,1));
+  assert(!report.borrow.search.templates.some(m=>m.id===55501));
+  for(const mode of modes){
+    const plan=report[mode],trip=plan.trips.find(t=>t.theme==='ancient');
+    verify(q,plan);
+    assert.equal(plan.visits,1);
+    assert.equal(trip.loan.id,55501);
+    assert.equal(trip.loan.rank,5);
+    assert.equal(trip.fb,.03);
+    assert.equal(trip.meanFloor,269);
+    assert.equal(trip.fromFloor,50);
+    assert.equal(report.borrow[mode].used,2);
+    assert.equal(q.box.mons[2].rank,3);
+  }
+});
+
+test('reserve swaps keep the guest, enforce the Mega limit and reserve both owned members',()=>{
+  const mon=(key,id,rank=5)=>({...pick(id),key,rank,source:'box',shinyBonus:0});
+  const lead=mon('a',74601),weak=mon('b',376,3),guest={...mon('c',55501),source:'loan'};
+  const reserves=[mon('d',72821),mon('e',282),mon('f',598,2)];
+  const byKey=new Map([lead,weak,...reserves].map(m=>[m.key,m]));
+  const scope={stock:{byKey},loanByKey:new Map([['c',guest]])};
+  const row={theme:'ancient',fromFloor:50,order:['a','b','c']};
+  assert.deepEqual(reserveSwaps(scope,row,reserves,'deep'),[
+    {...row,order:['a','e','c'],resources:['a','e']}
+  ]);
+});
+
 test('a full supply does not force any loans if the owned day pays more',async t=>{
   const q=input(6,4),run=fixture(t,[pick(74451)],(_cave,_own,id)=>id?1:120);
   const base=await run(q),day=await run(tier(q,4));
@@ -207,9 +250,12 @@ test('the persisted lookup ignores single-loan results while preserving the orig
     await keepReport(mode,JSON.stringify([revision,settings]),{revision,status:'partial',legacy:true});
     if(input!==q)await keepReport(mode,JSON.stringify([revision,settings,'borrow-multi-2']),
       {revision,status:'partial',grouped:true});
+    if(input.context.borrowTier!==undefined)await keepReport(mode,JSON.stringify([revision,settings,'borrow-friends-30']),
+      {revision,status:'partial',beforeSwaps:true});
     req.value=input;await nextTick();await new Promise(r=>setImmediate(r));
     assert.equal(!!run.report.value?.legacy,input===q);
     assert.equal(!!run.report.value?.grouped,!!input.loans);
+    assert(!run.report.value?.beforeSwaps);
   }
 });
 

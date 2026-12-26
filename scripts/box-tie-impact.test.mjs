@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import db from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
 import {turnQueue} from '../docs/.vitepress/theme/utils/winCombat.mjs';
 import {factoryRewards} from '../docs/.vitepress/theme/utils/winFloors.mjs';
 import {compareTies,pairedBlocks,reviewTies} from '../docs/.vitepress/theme/utils/boxTeam/tieImpact.mjs';
@@ -130,17 +131,22 @@ test('A Water Factory alternative can trigger the comparison alone or alongside 
   const stock=[289,462,103,74481,82,130].map(id=>({id,rank:5,level:100}));
   const x={box:pickBox({autoSwitch:false,mons:stock}),target:{type:'water',date:'2027-02-17'},context:{unlocked:true}};
   try{
-    for(const date of ['2027-02-17','2027-02-20']){
-      const r=await solver.start({...x,target:{...x.target,date}}).result;
+    // Native sorting changes the first day's shortlist. Keep the two
+    // historical dates and cover both finalists with a separate seed set.
+    const modern=['0.6.33','0.6.332'].includes(db.version);
+    const cases=[['2027-02-17',true,!modern],['2027-02-20',false,true]];
+    if(modern)cases.push(['2027-02-17',true,true,{pilot:109010000,screen:109010100,verify:109011000}]);
+    for(const [date,leader,alternative,seeds] of cases){
+      const r=await solver.start({...x,target:{...x.target,date},seeds}).result;
       assert.equal(r.status,'complete');
-      assert.ok(r.finalists[1].selected.multiTieRuns>0);
-      if(date==='2027-02-20'){
-        assert.equal(r.recommendation.selected.multiTieRuns,undefined);
-        assert.ok(r.tieImpact.equivalent>=100);
-      }else{
-        assert.ok(r.recommendation.selected.multiTieRuns>0);
-        assert.equal(r.tieImpact.equivalent,0);
+      for(const [i,trigger] of [leader,alternative].entries()){
+        const selected=r.finalists[i].selected;
+        if(trigger)assert.ok(selected.multiTieRuns>0);
+        else assert.equal(selected.multiTieRuns,undefined);
+        assert.deepEqual(r.tieImpact.plans[i].order,r.finalists[i].order);
       }
+      assert.equal(r.tieImpact.equivalent,leader&&alternative?0:r.tieImpact.n);
+      assert.equal(r.tieImpact.n,100);
       assert.equal(r.tieImpact.metric,'rare');
       assert.deepEqual(r.tieImpact.reference.order,r.recommendation.order);
     }

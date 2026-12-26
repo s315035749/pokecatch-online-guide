@@ -1,9 +1,20 @@
 // Build reference values offline; the published site only reads the resulting JSON.
 import {readFileSync,writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import { createEngine } from '../../sim/core/engine.mjs';
-const engine=await createEngine({autoUpdate:false});
+import {verifyReferenceBuild} from './reference-build.mjs';
+const cache=new URL('../../cache/',import.meta.url);
+const engine=await createEngine({cacheDir:fileURLToPath(cache),autoUpdate:false});
 const dir=new URL('../docs/.vitepress/data/',import.meta.url);
 const targets=JSON.parse(readFileSync(new URL('win-targets.json',dir)));
+const rules=JSON.parse(readFileSync(new URL('win-rules.json',dir)));
+const identity=verifyReferenceBuild(readFileSync(new URL('app.js',cache)),{
+  version:engine.g.CONFIG.VERSION,build:engine.manifest.build,appUrl:engine.manifest.appUrl
+});
+for(const table of [targets,rules]){
+  if(table.version!==identity.version||table.build!==identity.build||table.sha256!==identity.sha256)
+    throw Error('Win reference input mismatch. Run build-win-rate first with the same engine.');
+}
 const env={time:'2026-12-20T12:00:00+08:00',bossOnly:true,daytime:'day',weather:'clear',allowXp:false,maxSteps:500};
 const hp={};
 for(const {id,team} of targets.gyms){
@@ -26,4 +37,4 @@ for(const [mode,target,ids,level,tier,rank] of [
   samples.push({mode,target,team,tier,dex:0,night:false,seed:req.seed,runs:r.runs,wins:r.wins,turns:r.avgTurns});
 }
 console.log('Gyms',Object.keys(hp).length,'samples',samples.map(s=>s.wins));
-writeFileSync(new URL('win-reference.json',dir),JSON.stringify({version:targets.version,build:targets.build,hp,samples})+'\n');
+writeFileSync(new URL('win-reference.json',dir),JSON.stringify({...identity,hp,samples})+'\n');

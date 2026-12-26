@@ -55,6 +55,26 @@ export function shinyPlayerEstimate(rules, { registered, total, baseMinutes }) {
 const text = (zh, en) => ({ zh, en });
 const pct = p => `${Number((p * 100).toFixed(2))}%`;
 
+// 0.6.33 uses a separate Shiny price list. Supply the actual same-level
+// monScore / score factors to preserve the original rounding at boundaries.
+export function shinyPosting033(snapshot, { giveId, wantId, giveFactor, wantFactor, jitterRoll }) {
+  if (snapshot.build !== '85caf67db8') throw new Error('0.6.33 only. Use getTradeOfferStages for current listings.');
+  const { rules, shinyScores } = snapshot;
+  const scores = new Map(shinyScores);
+  const ratio = scores.get(giveId) / scores.get(wantId) * giveFactor / wantFactor;
+  if (!Number.isFinite(ratio) || ratio <= 0 || !(jitterRoll >= 0 && jitterRoll < 1)) {
+    throw new RangeError('Invalid Shiny price or jitter');
+  }
+  const rank = rules.SHINY_DEMAND.filter(floor => ratio >= floor).length;
+  const delayMin = rank ? Math.max(rules.MIN, rules.BASE * (rules.SHINY_DEMAND[2] / 1.2 / ratio) ** rules.K) : null;
+  const initial = rank ? Math.max(rules.SHINY_MIN[rank], delayMin * rules.SHINY_SLOW[rank]) : 0;
+  return {
+    ratio, rank, delayMin, firstMinutes: initial * (1 + (jitterRoll * 2 - 1) * rules.JITTER),
+    interval: rules.SHINY_TICK[rank], target: rules.SHINY_TARGET[rank], sure: !!rules.SHINY_SURE[rank],
+    first: rules.SHINY_TICK_FIRST[rank], floor: rules.SHINY_TICK_P[rank]
+  };
+}
+
 export function shinyPlayerSteps(rules) {
   if (!Array.isArray(rules.shinyAsk) || typeof rules.shinyAccept === 'number' || rules.shinyTick || rules.shinyLife) {
     throw new Error('此构建不适用旧版挂单说明。');

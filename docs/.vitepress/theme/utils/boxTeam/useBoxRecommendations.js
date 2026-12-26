@@ -1,6 +1,7 @@
 import {computed,onBeforeUnmount,onDeactivated,onMounted,shallowRef,toValue,watch} from 'vue';
 import {boxKey} from '../box.mjs';
 import {findReport,keepReport,storedReport} from './session.js';
+import {reportAlgorithm,borrowKey} from './request.mjs';
 import {trackBorrowProgress} from './borrowProgress.mjs';
 
 const loadWorker=()=>import('./recommendationClient.mjs').then(m=>m.createRecommendationClient);
@@ -115,9 +116,9 @@ export function useBoxRecommendations(request,load=loadWorker,mode){
     if(!input)return null;
     const {box,mode,revision,...settings}=input;
     // Older elite reports were shortlisted by total damage and lack win-only rounds.
-    const identity=mode==='elite'?[revision,settings,'elite-win-turns-1']:[revision,settings];
+    const identity=mode==='elite'?[revision,settings,reportAlgorithm(mode)]:[revision,settings];
     if(mode==='underground'){
-      if(settings.context?.borrowTier!==undefined)identity.push('borrow-friends-30');
+      if(settings.context?.borrowTier!==undefined)identity.push(borrowKey);
       else if(settings.loans!==undefined&&settings.context?.useLoans!==false)identity.push('borrow-multi-2');
     }
     return {mode,revision,key:JSON.stringify(identity),ready:!!settings.target};

@@ -20,6 +20,9 @@ const snapshots = new Map([
   ['0.6.31/3414d6b575', { total: 909, skyEvery: 50, extendedPity: true }],
   ['0.6.311/3d4b31f6fd', { total: 909, skyEvery: 50, extendedPity: true }],
   ['0.6.313/9e78ef7b17', { total: 909, skyEvery: 50, extendedPity: true }],
+  ['0.6.332/e2057e16bb', { total: 910, skyEvery: 50, extendedPity: true }],
+  ['0.6.331/3590dc75ba', { total: 910, skyEvery: 50, extendedPity: true }],
+  ['0.6.33/85caf67db8', { total: 910, skyEvery: 50, extendedPity: true }],
   ['0.6.32/d26d21e3d6', { total: 910, skyEvery: 50, extendedPity: true }]
 ]);
 const snapshot = snapshots.get(build);
@@ -38,7 +41,7 @@ test('Published Pokédex and both grid layouts match the reference build', () =>
   assert.equal(dex.size, total);
   const grid = read('pokedex-grid');
   const ids = new Set(dex.keys());
-  const holiday = build === '0.6.32/d26d21e3d6';
+  const holiday = snapshot.total === 910;
   if (holiday) assert.ok(ids.delete(90125));
   ids.delete(90025);
   ids.delete(90225);

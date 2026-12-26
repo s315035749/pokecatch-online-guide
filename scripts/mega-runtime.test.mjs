@@ -30,6 +30,38 @@ function withProgress({ Game, STORY }, done, run) {
   });
 }
 
+test('Johto indoor Houndour uses actual night and a horde stops at the first stone', offline, async t => {
+  const g = await loadGame();
+  if (g.BUILD !== 'e2057e16bb') return t.skip('Requires 0.6.332');
+  const { Game, DAYTIME, Adventure, Mega, STORY } = g;
+  const key = 'houndoominite';
+  let first;
+  t.mock.method(Game, 'fixedRoll', (_, index, lane) => lane === 0 && index === first ? 0 : .99);
+  try {
+    for (const route of STORY.CHAPTERS[22].steps.filter(s => ['Sous-sol', 'Tour Radio'].includes(s.name))) {
+      const node = { ...route, ch: 22 };
+      assert.ok(DAYTIME.indoorNode(node));
+      for (const phase of ['morning', 'day', 'night']) {
+        DAYTIME.force(phase);
+        withProgress(g, true, state => {
+          const conditions = Adventure.condsNow(node);
+          assert.equal(conditions.size, 0);
+          Mega.drop(228, node.name, 'johto', conditions);
+          assert.equal(state.mega.n?.[key] ?? 0, phase === 'night' ? 1 : 0);
+        });
+      }
+    }
+    for (first of [0, 2, 4, 5]) withProgress(g, true, state => {
+      const drop = Mega.drop(228, 'Sous-sol', 'johto', new Set(), 5);
+      assert.equal(!!drop, first < 5);
+      assert.equal(state.mega.n[key], Math.min(first + 1, 5));
+      assert.equal(state.mega.nd[key], drop ? 0 : 5);
+    });
+  } finally {
+    DAYTIME.force(null);
+  }
+});
+
 test('Heracronite rolls only for the correct region, species, route, time and progress', offline, async () => {
   const g = await loadGame();
   const safari = g.CONFIG.SAFARI_DAYS.zone;

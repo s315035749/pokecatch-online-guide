@@ -61,6 +61,16 @@ export const TRADE_SPECIES = Object.freeze(data.species.map(([id, tier, , baseId
 })));
 const byId = new Map(TRADE_SPECIES.map(mon => [mon.id, mon]));
 const scores = new Map(data.species.map(([id, , score]) => [id, score]));
+const shinyPrices = new Map(data.shinyScores);
+const latest = new Set(data.lastRegionIds);
+const since = Date.parse(data.lastRegionSince);
+
+function shinyPrice(id, postedAtMs) {
+  const price = shinyPrices.get(id);
+  if (!latest.has(id)) return price;
+  const days = Math.max(0, Math.floor((postedAtMs - since) / (24 * HOUR)));
+  return price * (1 + (rules.SHINY_LAST - 1) * .5 ** (days / rules.SHINY_LAST_HALF));
+}
 
 function select(id, name, shiny) {
   const mon = byId.get(numberIn(id, name, 1, Number.MAX_SAFE_INTEGER));
@@ -89,8 +99,22 @@ export function getTradeDemand(input) {
 
   // 两边同等级。保留原版乘法顺序，以免临界值因浮点舍入而换档。
   const levelFactor = 0.9 + 0.2 * numberIn(level, 'level', 1, 100) / 100;
-  const giveScore = scores.get(give.baseId) * levelFactor * ivFactor(ivs);
-  const wantScore = scores.get(want.baseId) * levelFactor;
+  const giveBase = scores.get(give.baseId), wantBase = scores.get(want.baseId);
+  const giveScore = giveBase * levelFactor * ivFactor(ivs);
+  const wantScore = wantBase * levelFactor;
+  if (shiny) {
+    const { postedAtMs = Date.now() } = input;
+    numberIn(postedAtMs, 'postedAtMs', 0, MAX_TIME - 1);
+    const offered = shinyPrice(giveId, postedAtMs), requested = shinyPrice(wantId, postedAtMs);
+    const giveFactor = giveScore / giveBase, wantFactor = wantScore / wantBase;
+    const ratio = offered / requested * giveFactor / wantFactor;
+    const rank = rules.SHINY_DEMAND.filter(floor => ratio >= floor).length;
+    const delayMin = rank ? Math.max(rules.MIN, rules.BASE * (rules.SHINY_WAIT / 1.2 / ratio) ** rules.K) : null;
+    return {
+      giveId, wantId, shiny, level, tier: give.tier, giveScore: offered * giveFactor, wantScore: requested * wantFactor,
+      delayMin, rank, key: demandKeys[rank], version, build
+    };
+  }
   const minutes = Math.max(rules.MIN, rules.BASE * Math.pow(wantScore / giveScore, rules.K));
   const delayMin = minutes > rules.MAX ? null : minutes;
   const rank = delayMin === null ? 0 : delayMin <= 5 ? 3 : delayMin <= 20 ? 2 : 1;
@@ -121,7 +145,7 @@ export function getTradeOfferStages(input) {
   };
   if (delayMin === null) return result;
 
-  const first = Math.max(rules.SHINY_MIN, delayMin * rules.SHINY_SLOW);
+  const first = Math.max(rules.SHINY_MIN[rank], delayMin * rules.SHINY_SLOW[rank]);
   const firstSpeed = tierAt(Math.floor(postedAtMs / HOUR)).speedMultiplier;
   const firstAt = roll => postedAtMs + first * (1 + (roll * 2 - 1) * rules.JITTER) * MINUTE / firstSpeed;
   // 上界可能晚于截止时间，表示部分浮动下整单没有判定机会。

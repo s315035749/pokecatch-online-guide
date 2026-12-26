@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {verifyReferenceBuild} from './reference-build.mjs';
+import db from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
 import {sample} from './box-team-fixtures.mjs';
 import {inspectTeam} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import {prepare} from '../docs/.vitepress/theme/utils/winRate.mjs';
@@ -32,6 +36,21 @@ const browserElite=[
   Array.from('1010101100011111111101100111100110111011101111101110111000101101111001100101010101100011000100111011',Number)
 ];
 
+// Replayed independently in Node 22 and Chrome 159. Joint switching
+// changes the first two panels even when the tie order is held fixed.
+const jointCandy=[
+  [48,53,53,53,53,48,53,48,53,53,53,53,53,53,53,53,53,52,53,57],
+  [53,53,48,53,53,53,53,53,53,53,53,53,53,53,53,53,53,57,53,53],
+  ...candy.slice(2)
+];
+const jointBrowserCandy=[
+  [53,48,53,53,53,48,48,48,53,53,48,53,53,53,57,53,53,52,53,57],
+  [53,53,48,53,53,53,53,53,53,53,53,53,53,53,53,53,53,53,48,52],
+  ...browserCandy.slice(2)
+];
+const joint=['0.6.33','0.6.332'].includes(db.version);
+const floor43=joint?3624:3821;
+
 function *panels(eliteRows,candyRows){
   for(const [mode,rows] of [['elite',eliteRows],['candy',candyRows]]){
     for(const [i,expected] of rows.entries()){
@@ -44,12 +63,20 @@ function *panels(eliteRows,candyRows){
     }
   }
 }
-test('Mewtwo Elite I and water factory match each browser seed, including floor 43 HP at 29203',()=>{
-  for(const {mode,seeds,model,expected,disabled,autoSwitch} of panels(browserElite,browserCandy)){
+for(const [host,eliteRows,candyRows] of [
+  ['Chrome 159 fixture',browserElite,joint?jointBrowserCandy:browserCandy],
+  ['Node VM',elite,joint?jointCandy:candy]
+])test('Mewtwo Elite I and water factory match each '+host+' seed, including floor 43 HP at 29203',()=>{
+  assert.equal(!!db.battle?.jointSwitch,joint);
+  for(const {mode,seeds,model,expected,disabled,autoSwitch} of panels(eliteRows,candyRows)){
+    // Explicit insertion order reproduces this browser panel on Node.
+    // Production uses the running JS engine's own sort.
+    if(host!=='Node VM')model.turnTrial={native:false,binary:false};
+    else if(!db.battle)model.turnTrial={native:true};
     const results=expected.map((_,i)=>{
       const id=seeds[i];
       const result=fight(model,randomStream(id),model.groups,(group,outcome,review)=>{
-        if(mode==='candy'&&autoSwitch&&id===29203&&disabled&&group.floor===43)assert.equal(review.entryHp,3821);
+        if(mode==='candy'&&autoSwitch&&id===29203&&disabled&&group.floor===43)assert.equal(review.entryHp,floor43);
       });
       return mode==='elite'?+result.win:result.stage;
     });
@@ -60,12 +87,15 @@ test('Mewtwo Elite I and water factory match each browser seed, including floor 
 // Optional local verification only. No cache or engine code needed on Pages.
 test('offline native events and meter match the synthetic fixed teams', {skip:process.env.BOX_TEAM_NATIVE!=='1'},async()=>{
   const {createEngine}=await import('../../sim/core/engine.mjs');
-  const e=await createEngine({autoUpdate:false});
+  const cache=new URL('../../cache/',import.meta.url);
+  const e=await createEngine({autoUpdate:false,cacheDir:fileURLToPath(cache)});
   const {Game:G,Adventure:A,CandyRun:C}=e.g;
-  assert.equal(e.manifest.build,'d26d21e3d6');
-  assert.equal(e.g.CONFIG.VERSION,'0.6.32');
+  const identity=verifyReferenceBuild(readFileSync(new URL('app.js',cache)),{
+    build:e.manifest.build,appUrl:e.manifest.appUrl,version:e.g.CONFIG.VERSION
+  });
+  assert.deepEqual(identity,{version:db.version,build:db.build,sha256:db.sha256});
   const load=G.load,step=A.step;
-  for(const {mode,team,condition,seeds,expected,autoSwitch,disabled} of panels(elite,candy)){
+  for(const {mode,team,condition,seeds,expected,autoSwitch,disabled} of panels(elite,joint?jointCandy:candy)){
     G.load=function(...args){
       const ret=load.apply(G,args);
       G.S.autoSwitch=autoSwitch;
@@ -97,7 +127,7 @@ test('offline native events and meter match the synthetic fixed teams', {skip:pr
       else assert.equal(typeof r.meter?.won,'boolean');
       results.push(factory?r.maxFloorCleared:+r.meter.won);
     }
-    if(factory&&autoSwitch&&disabled)assert.equal(entryHp,3821);
+    if(factory&&autoSwitch&&disabled)assert.equal(entryHp,floor43);
     console.log({mode,autoSwitch,disabled,entered:results.length,fled,withoutMeter,passes:results.filter(v=>factory?v>=50:v).length});
     assert.deepEqual(results,expected);
   }

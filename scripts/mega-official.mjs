@@ -11,7 +11,7 @@ function check(ok, message) {
 // in the authenticated bundle as well as the zones loaded by the engine.
 function readZones(src) {
   const zones = new Map();
-  const pattern = /\{mega:!0,zone:"[^"]+",id:(\d+),base:(\d+),[^{}]*?\btips:\[([\d,]+)\]/g;
+  const pattern = /\{mega:!0,zone:"[^"]+",id:(\d+),base:(\d+),[^{}]*?(?:weatherDamage:\{[a-z\d:.,]+\},[^{}]*?)?\btips:\[([\d,]+)\]/g;
   for (const [, id, base, tips] of src.matchAll(pattern)) {
     check(!zones.has(+id), `duplicate zone #${id}`);
     zones.set(+id, { base: +base, ids: tips.split(',').map(Number) });

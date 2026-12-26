@@ -80,7 +80,7 @@ function milestone(source: Route['source']) {
             : t('章节团体战 · 击败同色首领', 'Chapter raid · Beat the matching boss') }}</b>
           <span>Ch.{{ chapter.chapter }} {{ t(chapter.placeZh, chapter.placeEn) }} · {{ t(chapter.weatherZh, chapter.weatherEn) }}</span>
           <div class="availability">
-            <span v-if="openNow !== null" :class="{ open: openNow }">{{ openNow ? t('本小时开放', 'Open this hour') : t('本小时未开放', 'Closed this hour') }}</span>
+            <span v-if="openNow !== null" :class="{ open: openNow }">{{ openNow ? t('本小时开放', 'Open this hour') : t('本小时未排期 · 不含雾莲果延长', 'Not scheduled this hour · Excludes Rowap extensions') }}</span>
             <button type="button" @click="$emit('chapter')">{{ t('开战条件与配队', 'Conditions & teams') }} →</button>
           </div>
         </template>

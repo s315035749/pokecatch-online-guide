@@ -1,5 +1,5 @@
-export const TRADE_MARKET_VERSION: '0.6.32';
-export const TRADE_MARKET_BUILD: 'd26d21e3d6';
+export const TRADE_MARKET_VERSION: '0.6.332';
+export const TRADE_MARKET_BUILD: 'e2057e16bb';
 export type MarketKey = 'quiet' | 'normal' | 'busy' | 'rush';
 export type DemandKey = 'none' | 'low' | 'medium' | 'high';
 export type TradeTier = 0 | 1 | 2;
@@ -36,6 +36,7 @@ export interface DemandInput {
   giveId: number;
   wantId: number;
   shiny?: boolean;
+  postedAtMs?: number;
   level?: number;
   ivs?: readonly number[] | null;
 }

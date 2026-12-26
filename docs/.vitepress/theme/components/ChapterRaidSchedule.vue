@@ -85,7 +85,7 @@ onUnmounted(() => {
     <div class="raid-header">
       <div>
         <h2 id="chapter-raid-title" tabindex="-1">{{ t('章节团体战', 'Chapter Mega Raids') }}<FeatureVersion feature="home/chapter" :label="t('章节团体战', 'Chapter Mega Raids')"/></h2>
-        <div class="raid-meta">{{ t('本地时间 · 每场 1 小时 · 需通关卡洛斯联盟', 'Local time · 1h raids · Clear the Kalos League first') }}</div>
+        <div class="raid-meta">{{ t('本地时间 · 按小时列出，可连开 · 需通关卡洛斯联盟', 'Local time · Hourly slots may run back to back · Clear the Kalos League first') }}</div>
       </div>
       <div class="raid-range" role="group" :aria-label="t('显示范围', 'Date range')">
         <button type="button" :aria-pressed="!week" @click="week = false">{{ t('今天', 'Today') }}</button>
@@ -93,6 +93,10 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <p class="raid-note conditions">
+      {{ t('表内含自然雨天的超级呆壳兽、超级巨牙鲨和雪天的超级冰鬼护。雾莲果在表内时段生效过，该场可延续到下一小时，延长时段不列入表内。',
+        'Includes Mega Slowbro and Mega Sharpedo in natural rain and Mega Glalie in snow. A Rowap Berry active during a listed hour can extend that raid through the next hour. Personal extensions are not shown.') }}
+    </p>
     <div v-if="spotlight" class="raid-summit" :style="{ '--ridge': ridge }">
       <div class="summit-clock">
         <strong>{{ spotlight.label }}</strong>
@@ -112,7 +116,7 @@ onUnmounted(() => {
       </div>
     </div>
     <div v-if="!week && schedule?.rows.length" class="agenda-options">
-      <strong>{{ remainingRows.length ? tf('今日还剩 {n} 个时段', 'Slots left today · {n}', { n: remainingRows.length }) : t('今日场次已结束', 'No more raids today') }}</strong>
+      <strong>{{ remainingRows.length ? tf('今日还剩 {n} 个时段', 'Slots left today · {n}', { n: remainingRows.length }) : t('今日表内时段已结束', 'No more listed hours today') }}</strong>
       <button v-if="pastCount" type="button" :aria-pressed="showPast" @click="showPast = !showPast">
         {{ showPast ? t('隐藏已结束时段', 'Hide past slots') : tf('查看已结束时段 ({n})', 'Show past slots ({n})', { n: pastCount }) }}
       </button>
@@ -136,7 +140,7 @@ onUnmounted(() => {
       <table aria-labelledby="chapter-raid-title">
         <thead>
           <tr>
-            <th scope="col">{{ t('刷新时间', 'Start') }}</th>
+            <th scope="col">{{ t('时段', 'Hour') }}</th>
             <th v-for="(day, index) in schedule.days" :key="day.getTime()" scope="col" :class="{ 'is-today': index === 0 }">
               <time :datetime="day.toLocaleDateString('en-CA')">{{ dateFormat.format(day) }}</time>
             </th>
@@ -308,6 +312,7 @@ onUnmounted(() => {
   flex-wrap: wrap;
 }
 .raid-note { margin: 12px 0 0; font-size: var(--pc-fs-xs); }
+.raid-note.conditions { margin: 0 0 12px; }
 .raid-meta strong, .chapter-raids .is-today { color: var(--vp-c-brand-1); }
 .raid-range {
   padding: 3px;

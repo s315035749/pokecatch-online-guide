@@ -10,7 +10,7 @@ import { encounterPlace, matchesEncounter } from './encounter-location.mjs';
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const { g, manifest } = await createEngine({ autoUpdate: false });
 const reference = verifyReferenceBuild(read('../../cache/app.js'), { version: g.CONFIG.VERSION, build: manifest.build });
-const target = ['289ea66b06', 'b1a1792659', '725f2cd2bb', '921f27e475', '34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6'].includes(reference.build);
+const target = ['289ea66b06', 'b1a1792659', '725f2cd2bb', '921f27e475', '34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb'].includes(reference.build);
 const { Game } = g;
 Game.load();
 const dex = JSON.parse(read('../docs/.vitepress/data/pokedex-full.json'));
@@ -25,7 +25,7 @@ test('34 种形态：按形态 ID、等级、招式 ID 和来源 ID 核对两套
     : 'b80fc9499a73dffd88c59df06642d0fbdb49db7778e608becdef259d389beebb');
   assert.equal(rows.reduce((n, [, moves]) => n + moves.length, 0), target ? 620 : 454);
   const shown = dex.list.filter(p => p.learnset);
-  assert.deepEqual(new Set(shown.map(p => p.id)), new Set(target ? [...forms, 421, 521, 666, 668, 669, 670, 671, ...(reference.build === 'd26d21e3d6' ? [90125] : [])] : []));
+  assert.deepEqual(new Set(shown.map(p => p.id)), new Set(target ? [...forms, 421, 521, 666, 668, 669, 670, 671, ...(['d26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb'].includes(reference.build) ? [90125] : [])] : []));
   for (const { id, learnset } of shown) {
     assert.deepEqual(learnset.map(m => [m.lv, m.key, m.sourceId]), JSON.parse(JSON.stringify(Game.learnAllOf({ id }))), `#${id}`);
     assert.ok(learnset.every(m => m.nameZh && m.nameEn && byId.has(m.sourceId) && g.MOVES[m.key]));
@@ -66,7 +66,7 @@ test('地区图鉴使用客户端的图鉴色，卡洛斯首页保留蓝色', ()
   }
   const source = g.STORY.REGIONS.find(r => r.key === 'kalos');
   assert.equal(source.home ?? source.color, '#3b6fe0');
-  assert.equal(kalos.color, ['725f2cd2bb', '921f27e475', '34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6'].includes(reference.build) ? '#d8709a' : '#3b6fe0');
+  assert.equal(kalos.color, ['725f2cd2bb', '921f27e475', '34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb'].includes(reference.build) ? '#d8709a' : '#3b6fe0');
 });
 
 test('未知图腾：旧档中已捕获、仅见过和已失去的形态分别判定', async () => {

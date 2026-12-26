@@ -225,6 +225,48 @@ export function candidateRows(members,limit,starts,topics,quality,joint=false){
       testedStarts:[...new Set(rows.map(r=>r.fromFloor))]}};
 }
 
+// The global ranking can contain mostly Megas. A selected team with a
+// Mega still has two slots where an ordinary loan may be an upgrade.
+// Preserve the other two members, their order, the cave and starting floor.
+export function loanSwaps(scope,trip){
+  const {order,theme,fromFloor}=trip;
+  const rows=[];
+  for(const [i,key] of order.entries()){
+    const member=scope.stock.byKey.get(key);
+    const choices=new Set(scope.loans);
+    for(const guest of scope.loanByKey.values()){
+      if(guest.id===member.id&&(guest.rank>member.rank||guest.level>member.level||
+        guest.shiny&&!member.shiny))choices.add(guest);
+    }
+    const resources=order.filter(k=>k!==key);
+    for(const guest of choices){
+      const next=order.slice();
+      next[i]=guest.key;
+      rows.push({theme,fromFloor,order:next,resources});
+    }
+  }
+  return rows;
+}
+
+// Once the loan slot is filled, try better trained owners left idle by
+// that schedule. Limit the screen per slot, not by the size of the Box.
+export function reserveSwaps(scope,{order,theme,fromFloor},idle,quality){
+  const rows=[];
+  const members=order.map(k=>scope.stock.byKey.get(k)??scope.loanByKey.get(k));
+  for(const [i,member] of members.entries()){
+    if(member.source==='loan')continue;
+    const choices=idle.filter(m=>m.rank>=member.rank&&m.level>=member.level&&
+      (m.rank>member.rank||m.level>member.level)&&legal(members.map((v,j)=>i===j?m:v)));
+    const ranked=choices.map(rate).sort((a,b)=>b.scores[theme]-a.scores[theme]);
+    for(const {m} of ranked.slice(0,searchLimits[quality].heads)){
+      const next=order.slice();
+      next[i]=m.key;
+      rows.push({theme,fromFloor,order:next,resources:next.filter(k=>scope.stock.byKey.has(k))});
+    }
+  }
+  return rows;
+}
+
 export function moveTrials(team,limit){
   const restore=[],disable=[];
   for(const m of team){

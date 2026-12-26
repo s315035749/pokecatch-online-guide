@@ -82,21 +82,48 @@ export function prerequisite(row,box,owned){
   return box.dexDisplay&&!box.dexDisplay.caught.includes(row.id)&&!box.shinyDex.includes(row.id)?'dex':'';
 }
 export const stageKey=(id,tier)=>id+'/'+tier;
+function encounterWindow(id,mega){
+  if(mega)return 'raid';
+  if(id===488)return 'full';
+  if(id===491)return 'new';
+  return eliteNight(id,false)===eliteNight(id,true)?(eliteNight(id,false)?'night':'day'):null;
+}
+
+// Access, clear progress and payment history are independent. Sending a
+// hypothetical battle to the simulator must not imply the map is open.
+export function ladderProgress(row,box,owned,calendar){
+  const progress=progressFor(box,row),gate=prerequisite(row,box,owned);
+  const window=encounterWindow(row.id,row.kind==='mega');
+  const timed=inWindow(window,calendar);
+  const uncertain=!box?.eliteProgress?.access||row.id===386||
+    row.kind==='boss'&&!box.dexDisplay&&!box.shinyDex.includes(row.id);
+  const open=gate||timed===false?false:uncertain?undefined:timed;
+  return {...row,...progress,gate,window,open};
+}
+
+function entryState(row,tier){
+  if(tier<row.best||tier===row.best&&(tier!==5||row.kind!=='boss'))return 'cleared';
+  if(row.gate||row.open===false)return 'blocked';
+  if(row.best===null||('open' in row&&row.open===undefined))return 'unknown';
+  if(tier===row.best)return 'replay';
+  return tier===row.best+1?'open':'later';
+}
 export const meets=(plan,threshold)=>!!plan?.selected&&
   (threshold===1?plan.selected.wins>0:plan.selected.wins*100>=plan.selected.n*threshold);
 export function summarize(row,results,threshold){
   const start=row.best??0;
   const stages=row.rewards.map(r=>{
     const plan=results[stageKey(row.id,r.tier)];
-    return {...r,plan,pass:meets(plan,threshold)};
+    return {...r,entry:entryState(row,r.tier),plan,pass:meets(plan,threshold)};
   });
   let through=start;
   while(stages[through]?.pass)through++;
-  const ready=stages.filter(s=>s.tier>start&&s.tier<=through&&s.state==='unclaimed');
+  const advance=through>start&&stages[start]?.entry==='open';
+  const ready=advance?stages.filter(s=>s.tier>start&&s.tier<=through&&s.state==='unclaimed'):[];
   const pending=stages.filter(s=>s.state==='pending');
   const highest=stages.findLast(s=>s.pass)?.tier??0;
   return {...row,stages,through,ready,pending,done:stages.filter(s=>s.plan).length,
-    advance:through>start&&!row.gate,highest,next:stages[through]};
+    advance,highest,next:stages[through]};
 }
 // Check the immediately playable tier for each ladder first. Always run
 // the others as well. Rank scaling and matchups can change at every tier.
@@ -138,11 +165,10 @@ export function captureProgress(row,box,forme){
   // A prior ordinary win can preserve chromaStage, but the game's map
   // presents the next uncompleted Elite tier first, up to and including V.
   else checks.push(['v',best===null?undefined:best===5]);
-  const window=mega?'raid':id===488?'full':id===491?'new':
-    eliteNight(id,false)===eliteNight(id,true)?(eliteNight(id,false)?'night':'day'):null;
+  const window=encounterWindow(id,mega);
   return {...row,registered,checks,best,base,drive,window,blocked:checks.some(([,ok])=>ok===false)};
 }
-// 0.6.313 LegendZones.moon uses the Paris date of (now − 8 hours).
+// LegendZones.moon uses the Paris date of (now − 8 hours).
 // The live Mega boss and whether the dungeon has closed are not exported.
 const paris=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'});
 export function captureCalendar(now){

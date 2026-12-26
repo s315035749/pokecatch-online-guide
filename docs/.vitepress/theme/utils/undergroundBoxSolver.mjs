@@ -1,12 +1,12 @@
 import {boxKey,parseBox} from './box.mjs';
-import {version,requestContext} from './boxTeam/request.mjs';
+import {version,requestContext,borrowKey} from './boxTeam/request.mjs';
 import {loanContext,prefixScope,dispatchPool,dispatchDetails,dispatchTeam,loanOf,guestValue} from './undergroundBoxLoans.mjs';
 import {createUndergroundSamples} from './undergroundBoxSamples.mjs';
 import {budgets,ranges} from './boxTeam/statistics.mjs';
 import {themes,initialState,planDay,planWaves,waveContext,checkDay,comparePlans} from './undergroundBoxDay.mjs';
 import {shortlistRosters} from './undergroundBoxRosters.mjs';
 import {lootModel,lootVersion} from './undergroundBoxLoot.mjs';
-import {candidateRows,moveTrials,searchLimits} from './undergroundBoxCandidates.mjs';
+import {candidateRows,loanSwaps,reserveSwaps,moveTrials,searchLimits} from './undergroundBoxCandidates.mjs';
 import {tierBonus,compareBorrow,defaultLoanPool,difference} from './undergroundBoxBorrow.mjs';
 
 const rules=version+'/under-7/'+lootVersion;
@@ -144,7 +144,7 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
     if(tier===undefined&&reports.has(baseKey))return cached(baseKey);
     const templates=tier===undefined?null:loanPool();
     if(job.cancelled)return cancelled();
-    const tierKey=templates&&JSON.stringify(['borrow-friends-30',rules,tier,baseKey,templates]);
+    const tierKey=templates&&JSON.stringify([borrowKey,rules,tier,baseKey,templates]);
     if(tierKey&&reports.has(tierKey))return cached(tierKey);
     const base=reports.has(baseKey)?cached(baseKey):await solveOne(scope);
     if(job.cancelled)return cancelled();
@@ -280,6 +280,74 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
       }
     }
     const plans=solve(initial,verified,options);
+    const refinement={};
+    if(hypothesis?.baseline&&cap===undefined){
+      const error=await refineLoans(hypothesis.baseline);
+      if(error)return error;
+    }
+    // The global draft pairs owners greedily. Revisit the winning schedules
+    // before allocating physical loans, including a winning owned fallback.
+    async function refineLoans(baseline){
+      const incumbents={};
+      for(const mode of ['income','easy']){
+        const base=baseline[mode],plan=plans[mode];
+        const better=base&&(plan.eq<=base.eq||comparePlans(base,plan,mode==='easy')<=0);
+        incumbents[mode]=better?base:plan;
+      }
+      const targets=selectedRows(incumbents);
+      const best=new Map();
+      async function screen(rows){
+        const swaps=[];
+        for(const {trip,row} of rows){
+          const team=dispatchTeam(scope,row);
+          if(team.status==='ready')swaps.push({row,team,trip});
+        }
+        refinement.swapScreened+=swaps.length;
+        if(!swaps.length)return;
+        const failure=await scan(swaps,parts);
+        if(failure)return failure;
+        for(const entry of swaps){
+          const {eq,minutes}=score(entry);
+          if(minutes+initial.now>windowMinutes||eq<=(best.get(entry.trip)?.eq??entry.trip.eq))continue;
+          best.set(entry.trip,{...entry,eq});
+        }
+      }
+      refinement.swapScreened=0;
+      const vacant=targets.filter(t=>!loanOf(scope,t));
+      const failure=await screen(vacant.flatMap(trip=>loanSwaps(scope,trip).map(row=>({trip,row}))));
+      if(failure)return failure;
+      // Keep the loan-only option in case two departures want the same
+      // reserve. No team can use a borrowed copy as an owned substitute.
+      const direct=[...best.values()];
+      const reserves=new Map();
+      for(const plan of new Set(Object.values(incumbents))){
+        const used=new Set(plan.trips.flatMap(t=>t.order));
+        const idle=available.filter(m=>m.source!=='loan'&&!used.has(m.key));
+        const keys=new Set(plan.trips.map(identity));
+        for(const trip of targets){
+          if(!keys.has(identity(trip)))continue;
+          const team=best.get(trip)?.row??trip;
+          if(!loanOf(scope,team))continue;
+          for(const row of reserveSwaps(scope,team,idle,quality))reserves.set(identity(row),{trip,row});
+        }
+      }
+      const benchError=await screen(reserves.values());
+      if(benchError)return benchError;
+      const chosen=[...new Set([...direct,...best.values()])];
+      refinement.swapVerified=chosen.length;
+      if(!chosen.length)return;
+      const error=await scan(chosen,verify);
+      if(error)return error;
+      const extra=chosen.map(({row,stats})=>checkedRow(row,{baseline:stats,proposed:[]},
+        guestValue(value,loanOf(scope,row),hypothesis),minGain));
+      // A substitute may run longer or free an owner for a different trip.
+      // Repack both objectives and keep prior answers if the search is capped.
+      const choices=new Map([...vacant,...verified,...extra].map(t=>[identity(t)+JSON.stringify(t.changes),t]));
+      const improved=solve(initial,[...choices.values()],options);
+      for(const mode of ['income','easy']){
+        if(comparePlans(improved[mode],plans[mode],mode==='easy')<0)plans[mode]=improved[mode];
+      }
+    }
     const details={...input.context,now:initial.now};
     const a=dispatchDetails(scope,plans.income,details,hypothesis),b=dispatchDetails(scope,plans.easy,details,hypothesis);
     const income=comparePlans(a,b,false)<=0?a:b,easy=comparePlans(a,b,true)<=0?a:b;
@@ -295,7 +363,7 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
       windowMinutes,profile,rules,borrowing,autoSwitch:{imported:box.autoSwitch,effective:true},
       conditional:income.conditional||easy.conditional,lootVerified:false,settlementVerified:true,timeEstimated:true,
       forecast:fixed?'fixed-waves':'conditional-template',score:'shards-plus-geode-equivalent',
-      coverage:{...draft.coverage,screened:rows.length,edits,finalists:finalists.length,
+      coverage:{...draft.coverage,screened:rows.length,edits,finalists:finalists.length,...refinement,
         screenPerTeam:budgets[quality].screen,verifyPerTeam:budgets[quality].verify,
         width:options.width,expanded:screening.expanded,pruned:screening.pruned,
         limited:!!(screening.limited||income.limited||easy.limited)},

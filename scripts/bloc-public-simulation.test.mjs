@@ -78,7 +78,8 @@ test('no date, fallback flavor or inferred dislike when required settings are mi
 
 test('the simulator accepts the unmodified public request for weekend and weekday fights', () => {
   for (const [id, tier, flavor, regular, rainbow] of [
-    [317, 'r5', 'all', 31.964, 5],
+    // 0.6.33: the current Hoopa Unbound uses Hyperspace Hole here.
+    [317, 'r5', 'all', 31.996, 5],
     [214, 'r0', 'def', 21.99, 3],
     [214, 'r5', 'def', 30, 3]
   ]) {

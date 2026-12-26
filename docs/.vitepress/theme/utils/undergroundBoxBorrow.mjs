@@ -50,8 +50,10 @@ export async function compareBorrow({scope,initial,context,templates,tier,qualit
       progress({phase:'borrow',done:candidates.length,total:groups.length,jobId:job.id,computed,reused});
       if(job.cancelled)return {status:'cancelled'};
       const loans=group.map(p=>p.m);
-      const pool={...all,loans,loanByKey:new Map(loans.map(m=>[m.key,m]))};
-      const result=await solve(pool,hypothesis);
+      // Only the shortlist participates in the initial packing. Keep the
+      // full lookup for a same-form replacement on a selected owned team.
+      const pool={...all,loans};
+      const result=await solve(pool,limit>1?{...hypothesis,baseline}:hypothesis);
       if(job.cancelled||!['complete','partial','impossible','not-found'].includes(result.status))return result;
       computed+=result.computed??0;reused+=result.reused??0;
       exhausted||=result.reason==='BUDGET_EXHAUSTED';

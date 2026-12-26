@@ -3,7 +3,8 @@ import OfficialMegaRaidTips from './OfficialMegaRaidTips.vue';
 import EliteBoxResult from './EliteBoxResult.vue';
 import { withLowDex, lowDexMemberMatch } from '../utils/eliteLowDex.mjs';
 import { createStoneFilter } from '../utils/eliteStoneFilter.mjs';
-import { groudonSquads } from '../utils/primalGroudon.mjs';
+import megaGuide from '../../data/mega-guide.json';
+import { groudon, groudonSquads } from '../utils/primalGroudon.mjs';
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { readSetting, saveSetting } from '../utils/boxTeam/session';
 import { guideTarget } from '../utils/eliteBoxView.mjs';
@@ -604,7 +605,8 @@ const heroBoss = computed(() => currentChapterMegaRaid.value ?? currentMegaRaid.
 const BoxTeamPanel = defineAsyncComponent(() => import('./BoxTeamPanel.vue'));
 const EliteBoxSettings = defineAsyncComponent(() => import('./EliteBoxSettings.vue'));
 const EliteTeamSimulation = defineAsyncComponent(() => import('./EliteTeamSimulation.vue'));
-const hasGroudonTeams = computed(() => currentMegaRaid.value?.foeId === 73831);
+const hasGroudonTeams = computed(() => currentMegaRaid.value?.foeId === groudon.id);
+const officialPicks = computed(() => megaGuide.legendRaids.find(r => r.foeId === currentMegaRaid.value?.foeId)?.officialTips ?? []);
 const eliteTarget = computed(() => guideTarget(mode.value,
   currentLeague.value ?? heroBoss.value, selectedDiff.value));
 const entry = ref<{ ready: boolean; night: boolean; context: Record<string, unknown> }>();
@@ -1422,7 +1424,7 @@ const UNIVERSAL_GROUPS = computed(() => [
 
           <details v-if="currentMegaRaid" :key="currentMegaRaid.foeId" class="lc-rules">
             <summary>{{ t('官方推荐宝可梦', 'Official Pokémon picks') }}</summary>
-            <OfficialMegaRaidTips :boss-id="currentMegaRaid.foeId" />
+            <OfficialMegaRaidTips :members="officialPicks" />
           </details>
           <strong v-if="currentMegaRaid && teamSource === 'public'" class="pc-meta">{{ t('本站实测阵容', 'Our tested teams') }}</strong>
           <div class="diff-tabs" :class="{ 'league-diffs': !isBoss }" role="group" :aria-label="t('切换挑战难度', 'Select Difficulty')">
@@ -1523,6 +1525,7 @@ const UNIVERSAL_GROUPS = computed(() => [
             ) }}
             <template v-if="normalKnobs">
               {{ tf('首领基础倍率：HP ×{hp}，伤害 ×{power}。', 'Base boss multipliers: HP ×{hp}, damage ×{power}.', { hp: normalKnobs.hp, power: normalKnobs.power }) }}
+              {{ t('同一形态连续投失 250 次后，第 251 球捕获率增加 0.1 个百分点，之后每次投失再增 0.1 个百分点，最高 60%。', 'After 250 misses on the same form, throw 251 gains 0.1 percentage points. Each further miss adds another 0.1 points, up to 60%.') }}
               {{ t('非异色队员进阶会增强光环，异色队员不会。首领 HP 再乘光环系数，伤害再乘该系数的平方。', 'Ranking up non-Shiny teammates increases the aura. Shiny teammates do not increase it. The aura multiplies boss HP by its factor and damage by the square of that factor.') }}
             </template>
             </p>
@@ -1802,6 +1805,9 @@ const UNIVERSAL_GROUPS = computed(() => [
                     :size="isBoss ? 'md' : iconSize"
                     show-order
                   />
+                  <p v-if="hasGroudonTeams && row.activeVariant.measured && !row.activeVariant.lowDex" class="lc-repeat-evidence">
+                    {{ tf('历史成绩来自 {version}，带队模拟使用当前规则。', 'Recorded in {version}. Simulations use current rules.', { version: groudon.version }) }}
+                  </p>
                   <p v-if="(eliteFirstClear || isDualCapture) && row.activeVariant.sources?.length" class="lc-repeat-evidence">
                     <template v-if="row.activeVariant.dexCheck && isDualCapture">{{ t('最低实测异色加成', 'Lowest tested shiny bonus') }} · </template>{{ tf('{wins} 胜 / 100 场', '{wins} wins / 100 battles', { wins: row.activeVariant.winRate }) }}
                   </p>

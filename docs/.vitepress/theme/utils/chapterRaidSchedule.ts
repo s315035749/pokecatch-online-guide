@@ -1,9 +1,11 @@
+import guide from '../../data/mega-guide.json' with { type: 'json' };
+
 const HOUR = 3_600_000;
 
 // WEATHER.chance uses FNV-1a with a 32-bit avalanche finalizer.
-function weatherRoll(key: string, slot: number) {
+function weatherRoll(input: string) {
   let hash = 0x811c9dc5;
-  for (const char of `mraid:${key}|${slot}`) {
+  for (const char of input) {
     hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
   }
   hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
@@ -11,11 +13,34 @@ function weatherRoll(key: string, slot: number) {
   return ((hash ^ (hash >>> 16)) >>> 0) / 0x100000000;
 }
 
-export function isChapterRaidOpen(key: string, slot: number, threshold: number) {
-  // Only odd runs open a raid. The lookback spans midnight and is capped at 16 slots.
+type WeatherChoice = { weight: number; opens: boolean };
+type Raid = {
+  key: string;
+  naturalWeather?: {
+    key: string; chance: number; dawn: number; dusk: number;
+    day: WeatherChoice[]; night: WeatherChoice[];
+  } | null;
+};
+
+function oddRun(key: string, slot: number, threshold: number, limit: number) {
   let hits = 0;
-  while (hits < 16 && weatherRoll(key, slot - hits) < threshold) hits++;
+  while (hits < limit && weatherRoll(`${key}|${slot - hits}`) < threshold) hits++;
   return hits % 2 === 1;
+}
+
+// Public hours exclude the player's Rowap Berry and stone ownership.
+const profiles = new Map((guide.chapterRaids as Raid[]).map(r => [r.key, r.naturalWeather]));
+export function isChapterRaidOpen(key: string, slot: number, threshold: number, w = profiles.get(key)) {
+  if (oddRun('mraid:' + key, slot, threshold, 16)) return true;
+  if (!w || !oddRun(w.key, slot, w.chance, 64)) return false;
+  const hour = new Date(slot * HOUR).getHours();
+  const choices = hour < w.dawn || hour >= w.dusk ? w.night : w.day;
+  let roll = weatherRoll(`${slot}|${w.key}`) * choices.reduce((n, c) => n + c.weight, 0);
+  for (const { weight, opens } of choices) {
+    roll -= weight;
+    if (roll <= 0) return opens;
+  }
+  return choices[0].opens;
 }
 
 type RaidRow<T> = {
@@ -24,7 +49,7 @@ type RaidRow<T> = {
   cells: ({ start: number; raids: T[] } | null)[];
 };
 
-export function chapterRaidSchedule<T extends { key: string }>(
+export function chapterRaidSchedule<T extends Raid>(
   raids: readonly T[], threshold: number, now: number, dayCount: 1 | 7
 ) {
   const today = new Date(now);
@@ -42,7 +67,7 @@ export function chapterRaidSchedule<T extends { key: string }>(
       const time = new Date(start).toTimeString().slice(0, 5);
       const repeated = seen.has(time);
       seen.add(time);
-      const active = raids.filter(raid => isChapterRaidOpen(raid.key, slot, threshold));
+      const active = raids.filter(raid => isChapterRaidOpen(raid.key, slot, threshold, raid.naturalWeather));
       if (!active.length) continue;
       const key = repeated ? `${time}#2` : time;
       let row = rows.get(key);

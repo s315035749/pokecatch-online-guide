@@ -141,7 +141,33 @@ export function chapterDry(raid, historicalWins, existing) {
   return existing ?? { n: wins, s: Math.floor(wins * raid.migration.shinyShare) };
 }
 
-function chapterRule(g, raid, offset) {
+// WEATHER.roll first pools the chapter's climates, then maps the selected
+// weather back to the actual battle node. Keep that ordered draw in the data.
+function naturalWeather(g, raid, extraTypes) {
+  if (!extraTypes.includes(raid.when)) return null;
+  const node = g.MegaChapters.node(raid.key);
+  const climate = g.WEATHER.climateOf(node);
+  const { CHANCE, TYPES, TRANSLATE } = g.CONFIG.WEATHER;
+  const weights = {};
+  for (const route of g.STORY.CHAPTERS[node.ch].steps) {
+    if (route.kind !== 'route' || route.indoor) continue;
+    for (const [key, weight] of Object.entries(g.WEATHER.climateOf({ ...route, ch: node.ch }) || {})) {
+      weights[key] = (weights[key] || 0) + weight;
+    }
+  }
+  function choices(night) {
+    const allowed = key => !night || !TYPES[key]?.daylight;
+    return Object.entries(weights).filter(([key]) => allowed(key)).map(([key, weight]) => {
+      const local = [key, ...(TRANSLATE[key] || [])].find(sky => climate[sky] && allowed(sky));
+      return { weight, opens: local === raid.when };
+    });
+  }
+  const [morning, , night] = g.DAYTIME.PHASES;
+  return { key: 'ch' + node.ch, chance: CHANCE, dawn: morning.from, dusk: night.from,
+    day: choices(false), night: choices(true) };
+}
+
+function chapterRule(g, raid, offset, extraTypes) {
   const { GEM, SHINY, PITY, EVENT } = g.CONFIG.MEGA_CHAPTER;
   const fixed = raid.gem != null;
   const dropRate = raid.gem ?? GEM;
@@ -150,6 +176,7 @@ function chapterRule(g, raid, offset) {
     battleAt: raid.at[0], weatherOnlyAt: [...raid.at.slice(1)], weather: raid.when ?? null,
     offWindowWeather: ({ storm: 'rain', blizzard: 'snow' })[raid.when] ?? null,
     threshold: EVENT, dropRate, dropPolicy: fixed ? 'fixed' : 'perColor',
+    naturalWeather: naturalWeather(g, raid, extraTypes),
     bossColorRule: raid.shiny ? { shinyOnly: true } : { shinyOnly: false, shinyBeforeNormal: SHINY, shinyAfterNormal: 1 },
     migration: fixed ? null : { missingOnly: true, shinyShare: SHINY },
     pity: fixed ? null : {
@@ -179,7 +206,7 @@ function eligibleLocations(g, types) {
     if (!matchesAt(spot ? [drop.at] : drop.at, node.name, region)) return [];
     const location = { chapter, region, name: node.name };
     if (spot) return [location];
-    if (drop.when && g.DAYTIME.indoorNode(node)) return [];
+    if (drop.when && !drop.inside && g.DAYTIME.indoorNode(node)) return [];
     route.pool ??= directory(node, chapter - 1);
     const windows = route.pool.flatMap(entry => !drop.fam.includes(entry.id) ? [] : entry.encounterWindows.flatMap(w => {
       const phase = w.phase.filter(p => !['day','night'].includes(drop.when) || (p === 'morning' ? 'day' : p) === drop.when);
@@ -207,7 +234,15 @@ export function buildMegaRules(g, { appSrc, types } = {}) {
   const stonePolicy = { limitPerColor: 1, countsUsed: true, duplicateHandling: 'trimReadyAndFillMissingShinyOnLoad',
     colorPolicy: { ...coinPusher.colorPolicy, shinyFirst: g.Mega.SHINY_FIRST },
     releaseRefund: { requiresUsed: true, matchingColor: true, legendary: false, returnsBase: false, losesTraining: true } };
-  const chapterRaids = Array.from(g.MegaChapters.RAIDS, raid => chapterRule(g, raid, offset)).sort((a,b) => a.chapter - b.chapter);
+  // Only the later chapter selector ORs in a natural WEATHER.roll. Older
+  // registered builds still use the event window alone.
+  const selector = appSrc.slice(appSrc.indexOf('"mraid:"'), appSrc.indexOf('"mraid:"') + 700);
+  const extraTypes = selector.match(/(\["rain","snow"\]).{1,220}\.WEATHER\.roll\(.{1,24}===\w+\.when/);
+  if (!extraTypes && (selector.includes('.WEATHER.roll(') || reference.version === '0.6.332')) {
+    throw new Error('Check natural weather conditions for chapter raids');
+  }
+  const naturalTypes = extraTypes ? JSON.parse(extraTypes[1]) : [];
+  const chapterRaids = Array.from(g.MegaChapters.RAIDS, raid => chapterRule(g, raid, offset, naturalTypes)).sort((a,b) => a.chapter - b.chapter);
   const sourcesByKey = Object.fromEntries(g.MEGA_GEMS.map(({ key }) => [key, []]));
   function add(stoneKey, channel, rollUnit, details) {
     const { when = null, ...rest } = details;

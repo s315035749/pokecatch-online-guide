@@ -6,7 +6,7 @@ import {useBox} from '../utils/useBox';
 import {useEliteEarnings} from '../utils/useEliteEarnings';
 import {qualities,meetsQuality} from '../utils/eliteEarningsRun.mjs';
 import {budgets} from '../utils/boxTeam/statistics.mjs';
-import {captures,groupCaptures,captureProgress,captureSummary,ladders,progressFor,prerequisite,reward,stageRequest,summarize} from '../utils/eliteEarnings.mjs';
+import {captures,groupCaptures,captureProgress,captureSummary,ladders,ladderProgress,reward,stageRequest,summarize} from '../utils/eliteEarnings.mjs';
 import {boxSimulation} from '../utils/boxTeam/simulationLink.mjs';
 import PokedexSprite from './PokedexSprite.vue';
 import TeamSimulationLink from './TeamSimulationLink.vue';
@@ -29,7 +29,7 @@ const getId=id=>id===386?forme.value:id;
 const label=row=>row.zone?pokeName(row.id):row.kind==='league'?regionName(row.region)+t('联盟',' League'):pokeName(getId(row.id));
 const setup=computed(()=>{
   const owned=new Set(box.value?.mons.map(m=>m.id));
-  return ladders.map(row=>({...row,...progressFor(box.value,row),name:label(row),gate:prerequisite(row,box.value,owned)}));
+  return ladders.map(row=>({...ladderProgress(row,box.value,owned,calendar.value),name:label(row)}));
 });
 const order=computed(()=>setup.value.toSorted((a,b)=>Number(!!a.gate)-Number(!!b.gate)||Number(a.best===5)-Number(b.best===5)));
 
@@ -83,6 +83,17 @@ function prize(s){
   return typeName(type)+(level==='4'?t('至尊宝石',' Supreme Gem'):t('传说宝石',' Legendary Gem'));
 }
 const stateName=s=>({claimed:t('已领','Claimed'),pending:t('待选宝石','Pick gem'),unknown:t('未知','Unknown'),unclaimed:t('未领','Unclaimed')})[s];
+const entryName=s=>({open:t('当前可挑战','Can challenge now'),later:t('需先过前阶','Earlier clears required'),
+  unknown:t('入口待核实','Check access'),blocked:t('暂未开放','Unavailable'),
+  replay:t('可复战 · 仅自有队伍，不重复领奖','Replay · owned team only, no repeat reward'),
+  cleared:t('已通过','Cleared')})[s];
+const checkAccess=row=>row.open===undefined&&!row.gate&&(row.best!==5||row.kind==='boss');
+function accessText(row){
+  if(row.gate)return gateText(row.gate);
+  if(row.open===false)return windowName(row.window);
+  if(checkAccess(row))return row.kind==='mega'?windowName('raid'):row.id===386?
+    t('核对船票和四形态','Check ticket and forms'):t('请在游戏中核对入口','Check access in game');
+}
 const percent=s=>s.plan?.unavailable?t('无队','No team'):s.plan?Number((s.plan.selected.wins/s.plan.selected.n*100).toFixed(2))+'%':'—';
 const canAdvance=r=>r.advance;
 function prizes(row){
@@ -90,10 +101,11 @@ function prizes(row){
   for(const s of row.ready)counts.set(prize(s),(counts.get(prize(s))??0)+1);
   return [...counts].map(([label,n])=>n===1?label:label+' × '+n).join(' / ');
 }
-const bottleneck=r=>!!r.next?.plan&&!r.gate;
+const bottleneck=r=>!!r.next?.plan&&r.open===true;
 const tabs=computed(()=>[
   ['all',t('全部','All'),()=>true],['review',t('推进待复核','Check next tier'),bottleneck],
   ['can',t('可推进','Can advance'),canAdvance],['win',t('有达标阶位','Any passing tier'),r=>r.highest>0],
+  ['access',t('入口待核实','Check access'),checkAccess],
   ...(known.value?[
     ['ready',t('可争取新奖励','New rewards'),r=>!r.gate&&r.ready.length>0],
     ['pending',t('待选宝石','Pick gems'),r=>r.pending.length>0],
@@ -213,7 +225,7 @@ watch(revision,()=>{selected.value=null;filter.value='all';});
         <p v-if="unavailable" role="alert">{{ t('浏览器无法保存结果，刷新后需重算。','Storage is unavailable. Reloading will lose these results.') }}</p>
         <p v-if="quality==='deep'&&done<size" class="notice">{{ t('深度检测全部目标耗时较长，可先在下方单测一个目标。','A deep scan of all targets takes time. You can scan one target below first.') }}</p>
         <p>{{ t('每关按所选场数复测。已完成同档或更高档的关卡会跳过。','Trials are per stage. Results at this level or higher are reused.') }}</p>
-        <p>{{ t('从已过的下一阶起连续达标才计入可推进。异色格显示击败率，登记状态来自图鉴。','Advancement requires consecutive passes from your next tier. Shiny tiles show battle win rates and Pokédex status.') }} <button class="text" @click="filter='review'">{{ t('查看推进卡点','Find tiers to review') }} →</button></p>
+        <p>{{ t('仅统计入口已知且从下一阶连续达标的目标。异色格显示击败率，登记状态来自图鉴。','Advancement requires confirmed access and consecutive passes from your next tier. Shiny tiles show battle win rates and Pokédex status.') }} <button class="text" @click="filter='review'">{{ t('查看推进卡点','Find tiers to review') }} →</button></p>
         <p v-if="shiny.some(r=>r.candidate)"><button class="text" @click="filter='candidate'">{{ t('优先核对异色','Check shiny encounters') }} · {{ shiny.filter(r=>r.candidate).length }} →</button> {{ t('未登记、模拟达标且已过或预计可达 V。卡带另核本体捕获。','Unregistered shinies meeting the target with V cleared or projected. Check base catches for drives.') }}</p>
         <strong v-if="active" role="status">{{ running }} · {{ qualityName(active.quality) }}…</strong>
         <p v-if="active">{{ t('可切换站内页面。刷新会中止计算，已保存的关卡可继续。','You can browse this site. Reloading stops the run, but saved stages can be resumed.') }}</p>
@@ -234,7 +246,7 @@ watch(revision,()=>{selected.value=null;filter.value='all';});
           </div>
           <div class="stage-line" :class="{league:!row.encounter}">
             <button v-for="s in row.stages" :key="s.tier" :data-tier="s.tier" :class="{pass:s.pass,chosen:selected?.id===row.id&&selected.tier===s.tier}"
-              :title="prize(s)+' · '+stateName(s.state)" :aria-expanded="selected?.id===row.id&&selected.tier===s.tier" @click="open(row,s.tier)">
+              :title="entryName(s.entry)+' · '+prize(s)+' · '+stateName(s.state)" :aria-expanded="selected?.id===row.id&&selected.tier===s.tier" @click="open(row,s.tier)">
               <b>{{ roman[s.tier] }}</b><strong>{{ percent(s) }}</strong><small v-if="s.plan">{{ qualityName(s.plan.quality) }}</small><small :class="s.state">{{ stateName(s.state) }}</small>
             </button>
             <button v-if="row.encounter" class="shiny" data-tier="0" :data-form="row.encounter.id"
@@ -255,8 +267,8 @@ watch(revision,()=>{selected.value=null;filter.value='all';});
             <button v-if="row.remaining&&!active" class="text" :disabled="!input||loading" @click="run([row])">{{ qualityName(quality) }} · {{ t('测此目标','Scan target') }}</button>
           </div>
         </div>
-        <div v-if="row.gate||row.pending.length||row.ready.length" class="rewards">
-          <span v-if="row.gate">{{ gateText(row.gate) }}</span>
+        <div v-if="accessText(row)||row.pending.length||row.ready.length" class="rewards">
+          <span v-if="accessText(row)">{{ accessText(row) }}</span>
           <button v-for="s in row.pending" :key="s.tier" class="text pending" @click="open(row,s.tier)">{{ roman[s.tier] }} · {{ stateName(s.state) }}</button>
           <span v-if="row.ready.length&&!row.gate" class="reached">{{ t('可争取','Available on clear') }} · {{ prizes(row) }}</span>
         </div>
@@ -284,6 +296,7 @@ watch(revision,()=>{selected.value=null;filter.value='all';});
           </template>
           <template v-else>
             <div class="line"><strong>{{ roman[stage.tier] }} · {{ prize(stage) }}</strong><b :class="stage.state">{{ stateName(stage.state) }}</b></div>
+            <p :data-entry="stage.entry">{{ entryName(stage.entry) }}</p>
             <p v-if="stage.state==='pending'">{{ t('已通过这一阶，请在游戏的联盟奖励中选择宝石。','Already cleared. Pick your gem in the League rewards screen in game.') }}</p>
             <p v-if="stage.tier<=row.best&&stage.state==='unknown'">{{ t('已通关，缺少领取记录。','Cleared, but the reward record is missing.') }}</p>
             <p v-if="stage.state==='claimed'&&stage.tier>row.best">{{ t('这一阶有历史领奖记录，本轮进度尚未到达。','The reward is recorded from a previous run. This tier has not been reached in the current run.') }}</p>

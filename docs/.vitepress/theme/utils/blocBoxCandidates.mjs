@@ -22,9 +22,12 @@ export function profile(member,{id,flavor}){
   const moves=moveOptions(member).filter(k=>db.moves[k].power>0).map(k=>{
     const m=db.moves[k],special=m.cat==='spec',atk=special?'spa':'atk';
     const eff=effect(m,foe.types),power=m.power*(types.includes(m.type)?1.5:1);
-    return {k,priority:power*m.accuracy*eff*self.base[atk],
+    const neutral=m.power*m.accuracy*(types.includes(m.type)?1.5:1)*self.base[atk];
+    return {k,priority:neutral*eff,neutral,
       power:power*Math.max(.25,eff)*stats[atk]*(2*member.level/5+2)/defense(special?'spd':'def')};
-  }).sort(descending(m=>m.priority));
+  // When all remaining attacks are immune the game falls back to the
+  // strongest neutral move. Keep learn order for tied positive scores.
+  }).sort((a,b)=>b.priority-a.priority||(!a.priority?b.neutral-a.neutral:0));
   const banned=k=>member.ban.includes(k);
   const current=moves.find(m=>!banned(m.k))??moves[0];
   const output=current?.power??0;
@@ -40,7 +43,7 @@ export function profile(member,{id,flavor}){
     const cost=disable.length+restore.length,delta=m.power-output;
     if(!edit||delta>edit.delta||delta===edit.delta&&cost<edit.cost)edit={change,delta,cost};
   }
-  return {member,key:member.key,output,bulk,edit,potential:output+(edit?.delta??0)};
+  return {member,key:member.key,attack:current?.k,output,bulk,edit,potential:output+(edit?.delta??0)};
 }
 
 function fill(ranked,first=[]){

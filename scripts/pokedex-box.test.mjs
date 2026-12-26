@@ -142,6 +142,22 @@ test('Shiny forms and registrations use the bonus pools, not the held portraits'
   }
 });
 
+test('an arrival evolution registers two Shinies but leaves only the evolution in the Box', async () => {
+  const portraits = { caught: [65], seen: [64] };
+  const box = { mons: [{ id: 65, shiny: true }], shinyDex: [64,65], dexDisplay: { ...portraits, shiny: portraits } };
+  for (const lang of ['zh-CN', 'en-US']) {
+    const grid = await render(box, 'grid', lang, '', true, true);
+    assert.match(grid, /2 \/ 146/);
+    for (const [id, state] of [[64,'seen'], [65,'caught']]) {
+      const card = await render(box, 'cards', lang, '#' + id, true, true);
+      for (const html of [grid, card]) {
+        const images = html.match(/<img [^>]+>/g);
+        assert.ok(images.some(img => img.includes('/shiny/' + id + '.png') && img.includes('data-box-dex="' + state + '"')));
+      }
+    }
+  }
+});
+
 test('separate manual exports cannot overwrite the other palette',()=>{
   page.clearDexProgress();page.clearDexProgress(true);
   page.toggleDexCaught(4);page.toggleDexCaught(7,true);

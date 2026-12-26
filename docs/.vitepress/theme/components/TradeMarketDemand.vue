@@ -30,7 +30,8 @@ const invalid = computed(() => {
   return '';
 });
 const pair = computed(() => ({ giveId: giveId.value, wantId: wantId.value, ivs: custom.value ? ivs.value : null }));
-const demand = computed(() => invalid.value ? null : getTradeDemand(pair.value));
+const demand = computed(() => invalid.value || props.now === null ? null :
+  getTradeDemand({ ...pair.value, postedAtMs: props.now }));
 const fee = computed(() => demand.value && props.fees[demand.value.tier]);
 const roll = ref(0.5);
 const schedule = computed(() => {
@@ -53,7 +54,7 @@ const hint = computed(() => ({
   none: t('建议换目标或提高送出方价值。这个组合即使在火爆时段也没有判定机会。', 'Change the target or offer a more valuable Pokémon. Even a booming market gives this pair no checks.'),
   low: t('没有保底。想缩短等待，可提高送出方价值或选择更快的行情。', 'No guarantee. Offer a more valuable Pokémon or post in a faster market to shorten the wait.'),
   medium: t('没有保底。超过第 90 分钟后，单次阈值降至原来的四分之一。', 'No guarantee. After 90 minutes, each threshold drops to a quarter of its usual value.'),
-  high: t('满足结算条件时保证成交，最长等待 30 分钟。', 'Guaranteed within 30 minutes if the listing remains eligible.')
+  high: t('最迟在第 120 分钟通过判定，收货时仍需满足额度和目标条件。', 'Guaranteed by minute 120 if quota and delivery requirements are met.')
 }));
 function elapsed(at) {
   const seconds = Math.round((at - schedule.value.postedAtMs) / 1000);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
 import {bookmark,boxKey,boxMembers,parseBox,pickBox} from '../docs/.vitepress/theme/utils/box.mjs';
 import {towerRoster} from '../docs/.vitepress/theme/utils/winStats.mjs';
-import {requestContext,inspectTeam,version} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
+import {requestContext,inspectTeam,version,reportAlgorithm} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import {readSetting,saveSetting,storedReport,keepReport} from '../docs/.vitepress/theme/utils/boxTeam/session.js';
 import rules from '../docs/.vitepress/data/box-rules.json' with {type:'json'};
 
@@ -89,6 +89,9 @@ test('settings and trips survive a rules update, reports require the same build,
   open();
   assert.deepEqual(readSetting('underground/form'),form);
   assert.equal(await storedReport(mode,'a'),undefined);
+  // A result from the same bundle without a per-solver revision is ambiguous.
+  row.scope=scope(version);
+  assert.equal(await storedReport(mode,'a'),undefined);
   const previousRules=[3,4,5].map(id=>version.replace(/^box-team-[0-9]+/,'box-team-'+id));
   for(const mismatch of [...previousRules,version+'-other']){
     assert.notEqual(mismatch,version);
@@ -97,6 +100,11 @@ test('settings and trips survive a rules update, reports require the same build,
   }
   saveSetting('elite/source','box');
   await keepReport(mode,'a',report);
+  const current=row.scope;
+  assert.deepEqual(JSON.parse(current),['plans-1',version,revision,reportAlgorithm(mode)]);
+  row.scope=JSON.stringify(['plans-1',version,revision,'under-previous']);
+  assert.equal(await storedReport(mode,'a'),undefined);
+  row.scope=current;
   open();
   assert.deepEqual(readSetting('underground/form'),form);
   assert.equal(readSetting('candy/boxSelection'),'water');

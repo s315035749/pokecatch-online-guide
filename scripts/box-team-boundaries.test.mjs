@@ -70,7 +70,7 @@ test('only Underground advances on a losing stall, with no knockout credit',()=>
 
 test('electric immunity skips active paralysis but consumes damage effect rolls even on Tri Attack',()=>{
   const ids=Object.keys(db.stats).filter(id=>db.stats[id].types.includes('electric')).map(Number);
-  assert.equal(ids.length,54);
+  assert.equal(ids.length,55);
   assert.deepEqual(new Set(db.immunity.paralysis),new Set(ids));
   function strike(id,key,tri=.5,active=false){
     const source=key==='tri-attack'?82:25;

@@ -126,6 +126,7 @@ export function captureRates(rate,catchRate){
 // matchup table for the same Underground formation across adjacent blocks.
 export function simulateBatch(input,onProgress,formation){
   const {mode,runs,seed}=input;
+  if(input.underTiming&&(mode!=='underground'||!input.perSeed||!db.battle))throw new RangeError('Underground timing requires per-seed dispatch rules');
   if(mode==='underground'&&input.team?.length!==modeLimit(mode))throw new RangeError('Invalid party');
   if(!boxModes.includes(mode)||!Number.isInteger(runs)||runs<1||runs>100||
     !Number.isInteger(seed)||seed<1||seed+runs-1>2147483647)throw new RangeError('Invalid sample');
@@ -146,7 +147,7 @@ export function simulateBatch(input,onProgress,formation){
   // Bloc is timed and Underground always fields one per side. Neither
   // can encounter a three-way speed tie. Only paired replays need traces.
   if(mode==='elite'||mode==='candy'){
-    model.turnTrial={binary:input.tieRule==='binary',multi:false};
+    model.turnTrial={native:input.tieRule==='native'||(!!db.battle&&!input.tieRule),binary:input.tieRule==='binary',multi:false};
     if(input.tieRule)batch.outcomes=[];
   }
   for(let j=0;j<runs;j++){
@@ -170,7 +171,11 @@ export function simulateBatch(input,onProgress,formation){
     }else for(const d of result.damage)damage+=d;
     batch.damage+=damage;
     if(batch.trials)batch.trials.push({seed:seed+j,win:result.win,stage:value,damage,turns:result.turns,
-      exits:result.exits??0,multiTie,...result.steps!==undefined&&{steps:result.steps}});
+      exits:result.exits??0,multiTie,...result.steps!==undefined&&{steps:result.steps},
+      // chapterEnd takes a final step after the last guard. The recorded
+      // timestamp for the full clear belongs to the guard victory itself.
+      ...input.underTiming&&{underSteps:result.underSteps+Number(value===floorLimit('underground')),
+        aliveAfter:result.aliveAfter,lastClearSteps:result.lastClearSteps}});
     // Keep trial indices and RNG streams intact even on long climbs. The
     // final trial is credited by the complete batch message only.
     if(onProgress&&j+1<runs&&(j+1)%5===0)onProgress(j+1);

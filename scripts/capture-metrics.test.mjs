@@ -8,7 +8,7 @@ import {example,nodeSolver} from './box-elite-example.mjs';
 import {pickBox} from '../docs/.vitepress/theme/utils/box.mjs';
 
 const base={tier:0,night:false,runs:100};
-const hoopa={...base,mode:'chroma',target:720,seed:720050,
+const hoopa={...base,mode:'chroma',target:720,seed:96010600,
   team:[72481,435,625,452,553,461].map(id=>({...defaultMember(id),rank:5,shiny:true,shinyBonus:10,taste:'atk'}))};
 const mewtwo={...base,mode:'zone',target:150,seed:150050,
   team:[248,94,212,47,442,130].map(id=>({...defaultMember(id),rank:5,shiny:true,shinyBonus:20}))};
@@ -24,12 +24,11 @@ test('Shiny Hoopa: public result and uneven Box batches use all entries and the 
   assert.deepEqual(captureMetrics(q,box),result);
   assert.equal(result.scope,'continuous');
   assert.equal(result.baseRate,.01);
-  assert.equal(stats.wins,64);
-  // Verify the conversion on this result. Two native losses have different
-  // lengths on this build, so do not freeze a simulator step mismatch as truth.
+  // 0.6.33 / 85caf67db8, paired.mjs: all 100 native seeds matched.
+  assert.deepEqual([stats.wins,stats.steps],[81,8966]);
   close(result.battleSeconds,stats.steps*1.12/100);
-  close(result.attempts,156.25);
-  close(result.totalSeconds,(stats.steps+100-.64)*1.12/.64);
+  close(result.attempts,100/.81);
+  close(result.totalSeconds,(stats.steps+100-.81)*1.12/.81);
   assert.equal(result.totalSeconds,captureClock(hoopa,stats,{speed:4}).expectedSeconds);
   assert.deepEqual(simulate(hoopa),stats);
 });
@@ -41,12 +40,12 @@ test('ordinary Mewtwo counts only repeated boss segments, not four wild encounte
   assert.equal(m.scope,'boss-only');
   assert.equal(m.baseRate,3/255);
   close(m.battleSeconds,46.8944);
-  close(m.attempts,85);
-  close(m.totalSeconds,3986.024);
+  close(m.attempts,82.1449959564908);
+  close(m.totalSeconds,82.1449959564908*46.8944);
   assert.equal(captureClock(mewtwo,r,{speed:4}).expectedSeconds,null);
   const kyogre=captureMetrics({...mewtwo,target:382},{...sample,catchRate:3/255});
   assert.equal(kyogre.scope,'continuous');
-  close(kyogre.totalSeconds,(170*9+169)*1.12);
+  close(kyogre.totalSeconds,(164.2899919129816*10-1)*1.12);
 });
 
 test('count a step for a missed throw or a wipe, none for direct defeat or the final exit',()=>{
@@ -126,7 +125,8 @@ test('real Box worker: selected alone provides the win rate, step count and thro
       assert.equal(m.baseRate,plan.catchRate);
       close(m.battleSeconds,plan.selected.avgSteps*1.12);
       assert(plan.selected.wins>0);
-      close(m.attempts,plan.selected.n/(plan.selected.wins*plan.catchRate));
+      const balls=encounter==='zone'?82.1449959564908:1/plan.catchRate;
+      close(m.attempts,balls*plan.selected.n/plan.selected.wins);
       const reset=encounter==='chroma'?m.attempts*(1-plan.selected.directDefeats/plan.selected.n)-1:0;
       close(m.totalSeconds,m.battleSeconds*m.attempts+1.12*reset);
     }

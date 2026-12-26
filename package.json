@@ -1,11 +1,11 @@
 {
   "name": "pokecatch-online-guide",
-  "version": "0.14.2",
+  "version": "0.16.0",
   "private": true,
   "type": "module",
   "scripts": {
     "sync": "node scripts/sync-data.mjs && npm run sim:sync",
-    "sim:sync": "node scripts/build-win-rate.mjs && node scripts/build-win-reference.mjs",
+    "sim:sync": "node scripts/build-win-rate.mjs && node scripts/build-win-reference.mjs && node scripts/build-legend-challenge-meta.mjs",
     "sim:reference": "node scripts/build-win-reference.mjs",
     "mega:sync": "node scripts/build-mega-guide.mjs",
     "raids:update": "node scripts/update-daily-raids.mjs",

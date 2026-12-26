@@ -46,7 +46,13 @@ function browser(t, entries = {}, lang = 'zh-CN') {
     window.dispatchEvent(sameTab ? new Event(boxKey) : Object.assign(new Event('storage'), { key: boxKey }));
     await vue.nextTick();
   }
-  return { values, visit, replace, localStorage };
+  async function otherTab(key, text) {
+    if (key === null) values.clear();
+    else values.set(key, text);
+    window.dispatchEvent(Object.assign(new Event('storage'), { key }));
+    await vue.nextTick();
+  }
+  return { values, visit, replace, localStorage, otherTab };
 }
 
 test('existing marks take priority until explicitly switched, and Box never writes manual progress', async t => {
@@ -121,3 +127,28 @@ test('a failed preference write keeps the session usable and leaves saved manual
   assert.equal(view.pick.id, 13);
   assert.equal(values.get(shinyKey), '[11]');
 });
+
+for (const lang of ['zh-CN', 'en-US']) {
+  test(lang + ' manual edits in another tab survive a source switch and a subsequent local edit', async t => {
+    const { values, visit, replace, otherTab } = browser(t, { [shinyKey]: '[10]' }, lang);
+    const view = await visit();
+    assert.equal(view.fromBox, false);
+    await otherTab(shinyKey, '[11,13]');
+    assert.deepEqual([...view.known], [11,13]);
+    await replace(snapshot([64,65]));
+    view.selectSource('box');
+    await vue.nextTick();
+    view.page = 2;
+    await otherTab(shinyKey, '[12]');
+    assert.deepEqual([...view.known], [64,65]);
+    assert.equal(view.page, 2);
+    view.selectSource('manual');
+    await vue.nextTick();
+    assert.deepEqual([...view.known], [12]);
+    view.toggle(15);
+    assert.equal(values.get(shinyKey), '[12,15]');
+    await otherTab(null);
+    assert.equal(view.count, 0);
+    assert.equal(view.pick.id, 10);
+  });
+}

@@ -29,7 +29,7 @@ const isSpot = computed(() => props.option.key === 'spot');
 const isChapter = computed(() => props.option.key.startsWith('chapter_raid'));
 const unit = computed(() => isSpot.value ? t('有效判定', 'eligible checks')
   : isChapter.value ? t('同色胜场', 'matching wins')
-  : props.option.key === 'geode' ? t('开启晶洞', 'geodes opened') : t('有效击败', 'eligible defeats'));
+  : props.option.key === 'geode' ? t('开启晶洞', 'geodes opened') : t('有效掉落判定', 'eligible drop rolls'));
 
 function pct(n: number) {
   return Number((n * 100).toFixed(2)) + '%';
@@ -98,6 +98,7 @@ const result = computed(() => {
         <p v-if="stone" class="note">{{ isChapter ? t('填写连续未掉石的同色胜场。', 'Enter matching wins without a drop.')
           : isSpot ? t('只计未出现拾取点的有效判定。出现后清零，请及时拾取。', 'Count eligible checks without a pickup. A spawn resets the counter. Collect it to resume.')
           : t('从上次出石后开始计数。共享计数时，掉落任一候选石都会清零。', 'Count from the last drop. Any drop in the shared pool resets the counter.') }}</p>
+        <p v-if="option.key.startsWith('wild:')" class="note">{{ t('按判定次数填写。群战胜利后每个敌人判一次，出石即停。五只全未出石算五次失败。', 'Enter rolls. Hordes roll once per foe after victory until a stone drops. Five foes with no drop count as five misses.') }}</p>
         <div class="fields">
           <label>{{ t('已连续失败', 'Past misses') }}<input v-model.number="failures" type="number" class="pc-input" min="0" :max="option.curve.guarantee - 1" step="1" /></label>
           <label>{{ t('计划再试', 'Planned attempts') }}<input v-model.number="attempts" class="pc-input" type="number" min="1" step="1" /></label>

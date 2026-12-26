@@ -233,14 +233,16 @@ const mechanics = megaGuide.mechanics as typeof megaGuide.mechanics & {
 const official = mechanics.official?.version === megaGuide.gameVersion && mechanics.official.build === megaGuide.build
   ? mechanics.official : null;
 const activeTips = ref<number | null>(null);
-const bosses: (typeof megaGuide.legendRaids[number] & { officialTips?: Tip[] })[] = megaGuide.legendRaids;
+const bosses: (typeof megaGuide.legendRaids[number] & {
+  officialTips?: Tip[]; weatherDamage?: Record<string, number>
+})[] = megaGuide.legendRaids;
 const sharedCandyFamily = mechanics.sharedCandyFamily ?? separateCapture;
 const wildCurves = Object.values(mechanics.wildPity ?? {}).sort((a, b) => b.base - a.base);
 const geodeCurve = mechanics.geodePity ?? null;
 const drops = [...wildCurves, ...(geodeCurve ? [geodeCurve] : [])];
 function dropLabel(curve: DropCurve) {
   return curve === geodeCurve ? t('至尊晶洞 · 开启', 'Supreme Geode · openings')
-    : tf('野生 {rate} · 有效击败', 'Wild {rate} · eligible defeats', { rate: pct(curve.base) });
+    : tf('野生 {rate} · 有效判定', 'Wild {rate} · eligible rolls', { rate: pct(curve.base) });
 }
 // Older snapshots have no base or gap inside the curve itself.
 const costOptions = computed(() => [
@@ -944,7 +946,7 @@ function fmtDiff(v: number): string {
             </div>
           </div>
           <p class="pc-meta" style="margin: 12px 0 0;">
-            {{ t('说明：超级呆壳兽、超级暴鲤龙、超级阿勃梭鲁与超级暴雪王，在章节团体战每小时窗口首次遭遇时会触发专属登场演出。', 'Note: In Chapter Mega Raids, Mega Slowbro, Mega Gyarados, Mega Absol, and Mega Abomasnow also play dedicated intro cutscenes on the first encounter of each hourly window.') }}
+            {{ t('说明：超级呆壳兽、超级暴鲤龙、超级阿勃梭鲁与超级暴雪王，在章节团体战连续开放时段首次遭遇时会触发专属登场演出。', 'Note: In Chapter Mega Raids, Mega Slowbro, Mega Gyarados, Mega Absol, and Mega Abomasnow also play dedicated intro cutscenes on the first encounter of each continuous raid window.') }}
           </p>
         </section>
         <section id="sec-dex" class="pc-panel mega-sec">
@@ -1122,9 +1124,9 @@ function fmtDiff(v: number): string {
           <ul class="mega-list" style="margin-top: 10px;">
             <li>
               <strong>{{ t('树果生效边界：', 'Berry scope: ') }}</strong>
-              <template v-if="wildCurves.length">{{ t('表中按每 100 轮的有效击败数，除以含保底的平均出石所需击败数，估算长期平均产量。', 'For each 100 loops, divide the expected eligible defeats by the average defeats per drop, including pity. This estimates long-run yields.') }}</template>
+              <template v-if="wildCurves.length">{{ t('表中按单敌战估算每 100 轮的长期平均产量，已计入保底，未加群战的额外判定。', 'Estimated yields per 100 loops assume one foe per battle and include pity. Extra horde rolls are excluded.') }}</template>
               <template v-else>{{ t('表中按基础掉率估算每 100 轮的平均产量。', 'Yields per 100 loops use the base drop rates.') }}</template>
-              {{ t('假设候选石都还缺至少一种颜色。喷火龙 X 和 Y 平分一次判定。树果只改变遇敌权重，不提高掉石率或异色石概率。群战只在最后一次击败时判定。', 'These estimates assume every candidate still lacks at least one color. X and Y split one shared roll. Berries change encounters, not stone rates or color odds. Hordes roll only on the final defeat.') }}
+              {{ t('假设候选石都还缺至少一种颜色。喷火龙 X 和 Y 平分一次判定。树果只改变遇敌权重，不提高掉石率或异色石概率。群战胜利后按敌人数逐次判定，首次出石即停止，一场最多一颗。', 'These estimates assume every candidate still lacks at least one color. X and Y split one shared roll. Berries change encounters, not stone rates or color odds. Hordes roll once per foe after victory, stopping at the first stone.') }}
             </li>
             <li>
               <strong>{{ t('注意（Ch.102 朋友狩猎不能多石同刷）：', 'Caution (Ch.102 Friend Safari cannot multi-farm): ') }}</strong>
@@ -1148,8 +1150,8 @@ function fmtDiff(v: number): string {
             <summary>{{ t('开放时段、离线推进和首领光环', 'Opening hours, offline battles and Boss Aura') }}</summary>
           <div class="mega-dual-alerts">
             <div class="mega-alert warn">
-              <strong>{{ t('注意（小时窗口与离线推进）：', 'Caution (Hourly Window & Offline Progress): ') }}</strong>
-              <span>{{ t('7.5% 是逐小时哈希阈值，并非每场战斗概率；当前小时向前连续命中为奇数次才开窗（实际开窗率约 6.98%）。v0.6.21 起支持离线推进；窗口或天气结束后团体战停止，剩余离线时间自动回到原章节继续。', '7.5% is an hourly hash threshold (not per-battle); the raid opens only when consecutive hits are odd (~6.98% uptime). Since v0.6.21, chapter Mega Raids progress while offline; when the window/weather ends, the raid stops and any remaining away time resumes on your origin chapter.') }}</span>
+              <strong>{{ t('连续时段与离线推进', 'Consecutive hours and offline battles') }}</strong>
+              <span>{{ t('常规时段按小时判定，7.5% 是判定阈值，连中奇数次开放。雷暴和暴风雪团战在未开放时，指定地点的这两种天气分别转为雨和雪。相邻时段可连开，雾莲果延长的小时本身不能再触发延长。窗口结束后，剩余离线时间回原章节继续。', 'The regular hourly check uses a 7.5% threshold. Odd streaks open a raid. Outside storm and blizzard raid windows, those conditions ease to rain and snow at the designated sites. Consecutive hours can form a single window. A Rowap extension alone cannot trigger another. Offline battles return to the original chapter when the window ends.') }}</span>
             </div>
             <div class="mega-alert ok">
               <strong>{{ t('首领光环：', 'Boss Aura: ') }}</strong>
@@ -1158,7 +1160,8 @@ function fmtDiff(v: number): string {
             </div>
           </div>
           </details>
-          <p class="pc-meta">{{ t('开放时段按客户端预测。仅在已解锁的对应章节和指定地点，窗口外自然雷暴转为雨，暴风雪转为雪。其他地点不变。', 'Windows are client predictions. Only at the specified sites in unlocked raid chapters, natural storms become rain and blizzards become snow outside the window. Other sites are unaffected.') }}</p>
+          <p class="pc-meta">{{ t('指定地点自然下雨时，超级呆壳兽和超级巨牙鲨可出现。自然下雪时，超级冰鬼护可出现。下表已计入这些时段。', 'At the listed locations, natural rain can bring out Mega Slowbro or Mega Sharpedo, and natural snow can bring out Mega Glalie. These hours are included below.') }}</p>
+          <p class="pc-meta">{{ t('雾莲果在开放小时内生效过，该场可延续到下一小时。个人延长不计入表内。章节团体战与每日异色团体战分开。', 'A Rowap Berry active at any point during a listed hour can extend that raid through the next hour. Personal extensions are omitted. Chapter raids are separate from Daily Shiny Raids.') }}</p>
           <div class="mega-chip-row" style="margin: 12px 0;">
             <button
               v-for="w in CHAPTER_WEATHERS"
@@ -1213,7 +1216,7 @@ function fmtDiff(v: number): string {
                   </td>
                   <td class="mega-nowrap" :data-label="t('天气', 'Weather')">
                     <span class="pc-tag">{{ isEn ? r.weatherEn : r.weatherZh }}</span>
-                    <div v-if="now != null" class="pc-meta">{{ openKeys.has(r.key) ? t('本小时开放', 'Open this hour') : t('本小时未开放', 'Closed this hour') }}</div>
+                    <div v-if="now != null" class="pc-meta">{{ openKeys.has(r.key) ? t('本小时开放', 'Open this hour') : t('本小时未排期', 'Not scheduled this hour') }}</div>
                     <div v-if="r.offWindowWeather" class="pc-meta">{{ r.offWindowWeather === 'rain' ? t('窗口外：雷暴转雨', 'Outside: storm to rain') : t('窗口外：暴风雪转雪', 'Outside: blizzard to snow') }}</div>
                   </td>
                   <td class="pc-num mega-nowrap" :data-label="t('基准普通 / 异色 HP (A=1)', 'Base Normal / Shiny HP (A=1)')">
@@ -1271,7 +1274,7 @@ function fmtDiff(v: number): string {
               {{ t('战败也会推进下次首领颜色抽取。持有普通石后，首领必为异色。保底只计算缺少对应颜色石头时的同色胜场。', 'A loss also advances the next boss color roll. Once you own the normal stone, the boss is always Shiny. Only wins against the matching color count toward a missing stone’s guarantee.') }}
             </li>
             <li>
-              {{ wildCurves.length ? t('野生只计符合条件的击败，定点只计有效判定。两种来源分别计数，普通与异色共用各自的计数。', 'Wild drops count eligible defeats. Spots count eligible checks. Each source tracks both colors together.')
+              {{ wildCurves.length ? t('野生只计有效判定。群战胜利后按敌人数判定，首次出石即停止。定点只计有效判定。两种来源分别计数，普通与异色共用各自的计数。', 'Count eligible rolls. Hordes roll once per foe after victory until the first drop. Spots count eligible checks. Each source tracks both colors together.')
                 : t('每次符合条件的野生击败独立判定，没有保底。定点拾取按石种累计有效判定，不分颜色。', 'Each eligible wild defeat rolls independently, with no pity. Team spots count eligible checks per stone across both colors.') }}
             </li>
             <li>
@@ -1419,7 +1422,7 @@ function fmtDiff(v: number): string {
             @chapter="viewChapterRaid(result.form.id)" @boss="viewSource(result.form.id)" @geode="goTo('lookup', 'sec-geode-shop')" />
           <div v-if="!lookupResults.length" class="pc-empty">
             {{ stoneCategory === 'open' && !openKeys.size
-              ? t('按当前时段推算，本小时没有开放的章节团体战。', 'No chapter raids are predicted for this hour.')
+              ? t('本小时没有排期。雾莲果延长的场次请在游戏内确认。', 'No raids scheduled this hour. Check in-game for Rowap Berry extensions.')
               : t('没有符合条件的形态，请更换关键词或重置筛选。', 'No matching forms. Try a different search or reset the filters.') }}
           </div>
         </div>
@@ -1494,6 +1497,7 @@ function fmtDiff(v: number): string {
                 <td :data-label="t('场地与天气', 'Zone & Weather')">
                   <div>{{ isEn ? b.zoneEn : b.zoneZh }}</div>
                   <div class="pc-meta">{{ isEn ? b.weatherEn : b.weatherZh }}</div>
+                  <div v-for="(factor, kind) in b.weatherDamage" :key="kind" class="pc-meta">{{ typeName(String(kind)) }} ×{{ factor }}</div>
                 </td>
                 <td class="mega-nowrap" :data-label="t('满怒招式', 'Rage Move')">{{ isEn ? b.burstEn : b.burstZh }}</td>
                 <td class="mega-nowrap" :data-label="separateCapture ? t('至尊宝石 (I·II·IV→V)', 'Supreme Gems (I·II·IV→V)') : t('至尊宝石 (II·IV→V)', 'Supreme Gems (II·IV→V)')">

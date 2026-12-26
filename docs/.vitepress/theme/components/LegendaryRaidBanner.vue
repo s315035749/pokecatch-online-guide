@@ -89,7 +89,7 @@ onUnmounted(() => {
         </button>
       </div>
       <div v-show="expanded" id="legend-official-picks">
-        <OfficialMegaRaidTips :boss-id="featured.foeId" />
+        <OfficialMegaRaidTips :members="featured.officialTips" />
       </div>
     </template>
     <strong v-else class="legend-wait" role="status">{{ t('等待官方公布', 'Awaiting official announcement') }}</strong>

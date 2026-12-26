@@ -29,6 +29,8 @@ const expected = {
   '3414d6b575': ['0.6.31', 12, expandedHash],
   '3d4b31f6fd': ['0.6.311', 12, expandedHash],
   '9e78ef7b17': ['0.6.313', 12, expandedHash],
+  '85caf67db8': ['0.6.33', 12, '9c43444241a5516643927d8749b1ee605c5f33b56bdd25a626276327d631d41f'],
+  e2057e16bb: ['0.6.332', 12, '9c43444241a5516643927d8749b1ee605c5f33b56bdd25a626276327d631d41f'],
   d26d21e3d6: ['0.6.32', 12, expandedHash]
 };
 

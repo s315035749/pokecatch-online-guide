@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {groudon,regionsFor,groudonSquads} from '../docs/.vitepress/theme/utils/primalGroudon.mjs';
 import {teamSimulation,guideSettings} from '../docs/.vitepress/theme/utils/teamSimulation.mjs';
 import {challengeStage} from '../docs/.vitepress/theme/utils/winModes.mjs';
-import {simulate} from '../docs/.vitepress/theme/utils/winRate.mjs';
+import rules from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
+import {simulate,simulateBatch} from '../docs/.vitepress/theme/utils/winRate.mjs';
 
 test('Primal Groudon has seven independent stages, with one continuous team until Shiny capture',()=>{
   const {plans}=groudon;
@@ -22,7 +23,7 @@ test('Primal Groudon has seven independent stages, with one continuous team unti
   assert.deepEqual(regionsFor(plans.chroma.find(p=>p.name==='pair')).sort(),['hoenn','johto','kanto','sinnoh']);
 });
 
-test('Primal Groudon public builds reproduce every published score through the full editor',()=>{
+function* editorBuilds(){
   let count=0;
   for(const diff of Object.keys(groudon.plans))for(const plan of groudonSquads(diff,k=>k))for(const build of plan.variants){
     const request=build.measured;
@@ -40,6 +41,42 @@ test('Primal Groudon public builds reproduce every published score through the f
     const q=guideSettings(value.request,{mode,tier,night:request.night,team:value.request.team,target:request.target,runs:request.runs,seed:request.seed},true);
     assert.deepEqual(q.team.map(m=>m.id),plan.ids);
     assert(q.team.every(m=>m.shiny&&m.rank===5&&m.level===100&&m.shinyBonus===point.dex/5));
+    assert.equal(q.runs,groudon.trials);assert.equal(q.seed,request.seed);
+    assert.deepEqual(q.team.map(m=>m.taste),request.team.map(m=>m.taste));
+    assert.equal(q.night,request.night);
+    yield {q,request,stage,point};
+    count++;
+  }
+  assert.equal(count,61+166);
+}
+
+test('all Primal Groudon builds round-trip and all seven stages run under the loaded rules',()=>{
+  const seen=new Set();
+  for(const {request,stage,point} of editorBuilds()){
+    assert.ok(point.wins>=([0,6].includes(stage)?825:20));
+    if(seen.has(stage))continue;
+    seen.add(stage);
+    const result=simulateBatch({...request,seed:111050000+stage,runs:1});
+    assert.equal(result.n,1);
+    assert(result.turns>0);
+    if(stage===0||stage===6)assert(result.steps>0);
+    assert.equal(result.catchRate??0,stage===0||stage===6 ? .01 : 0);
+    if(stage===1)assert.deepEqual(point,{dex:40,wins:923,turns:8220});
+  }
+  assert.equal(seen.size,7);
+});
+
+// Explicit replay fails on a mismatched site. Current builds run the transfer
+// and stage tests above, without treating the archive as a live score oracle.
+const replay=rules.version===groudon.version||process.env.ELITE_GROUDON_REPLAY==='1';
+test('Primal Groudon public builds reproduce every published score through the full editor',{
+  skip:!replay && 'Requires the original 0.6.31 simulator and data (set ELITE_GROUDON_REPLAY=1 for a strict check)'
+},()=>{
+  assert.equal(rules.version,groudon.version);
+  assert.equal(rules.build,groudon.build);
+  assert.equal(rules.sha256,'b82d7dc96753ce27c48ac7cf2aa835ca52eeb3adaf22f505b231b7c0f81ebb4a');
+  let count=0;
+  for(const {q,stage,point} of editorBuilds()){
     const result=simulate(q);
     assert.equal(result.n,1000);assert.equal(result.wins,point.wins);
     assert.equal(result.avgTurns,point.turns/1000);

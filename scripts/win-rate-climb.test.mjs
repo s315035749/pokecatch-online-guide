@@ -12,16 +12,78 @@ const floodedTeam=[[598,4,8],[64601,1,0],[103,5,12]].map(([id,rank,shinyBonus])=
   ...defaultMember(id),rank,shiny:!!shinyBonus,shinyBonus
 }));
 const climb={mode:'underground',target:'flooded',date:'2026-12-21',seed:1260000,runs:100,night:false,team:[solo],fromFloor:1};
+const current=['0.6.33','0.6.332'].includes(data.version);
+
+test('Tower traces include a reserve promoted after the floor opened',()=>{
+  const team=[248,94,212,47,442,130,445,149].map(id=>defaultMember(id));
+  const q={mode:'tower',target:'normal',date:'2026-12-21',night:false,fromFloor:51,toFloor:80,autoSwitch:true,team};
+  const seed=89102002,model=prepare({...q,seed});
+  const actions=[],orders=[],opening=[];
+  model.entry=(_field,_front,ready)=>opening.push(ready.map(a=>a.mon.id));
+  model.order=field=>orders.push([actions.length,field.map(a=>a.mon.id)]);
+  model.trace=(a,b,move,n)=>actions.push([a.mon.id,b.mon.id,move.key,n]);
+  const result=fight(model,randomStream(seed));
+  assert.deepEqual(result,fight(prepare({...q,seed}),randomStream(seed)));
+  assert(actions.some(([id])=>id===442));
+  if(current){
+    // In both native runtimes the replacement enters F54 mid-battle.
+    assert.deepEqual(opening[3],[248,445,149,130,94,212]);
+    assert.deepEqual(orders.slice(15,17),[[83,[442]],[89,[149]]]);
+    assert.deepEqual(actions.slice(83,89),[
+      [344,442,'earthquake',70],[442,344,'poltergeist',228],
+      [344,442,'earthquake',77],[442,344,'poltergeist',218],
+      [344,442,'earthquake',65],[442,344,'poltergeist',213]
+    ]);
+    assert(actions.some(([id,,move])=>id===468&&move==='aura-sphere'));
+    assert.deepEqual([actions.length,result.stage,result.turns],[129,4,68]);
+  }
+});
+
+test('Tower keeps bans when changing the lead and when replenishing the six',()=>{
+  const team=[248,94,212,47,442,130,445,149].map(id=>defaultMember(id));
+  const q={mode:'tower',target:'normal',date:'2026-12-21',night:false,fromFloor:51,toFloor:80,team};
+  function play(autoSwitch){
+    const seed=94100000,model=prepare({...q,seed,autoSwitch}),actions=[],leads=[];
+    model.entry=field=>leads.push(field[0].mon.id);
+    model.trace=(a,b,move)=>actions.push([a.mon.id,move.key]);
+    fight(model,randomStream(seed));
+    return {leads,actions};
+  }
+  const enabled=play(true),disabled=play(false);
+  assert.deepEqual([enabled.leads[0],disabled.leads[0]],[212,248]);
+  for(const id of [212,442]){
+    const first=enabled.actions.find(([actor])=>actor===id);
+    assert.ok(first);
+    team.find(m=>m.id===id).ban=[first[1]];
+  }
+  const restricted=play(true);
+  for(const m of team.filter(m=>m.ban)){
+    assert(restricted.actions.some(([id])=>id===m.id));
+    assert(!restricted.actions.some(([id,key])=>id===m.id&&m.ban.includes(key)));
+  }
+});
 
 test('Tower cancels a pending action when a switched ally returns in the same round',()=>{
-  // Chrome 159 and the game VM agree in both playback orders. In round 3,
-  // Parasect on F55 and Spiritomb on F56 leave before acting, then re-enter.
+  // The 0.6.32 re-entries on 55/56 change with the new two-opponent rating.
   const team=[248,94,212,47,442,130,445,149].map(id=>defaultMember(id));
   const q={mode:'tower',target:'normal',date:'2026-12-21',night:false,fromFloor:51,autoSwitch:true,team};
-  for(const [seed,last,bp] of [[951022,54,20],[951027,56,30]]){
+  const cases=current?[[951022,55,25,65],[951027,55,25,62]]:[[951022,54,20],[951027,56,30]];
+  for(const [seed,last,bp,turns] of cases){
     const result=fight(prepare({...q,seed}),randomStream(seed));
     const floor=q.fromFloor-1+result.stage;
     assert.deepEqual([floor,towerBP(floor,q),result.exits],[last,bp,0],String(seed));
+    if(current)assert.equal(result.turns,turns);
+  }
+  if(current){
+    // Original turn 5 drops Spiritomb's queued action. After Gengar falls
+    // it comes back, but Togekiss acts before it can use Poltergeist.
+    const seed=82722013,model=prepare({...q,seed,toFloor:80}),orders=[],actions=[];
+    model.trace=(a,v,m)=>actions.push([a.mon.id,v.mon.id,m.key]);
+    model.order=field=>orders.push([actions.length,field.map(a=>a.mon.id)]);
+    fight(model,randomStream(seed));
+    assert.deepEqual(orders.slice(13,16),[[82,[445,442]],[85,[94,248]],[86,[442,248]]]);
+    assert.deepEqual(actions.slice(85,89),[[468,94,'air-slash'],[468,442,'sweet-kiss'],
+      [248,468,'stone-edge'],[442,468,'poltergeist']]);
   }
 });
 
@@ -160,18 +222,26 @@ test('Only losses during guard fights count toward the underground guard breakdo
 test('Underground replays distinguish lost actions at full HP from entering worn down',()=>{
   const team=floodedTeam;
   const a=simulate({...climb,team,seed:2942}).underground;
-  assert.equal(a.lowest.trial,1);
-  assert.equal(a.lowest.cleared,99);
+  assert.equal(a.lowest.trial,current?27:1);
+  assert.equal(a.lowest.cleared,current?119:99);
   const {end}=a.lowest;
-  assert.deepEqual([end.id,end.guard,end.partyHp,end.turns,end.fightsSinceHeal],[460,true,1,23,0]);
-  assert.deepEqual(end.missedActions,{freeze:11});
-  assert.equal(a.highest.crossing.floor,100);
+  assert.deepEqual([end.id,end.guard,end.partyHp,end.turns,end.fightsSinceHeal],[460,true,1,current?24:23,0]);
+  assert.deepEqual(end.missedActions,{freeze:current?9:11});
+  assert.equal(a.highest.crossing.floor,current?120:100);
   assert.ok(a.highest.crossing.guard);
-  const b=simulate({...climb,team,seed:3925}).underground.highest;
-  assert.equal(b.cleared,291);
+  const report=simulate({...climb,team,seed:3925}).underground;
+  // The depleted party now occurs in the lower tail. Check the new
+  // full-HP guard loss in the upper tail as well.
+  const b=current?report.lowest:report.highest;
+  if(current){
+    assert.deepEqual([report.highest.trial,report.highest.cleared,report.highest.end.guard,report.highest.end.partyHp],
+      [33,269,true,1]);
+    assert.deepEqual([b.trial,b.end.id,b.end.turns],[73,598,2]);
+  }
+  assert.equal(b.cleared,current?113:291);
   assert.equal(b.end.guard,false);
-  assert.equal(b.guardWins,29);
-  assert.equal(b.end.fightsSinceHeal,3);
+  assert.equal(b.guardWins,current?11:29);
+  assert.equal(b.end.fightsSinceHeal,current?4:3);
   assert.ok(b.end.partyHp>0&&b.end.partyHp<0.04);
 });
 
@@ -179,7 +249,18 @@ test('Burn can end a run on a knockout when a trainer still has reserves',()=>{
   // The VM seed starts floor 2 burned at 640 HP. The browser game enters
   // a double battle without burn on that seed and clears both floors.
   const q={...climb,mode:'candy',target:'fire',toFloor:2,seed:1270077};
-  const model=prepare(q);
+  if(current){
+    const vm=prepare(q);
+    const burned=fight(vm,randomStream(q.seed),vm.groups,(group,result,review)=>{
+      if(group.floor!==2)return;
+      assert.deepEqual([review.entryHp,review.statuses,review.slots],[640,['burn'],1]);
+      assert.deepEqual(review.finish,{cause:'burn',victim:64602});
+    });
+    assert.deepEqual([burned.stage,burned.cleared,burned.turns],[1,9,11]);
+    assert.equal(fight(vm,randomStream(1270240)).stage,2);
+  }
+  // Retain the Chrome 159 queue independently of the host Node version.
+  const model=prepare({...q,tieRule:'linear'});
   const clear=fight(model,randomStream(q.seed),model.groups,(group,result,review)=>{
     if(group.floor===2)assert.deepEqual([review.entryHp,review.statuses,review.slots],[1946,[],2]);
   });

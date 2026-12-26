@@ -197,7 +197,7 @@ test('四周异色顺序和 4 个卡带的双重前置不替换普通门槛', ()
     assert.doesNotMatch(legend(id).shinyUnlock.zh, /船票/);
   }
   assert.equal(legend(649).shinyUnlock.requiredStage, 5);
-  if (['9e78ef7b17', 'd26d21e3d6'].includes(reference.build)) {
+  if (['9e78ef7b17', 'd26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb'].includes(reference.build)) {
     for (const id of [...forms, 649]) {
       assert.match(legend(id).shinyUnlock.zh, /从第一次胜利起，每胜投 1 球/);
       assert.match(legend(id).shinyUnlock.en, /Every win, including the first/);
@@ -237,7 +237,7 @@ test('名称家族、编号精确、特殊个体和文字命中互不串联', ()
     assert.deepEqual([...search(q, () => true).ids], [id]);
   }
   assert.deepEqual([...search('皮卡丘（特别个体）', () => false).ids], [90025]);
-  if (reference.build === 'd26d21e3d6') {
+  if (['d26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb'].includes(reference.build)) {
     for (const q of ['圣诞皮卡丘', 'Holiday Pikachu', '#90125']) assert.deepEqual([...search(q, () => false).ids], [90125]);
   }
   for (const id of [90025,90125,90225,17201]) assert.ok(!search('皮卡丘', () => false).ids.has(id));

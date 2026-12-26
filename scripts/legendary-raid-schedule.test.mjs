@@ -131,6 +131,10 @@ test('recommendations are separate from the schedule and contain twelve known Po
   assert.equal(raids.length, 8);
   for (const raid of raids) {
     assert.ok(!('previewDate' in raid));
+    assert.equal(raid.officialTips.length, 12);
+    assert.equal(new Set(raid.officialTips.map(m => m.id)).size, 12);
+    assert.ok(raid.officialTips.every(m => m.nameZh && m.nameEn && dex[m.id]));
+    // Preserve the archived schedule-independent 0.6.26 fixture checks.
     const picks = tips[raid.foeId];
     assert.equal(picks.length, 12);
     assert.equal(new Set(picks).size, 12);
