@@ -1,3 +1,14 @@
+// A 0.6.342 clock can retain the VM's startup time after a backwards jump.
+// Both offline generators use one instant for tides, wild rolls and rotating forms.
+export function pinBattleClock(g,time='2026-12-20T12:00:00+08:00'){
+  const ms=Date.parse(time);
+  g.Clock.now=()=>ms;
+  if(g.Clock.steady)g.Clock.steady=g.Clock.now;
+  g.Game.setClock(ms);
+  if(g.Game.time()!==ms)throw Error('Battle reference clock mismatch');
+  return time;
+}
+
 // Extract numbers from the same verified engine as the encounter tables.
 export function combatRules(g){
   const c=g.CONFIG,dex=Object.values(g.Game.DEX);
@@ -18,7 +29,7 @@ export function combatRules(g){
     // 0.6.32 and 0.6.33 use the host sort. Keep old generated files
     // readable as historical snapshots with their legacy approximations.
     battle:{scopedNight:typeof g.WEATHER.nightHere==='function',
-      jointSwitch:['0.6.33','0.6.332'].includes(c.VERSION),trainerChance:c.COINS.trainerChance},
+      jointSwitch:['0.6.33','0.6.332','0.6.341','0.6.342'].includes(c.VERSION),trainerChance:c.COINS.trainerChance},
     signature:c.SIGNATURE_POWER,
     stats,moves,immunity,levelGap:c.LEVEL_GAP,enemyDamage:c.ENEMY_DAMAGE,shinyFoe:c.SHINY_STAT_BONUS,
     gymScale:c.GYM_HP_MULT,gymExp:c.GYM_TEAM_EXP,double:c.DOUBLE_CHANCE,triple:c.TRIPLE,hitOdds:c.MULTI_HIT_ODDS,

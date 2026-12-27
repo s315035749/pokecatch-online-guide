@@ -45,6 +45,17 @@ test('adjacent, reordered and repeated blocks retain each seed and fresh combat 
   }
 });
 
+test('fast underground duels preserve every trial, including dispatch time and floor tails',()=>{
+  const lookup=undergroundMatchups();
+  for(const [i,target] of ['flooded','volcanic','crystal','dark','ancient','galleries'].entries()){
+    for(const [j,fromFloor] of [1,50,75,100,150,350].entries()){
+      const request={...variants[(i*6+j)%variants.length],target,fromFloor,
+        seed:31001+i*1000+j*100,runs:10,night:!!((i+j)%2),underTiming:true};
+      assert.deepEqual(simulateBatch(request,undefined,lookup),simulateBatch(request),target+' F'+fromFloor);
+    }
+  }
+});
+
 // Include the route and battle draw streams, health, status and replacements.
 function trace(q,formation){
   const model=prepare(q),climb=climbGroups(model,formation),roll=randomStream(q.seed^0x80000000);

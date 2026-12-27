@@ -28,10 +28,12 @@ const v33 = { version: '0.6.33', build: '85caf67db8', sha256: 'b88fc5fa8a8856160
 const v331 = { version: '0.6.331', build: '3590dc75ba', sha256: 'b8edcb91214f91a62c02ff50515eb1cf3e59629691310c64c46f9fdcbf5aab4e' };
 const v332 = { version: '0.6.332', build: 'e2057e16bb', sha256: '6c8ff59690b3d37b59ad5ceb15d233ccaf3992e8e46c1346df2325d122954367' };
 
-test('0.6.33 and both hotfixes have distinct source identities', () => {
-  for (const ref of [v33, v331, v332]) {
+const v341 = { version: '0.6.341', build: '2211e63b0a', sha256: '69ed3ef6022f3442df2b899b8e1384fe3d2a2f35f79162f29a229f4ecad91bb2' };
+const v342 = { version: '0.6.342', build: '89eb0ac82c', sha256: '9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b' };
+test('0.6.33, both hotfixes, 0.6.341 and 0.6.342 have distinct source identities', () => {
+  for (const ref of [v33, v331, v332, v341, v342]) {
     assert.deepEqual(referenceFeatures(ref), referenceFeatures(v32));
-    for (const other of [v32, v32b, v33, v331, v332]) {
+    for (const other of [v32, v32b, v33, v331, v332, v341, v342]) {
       if (ref === other) continue;
       for (const key of ['version', 'build', 'sha256']) {
         assert.throws(() => referenceFeatures({ ...ref, [key]: other[key] }), /Unknown reference build/);
@@ -95,7 +97,7 @@ test('offline bundle must match the engine, manifest and full digest', { skip: !
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const expected = { version: g.CONFIG.VERSION, build: manifest.build, sha256 };
   assert.equal(g.BUILD, manifest.build);
-  const candidates = [v26a, v26b, v27, target, v292, v31, v311, v313, v313b, v32, v32b, v33, v331, v332, v332b].filter(entry => entry.build === manifest.build);
+  const candidates = [v26a, v26b, v27, target, v292, v31, v311, v313, v313b, v32, v32b, v33, v331, v332, v332b, v341, v342].filter(entry => entry.build === manifest.build);
   const known = candidates.find(entry => entry.sha256 === sha256);
   if (candidates.length) assert.deepEqual(expected, known);
   const verified = verifyReferenceBuild(bytes, { ...manifest, version: g.CONFIG.VERSION });

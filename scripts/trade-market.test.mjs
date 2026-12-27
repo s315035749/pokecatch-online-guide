@@ -67,12 +67,12 @@ test('0.6.33 分开验证普通和异色评分，以及分档的首次等待和�
   assert.throws(() => post(NaN), /Invalid Shiny/);
 });
 
-test('0.6.332 按独立异色价格分档，三笔共用总上限，不能误用 .33 估算', async () => {
+test('0.6.342 按独立异色价格分档，三笔共用总上限，不能误用 .33 估算', async () => {
   const { shinyPosting033 } = await import('./reference-trade.mjs');
-  assert.deepEqual([TRADE_MARKET_VERSION, TRADE_MARKET_BUILD], ['0.6.332', 'e2057e16bb']);
+  assert.deepEqual([TRADE_MARKET_VERSION, TRADE_MARKET_BUILD], ['0.6.342', '89eb0ac82c']);
   const snapshot = current;
   const { rules, sha256, lastRegion, lastRegionSince } = snapshot;
-  assert.equal(sha256, 'c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734');
+  assert.equal(sha256, '9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b');
   assert.equal(rules.SHINY_OFFERS, 3);
   assert.deepEqual(snapshot.species, published32.species);
   assert.deepEqual(rules.SHINY_DEMAND, [.45, .8, 2.5]);
@@ -137,7 +137,7 @@ test('黄金时段只覆盖指定 UTC 小时；普通火爆和次日同一时段
   assert.deepEqual(getTradeMarket(golden), {
     index: 3, key: 'rush', speedMultiplier: 2.5, acceptMultiplier: 3, weight: .05,
     startsAtMs: golden, endsAtMs: golden + 60 * minute, remainingMs: 60 * minute,
-    version: '0.6.332', build: 'e2057e16bb', isGolden: true
+    version: '0.6.342', build: '89eb0ac82c', isGolden: true
   });
   assert.equal(getTradeMarket(golden + 60 * minute - 1).isGolden, true);
   assert.equal(getTradeMarket(golden + 60 * minute).isGolden, false);

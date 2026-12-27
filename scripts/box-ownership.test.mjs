@@ -102,8 +102,11 @@ test('settings and trips survive a rules update, reports require the same build,
   await keepReport(mode,'a',report);
   const current=row.scope;
   assert.deepEqual(JSON.parse(current),['plans-1',version,revision,reportAlgorithm(mode)]);
-  row.scope=JSON.stringify(['plans-1',version,revision,'under-previous']);
-  assert.equal(await storedReport(mode,'a'),undefined);
+  // Discard plans made before historical starts or the quick shortlist fix.
+  for(const algorithm of ['under-7','under-9-depth-1']){
+    row.scope=JSON.stringify(['plans-1',version,revision,algorithm]);
+    assert.equal(await storedReport(mode,'a'),undefined);
+  }
   row.scope=current;
   open();
   assert.deepEqual(readSetting('underground/form'),form);

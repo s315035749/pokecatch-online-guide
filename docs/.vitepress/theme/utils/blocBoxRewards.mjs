@@ -3,6 +3,14 @@ import {parkMiller} from './winFloors.mjs';
 
 // Native BlocBoss.TASTE_KEYS, also the weekend distribution order.
 export const flavors=['atk','def','spa','spd','spe'];
+const ranks=['I','II','III','IV','V','VI','VII','VIII','IX','X'];
+// Weekend level and half-rank steps also advance the reward index.
+export function blocStageLabel({lv,r},t){
+  if(!r)return 'Lv.'+lv;
+  const rank=ranks[Math.floor(r)-1]+(r%1?'+':'');
+  return t(rank+' 阶','Rank '+rank);
+}
+export const blocSteps=flavor=>flavor==='all'?data.bloc.weekend:data.bloc.steps;
 function hash(text){
   let h=2166136261;
   for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619);
@@ -32,7 +40,7 @@ export function nextBlocDay(date,id){
 }
 
 export function lootTable({flavor,date}){
-  const mixed=flavor==='all',steps=mixed?data.bloc.weekend:data.bloc.steps;
+  const mixed=flavor==='all',steps=blocSteps(flavor);
   const colors=Object.fromEntries(flavors.map(f=>[f,0]));
   // Manual mixed runs have no date-based starting color. Average all five offsets.
   const average=mixed&&date===undefined;

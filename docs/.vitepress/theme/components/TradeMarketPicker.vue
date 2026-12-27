@@ -64,7 +64,11 @@ function choose(id) {
       </span>
     </button>
     <div v-if="open" class="chooser">
-      <p v-if="preferredTier !== undefined && tier === preferredTier" class="meta">{{ t('已筛选与送出方相同的稀有度。', 'Filtered to the offered Pokémon’s tier.') }}</p>
+      <p v-if="preferredTier !== undefined && tier === preferredTier" class="meta">
+        {{ options[0]?.demandLabel
+          ? t('同档目标按需求从高到低排列。', 'Same-tier targets are sorted by demand, highest first.')
+          : t('已筛选与送出方相同的稀有度。', 'Filtered to the offered Pokémon’s tier.') }}
+      </p>
       <div class="filters">
         <input ref="search" v-model="query" type="search" class="pc-input" :aria-label="label" :placeholder="t('名称、形态或编号', 'Name, form or ID')" />
         <select v-model="tier" class="pc-select" :aria-label="t('筛选稀有度', 'Filter rarity')">
@@ -74,7 +78,8 @@ function choose(id) {
       </div>
       <div class="choices" role="group" :aria-label="label">
         <button v-for="row in matches" :key="row.id" type="button" :aria-pressed="row.id === modelValue" @click="choose(row.id)">
-          <span>{{ name(row) }}</span><span class="meta">#{{ row.id }} · {{ rarity(row) }}</span>
+          <span>{{ name(row) }}</span>
+          <span class="meta"><strong v-if="row.demandLabel">{{ row.demandLabel }}</strong>#{{ row.id }} · {{ rarity(row) }}</span>
         </button>
         <p v-if="!matches.length" role="status">{{ t('没有符合条件的形态。请换个名称或档位。', 'No eligible form found. Try another name or tier.') }}</p>
       </div>
@@ -98,6 +103,8 @@ function choose(id) {
 .choices button:focus-visible { outline-offset: -2px; }
 .choices button:hover, .choices button[aria-pressed=true] { background: var(--trade-tint); color: var(--trade-accent); }
 .choices .meta { text-align: end; flex: none; }
+.choices .meta strong { display: block; color: var(--vp-c-text-1); }
+.choices button span:first-child { min-width: 0; overflow-wrap: anywhere; text-align: start; }
 @container (max-width: 640px) {
   .pick { min-height: 82px; }
   .pick img { width: 64px; height: 64px; }

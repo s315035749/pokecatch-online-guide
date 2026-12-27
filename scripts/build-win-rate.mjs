@@ -1,7 +1,7 @@
 // Run after syncing data. Only numeric battle data and localized labels go to Pages.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { combatRules,zoneRules,undergroundRules } from './win-battle-rules.mjs';
+import { combatRules,zoneRules,undergroundRules,pinBattleClock } from './win-battle-rules.mjs';
 import { createEngine } from '../../sim/core/engine.mjs';
 import { verifyReferenceBuild } from './reference-build.mjs';
 const read = file => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
@@ -19,6 +19,7 @@ const identity=verifyReferenceBuild(readFileSync(new URL('app.js',cache)),{
   version:g.CONFIG.VERSION,build:manifest.build,appUrl:manifest.appUrl
 });
 if(identity.version!==meta.gameVersion || identity.build!==meta.build)throw Error('Win rate engine and site data differ');
+const time=pinBattleClock(g);
 g.Game.load();
 const zh = raw('i18n_zh_hans').dict;
 const en = read('../docs/.vitepress/data/en-dict.json');
@@ -48,7 +49,7 @@ const chapterRaids=g.MegaChapters.RAIDS.map(r=>({
 const chapters=[],chapterRoutes={};
 for(const [i,ch] of story.CHAPTERS.entries()){
   const id=i+1,name=zh[ch.name]||ch.name, routes=[];
-  const env={time:'2026-12-20T12:00:00+08:00',weather:'clear',daytime:'day',allowXp:false,maxSteps:1};
+  const env={time,weather:'clear',daytime:'day',allowXp:false,maxSteps:1};
   await engine.runOnce({mode:'chapter',target:id,team:[{id:7,level:100}],env},2026+i,false);
   for(let sample=0;sample<12;sample++){
     engine.setSeed(605000+i*100+sample);

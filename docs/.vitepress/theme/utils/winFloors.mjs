@@ -147,7 +147,7 @@ export function* floorPlan(q,row,variant){
       if(floor%c.guard===0){heal=true;camps++;encounter(row.guard,true);}
       if(q.underTiming&&camps)out.at(-1).campAfter=true;
     }
-    out.at(-1).end=true;
-    yield* out;
+    out[out.length-1].end=true;
+    for(let i=0;i<out.length;i++)yield out[i];
   }
 }

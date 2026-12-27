@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, withBase } from 'vitepress';
 import pokedexFull from '../../data/pokedex-full.json';
 import growth from '../../data/growth-route.json';
-import challengesData from '../../data/legend-challenges.json';
+import { data as challengeBossIds } from '../utils/challengeBossIds.data';
 import metaData from '../../data/meta.json';
 import { getTypeTextColor } from '../utils/typeColor';
 import { backQuickDex, closeQuickDex, openQuickDex, quickDexHistory, quickDexId } from '../utils/quickDex';
@@ -117,9 +117,7 @@ const monHabitats = (p: DexEntry) => (isEn.value ? (p.habitatsEn?.length ? p.hab
 
 const allList = (pokedexFull as { list: DexEntry[] }).list || [];
 const byIdMap = new Map<number, DexEntry>(allList.map((p) => [p.id, p]));
-const challengeBossIdSet = new Set<number>(
-  ((challengesData as unknown as { bosses?: { foeId: number }[] }).bosses || []).map((b) => b.foeId)
-);
+const challengeBossIdSet = new Set(challengeBossIds);
 
 const unownSpeciesIds = new Set((pokedexFull as { dexRules?: { unownSpeciesIds: number[] } }).dexRules?.unownSpeciesIds);
 const dexNameById = (id: number) => {
@@ -316,41 +314,26 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
-watch(
-  () => route.path,
-  () => {
-    closeQuickDex();
-  }
-);
-
-watch(quickDexId, async (id, previous) => {
-  if (id === null) {
-    const target = opener;
-    opener = null;
-    await nextTick();
-    if (target?.isConnected) target.focus({ preventScroll: true });
-    return;
-  }
-  if (previous === null && document.activeElement instanceof HTMLElement) opener = document.activeElement;
+async function focusSheet() {
   await nextTick();
   if (!sheet.value) return;
   sheet.value.scrollTop = 0;
-  if (previous === null || !sheet.value.contains(document.activeElement)) {
+  if (!sheet.value.contains(document.activeElement)) {
     closeButton.value?.focus({ preventScroll: true });
   }
-});
+}
 
+watch(quickDexId, focusSheet);
 onMounted(() => {
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   isMounted.value = true;
-  if (typeof window !== 'undefined') {
-    window.addEventListener('keydown', onKeydown);
-  }
+  void focusSheet();
+  window.addEventListener('keydown', onKeydown);
 });
 
 onUnmounted(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('keydown', onKeydown);
-  }
+  window.removeEventListener('keydown', onKeydown);
+  if (opener?.isConnected) opener.focus({ preventScroll: true });
 });
 </script>
 
@@ -635,7 +618,7 @@ onUnmounted(() => {
               <div v-if="selectedMon.winterEgg">
                 {{ tf('连接卡洛斯后，可从圣诞礼物的冬季蛋中获得{name}家族的宝可梦。', 'Once Kalos is linked, a winter egg from Christmas Gifts can give a Pokémon from the {name} family.', { name: dexNameById(selectedMon.winterEgg.familyId) }) }}
               </div>
-              <div v-if="selectedMon.acquisition">{{ noteText(selectedMon.acquisition) }}</div>
+              <div v-if="selectedMon.acquisition" class="qd-acquisition">{{ noteText(selectedMon.acquisition) }}</div>
               <div v-if="selectedMon.tradeInfo">{{ noteText(selectedMon.tradeInfo) }}</div>
               <div v-if="guideLinks.length" class="qd-chips">
                 <a v-for="path in guideLinks" :key="path" :href="withBase(localePath(path))" @click="closeForGuideLink">{{ guideLabel(path) }}</a>
@@ -711,6 +694,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.qd-acquisition { white-space: pre-line; }
 .qd-pop-enter-active,
 .qd-pop-leave-active {
   transition: opacity 0.18s var(--pc-ease);

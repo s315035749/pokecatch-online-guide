@@ -14,7 +14,7 @@ const { descriptor } = parse(readFileSync(file, 'utf8'), { filename: file.pathna
 const script = compileScript(descriptor, { id: 'shiny-trade' });
 const bundle = buildSync({
   stdin: { contents: script.content, resolveDir: fileURLToPath(new URL('.', file)) },
-  bundle: true, write: false, platform: 'node', format: 'cjs', external: ['vue', 'vitepress'],
+  bundle: true, write: false, platform: 'node', format: 'cjs', external: ['vue', 'vitepress', './BoxBookmarkVersion.vue'],
   define: { 'import.meta.env.BASE_URL': JSON.stringify('/test/') }
 });
 const load = new Function('module', 'require', 'window', 'localStorage', bundle.outputFiles[0].text);

@@ -86,11 +86,11 @@ test('Official build: cross-check Adventure.rankAura, Game.rankOf, Game.teamMons
     }
     assert.equal(c.ELITE.CHROMA.CATCH, rules.normalCaptureChance);
     const kyogre = g.LegendZones.eliteKnobs(73821, 73821, 1, false);
-    const expected = ['85caf67db8', 'e2057e16bb'].includes(reference.build) ? rules.primalKyogre : { hp: 4.5, power: .71 };
+    const expected = ['85caf67db8', 'e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(reference.build) ? rules.primalKyogre : { hp: 4.5, power: .71 };
     // The tier calculation multiplies 3 by 1.3, while the zone stores 3.9.
     assert.ok(Math.abs(kyogre.hp - expected.hp) < 1e-12);
     assert.equal(kyogre.power, expected.power);
-    if (['85caf67db8', 'e2057e16bb'].includes(reference.build)) {
+    if (['85caf67db8', 'e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(reference.build)) {
       const zone = g.LegendZones.get(73821);
       assert.deepEqual([zone.hp, zone.power], [expected.hp, expected.power]);
       assert.deepEqual({ ...zone.weatherDamage }, { water: 1.1, fire: .9, grass: .75 });

@@ -2,25 +2,58 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import dex from '../docs/.vitepress/data/pokemon-index.json' with {type:'json'};
 import rules from '../docs/.vitepress/data/box-rules.json' with {type:'json'};
+import full from '../docs/.vitepress/data/pokedex-full.json' with {type:'json'};
 import {loanPool} from '../docs/.vitepress/theme/utils/undergroundLoanPool.mjs';
 import {partyIssue,beingOf} from '../docs/.vitepress/theme/utils/boxTeam/party.mjs';
 import {boxMembers} from '../docs/.vitepress/theme/utils/box.mjs';
 import {statsOf} from '../docs/.vitepress/theme/utils/winStats.mjs';
+import {loanMembers} from '../docs/.vitepress/theme/utils/boxTeam/loans.mjs';
+import {shortlistLoans,candidateRows} from '../docs/.vitepress/theme/utils/undergroundBoxCandidates.mjs';
 
 const pool=loanPool();
 const colors=id=>pool.filter(m=>m.id===id).map(m=>m.shiny);
 const shinyMega=pool.find(m=>m.id===72481&&m.shiny);
 
-test('loan catalog contains unique, stat-ready alternatives without identities or bonuses',()=>{
+test('every hypothetical color takes the exact Quick Dex form’s primary and disliked tastes',()=>{
+  const byId=new Map(full.list.map(m=>[m.id,m]));
+  const flavors={辣:'atk',涩:'spa',甜:'spe',酸:'def',苦:'spd'};
   const christmas=Number(!!dex[90125]);
   assert.equal(pool.length,1622+christmas);
   assert.equal(new Set(pool.map(m=>m.id)).size,812+christmas);
   assert.equal(new Set(pool.map(m=>m.id+'/'+m.shiny)).size,pool.length);
   assert.equal(pool.filter(m=>beingOf(m)==='mega').length,84);
   for(const m of pool){
-    assert.deepEqual(m,{id:m.id,shiny:m.shiny,level:100,rank:5,up:{},h:'',ban:[]});
+    const {main,hate}=byId.get(m.id).tasteRec;
+    const up=flavors[main.split('（')[0]],h=flavors[hate.split('（')[0]];
+    assert(up&&h&&up!==h);
+    assert.deepEqual(m,{id:m.id,shiny:m.shiny,level:100,rank:5,up:{[up]:rules.taste.max},h,ban:[]});
     assert.ok(!dex[m.id].legendary&&!dex[m.id].mythical);
     assert.ok(Object.values(statsOf(m)).every(Number.isFinite));
+  }
+});
+
+test('a narrow cave ranking retains a compatible generalist and tries the highest open floor',()=>{
+  const shinyDex=Object.entries(rules.pools).flatMap(([k,p])=>k==='unova'?p.slice(0,Math.ceil(.9*p.length)):p);
+  const guests=loanMembers(1,pool.map(m=>({...m,key:m.shiny?'shiny':'normal',owner:'pool_'+m.id,
+    points:0,regionOk:true,usedToday:false,away:false})),shinyDex);
+  for(const [theme,ids,leaders,extra] of [
+    ['galleries',[71421,644],[409,697,142],289],['ancient',[149,212],[72821,70651,73761],74451]
+  ]){
+    const mons=ids.map((id,i)=>({id,key:'1:'+i,source:'box',level:100,rank:5,shiny:true,
+      up:id===644?{atk:25}:{},h:id===644?'spa':'',ban:[]}));
+    const owners=boxMembers({mons,shinyDex});
+    const {picks}=shortlistLoans(owners,guests,[],[theme],'quick');
+    assert.deepEqual(picks.slice(0,3).map(p=>p.m.id),leaders);
+    assert(picks.length<=5);
+    const guest=picks.find(p=>p.m.id===extra)?.m;
+    assert(guest?.shiny);
+    assert.equal(partyIssue('underground',[...owners,guest]),null);
+    const {rows}=candidateRows([...owners,guest],1,[1,25,50,75,100,150],[theme],'quick');
+    assert(rows.some(r=>r.fromFloor===150&&r.order.includes(guest.key)));
+    const roster=[...owners,{...owners[0],key:'1:2'},{...owners[1],key:'1:3'},...picks.map(p=>p.m)];
+    const joint=candidateRows(roster,2,[1,25,50,75],[theme],'quick',true);
+    assert(joint.rows.some(r=>r.fromFloor===75&&r.order.includes(guest.key)));
+    assert(joint.rows.every(r=>r.fromFloor<=75));
   }
 });
 
@@ -57,9 +90,10 @@ test('templates do not share mutable state or accept imported move bans',()=>{
   const options={level:88,rank:3,ban:['fly']};
   const [a,b]=loanPool(options);
   assert.deepEqual([a.level,a.rank,a.ban],[88,3,[]]);
+  const before={...a.up};
   a.up.spe=2;
   a.ban.push('fly');
-  assert.deepEqual([b.up,b.ban,loanPool(options)[0].up,loanPool(options)[0].ban],[{},[],{},[]]);
+  assert.deepEqual([b.up,b.ban,loanPool(options)[0].up,loanPool(options)[0].ban],[before,[],before,[]]);
   assert.equal(loanPool({rank:0})[0].rank,0);
   for(const override of [{level:101},{level:4,rank:1},{rank:-1},{rank:1.5},{rank:6}]){
     assert.throws(()=>loanPool(override),RangeError);

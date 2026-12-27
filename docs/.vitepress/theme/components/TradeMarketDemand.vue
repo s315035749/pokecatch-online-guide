@@ -21,10 +21,11 @@ function swap() {
 const custom = ref(false);
 const ivs = ref([15, 15, 15, 16, 16, 16]);
 const stats = computed(() => ['HP', t('攻击', 'Atk'), t('防御', 'Def'), t('特攻', 'Sp. Atk'), t('特防', 'Sp. Def'), t('速度', 'Speed')]);
+const validIvs = computed(() => !custom.value || (ivs.value.length === 6 && ivs.value.every(v => Number.isInteger(v) && v >= 0 && v <= 31)));
 const invalid = computed(() => {
   if (!give.value || !want.value) return t('找不到这个形态，请重新选择。', 'Form unavailable. Choose another form.');
   if (give.value.tier !== want.value.tier) return t('稀有度不同。请选择同档的宝可梦。', 'Rarity mismatch. Choose two Pokémon of the same tier.');
-  if (custom.value && (ivs.value.length !== 6 || !ivs.value.every(v => Number.isInteger(v) && v >= 0 && v <= 31))) {
+  if (!validIvs.value) {
     return t('请为六项个体值分别填写 0 至 31 的整数。', 'Enter a whole number from 0 to 31 for each of the six IVs.');
   }
   return '';
@@ -33,6 +34,15 @@ const pair = computed(() => ({ giveId: giveId.value, wantId: wantId.value, ivs: 
 const demand = computed(() => invalid.value || props.now === null ? null :
   getTradeDemand({ ...pair.value, postedAtMs: props.now }));
 const fee = computed(() => demand.value && props.fees[demand.value.tier]);
+// The target list and the selected pair must use the same IVs and market clock.
+const rankedTargets = computed(() => {
+  if (props.now === null || !give.value || !validIvs.value) return targets;
+  return targets.map(row => {
+    if (row.tier !== give.value.tier) return row;
+    const { rank, key } = getTradeDemand({ ...pair.value, wantId: row.id, postedAtMs: props.now });
+    return { ...row, rank, demandLabel: labels.value[key] };
+  }).sort((a, b) => (b.rank ?? -1) - (a.rank ?? -1));
+});
 const roll = ref(0.5);
 const schedule = computed(() => {
   if (!demand.value || props.now === null) return null;
@@ -73,7 +83,7 @@ const percent = threshold => `${Number((threshold * 100).toFixed(threshold < .01
 
 <template>
   <section>
-    <h2>{{ t('异色挂单需求', 'Shiny listing demand') }}</h2>
+    <h2>{{ t('指定异色挂单需求', 'Named Shiny listing demand') }}</h2>
     <div class="pair">
       <TradeMarketPicker v-model="giveId" :options="candidates" :label="t('送出', 'You offer')" />
       <button class="swap" type="button" :disabled="!give?.canRequest || !want" :aria-label="t('互换宝可梦', 'Swap Pokémon')" @click="swap">
@@ -81,7 +91,7 @@ const percent = threshold => `${Number((threshold * 100).toFixed(threshold < .01
           <path d="M3 7h17l-5-5M21 17H4l5 5" />
         </svg>
       </button>
-      <TradeMarketPicker v-model="wantId" :options="targets" :preferred-tier="give?.tier" :label="t('希望获得', 'You want')" />
+      <TradeMarketPicker v-model="wantId" :options="rankedTargets" :preferred-tier="give?.tier" :label="t('希望获得', 'You want')" />
     </div>
     <p v-if="give && !give.canRequest">{{ t('这个花纹不能指定为目标，无法互换。', 'This pattern cannot be requested, so the pair cannot be reversed.') }}</p>
     <p v-if="give?.quest || want?.quest" class="warning">{{ t('有一方涉及任务，请先确认任务已解锁。', 'Check quest unlocks for this pair before posting.') }}</p>
@@ -120,7 +130,7 @@ const percent = threshold => `${Number((threshold * 100).toFixed(threshold < .01
           <template v-if="schedule.guaranteedByMs">{{ t('现在发单，符合条件时最迟成交', 'Post now · eligible match by') }} <b>{{ utcTime(schedule.guaranteedByMs) }}</b></template>
           <template v-else>{{ t('现在发单，到期时间', 'Post now · expires') }} <b>{{ utcTime(schedule.expiresAtMs) }}</b></template>
         </p>
-        <p class="risk">{{ t('费用按地区倍率 ×1 估算。提前撤单不退费，到期未成交退回宝可梦和手续费。', 'Fee assumes a regional multiplier of ×1. Early withdrawal forfeits the fee. An unmatched listing returns both the Pokémon and fee at expiry.') }}</p>
+        <p class="risk">{{ t('费用按地区倍率 ×1 估算。提前撤单不退费，实际损失以游戏确认框为准。到期未成交退回宝可梦和手续费。', 'Fee assumes a regional multiplier of ×1. Early withdrawal forfeits the fee. Check the exact loss in the game’s confirmation dialog. An unmatched listing returns both the Pokémon and fee at expiry.') }}</p>
       </template>
     </div>
     <template v-if="demand">
@@ -165,7 +175,7 @@ const percent = threshold => `${Number((threshold * 100).toFixed(threshold < .01
         <p v-else-if="now !== null" role="alert">{{ t('暂时无法计算等待时间。请检查设备时间。', 'Wait times unavailable. Check the device clock.') }}</p>
       </template>
     </template>
-    <p>{{ t('发单前确认目标形态或本体已有普通登记，并核对地区联通、任务、剩余额度和挂单位。', 'Before posting, check regular registration for the requested form or base, linked regions, quests, remaining quota and an open slot.') }}</p>
+    <p>{{ t('指定异色无需普通色登记。发单前请核对地区联通、任务资格、剩余额度和挂单位。', 'No regular Dex entry is needed for a named Shiny. Check linked regions, quest eligibility, quota and open slots before posting.') }}</p>
   </section>
 </template>
 

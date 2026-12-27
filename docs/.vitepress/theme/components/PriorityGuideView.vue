@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import priorityData from '../../data/priority.json';
+import { secondEgg, eggColor } from '../../../../shared/manaphy-egg.mjs';
 import { matchesPriority } from '../utils/priorityRanking.mjs';
 import { priorityTier } from '../utils/pageContext';
 import { useLocale } from '../utils/i18n';
@@ -265,7 +266,8 @@ function clearFilters() {
             e: priorityData.pensionMechanics.eggTimeHours,
             h: priorityData.pensionMechanics.hatchTimeHours
           }) }}</li>
-          <li><strong>{{ t('糖果与经验产出', 'Candy & EXP Output') }}</strong>{{ t('：', ': ') }}{{ tf('每 {m} 分钟产出一次家族经验与糖果。', 'Family XP and candy are produced every {m} minutes.', { m: priorityData.pensionMechanics.candyIntervalMin }) }}</li>
+          <li><strong>{{ t('糖果与经验产出', 'Candy & EXP Output') }}</strong>{{ t('：', ': ') }}{{ tf('每 {m} 分钟结算一次糖果与家族经验。离线糖果最多累计 8 小时，按每次结算时的等级依次计算经验。', 'Candy and family XP are awarded every {m} minutes. Up to 8 hours of offline candy count, with XP calculated at the current level for each interval.', { m: priorityData.pensionMechanics.candyIntervalMin }) }}</li>
+          <li><strong>{{ t('玛纳霏任务蛋', 'Manaphy quest Eggs') }}</strong>{{ t('：', ': ') }}{{ t(secondEgg.zh, secondEgg.en) }} {{ t(eggColor.zh, eggColor.en) }}</li>
           <li><strong>{{ t('百变怪与任务宝可梦', 'Ditto and quest Pokémon') }}</strong>{{ t('：', ': ') }}{{ t('百变怪永久拥有 2 个槽位（第 2 只作为普通亲代产百变怪蛋并赚取家族经验）；花岩怪、洛托姆及其 5 种形态完成各自任务后均已开放孵蛋，洛托姆形态孵出同形态。', 'Ditto permanently has 2 slots (the 2nd acts as a regular parent laying Ditto Eggs & earning family EXP). Spiritomb, Rotom, and all 5 Rotom forms can breed once their quests are completed, and Rotom forms hatch the same form.') }}</li>
           <li><strong>{{ t('禁止产蛋名单', 'Unbreedable List') }}</strong>{{ t('：', ': ') }}{{ isEn ? priorityData.pensionMechanics.noEggNames.map((n) => trTerm(n)).join(', ') + ' (plus standard Legendaries & Mythicals; Manaphy produces Phione Eggs).' : priorityData.pensionMechanics.noEggNames.join('、') + '（以及常规传说/幻兽；玛纳霏可产霏欧纳蛋）。' }}</li>
         </ul>

@@ -24,10 +24,10 @@ const legacy27 = tradeInfoFor('0.6.27', '725f2cd2bb').worldTrade;
 const near = (n, expected) => assert.ok(Math.abs(n - expected) < 1e-10, `${n} ≠ ${expected}`);
 
 if (features.tradeMarket) {
-  test('正式 .32、.33 和当前 .332 的市场来源分开登记，保留历史挂单限制', async () => {
+  test('正式 .32、.33、.332、.341 和当前 .342 的市场来源分开登记，保留历史挂单限制', async () => {
     const { default: archived } = await import('../shared/trade-market-032.json', { with: { type: 'json' } });
     assert.deepEqual(marketSnapshot('d26d21e3d6'), archived);
-    for (const [build, limit] of [['85caf67db8', 1], ['e2057e16bb', 3]]) {
+    for (const [build, limit] of [['85caf67db8', 1], ['e2057e16bb', 3], ['2211e63b0a', 3], ['89eb0ac82c', 3]]) {
       const snapshot = marketSnapshot(build);
       const { worldTrade } = tradeInfoFor(snapshot.version, build, snapshot.sha256);
       assert.deepEqual([worldTrade.offers, worldTrade.shinyOffers, snapshot.rules.SHINY_OFFERS], [3, limit, limit]);

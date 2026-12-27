@@ -32,7 +32,7 @@ function withProgress({ Game, STORY }, done, run) {
 
 test('Johto indoor Houndour uses actual night and a horde stops at the first stone', offline, async t => {
   const g = await loadGame();
-  if (g.BUILD !== 'e2057e16bb') return t.skip('Requires 0.6.332');
+  if (!['e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(g.BUILD)) return t.skip('Requires 0.6.332, 0.6.341 or 0.6.342');
   const { Game, DAYTIME, Adventure, Mega, STORY } = g;
   const key = 'houndoominite';
   let first;

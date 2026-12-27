@@ -1,4 +1,5 @@
 <script setup>
+import BoxBookmarkVersion from './BoxBookmarkVersion.vue';
 import {computed,nextTick,ref,watch} from 'vue';
 import {withBase} from 'vitepress';
 import {useLocale} from '../utils/i18n';
@@ -182,6 +183,7 @@ watch(revision,()=>{selected.value=null;filter.value='all';});
           <strong>{{ tf('已导入 {n} 只','{n} Pokémon imported',{n:box.mons.length}) }}</strong>
           <a :href="boxUrl">{{ t('管理 Box','Manage Box') }} →</a>
         </div>
+        <BoxBookmarkVersion :box="box" />
         <div v-if="known" class="totals">
           <button @click="filter='can'"><b>{{ count?rows.filter(canAdvance).length:'—' }}<small> / {{ rows.length }}</small></b>{{ t('可推进目标','Can advance') }}</button>
           <button @click="filter='ready'"><b>{{ count?ready:'—' }}</b>{{ t('可争取奖励','New rewards') }}</button>

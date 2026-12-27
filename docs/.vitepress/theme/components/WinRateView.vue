@@ -1,4 +1,5 @@
 <script setup>
+import BoxBookmarkVersion from './BoxBookmarkVersion.vue';
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import {withBase} from 'vitepress';
 import {useBox} from '../utils/useBox';
@@ -337,9 +338,9 @@ const delta=computed(()=>{
   if(!result.value?.n||baseline.value?.key!==situation.value)return null;
   return depthMetric.value?achieved.value-baseline.value.depth:(result.value.rate-baseline.value.rate)*100;
 });
-const floorText=n=>mode.value==='bloc'?t(Number(n.toFixed(2))+' 阶',Number(n.toFixed(2))+' stages'):t(Number(n.toFixed(2))+' 层','Floor '+Number(n.toFixed(2)));
+const floorText=n=>mode.value==='bloc'?t(Number(n.toFixed(2))+' 次',Number(n.toFixed(2))+' advances'):t(Number(n.toFixed(2))+' 层','Floor '+Number(n.toFixed(2)));
 const changeText=computed(()=>{
-  const unit=mode.value==='bloc'?t('阶','stages'):forecast.value?t('层','floors'):t('个百分点','pp');
+  const unit=mode.value==='bloc'?t('次','advances'):forecast.value?t('层','floors'):t('个百分点','pp');
   const change=Number(delta.value.toFixed(2));
   return (change>0?'+':'')+change+' '+unit;
 });
@@ -481,6 +482,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
               <div class="topline party-title"><strong>{{ t('开局备战','Opening lineup') }} · {{ ready.length }} / {{ maxTeam }}</strong>
                 <b>{{ t('后备','Reserves') }} {{ count(roster.eligible.length-ready.length) }}</b>
               </div>
+              <BoxBookmarkVersion v-if="boxMode && box" :box="box" />
               <div class="roster-note">
                 <b v-if="boxMode">{{ t('已导入 '+count(request.team.length)+' 只',count(request.team.length)+' imported') }}</b>
                 <span>{{ t('可上阵 '+count(roster.eligible.length)+' 只',count(roster.eligible.length)+' eligible') }}</span>

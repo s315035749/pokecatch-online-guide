@@ -3,10 +3,12 @@ import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useLocale } from '../utils/i18n';
 import UndergroundCaveSelect from './UndergroundCaveSelect.vue';
 import { freshDay, conditions, starts, afterVisit, dispatchPreview, restoreDispatch } from '../utils/undergroundBoxPage.mjs';
+import UndergroundMine from './UndergroundMine.vue';
+import UndergroundPublicGoals from './UndergroundPublicGoals.vue';
 import { sideForSimulation, useBoxClock } from '../utils/boxTeam/simulation.mjs';
 import { inventory } from '../utils/boxTeam/request.mjs';
 
-const props = defineProps(['box', 'revision', 'saved']);
+const props = defineProps(['box', 'revision', 'saved', 'running']);
 const emit = defineEmits(['change','remember']);
 const { t, tf } = useLocale();
 const saved = props.saved?.revision === props.revision ? restoreDispatch(props.saved) : null;
@@ -20,10 +22,19 @@ const tiers = [
   ['好友','Friend',0], ['好朋友','Good Friend',3], ['超级朋友','Great Friend',6],
   ['极好朋友','Ultra Friend',10], ['最好的朋友','Best Friend',15]
 ];
-const form = reactive({ borrowEnabled:false, borrowTier:0, ...(saved?.form ?? newPlan()), simulation: true });
+const stones = [0,1,2,3,4];
+const form = reactive({ borrowEnabled:false, borrowTier:0, goal:{stones:[...stones],candy:false},
+  ...(saved?.form ?? newPlan()), simulation: true });
+const empty = computed(() => !form.goal.candy && !form.goal.stones.length);
+const selected = computed(() => Array.from({length:form.slots},(_,i)=>form.themes[i]||''));
+const filled = computed(() => selected.value.filter(Boolean).length);
+function pickCave(bay,key) {
+  form.themes[bay]=key;
+}
 const state = computed(() => {
-  const {borrowEnabled,borrowTier,...dispatch} = form;
+  const {borrowEnabled,borrowTier,goal,...dispatch} = form;
   const next = conditions({ ...dispatch, night: night.value }, props.box);
+  if (goal.candy || goal.stones.length!==5) next.context.goal={stones:[...goal.stones],candy:goal.candy};
   if (borrowEnabled && !next.borrowBlocked) next.context.borrowTier = borrowTier;
   return next;
 });
@@ -51,7 +62,7 @@ const canApply = computed(() => pending.value && collected.value.length && state
   elapsed.value > pending.value.now && elapsed.value < 1440);
 watch([state, pending, preview], () => {
   const {target, context, night} = state.value;
-  emit('change', {target:pending.value || preview.value.issue ? null : target, context, night, revision:props.revision});
+  emit('change', {target:pending.value || preview.value.issue || empty.value ? null : target, context, night, revision:props.revision});
 }, {immediate:true});
 
 function record(prefix) {
@@ -85,32 +96,77 @@ defineExpose({record});
 
 <template>
   <div ref="root" class="ug-settings">
-    <div v-if="!frozen" class="ug-start">
-      <strong>{{ t('按坑位选当前洞窟','Match the caves to your bays') }}</strong>
-      <span v-if="box.underground" data-ug="progress">{{ tf('{n} 坑 · 最高起层 F{f}',form.slots===1?'1 bay · Highest start F{f}':'{n} bays · Highest start F{f}',{n:form.slots,f:state.levels.at(-1)}) }}</span>
-    </div>
-    <p v-if="!frozen && !box.underground" class="ug-legacy">{{ t('旧 Box 没有地下进度。补选坑位和起层即可继续。','This Box lacks expedition settings. Choose your bays and starting floor to continue.') }}</p>
-    <div v-if="!frozen && (!box.underground || side === undefined)" class="ug-row">
-      <label v-if="!box.underground">{{ t('已开坑位', 'Open bays') }}
-        <select v-model.number="form.slots" data-ug="slots">
-          <option :value="0" disabled>{{ t('请选择', 'Select') }}</option>
-          <option v-for="n in 4" :key="n" :value="n">{{ n }}</option>
-        </select>
-      </label>
-      <label v-if="!box.underground">{{ t('已开最高起层', 'Highest unlocked start') }}
-        <select v-model.number="form.highest" data-ug="highest">
-          <option :value="0" disabled>{{ t('请选择', 'Select') }}</option>
-          <option v-for="n in starts" :key="n" :value="n">F{{ n }}</option>
-        </select>
-      </label>
-      <label v-if="side === undefined">
-        {{ t('旧 Box 分为两地，神奥属于哪一侧？','This older Box has two sides. Which includes Sinnoh?') }}
-        <select v-model="form.link" data-ug="link">
-          <option value="" disabled>{{ t('选择地区归属','Choose side') }}</option>
-          <option value="other">{{ t('原有地区','Home side') }}</option>
-          <option value="sinnoh">{{ t('正在连接的新地区','Newly linked side') }}</option>
-        </select>
-      </label>
+    <div class="ud-routing">
+      <div v-if="!pending" class="ud-selector">
+        <div class="ud-scene">
+          <div>
+            <strong>{{ t('我的 Box','My Box') }} · {{ form.borrowEnabled && !state.borrowBlocked ? t('自由借位','Loans allowed') : t('全自有','Owned only') }}</strong>
+            <p v-if="form.slots" data-ug="progress">{{ tf('{n} 坑 · 最高起层 F{f}',form.slots===1?'1 bay · Highest start F{f}':'{n} bays · Highest start F{f}',{n:form.slots,f:state.levels.at(-1)}) }}</p>
+          </div>
+          <UndergroundMine />
+        </div>
+        <UndergroundPublicGoals data-ug="goals" :goal="form.goal" @change="form.goal=$event" />
+        <div v-if="!frozen" class="ud-step">
+          <div class="ud-head">
+            <h3><i aria-hidden="true">1</i>{{ t('按坑位选当前洞窟','Choose caves by bay') }}</h3>
+            <span class="ud-count" aria-live="polite">{{ filled }} / {{ form.slots }}</span>
+          </div>
+          <p v-if="!box.underground" class="ug-legacy">{{ t('旧 Box 没有地下进度。补选坑位和起层即可继续。','This Box lacks expedition settings. Choose your bays and starting floor to continue.') }}</p>
+          <p v-else-if="box.underground.top===undefined && state.levels.at(-1)<starts.at(-1)" class="ug-legacy">{{ t('若游戏中可选更高起层，请到「我的 Box」更新书签，从游戏重新导出并导入。','If the game allows a higher start, update the bookmark in My Box and import a fresh export from the game.') }}</p>
+          <div v-if="!box.underground || side === undefined" class="ug-row">
+            <label v-if="!box.underground">{{ t('已开坑位', 'Open bays') }}
+              <select v-model.number="form.slots" data-ug="slots">
+                <option :value="0" disabled>{{ t('请选择', 'Select') }}</option>
+                <option v-for="n in 4" :key="n" :value="n">{{ n }}</option>
+              </select>
+            </label>
+            <label v-if="!box.underground">{{ t('已开最高起层', 'Highest unlocked start') }}
+              <select v-model.number="form.highest" data-ug="highest">
+                <option :value="0" disabled>{{ t('请选择', 'Select') }}</option>
+                <option v-for="n in starts" :key="n" :value="n">F{{ n }}</option>
+              </select>
+            </label>
+            <label v-if="side === undefined">
+              {{ t('旧 Box 分为两地，神奥属于哪一侧？','This older Box has two sides. Which includes Sinnoh?') }}
+              <select v-model="form.link" data-ug="link">
+                <option value="" disabled>{{ t('选择地区归属','Choose side') }}</option>
+                <option value="other">{{ t('原有地区','Home side') }}</option>
+                <option value="sinnoh">{{ t('正在连接的新地区','Newly linked side') }}</option>
+              </select>
+            </label>
+          </div>
+          <div v-if="form.slots" class="ud-caves" role="group" :aria-label="t('首屏洞窟','Opening caves')">
+            <UndergroundCaveSelect v-for="(theme,i) in selected" :key="i" :bay="i" :opening="selected"
+              :label="tf('坑 {n}', 'Bay {n}', {n:i+1})" :disabled="running"
+              :model-value="theme" @update:model-value="pickCave(i,$event)" />
+          </div>
+        </div>
+        <div class="ud-step" :class="{'ug-resuming':frozen}">
+          <h3><i v-if="!frozen" aria-hidden="true">2</i>{{ t('选择全天方案','Choose a daily plan') }}</h3>
+          <p class="ud-rule">{{ t('自由借位会同时计算全自有方案。','Loans allowed also checks an owned-only plan.') }}</p>
+          <div class="ud-profiles" role="group" :aria-label="t('派队方案','Dispatch profile')">
+            <button v-for="loan in [true,false]" :key="String(loan)" type="button" :data-ug="loan?'borrow':'owned'"
+              :aria-pressed="form.borrowEnabled===loan" :class="{'ud-selected':form.borrowEnabled===loan}" @click="form.borrowEnabled=loan">
+              <b class="ud-plan-title"><i class="ud-check" aria-hidden="true">{{ form.borrowEnabled===loan?'✓':'' }}</i>
+                {{ loan?t('自由借位','Loans allowed'):t('全自有','Owned only') }}
+              </b>
+              <span class="ud-rule">{{ loan?t('每趟最多借 1 只，按全天收益选队','Up to one guest per trip, chosen for daily yield'):t('只使用已导入的宝可梦','Use only your imported Pokémon') }}</span>
+            </button>
+          </div>
+          <div v-if="form.borrowEnabled" class="ug-borrow">
+            <small v-if="state.borrowBlocked" data-ug="borrow-blocked" role="status">{{ t('关都或神奥尚未合流，地下只能派自有成员。合流后重新导入 Box 再试借位。','While Kanto or Sinnoh is separate, only your own Pokémon can go underground. Reimport your Box after merging to try a guest.') }}</small>
+            <small v-else-if="!form.goal.candy && form.goal.stones.length===1 && form.goal.stones[0]===4" data-ug="supreme-only">{{ t('亲密度不增加至尊掉落。借员可以帮助队伍挑战更高层。','Friendship does not boost Supreme drops. Guests can help the team reach higher floors.') }}</small>
+            <template v-else>
+              <label>{{ t('亲密度','Friendship') }}
+                <select v-model.number="form.borrowTier" data-ug="tier">
+                  <option v-for="([zh,en,pct],i) in tiers" :key="i" :value="i">{{ t(zh,en) }} · +{{ pct }}%</option>
+                </select>
+              </label>
+              <small>{{ t('亲密度加成适用于直接掉落的碎片和神奇糖果，不影响晶洞。','Friendship boosts shard drops and Rare Candy. Geodes are unaffected.') }}</small>
+            </template>
+          </div>
+        </div>
+      </div>
     </div>
     <div v-if="frozen" class="ug-record">
       <strong>{{ tf('已派 {n} 趟，个体不再复用', 'Trips sent {n} · Members reserved', {n:(pending || form.resume).trips.length}) }}</strong>
@@ -128,27 +184,13 @@ defineExpose({record});
         <input v-model.number="elapsed" data-ug="elapsed" type="number" :min="Math.floor(pending.now)+1" max="1439">
       </label>
     </div>
-    <div class="ug-row caves">
+    <div v-if="frozen" class="ug-row caves">
       <UndergroundCaveSelect v-for="i in form.slots" :key="i" :bay="i-1" v-model="form.themes[i-1]"
         :label="tf('坑 {i}', 'Bay {i}', {i}) + (needsNew(i-1) ? t(' · 新主题', ' · new cave') : '')"
-        :disabled="frozen && !needsNew(i-1)" />
+        :disabled="running || !needsNew(i-1)" />
     </div>
     <p v-if="state.duplicate" role="alert">{{ t('当前洞窟不能重复，请核对坑位。', 'Current caves must be distinct. Check the bays.') }}</p>
     <p v-if="state.mismatch" role="alert">{{ t('坑数与扩格记录不一致，请重新导入。', 'Bay count and expansions conflict. Please reimport.') }}</p>
-    <div v-if="!pending" class="ug-borrow" :class="{ enabled:form.borrowEnabled }">
-      <button type="button" role="switch" data-ug="borrow" :aria-checked="form.borrowEnabled" @click="form.borrowEnabled=!form.borrowEnabled">
-        <span class="ug-track" aria-hidden="true"></span>{{ t('推荐好友借位','Suggest a guest') }}
-        <span class="ug-state">{{ form.borrowEnabled ? t('开','On') : t('关','Off') }}</span>
-      </button>
-      <small v-if="form.borrowEnabled && state.borrowBlocked" data-ug="borrow-blocked" role="status">{{ t('关都或神奥尚未合流，地下只能派自有成员。合流后重新导入 Box 再试借位。','While Kanto or Sinnoh is separate, only your own Pokémon can go underground. Reimport your Box after merging to try a guest.') }}</small>
-      <template v-else-if="form.borrowEnabled">
-        <label>{{ t('亲密度','Friendship') }}
-          <select v-model.number="form.borrowTier" data-ug="tier">
-            <option v-for="([zh,en,pct],i) in tiers" :key="i" :value="i">{{ t(zh,en) }} · {{ t('战利品','Loot') }} +{{ pct }}%</option>
-          </select>
-        </label>
-      </template>
-    </div>
     <div v-if="!frozen && (preview.issue || (!form.borrowEnabled && preview.possible && preview.shortfall))"
       class="ug-check" role="status" data-ug="eligibility" :data-issue="preview.issue">
       <p v-if="preview.issue==='link'">{{ t('导出时已打通神奥联盟，选原有地区。还在挑战神奥，选新地区。','Choose Home after clearing the Sinnoh League, or the newly linked side if still playing through Sinnoh at export.') }}</p>
@@ -173,25 +215,22 @@ defineExpose({record});
       :t('当前条件已更新，点击生成续排。已派趟次的收益仍为预估。', 'Conditions updated. Generate to replan. Previous trips still use estimated yields.') }}</p>
   </div>
 </template>
-
+<style scoped src="./undergroundOpening.css"></style>
 <style scoped>
-.ug-settings { --vp-c-brand-1:var(--tone); --vp-c-brand-soft:var(--wash); scroll-margin-top: 120px; font-size: 14px; line-height: 1.55; }
-.ug-record, .ug-row, .ug-confirm, .ug-start { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 9px 0; }
-.ug-record, .ug-start { justify-content: space-between; }
-.ug-start { margin-top:0; gap:3px 12px; }
-.ug-start strong {font-size:17px;}
+.ug-settings { --vp-c-brand-1:var(--tone); --vp-c-brand-soft:var(--wash); scroll-margin-top:120px; font-size:14px; line-height:1.55; }
+.ud-routing { --ink:#125883; --accent:var(--tone); --keyline:var(--line); --tint:var(--wash); }
+.ug-resuming {grid-column:1/-1}
+.ud-profiles button .ud-rule {margin-inline-start:28px}
+.ug-record, .ug-row, .ug-confirm {display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:9px 0}
+.ug-record {justify-content:space-between}
 .ug-settings .ug-legacy {font-size:14px;color:var(--tone);font-weight:600;}
 .ug-settings .ug-borrow {margin-top:14px;border-top:1px solid var(--line);padding-top:12px;}
 .ug-settings .ug-borrow small {flex:1 1 300px;}
-.ug-borrow.enabled small {flex-basis:100%;}
-.ug-state {font-size:13px;font-weight:650;color:var(--vp-c-text-2);}
-.enabled .ug-state {color:var(--tone);}
 .ug-settings .ug-record button {min-height:40px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;}
 .ug-row label:has([data-ug=link]) {max-width:100%;}
 .ug-settings [data-ug=resume] {scroll-margin-top:120px;}
-.ug-start span { font-size:13px; color:var(--vp-c-text-2); }
 .ug-settings :is(select,button,input):focus-visible { outline:3px solid var(--tone); outline-offset:2px; }
-.ug-settings p { color: var(--vp-c-text-2); margin: 6px 0; }
+.ug-settings > p { color: var(--vp-c-text-2); margin: 6px 0; }
 button { color: var(--vp-c-brand-1); font-weight: 600; }
 .ug-confirm label { display: flex; align-items: center; gap: 7px; cursor: pointer; min-height: 32px; }
 input[type=checkbox] { appearance: auto; width: 16px; height: 16px; flex: none; accent-color: var(--vp-c-brand-1); }
@@ -201,14 +240,8 @@ input[type=checkbox] { appearance: auto; width: 16px; height: 16px; flex: none; 
 @container (min-width:310px) and (max-width:460px) {
   .ug-row.caves { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 }
-.ug-borrow, .ug-borrow button, .ug-borrow label { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; }
-.ug-borrow { gap:8px 22px; }
-.ug-borrow button { min-height:38px; color:inherit; cursor:pointer; }
-.ug-track { display:flex; width:36px; padding:3px; background:var(--vp-c-text-2); border-radius:20px; }
-.ug-track::before { content:''; width:14px; height:14px; border-radius:50%; background:var(--surface); }
-.enabled .ug-track { justify-content:flex-end; background:var(--tone); }
-.enabled button { color:var(--tone); }
-.ug-borrow label { min-width:0; font-weight:600; }
+.ug-borrow label {display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;font-weight:600}
+.ug-borrow select {min-width:0;flex:1}
 .ug-borrow select {font-weight:500; color:var(--tone); border-color:var(--ug-border); background:var(--ug-wash);}
 @container underground (max-width:480px) {
   .ug-borrow label {width:100%;}
@@ -216,6 +249,7 @@ input[type=checkbox] { appearance: auto; width: 16px; height: 16px; flex: none; 
 }
 .ug-borrow small { flex-basis:100%; font-size:13px; color:var(--vp-c-text-2); }
 .ug-check { padding: 10px 12px; background: var(--vp-c-bg-soft); border-radius: 8px; margin-top: 12px; }
+.ug-check:empty { display:none; }
 .ug-check p { margin: 0; }
 .ug-check p + p {margin-top:5px;}
 select, input[type=number] { appearance: auto; border: 1px solid var(--vp-c-border); border-radius: 8px; padding: 6px 10px; min-height: 38px; background: var(--vp-c-bg); color: var(--vp-c-text-1); max-width: 100%; }

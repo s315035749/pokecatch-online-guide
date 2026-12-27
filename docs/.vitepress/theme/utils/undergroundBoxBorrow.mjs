@@ -9,7 +9,7 @@ export {loanPool as defaultLoanPool};
 const metrics=['eq','shards','geodeEq','count','visits','minutes'];
 const summary=(plan,base)=>Object.fromEntries(metrics.map(k=>[k,plan[k]-(base?base[k]:0)]));
 const modes=['income','easy'];
-function comparison(base,plan){
+export function comparison(base,plan){
   return {baseline:base?summary(base):null,delta:base&&plan?summary(plan,base):null,...sourceDemand(plan?.trips??[])};
 }
 export function difference(income,easy){
@@ -23,7 +23,7 @@ function offer(m){
   return {...m,owner:'pool_'+m.id,key:m.shiny?'shiny':'normal',
     points:0,regionOk:true,usedToday:false,away:false};
 }
-export async function compareBorrow({scope,initial,context,templates,tier,quality,baseline,solve,progress,job}){
+export async function compareBorrow({scope,initial,context,templates,tier,quality,baseline,seedPlans=baseline,solve,progress,job}){
   const bonus=tierBonus[tier],hypothesis={tier,bonus};
   const candidates=[],best={income:baseline.income,easy:baseline.easy};
   const trace={pool:templates.length,ranked:0,candidates};
@@ -35,7 +35,7 @@ export async function compareBorrow({scope,initial,context,templates,tier,qualit
     if(all.status!=='ready')return all;
     const available=m=>!all.byKey.get(m.key)&&(m.source==='loan'||!initial.used.has(m.key));
     const owners=all.stock.members.filter(available),guests=(all.loans??[]).filter(available);
-    const plans=baseline.income?[baseline.income,baseline.easy]:[];
+    const plans=seedPlans.income?[seedPlans.income,seedPlans.easy]:[];
     const topics=owners.length<5&&initial.bays.every(b=>b.job==null&&!b.conditional)
       ?initial.bays.map(b=>b.theme):scope.target.themes;
     const limit=Math.min(Math.floor(owners.length/2),scope.target.maxTrips-initial.trips.length);
@@ -53,7 +53,7 @@ export async function compareBorrow({scope,initial,context,templates,tier,qualit
       // Only the shortlist participates in the initial packing. Keep the
       // full lookup for a same-form replacement on a selected owned team.
       const pool={...all,loans};
-      const result=await solve(pool,limit>1?{...hypothesis,baseline}:hypothesis);
+      const result=await solve(pool,limit>1?{...hypothesis,baseline:seedPlans}:hypothesis);
       if(job.cancelled||!['complete','partial','impossible','not-found'].includes(result.status))return result;
       computed+=result.computed??0;reused+=result.reused??0;
       exhausted||=result.reason==='BUDGET_EXHAUSTED';
@@ -63,7 +63,7 @@ export async function compareBorrow({scope,initial,context,templates,tier,qualit
       for(const mode of modes){
         const plan=result[mode];
         if(!plan?.trips.some(t=>t.loan&&!t.protected))continue;
-        row[mode]=summary(plan);
+        row[mode]=summary({...plan,eq:plan.shards+plan.geodeEq});
         // A better search path without a guest earns no borrowing credit.
         // Require a positive all-day gain, then apply the original objective.
         if(baseline[mode]&&plan.eq<=baseline[mode].eq+1e-8)continue;

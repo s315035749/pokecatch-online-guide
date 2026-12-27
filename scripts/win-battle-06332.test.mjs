@@ -6,7 +6,7 @@ import {moveOptions,editMoves} from '../docs/.vitepress/theme/utils/boxTeam/part
 import {boxMembers,parseBox,pickBox} from '../docs/.vitepress/theme/utils/box.mjs';
 import db from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
 
-const revised=db.version==='0.6.332';
+const revised=['0.6.332','0.6.341','0.6.342'].includes(db.version);
 const sleep=['hypnosis','dark-void'];
 test('Darkrai has the same sleep moves as an ally and an enemy, including both level boundaries',()=>{
   assert.deepEqual(db.stats[491].learn.filter(([,k])=>sleep.includes(k)),

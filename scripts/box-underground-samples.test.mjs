@@ -64,6 +64,48 @@ test('over 8192 shortlist blocks and 2048 worker blocks survive rescans within b
   }
 });
 
+test('complete deep totals survive block eviction but never cross a seed change or clear',async t=>{
+  const calls=[],samples=createUndergroundSamples(mock(q=>calls.push(q.seed)));
+  t.after(()=>samples.dispose());
+  const c=formation(),input={...c.condition,team:c.team},deep=blocks('deep');
+  const cold=await samples.finalists(1,[c],deep,()=>{});
+  const {baseline}=cold.plans[0];
+  assert.equal(cold.computed,10100);
+  for(const [first,limit] of [[deep.verify[0],128],[deep.screen[0],2304]]){
+    for(let i=0;i<limit;i++)samples.panel({...input,target:String(i)},first);
+    assert.equal(samples.panel(input,first).size(),0);
+  }
+  const warm=await samples.scan(1,[input],deep.verify,()=>{});
+  assert.equal(warm.computed,0);assert.equal(warm.reused,10000);
+  assert.deepEqual(warm.stats,[baseline]);
+  warm.stats[0].counts={};
+  const again=await samples.finalists(1,[c],deep,()=>{});
+  assert.equal(again.reused,10100);assert.deepEqual(again.plans,cold.plans);
+  assert.equal(calls.length,110);
+  const changed=ranges('deep','verify',{verify:33001});
+  assert.equal((await samples.scan(1,[input],changed,()=>{})).computed,10000);
+  samples.clear();
+  assert.equal((await samples.finalists(2,[c],deep,()=>{})).computed,10100);
+});
+
+test('a large new shortlist cannot evict the previous objective’s verified totals',async t=>{
+  const samples=createUndergroundSamples(mock(()=>{}));
+  t.after(()=>samples.dispose());
+  const c=formation(),input={...c.condition,team:c.team},deep=blocks('deep');
+  const before=await samples.scan(1,[input],deep.verify,()=>{});
+  for(let i=0;i<128;i++)samples.panel({...input,target:String(i)},deep.verify[0]);
+  assert.equal(samples.panel(input,deep.verify[0]).size(),0);
+  // Fill more than the former combined summary limit, with distinct screen inputs.
+  for(let i=0;i<25;i++){
+    const rows=Array.from({length:250},(_,j)=>({...input,target:String(250*i+j)}));
+    await samples.scan(1,rows,deep.screen.slice(0,2),()=>{});
+  }
+  const after=await samples.scan(1,[input],deep.verify,()=>{});
+  assert.equal(after.computed,0);
+  assert.equal(after.reused,10000);
+  assert.deepEqual(after.stats,before.stats);
+});
+
 test('quality upgrades extend only the missing seed suffix and downgrades take exact prefixes',async t=>{
   const posted=[],cache=createUndergroundSamples(mock(q=>posted.push(q.seed)));
   t.after(()=>cache.dispose());

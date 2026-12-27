@@ -22,7 +22,8 @@ test('Box export and raw import retain combat fields only, including fractional 
   const portable=pickBox(save);
   assert(!JSON.stringify(portable).includes('private'));
   const box=read(save);
-  assert.deepEqual(read({...portable,extra:'private'}),box);
+  assert.deepEqual(read({...portable,extra:'private'}),portable);
+  assert.deepEqual(box,{...portable,boxSource:'save'});
   assert.deepEqual(read(box),box);
   assert.equal(box.autoSwitch,false);
   const mons=boxMembers(box);
@@ -97,7 +98,7 @@ test('Seed 2026 starts before the trainer name, including the first floor',()=>{
     return [result.stage,result.turns];
   };
   const native=[climb(team),climb(solo)],shifted=[climb(team,true),climb(solo,true)];
-  if(['0.6.33','0.6.332'].includes(db.version)){
+  if(['0.6.33','0.6.332','0.6.341','0.6.342'].includes(db.version)){
     // Native startTower after map initialization. The same final floor can
     // hide a different battle sequence, so also check the action clock.
     assert.deepEqual(native,[[32,133],[33,110]]);

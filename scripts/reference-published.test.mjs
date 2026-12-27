@@ -20,6 +20,8 @@ const snapshots = new Map([
   ['0.6.31/3414d6b575', { total: 909, skyEvery: 50, extendedPity: true }],
   ['0.6.311/3d4b31f6fd', { total: 909, skyEvery: 50, extendedPity: true }],
   ['0.6.313/9e78ef7b17', { total: 909, skyEvery: 50, extendedPity: true }],
+  ['0.6.341/2211e63b0a', { total: 910, skyEvery: 50, extendedPity: true }],
+  ['0.6.342/89eb0ac82c', { total: 910, skyEvery: 50, extendedPity: true }],
   ['0.6.332/e2057e16bb', { total: 910, skyEvery: 50, extendedPity: true }],
   ['0.6.331/3590dc75ba', { total: 910, skyEvery: 50, extendedPity: true }],
   ['0.6.33/85caf67db8', { total: 910, skyEvery: 50, extendedPity: true }],

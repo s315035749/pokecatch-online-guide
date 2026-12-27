@@ -176,6 +176,9 @@ export function dispatchMembers(box,trip){
 export function guestValue(value,loan,hypothesis){
   if(!loan)return value;
   const fb=hypothesis?.bonus??friendBonus(loan.points);
+  // A selected objective needs the bonus on the underlying drops before
+  // scoring. Applying withFriendBonus afterwards resets eq to shard value.
+  if(value.withBonus)return value.withBonus(fb);
   return (f,s)=>withFriendBonus(value(f,s),fb);
 }
 export function dispatchDetails(scope,plan,context={},hypothesis){

@@ -5,6 +5,7 @@ import { useDomainI18n } from '../utils/domainI18n';
 import { sections, commitWave, tripMembers, waveGroups, dispatchNotes } from '../utils/undergroundBoxPage.mjs';
 import { boxMembers } from '../utils/box.mjs';
 import { boxTripRequest } from '../utils/undergroundSimulation.mjs';
+import { collectionsBefore } from '../utils/undergroundBoxGoals.mjs';
 import TeamSimulationLink from './TeamSimulationLink.vue';
 import { caveNames, caveTypes } from '../utils/undergroundThemes.mjs';
 import UndergroundTripStats from './UndergroundTripStats.vue';
@@ -12,7 +13,7 @@ import UndergroundTypes from './UndergroundTypes.vue';
 import PokemonSlot from './PokemonSlot.vue';
 import BoxMoveSettings from './BoxMoveSettings.vue';
 
-const props = defineProps(['report','box','revision','target','resume','night','borrowTier']);
+const props = defineProps(['report','box','revision','target','resume','night','borrowTier','remaining']);
 const emit = defineEmits(['record']);
 const { t, tf, pokeName } = useLocale();
 const { trUgTheme } = useDomainI18n();
@@ -20,17 +21,49 @@ const selected = defineModel('plan', { default:'income' });
 // Use the original solver's entire no-new-guest schedules. Swapping one
 // member in a trip would leave the rest of the day and its yield invalid.
 const ownKey = defineModel('ownKey',{default:''});
+const preferenceKey = defineModel('preferenceKey',{default:''});
 const fallback = computed(() => props.report.borrow?.fallback);
-const canCompare = computed(() => fallback.value && ['income','easy'].some(id=>props.report.borrow[id].used));
+const canCompare = computed(() => fallback.value && ['income','easy'].some(id=>props.report.borrow[id].used ||
+  Object.values(props.report.preferences?.[id]??{}).some(p=>p.trips.some(t=>t.loan&&!t.protected))));
 const reportKey = computed(() => JSON.stringify([props.revision,props.report.rules,props.target,
-  props.night,props.report.quality,props.borrowTier,props.resume?.now,props.resume?.trips.map(t=>t.order)]));
+  props.night,props.report.quality,props.borrowTier,props.report.goal,props.report.windowMinutes,
+  props.resume?.now,props.resume?.trips.map(t=>t.order)]));
 const own = computed(() => !!canCompare.value && ownKey.value===reportKey.value);
-const plans = computed(() => own.value ? fallback.value : props.report);
+const pair = computed(() => own.value ? fallback.value : props.report);
+const alternatives = computed(() => pair.value.preferences?.[selected.value]??{});
+const choiceKey = focus => JSON.stringify([reportKey.value,own.value,selected.value,focus]);
+const focus = computed(() => Object.keys(alternatives.value).find(k=>preferenceKey.value===choiceKey(k)));
+const plans = computed(() => focus.value ? {...pair.value,[selected.value]:alternatives.value[focus.value]} : pair.value);
 const plan = computed(() => plans.value[selected.value]);
+const goals = computed(() => props.report.goal);
+const labels = computed(() => t(['普通','少见','稀有','传说','至尊'],['Common','Uncommon','Rare','Legendary','Supreme']));
+const focusLabels = computed(() => ({balanced:t('兼顾两项','Balanced'),candy:t('偏重糖果','More candy'),stones:t('偏重进阶石','More stones')}));
+function yieldsFor(totals){
+  if(!goals.value)return [{name:t('碎片等值','Shard value'),amount:num(totals.scores[0])}];
+  const items=[];
+  if(goals.value.candy)items.push([t('神奇糖果','Rare Candy'),totals.candy]);
+  if(goals.value.stones.length===5)items.push([t('碎片等值','Shard value'),totals.scores[0]]);
+  else totals.scores.forEach((v,i)=>items.push([labels.value[goals.value.stones.at(-1-i)],v]));
+  return items.map(([name,v])=>({name,amount:v>0&&v<.01?'<0.01':num(v)}));
+}
+const tripYield = computed(()=>{
+  if(!goals.value)return new Map();
+  const totals=plan.value.goalTotals;
+  return new Map(plan.value.trips.filter(t=>t.terminal).map((t,i)=>[t,yieldsFor(totals.byTrip[i])]));
+});
 const borrow = computed(() => own.value ? null : props.report.borrow);
 const stock = computed(() => ({ mons: boxMembers(props.box) }));
 const replay = computed(() => ({ night: props.night, seed: props.report.seeds.verify }));
 const now = computed(() => props.resume?.now ?? 0);
+// Collection is per planned visit, including the slowest team in a fixed
+// wave. Keep this live projection out of the persisted whole-day scores.
+const today = computed(()=>{
+  if(props.remaining===undefined)return;
+  const {total,scheduled,prompt}=collectionsBefore(plan.value,now.value,now.value+props.remaining);
+  if(!goals.value&&scheduled.count===total)return;
+  return {total,count:scheduled.count,items:yieldsFor(scheduled),
+    early:prompt.count>scheduled.count?{count:prompt.count,items:yieldsFor(prompt)}:null};
+});
 // The guest needs the borrower's dex. Only owned members have assignment offsets.
 const roster = trip => trip.loan && trip.loanShinyBonus==null ? props.box : stock.value;
 function lineup(trip){
@@ -72,9 +105,9 @@ function record() {
 </script>
 
 <template>
-  <section class="ug-plans" data-ug="results" :data-own="own" :aria-label="t('我的派遣计划','My dispatch plan')">
+  <section class="ug-plans" data-ug="results" :data-own="own" :data-alternate="!!focus" :aria-label="t('我的派遣计划','My dispatch plan')">
     <div class="ug-heading" aria-live="polite">
-      <h3>{{ t('全天方案','Daily plans') }}</h3>
+      <h3>{{ report.windowMinutes<1440 ? tf('{n} 分钟内的方案','Plans for {n} min',{n:report.windowMinutes}) : t('全天方案','Daily plans') }}</h3>
       <button v-if="canCompare" type="button" class="ug-fallback" :aria-pressed="own" @click="ownKey=own?'':reportKey">
         {{ own?t('返回借位方案','Show guest plans'):t('查看不借方案','Show own teams') }}
       </button>
@@ -88,17 +121,39 @@ function record() {
           <b><i class="ug-pick" aria-hidden="true">{{ selected===id?'✓':'' }}</i>{{ id==='income'?t('总收益优先','Yield first'):t('省操作优先','Fewer visits') }}</b>
           <span>{{ tf('{n}/{max} 趟','{n}/{max} trips',{n:plans[id].count,max:target.maxTrips}) }}</span>
         </span>
-        <span class="ug-value"><strong>{{ num(plans[id].eq) }}</strong> {{ t('预计碎片等值','est. shard value') }}</span>
+        <span v-if="goals" class="ug-totals" data-ug="totals">
+          <span v-for="item in yieldsFor(plans[id].goalTotals)" :key="item.name"><b>{{ item.amount }}</b> {{ item.name }}</span>
+        </span>
+        <span v-else class="ug-value"><strong>{{ num(plans[id].eq) }}</strong> {{ t('预计碎片等值','est. shard value') }}</span>
         <span class="ug-duration">
           <span>{{ tf('回访 {n} 次',plans[id].visits===1?'1 visit':'{n} visits',{n:plans[id].visits}) }}</span>
           <span>{{ minutes(plans[id].minutes) }}</span>
         </span>
-        <span class="ug-parts">
+        <span v-if="!goals" class="ug-parts">
           <span>{{ t('真碎片','Shards') }} {{ num(plans[id].shards) }}</span>
           <span>{{ t('晶洞折价','Geode value') }} {{ num(plans[id].geodeEq) }}</span>
         </span>
       </button>
     </div>
+    <div v-if="Object.keys(alternatives).length" class="ug-focus" role="group" :aria-label="t('调整收益侧重','Adjust reward focus')">
+      <button v-for="id in ['balanced',...Object.keys(alternatives)]" :key="id" type="button" :data-focus="id"
+        :aria-pressed="(focus??'balanced')===id" @click="preferenceKey=id==='balanced'?'':choiceKey(id)">{{ focusLabels[id] }}</button>
+    </div>
+    <div v-if="today" class="ug-today" data-ug="today" aria-live="polite">
+      <strong>{{ tf('按计划回访，巴黎午夜前预计还可收 {n}/{total} 趟','Scheduled visits before Paris midnight · {n}/{total} trips',{n:today.count,total:today.total}) }}</strong>
+      <div class="ug-totals"><span v-for="item in today.items" :key="item.name">{{ item.name }} <b>{{ item.amount }}</b></span></div>
+      <template v-if="today.early">
+        <strong>{{ tf('若逐趟及时领，预计共收 {n}/{total} 趟，需额外回访','With extra visits as teams finish · {n}/{total} trips in total',{n:today.early.count,total:today.total}) }}</strong>
+        <div class="ug-totals" data-ug="early"><span v-for="item in today.early.items" :key="item.name">{{ item.name }} <b>{{ item.amount }}</b></span></div>
+      </template>
+    </div>
+    <p v-if="goals" class="ug-estimate">
+      {{ t('方案卡按全部收齐估算。今日可收按预计回访时间计算，实际耗时会波动。','Plan cards assume full collection. Today’s estimate uses scheduled visits. Actual durations vary.') }}
+      <template v-if="goals.stones.length>0 && goals.stones.length<5">
+        {{ t('保留所选进阶石，其余可碎档和真碎片只折算一次，优先换所选最高可买档。至尊不买不碎。','Keep selected stones. Shards and recycled tiers count once toward the highest selected purchasable tier. Supreme stones cannot be bought or recycled.') }}
+      </template>
+      <strong v-if="plan.goalTotals.excluded">{{ tf('有 {n} 趟旧记录缺少逐层分布，已保留队伍，目标收益不含这些趟次。','Excluded {n} earlier trips without floor distributions from these estimates. Their teams stay reserved.',{n:plan.goalTotals.excluded}) }}</strong>
+    </p>
     <div v-if="suggestions.length" class="ug-advice" data-ug="borrow-result" aria-live="polite">
       <strong>{{ t('建议借','Borrow') }}</strong>
       <div v-for="{key,id,shiny,count} in suggestions" :key="key" class="ug-borrow-member">
@@ -138,7 +193,11 @@ function record() {
                 <span>{{ t('收队','Collect') }} {{ time(trip.claim) }}</span>
               </span>
             </header>
-            <UndergroundTripStats :start="trip.fromFloor" :floor="trip.meanFloor" :minutes="trip.minutes" :value="trip.eq" />
+            <UndergroundTripStats :start="trip.fromFloor" :floor="trip.meanFloor" :terminal="trip.terminal"
+              :minutes="trip.minutes" :value="trip.eq" />
+            <div v-if="tripYield.has(trip)" class="ug-totals ug-trip-goals">
+              <span v-for="item in tripYield.get(trip)" :key="item.name">{{ item.name }} <b>{{ item.amount }}</b></span>
+            </div>
             <strong v-if="trip.meanFloor<=trip.fromFloor-1" class="ug-warning">{{ t('未通过起层','Starting floor not cleared') }}</strong>
             <ol :aria-label="t('编队顺序','Team slots')">
               <li v-for="(m,i) in lineup(trip)" :key="trip.order[i]" :data-member="m.index" :class="{'ug-guest':m.source==='loan'}">
@@ -159,7 +218,7 @@ function record() {
               <details class="ug-breakdown">
                 <summary>{{ t('收益明细','Yield details') }}</summary>
                 <p>{{ t('预计真碎片','Est. shards') }} {{ num(trip.shards) }} · {{ t('晶洞折价','Geode value') }} {{ num(trip.geodeEq) }} · {{ t('合计等值','Value') }} {{ num(trip.eq) }} · {{ tf('模拟 {n} 场','{n} simulations',{n:trip.trials}) }}</p>
-                <p v-if="trip.changes.length">{{ tf('其中招式调整约增加 {n} 碎片等值','Includes an estimated gain of {n} in shard value from move changes',{n:num(trip.acceptedGain)}) }}</p>
+                <p v-if="trip.changes.length && !trip.gainUnit">{{ tf('其中招式调整约增加 {n} 碎片等值','Includes an estimated gain of {n} in shard value from move changes',{n:num(trip.acceptedGain)}) }}</p>
               </details>
               <small v-if="trip.protected && trip.replay">{{ trip.replay.night?t('派出时为夜间','Sent at night'):t('派出时为白天','Sent by day') }}</small>
               <TeamSimulationLink v-if="!trip.protected || trip.replay" :request="boxTripRequest(roster(trip), trip, replay)" />
@@ -193,6 +252,16 @@ function record() {
 .ug-line>span {color:var(--vp-c-text-2);}
 .ug-value {display:flex;align-items:baseline;gap:2px 7px;flex-wrap:wrap;color:var(--vp-c-text-2);}
 .ug-value strong {font-size:26px;line-height:1.3;letter-spacing:-.025em;color:var(--vp-c-text-1);}
+.ug-totals, .ug-focus {display:flex;align-items:baseline;gap:4px 14px;flex-wrap:wrap;}
+.ug-totals b {font-weight:750;font-size:19px;}
+.ug-trip-goals {color:var(--ug-good);padding:6px 0;font-size:13px;}
+.ug-trip-goals b {font-size:15px;}
+.ug-focus {margin-top:12px;gap:6px;}
+.ug-focus button {border:1px solid var(--keyline);border-radius:8px;min-height:42px;padding:5px 12px;font-weight:600;}
+.ug-focus [aria-pressed=true] {border-color:var(--accent);background:var(--tint);color:var(--accent);}
+.ug-estimate {font-size:13px;color:var(--vp-c-text-2);}
+.ug-today {margin-top:12px;padding:10px 12px;border-radius:9px;background:var(--wash);}
+.ug-today b {font-size:16px;}
 .ug-choices button[aria-pressed=true] strong {color:var(--accent);}
 .ug-duration, .ug-parts {display:flex;gap:2px 14px;flex-wrap:wrap;}
 .ug-duration {font-size:14px;font-weight:600;}

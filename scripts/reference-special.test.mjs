@@ -27,8 +27,8 @@ const src = readFileSync(new URL('../../cache/app.js', import.meta.url), 'utf8')
 const reference = verifyReferenceBuild(src);
 const { version, build, sha256 } = reference;
 const { shinySystemOffers, shinyPlayerOffers, tradeMarket, separateNormalCapture } = referenceFeatures(reference);
-const series33 = ['85caf67db8', '3590dc75ba', 'e2057e16bb'].includes(build);
-const correctedHelp = ['725f2cd2bb', '921f27e475', '34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb'].includes(build);
+const series33 = ['85caf67db8', '3590dc75ba', 'e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(build);
+const correctedHelp = ['725f2cd2bb', '921f27e475', '34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(build);
 const legacyBoard = shinySystemOffers && !tradeMarket;
 const legacyListing = shinyPlayerOffers && !tradeMarket;
 const source = { sourceVersion: version, build, sha256 };
@@ -110,7 +110,7 @@ test('市场构建不沿用旧挂单参数、系统报价和图鉴插值说明',
 test('市场快照按构建隔离，省略构建也不能接受其他版本的摘要', () => {
   for (const [version, build, offers] of [
     ['0.6.32', 'd26d21e3d6', undefined], ['0.6.33', '85caf67db8', 1],
-    ['0.6.331', '3590dc75ba', 3], ['0.6.332', 'e2057e16bb', 3]
+    ['0.6.331', '3590dc75ba', 3], ['0.6.332', 'e2057e16bb', 3], ['0.6.341', '2211e63b0a', 3], ['0.6.342', '89eb0ac82c', 3]
   ]) {
     const snap = special.marketSnapshot(build);
     assert.deepEqual([snap.version, snap.build, snap.rules.SHINY_OFFERS], [version, build, offers]);
@@ -142,7 +142,18 @@ test('交换规则只接受目标构建，逐项核对 WORLD_TRADE 和历史版�
   special.validateTradeEngine(g);
   assert.throws(() => special.validateTradeEngine(g, 'other'), /构建/);
   const c = g.CONFIG.WORLD_TRADE;
-  if (['3590dc75ba', 'e2057e16bb'].includes(build)) {
+  if (['3590dc75ba', 'e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(build)) {
+    if (['2211e63b0a', '89eb0ac82c'].includes(build)) {
+      assert.equal(c.SHINY_MORE, 3);
+      assert.deepEqual(structuredClone(c.SHINY_MYST), {
+        EVERY: [7.5, 15, 10], FIRST: [2, 8], P: [.02, .108],
+        BANDS: [[.8, 1.25], [.5, 1], [0, .8]], POP: [1 / 3, 2 / 3]
+      });
+      assert.equal(special.marketSnapshot('e2057e16bb').rules.SHINY_MYST, undefined);
+      const altered = structuredClone(c);
+      altered.SHINY_MYST.BANDS[2][1] += .01;
+      assert.throws(() => special.validateTradeEngine({ CONFIG: { ...g.CONFIG, WORLD_TRADE: altered } }, build), /SHINY_MYST/);
+    }
     assert.deepEqual([c.SHINY_WAIT, c.SHINY_LAST_HALF, c.SHINY_OFFERS], [1.5, 18, 3]);
     for (const key of ['SHINY_WAIT', 'SHINY_LAST_HALF', 'SHINY_OFFERS']) {
       const CONFIG = { ...g.CONFIG, WORLD_TRADE: { ...c, [key]: c[key] + 1 } };
@@ -333,7 +344,9 @@ if (worldTrade.separateBoards) test('同一分钟两侧报价独立，联通后�
   const [exclude, pickerName] = fragment(/([\w$]+)=\w+=>[at]\.FORMS\?\.baseOf\?\.\(\w+\)===666.{1,150}?\.vivillonAll\(\)\.includes\(\w+\)/g, '团战花纹');
   const picker = new Script(`const ${exclude}; ids.filter(${pickerName})`);
   assert.deepEqual([...picker.runInNewContext({ a: g, t: g, ids: [...worldForms, ...raidOnly] }, { timeout: 1000 })], raidOnly);
-  const [, filter] = fragment(/!([\w$]+)\((\w+)\.id\)&&\(!\w+\|\|([\w$]+)\.normalCaught\(\2\.id\)&&\3\.shinyTradeOk\(\2\.id\)\)/g, '愿望筛选');
+  const [, filter] = fragment(['2211e63b0a', '89eb0ac82c'].includes(build)
+    ? /!([\w$]+)\((\w+)\.id\)&&\(!\w+\|\|[\w$]+\.shinyTradeOk\(\2\.id\)\)/g
+    : /!([\w$]+)\((\w+)\.id\)&&\(!\w+\|\|([\w$]+)\.normalCaught\(\2\.id\)&&\3\.shinyTradeOk\(\2\.id\)\)/g, '愿望筛选');
   assert.equal(filter, pickerName);
   fragment(/board\(\{regs:[\w$]+\(\),view:[\w$]+\(\),ok:(\w+)=>.{1,120}?&&[\w$]+\(\1\),mine:/g, '分侧报价');
 });
@@ -475,7 +488,7 @@ test('未知图腾：旧档单一形态的城都图鉴判定与 28 种收集分�
 
 test('冬日异色蛋：日历开放上限和卡洛斯家族归属', () => {
   const { FIRST, LAST, UPTO, TO } = g.CONFIG.NOEL;
-  assert.deepEqual([FIRST, LAST, UPTO, TO], [6, 25, ['d26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb'].includes(build) ? 25 : 24, '2027-01-01T00:00:00+01:00']);
+  assert.deepEqual([FIRST, LAST, UPTO, TO], [6, 25, ['d26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(build) ? 25 : 24, '2027-01-01T00:00:00+01:00']);
   for (const [base, evo] of [[698, 699], [712, 713]]) {
     assert.equal(g.Game.regionOfDex(base), 'kalos');
     assert.equal(g.Game.candyFamily(evo), base);
@@ -495,7 +508,7 @@ if (modern) test('冬日蛋：未联通时排除卡洛斯，按已送出和已�
   const [regs, have] = regions();
   assert.deepEqual([...regs], ['kalos']);
   assert.deepEqual([...have], [698]);
-  const [box, drawKey, loadKey, gameKey] = fragment(/async function ([\w$]+)\(\w+,\w+,\w+\)\{const \w+=await ([\w$]+)\(\);if\(.{1,140}?\.noel\)return.{1,90}?=([\w$]+)\(\)\.S\.noel\?\.got.{1,3800}?(?=return\{on:[\w$]+,get:\2,fresh:)/g, '冬日蛋抽取');
+  const [box, drawKey, loadKey, gameKey] = fragment(/async function ([\w$]+)\(\w+,\w+,[\w$]+\)\{const \w+=await ([\w$]+)\(\);if\(.{1,140}?\.noel\)return.{1,90}?=([\w$]+)\(\)\.S\.noel\?\.got.{1,3800}?(?=return\{on:[\w$]+,get:\2,fresh:)/g, '冬日蛋抽取');
   const draw = new Script(`${box}; ${drawKey}(regs,have,'test')`);
   const pick = async (regs, got = {}) => {
     const noel = { boxes: { '2026-12-12': { k: 'mon' } }, ice: { kalos: [698, 712] } };
@@ -522,7 +535,7 @@ test('代欧奇希斯普通优先、UTC 周一轮换、分形态捕获记录', (
   }
   assert.equal(special.deoxysWeek(g.Game.time()).id, g.LegendZones.eliteFoe(zone));
   state.elite = { 386: { t: 5, cxf: { 38601: { won: true }, 38602: { won: true, caught: true } } } };
-  assert.deepEqual([...zone.forms].map(id => g.LegendZones.chromaStage(386, id)), ['34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb'].includes(build) ? [2, 2, 3, 2] : [1, 2, 3, 1]);
+  assert.deepEqual([...zone.forms].map(id => g.LegendZones.chromaStage(386, id)), ['34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(build) ? [2, 2, 3, 2] : [1, 2, 3, 1]);
 });
 
 test('盖诺赛克特卡带对应阶数，缺任一捕获条件不能挑战', () => {

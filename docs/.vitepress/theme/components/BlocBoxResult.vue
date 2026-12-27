@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useLocale } from '../utils/i18n';
-import { flavors, lootTable } from '../utils/blocBoxRewards.mjs';
+import { blocStageLabel, blocSteps, flavors, lootTable } from '../utils/blocBoxRewards.mjs';
 import { tasteText } from '../utils/teamSimulation.mjs';
 import BoxMoveSettings from './BoxMoveSettings.vue';
 import BlocBossPayout from './BlocBossPayout.vue';
@@ -35,12 +35,13 @@ const delta = (n: number) => n === 0 ? t('不变', 'unchanged') : (n > 0 ? '+' :
 
 const thresholds = computed(() => {
   const { reach } = stats.value;
+  const steps = blocSteps(props.report.target.flavor);
   const reachedEveryRun = reach.lastIndexOf(1);
   return lootTable(props.report.target)
     .slice(Math.max(1, reachedEveryRun))
     .filter(({ stage }) => reach[stage] > 0 || stage === 1)
     .map(({ stage, blocks, rainbow }) => ({
-      stage, blocks, rainbow, percentage: number(100 * reach[stage]) + '%'
+      stage, label: blocStageLabel(steps[stage], t), blocks, rainbow, percentage: number(100 * reach[stage]) + '%'
     }));
 });
 </script>
@@ -89,7 +90,7 @@ const thresholds = computed(() => {
       <span>{{ t('达到该档时的累计奖励', 'Cumulative rewards at each stage') }}</span>
     </div>
     <div v-for="row in thresholds" :key="row.stage" class="threshold" :data-stage="row.stage">
-      <b>{{ tf('至少 {n} 阶', 'Stage {n}+', { n: row.stage }) }}</b>
+      <b>{{ tf('至少 {label}', '≥ {label}', { label: row.label }) }}</b>
       <span class="bar" aria-hidden="true"><i :style="{ width: row.percentage }"></i></span>
       <strong>{{ row.percentage }}</strong>
       <span class="stage-loot">{{ tf('{b} 普通 · {r} 虹色', '{b} regular · {r} rainbow',
@@ -124,7 +125,7 @@ const thresholds = computed(() => {
 [data-flavor="spa"] i { background: #4a8ee5; }
 [data-flavor="spd"] i { background: #47ad79; }
 [data-flavor="spe"] i { background: #ec77ad; }
-.threshold { display: grid; grid-template-columns: 6em minmax(24px,1fr) 5.5em 11em; align-items: center; gap: 8px; padding: 5px 0; }
+.threshold { display: grid; grid-template-columns: 7em minmax(24px,1fr) 5.5em 11em; align-items: center; gap: 8px; padding: 5px 0; }
 .threshold strong, .stage-loot { text-align: right; }
 .bar, .bar i { height: 7px; border-radius: 10px; }
 .bar { background: var(--keyline); }

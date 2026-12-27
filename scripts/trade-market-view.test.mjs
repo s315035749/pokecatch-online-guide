@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { compileScript, compileTemplate, parse } from 'vue/compiler-sfc';
 import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
-import { getTradeMarket, getTradeOfferStages, TRADE_SPECIES } from '../shared/trade-market.mjs';
+import { getTradeDemand, getTradeMarket, getTradeOfferStages, TRADE_SPECIES, TRADE_MARKET_BUILD, TRADE_MARKET_VERSION } from '../shared/trade-market.mjs';
 
 // Compile the actual components, locale utilities and market snapshot in memory.
 // Only VitePress's page context is substituted; tests never need a cache or a game session.
@@ -50,10 +50,11 @@ async function render({ lang = 'zh-CN', now = null, pair = {}, picker } = {}) {
 }
 
 test('中英文静态首屏无过时倒计时，收集工具链接保留语言和站点前缀', async () => {
+  assert.deepEqual([TRADE_MARKET_VERSION, TRADE_MARKET_BUILD], ['0.6.342', '89eb0ac82c']);
   const zh = await render();
   const en = await render({ lang: 'en-US' });
-  assert.match(zh, /市场规则预览 0\.6\.332 · e2057e16bb/);
-  assert.match(en, /Market rules preview 0\.6\.332 · e2057e16bb/);
+  assert.ok(zh.includes(`市场规则预览 ${TRADE_MARKET_VERSION} · ${TRADE_MARKET_BUILD}`));
+  assert.ok(en.includes(`Market rules preview ${TRADE_MARKET_VERSION} · ${TRADE_MARKET_BUILD}`));
   assert.match(zh, /6%、13%、80%.*0\.9%、0\.9%、12%.*整单成交率/);
   assert.match(en, /6%, 13% or 80%.*0\.9%, 0\.9% or 12%.*entire listing/);
   assert.match(zh, /15% 的机会保留原奖励.*取消神秘状态/);
@@ -64,11 +65,17 @@ test('中英文静态首屏无过时倒计时，收集工具链接保留语言�
   assert.match(en, /at delivery.*picks again once without changing demand or timing/);
   assert.match(zh, /主动挂单目标失效.*收货失败.*退回原个体和手续费/);
   assert.match(en, /delivery fails.*original Pokémon back.*refund/);
+  assert.match(await render({ now: golden, pair: { giveId: 1, wantId: 4 } }), /提前撤单不退费.*游戏确认框.*到期未成交退回宝可梦和手续费/);
+  assert.match(await render({ lang: 'en-US', now: golden, pair: { giveId: 1, wantId: 4 } }), /Early withdrawal forfeits the fee.*confirmation dialog.*at expiry/);
   assert.match(zh, /href="\/test\/guide\/shiny-trade"/);
   assert.match(en, /href="\/test\/en\/guide\/shiny-trade"/);
   assert.match(en, /Bulbasaur/);
-  assert.match(zh, /未知图腾各字母的普通登记互不替代/);
-  assert.match(en, /Unown letters require separate regular registrations/);
+  assert.match(zh, /指定异色.*无需先登记普通色.*未知图腾/);
+  assert.match(zh, /第 175 分钟兜底/);
+  assert.doesNotMatch(zh, /必须登记过该形态|已登记普通和异色|符合普通登记|发单前确认目标形态或本体已有普通登记/);
+  assert.match(en, /without registering its regular form first.*Unown/);
+  assert.match(en, /final fallback at minute 175/);
+  assert.doesNotMatch(en, /regularly registered Shiny|requires regular registration|check regular registration/);
   assert.match(zh, /彩粉蝶、粉蝶蛹和粉蝶虫一起退出优先池/);
   assert.match(en, /skips Vivillon, Spewpa and Scatterbug/);
   assert.doesNotMatch(en, /[\u4e00-\u9fff]/);
@@ -151,6 +158,31 @@ test('冷清档首次浮动可能使整单没有判定，空表不伪装成成�
   assert.match(html, /此情景没有判定机会/);
   assert.doesNotMatch(html, /class="timeline"/);
   assert.match(await render({ now, pair: { ...pair, roll: 0 } }), /class="timeline"/);
+});
+
+test('同档目标按实时需求降序，同分维持图鉴顺序，越界个体值不显示需求', async () => {
+  const now = Date.parse('2026-12-26T20:00Z');
+  for (const iv of [0, 31, 32]) {
+    const ivs = Array(6).fill(iv);
+    let inspected = false;
+    const html = await render({ now, pair: { custom: true, ivs }, picker(state, { preferredTier }) {
+      if (preferredTier === undefined) return;
+      inspected = true;
+      state.open = true;
+      state.tier = preferredTier;
+      const rows = state.matches;
+      assert.ok(rows.length > 100);
+      assert.ok(rows.every(row => row.tier === preferredTier));
+      if (iv > 31) return assert.ok(rows.every(row => row.rank === undefined));
+      const expected = rows.map(row => getTradeDemand({ giveId: 1, wantId: row.id, postedAtMs: now, ivs }).rank);
+      assert.deepEqual(rows.map(row => row.rank), expected.sort((a, b) => b - a));
+      for (const [i, row] of rows.entries()) {
+        if (row.rank === rows[i - 1]?.rank) assert.ok(row.num >= rows[i - 1].num);
+      }
+    } });
+    assert.ok(inspected);
+    assert.equal(html.includes('同档目标按需求从高到低排列'), iv <= 31);
+  }
 });
 
 test('双方使用真实候选，独立筛选名称和形态编号，排除无资格目标', async () => {

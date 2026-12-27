@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
-import {bookmark,parseBox,pickBox,boxMembers} from '../docs/.vitepress/theme/utils/box.mjs';
+import {bookmark,bookmarkVersion,parseBox,pickBox,boxMembers} from '../docs/.vitepress/theme/utils/box.mjs';
 import {moveOptions,editMoves} from '../docs/.vitepress/theme/utils/boxTeam/party.mjs';
 import {inspectTeam,version,reportAlgorithm} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import {openRequest,recommendationReport} from '../docs/.vitepress/theme/utils/boxTeam/openMoves.mjs';
@@ -28,8 +28,8 @@ test('raw, bookmark, compact and legacy Box keep bans and original owned offsets
     document:{createElement:()=>({click(){}})}
   });
   const box=pickBox(raw);
-  assert.deepEqual(parseBox(await file.text()),box);
-  assert.deepEqual(parse(raw),box);
+  assert.deepEqual(parseBox(await file.text()),{...box,bookmarkVersion});
+  assert.deepEqual(parse(raw),{...box,boxSource:'save'});
   assert.deepEqual(parse(box),box);
   assert.deepEqual(box.factoryIndices,[0]);
   assert.deepEqual(box.mons.map(m=>[m.id,m.source,m.ban]),[[72001,'box',[fury]],[212,'under',[]],[130,'daycare',[]]]);

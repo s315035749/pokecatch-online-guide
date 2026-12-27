@@ -35,6 +35,43 @@ function assignBlocks(tasks){
 // the first seeds while scanning the next loan. Deep uses 10 / 100 blocks.
 export function createUndergroundSamples(workerFactory){
   const screen=new Map(),verify=new Map();
+  // Later objectives can revisit a formation after the block LRU has turned
+  // over. Store the exact totals for a complete ranges() prefix separately.
+  // No individual battles, rankings, loan multipliers or payouts live here.
+  // A later objective can screen thousands of teams before reusing a
+  // 10,000-run finalist. Reserve space for those without raising the cap.
+  const shortTotals=new Map(),longTotals=new Map();
+  function prepare(input,parts){
+    const samples=panel(input,parts[0]);
+    const key=samples.key+':'+parts.length;
+    const summaries=parts[0].runs===10?shortTotals:longTotals;
+    const saved=summaries.get(key);
+    if(saved){
+      summaries.delete(key);summaries.set(key,saved);
+      const stats=JSON.parse(saved);
+      return {input,samples,tasks:[],stats,parts:[{seed:parts[0].seed,runs:stats.n}]};
+    }
+    return {input,samples,tasks:[],key,parts,summaries};
+  }
+  function enqueue(queue,side,part,i,phase){
+    const {samples,input,stats}=side;
+    const key=stats?samples.key+':'+stats.n+'/total':samples.key+'/'+part.seed;
+    const task=queue.add(key,input,part,phase);
+    task.batch=stats??samples.get(i);
+    side.tasks.push(task);
+  }
+  function totals({samples,input,key,stats,tasks,summaries}){
+    if(stats)return stats;
+    const blocks=tasks.map(t=>t.batch);
+    const result=summarize(input,blocks);
+    for(let i=samples.size();i<blocks.length;i++)samples.append(blocks[i]);
+    if(blocks.length>1&&!input.perSeed){
+      const limit=summaries===longTotals?512:5632;
+      if(summaries.size>=limit)summaries.delete(summaries.keys().next().value);
+      summaries.set(key,JSON.stringify(result));
+    }
+    return result;
+  }
   const pool=createBlockPool({workerFactory,events:null,cacheLimit:0});
   function panel(input,first){
     const early=first.runs===10;
@@ -57,21 +94,13 @@ export function createUndergroundSamples(workerFactory){
   async function scan(revision,inputs,parts,progress){
     const queue=batchQueue();
     const rows=inputs.map(input=>{
-      const samples=panel(input,parts[0]);
-      const tasks=parts.map((part,i)=>{
-        const task=queue.add(samples.key+'/'+part.seed,input,part,'shortlist');
-        task.batch=samples.get(i);
-        return task;
-      });
-      return {input,samples,tasks};
+      const side=prepare(input,parts);
+      side.parts.forEach((part,i)=>enqueue(queue,side,part,i,'shortlist'));
+      return side;
     });
     const result=await pool.run({revision,tasks:queue.tasks,take:assignBlocks(queue.tasks)},progress).result;
     if(result.status!=='complete')return result;
-    const stats=rows.map(({input,samples,tasks})=>{
-      const batches=tasks.map(t=>t.batch);
-      for(let i=samples.size();i<batches.length;i++)samples.append(batches[i]);
-      return summarize(input,batches);
-    });
+    const stats=rows.map(totals);
     const reused=inputs.length*parts.length*parts[0].runs-result.computed;
     return {...result,stats,reused};
   }
@@ -85,31 +114,22 @@ export function createUndergroundSamples(workerFactory){
         const sides=c.changes.length?['baseline','adjusted']:['baseline'];
         for(const kind of sides){
           const input={...c.condition,team:kind==='baseline'?c.baseline:c.team};
-          row[phase][kind]={input,samples:panel(input,parts[0]),tasks:[]};
+          row[phase][kind]=prepare(input,parts);
         }
         // Same paired seed order and progress denominator as the scheduler.
         const pair=Object.values(row[phase]);
-        for(const [i,part] of parts.entries())for(const side of pair){
-          const task=queue.add(side.samples.key+'/'+part.seed,side.input,part,phase);
-          task.batch=side.samples.get(i);
-          side.tasks.push(task);
+        for(let i=0;i<parts.length;i++)for(const side of pair){
+          if(i<side.parts.length)enqueue(queue,side,side.parts[i],i,phase);
         }
       }
     }
     const job=pool.run({revision,tasks:queue.tasks,take:assignBlocks(queue.tasks)},progress);
     const result=await job.result;
     if(result.status!=='complete')return result;
-    function totals(sides){
-      return Object.fromEntries(Object.entries(sides).map(([kind,{input,samples,tasks}])=>{
-        const parts=tasks.map(t=>t.batch);
-        const stats=summarize(input,parts);
-        for(let i=samples.size();i<parts.length;i++)samples.append(parts[i]);
-        return [kind,stats];
-      }));
-    }
-    const plans=rows.map(({team,screen,verify})=>({proposed:team.changes,screen:totals(screen),...totals(verify)}));
+    const both=sides=>Object.fromEntries(Object.entries(sides).map(([kind,side])=>[kind,totals(side)]));
+    const plans=rows.map(({team,screen,verify})=>({proposed:team.changes,screen:both(screen),...both(verify)}));
     return {...result,plans};
   }
-  function clear(){pool.clear();screen.clear();verify.clear();}
+  function clear(){pool.clear();screen.clear();verify.clear();shortTotals.clear();longTotals.clear();}
   return {panel,scan,finalists,clear,release:pool.release,dispose:pool.dispose};
 }

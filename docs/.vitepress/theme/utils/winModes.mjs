@@ -23,7 +23,9 @@ export function challengeStage(boss, stage) {
   // Some eligible forms use the default elite multipliers instead of a per-tier adjustment.
   return boss.tiers ? {mode:'elite',tier:stage} : null;
 }
-export const sameBuild=ref.version===data.version && ref.build===data.build;
+// Hotfixes can keep the same version and build while changing the battle tables.
+export const sameBuild=[ref,rules].every(table=>table.version===data.version &&
+  table.build===data.build && table.sha256===data.sha256);
 export const gyms=data.gyms.filter(g=>sameBuild && ref.hp[g.id]?.length===g.team.length);
 export const available={
   zone:data.zones,elite:zones.filter(z=>challengeStage(z,1)),chroma:zones.filter(z=>data.shinyTargets.includes(z.id)),

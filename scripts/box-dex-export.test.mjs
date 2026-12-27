@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
-import {bookmark,boxMembers,parseBox,pickBox} from '../docs/.vitepress/theme/utils/box.mjs';
+import {bookmark,bookmarkVersion,boxMembers,parseBox,pickBox} from '../docs/.vitepress/theme/utils/box.mjs';
 
 const read=data=>parseBox(JSON.stringify(data));
 const mon=id=>({id,level:80,uid:'private'});
@@ -23,7 +23,8 @@ test('bookmark, raw import and backup carry only display IDs, with trades separa
   const text=await file.text();
   assert.doesNotMatch(text,/private|firstAt|uid|tradeOut|tradeIn|worldOuts|mktOut/);
   const box=parseBox(text);
-  assert.deepEqual(box,read(save));
+  assert.deepEqual(box,{...read(pickBox(save)),bookmarkVersion});
+  assert.deepEqual(read(save),{...read(pickBox(save)),boxSource:'save'});
   assert.deepEqual(box,read(box));
   assert.deepEqual(box.dexDisplay,{caught:[1,4,7,11,12,13,14,493],seen:[10,25,15,21]});
   assert.deepEqual(box.shinyDex,[10]);
@@ -43,7 +44,10 @@ test('one bookmark preserves both Dex palettes and Elite rewards on backup and r
     document:{createElement:()=>({click(){}})}
   });
   const text=await file.text();assert.doesNotMatch(text,/private|firstAt|uid|badges|team|tradeOut/);
-  const box=parseBox(text);assert.deepEqual(box,read(raw));assert.deepEqual(read(box),box);
+  const box=parseBox(text),compact=read(pickBox(raw));
+  assert.deepEqual(box,{...compact,bookmarkVersion});
+  assert.deepEqual(read(raw),{...compact,boxSource:'save'});
+  assert.deepEqual(read(box),box);
   assert.deepEqual(box.dexDisplay.shiny,{caught:[1],seen:[10,15]});
   assert.deepEqual(box.shinyDex,[1,10]);assert(box.dexDisplay.caught.includes(1));
   assert.equal(box.eliteProgress.zones[150].best,2);

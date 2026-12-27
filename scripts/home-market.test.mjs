@@ -44,9 +44,9 @@ test('0.6.33 snapshot supplies the current hour, next 24 slots and one-off golde
   assert.equal(midnight.rush.startsAtMs, Date.parse('2026-12-20T13:00Z'));
 });
 
-test('0.6.332 uses the verified current snapshot and crosses midnight without repeating the golden hour', () => {
+test('0.6.342 uses the verified current snapshot and crosses midnight without repeating the golden hour', () => {
   const { current, future } = at('2026-12-19T15:59:59.999Z');
-  assert.deepEqual([current.version, current.build, current.isGolden], ['0.6.332', 'e2057e16bb', true]);
+  assert.deepEqual([current.version, current.build, current.isGolden], ['0.6.342', '89eb0ac82c', true]);
   assert.equal(future.length, 24);
   assert.ok(future.every((s, i) => !s.isGolden && s.startsAtMs === current.endsAtMs + i * HOUR));
 });
@@ -56,6 +56,7 @@ test('reject unknown and mixed releases even when slots match the claimed releas
   for (const [version, build] of [
     ['0.6.33', 'd26d21e3d6'], ['0.6.32', '85caf67db8'],
     ['0.6.332', '85caf67db8'], ['0.6.33', 'e2057e16bb'],
+    ['0.6.342', '2211e63b0a'], ['0.6.341', '89eb0ac82c'], ['0.6.341', 'e2057e16bb'], ['0.6.332', '2211e63b0a'],
     ['unknown', '85caf67db8'], ['0.6.33', 'unknown']
   ]) {
     const provider = { ...market033, TRADE_MARKET_VERSION: version, TRADE_MARKET_BUILD: build,

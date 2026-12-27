@@ -1,6 +1,6 @@
 {
   "name": "pokecatch-online-guide",
-  "version": "0.16.0",
+  "version": "0.18.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,6 +12,7 @@
     "sprites": "node scripts/fetch-sprites.mjs",
     "dev": "vitepress dev docs",
     "build": "vitepress build docs",
+    "postbuild": "node scripts/check-home-load.mjs",
     "preview": "vitepress preview docs",
     "build:full": "npm run sync && npm run build"
   },

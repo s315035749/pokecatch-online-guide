@@ -1472,6 +1472,11 @@ const UNIVERSAL_GROUPS = computed(() => [
           </BoxTeamPanel>
 
           <div v-show="teamSource === 'public'" class="lc-public-recommendations">
+          <p v-if="currentMegaRaid && isChroma" class="normal-rules elite-note">
+            <strong>{{ t('旧版实测', 'Earlier results') }}</strong> ·
+            {{ t('游戏 v0.6.341 将此异色首领的生命值下调 20%，威力也有降低。以下排名、胜率和捕获估时沿用调整前的数据。点「带队去模拟」可按新参数复算。',
+              'Game v0.6.341 reduced this Shiny boss’s HP by 20% and lowered its power. Rankings, win rates and catch times below use the earlier stats. Choose “Simulate this team” to recalculate.') }}
+          </p>
           <section v-if="currentMegaRaid && selectedDiff === '1'" class="lc-repeat">
             <strong v-if="currentMegaRaid.eliteReward">{{ tf('精英 I 首通奖励：{reward}', 'Elite I first-clear reward: {reward}', {
               reward: t(currentMegaRaid.eliteReward.zh, currentMegaRaid.eliteReward.en)

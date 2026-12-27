@@ -9,6 +9,15 @@ export function trackBorrowProgress(input,previous,event){
   return {...event,comparison};
 }
 
+export function objectiveLabel(axis,t){
+  if(!axis||axis.count<=1)return '';
+  if(axis.name==='mixed')return t('追加比较 · 糖果与进阶石均衡','Extra comparison · Balanced rewards');
+  const labels=t(['普通','少见','稀有','传说','至尊'],['Common','Uncommon','Rare','Legendary','Supreme']);
+  const reward=axis.name==='candy'?t('神奇糖果','Rare Candy'):
+    axis.name==='stone-equivalent'?t('进阶石综合','All gems'):labels[Number(axis.name.slice(6))];
+  return t('目标 ','Goal ')+axis.index+' / '+axis.count+' · '+reward;
+}
+
 const count=n=>n.toLocaleString('en-US');
 export function borrowView(event,t){
   if(!event?.comparison)return null;

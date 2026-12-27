@@ -6,7 +6,7 @@ import vue from '@vitejs/plugin-vue';
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { nodeSolver, example } from './box-bloc-example.mjs';
-import { lootTable, rewards } from '../docs/.vitepress/theme/utils/blocBoxRewards.mjs';
+import { blocStageLabel, blocSteps, lootTable, rewards } from '../docs/.vitepress/theme/utils/blocBoxRewards.mjs';
 import { requestContext, orderedTeam } from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import { simulateBatch } from '../docs/.vitepress/theme/utils/winRate.mjs';
 
@@ -121,6 +121,23 @@ test('a short roster keeps its actual level, rank, color and taste', async () =>
   assert.ok((await render(Result, { report })).includes('辣 +17.39% / 涩 −20%'));
   assert.equal(report.recommended.team.find(m => m.level === 71).up.atk, 19);
   assert.doesNotMatch(html, /slots 4–10/);
+});
+
+test('weekend indices correspond to the game ranks, including intermediate ranks', async () => {
+  const target={id:518,flavor:'all'};
+  const table=lootTable(target);
+  const selected=rewards(table,{n:10000,counts:{13:10000}});
+  const report={target,recommended:{selected,team:[],changes:[]}};
+  const text=await render(Result,{report});
+  assert.match(text,/至少 VI 阶/);
+  assert.doesNotMatch(text,/至少 13 阶/);
+  assert.match(text,/28 普通 · 5 虹色/);
+  assert.match(await render(Result,{report},'en-US'),/≥ Rank VI/);
+  const label=(i,f='all')=>blocStageLabel(blocSteps(f)[i],zh=>zh);
+  assert.deepEqual([1,7,9,13,14,17].map(i=>label(i)),['Lv.70','I+ 阶','II+ 阶','VI 阶','VII 阶','X 阶']);
+  assert.equal(label(13,'atk'),'X 阶');
+  assert.equal(label(9,'atk'),'VI 阶');
+  assert.deepEqual([table[14].blocks,table[14].rainbow],[30,5]);
 });
 
 test('Box taste uses the simulator percentages for full and split boosts in both languages', async () => {

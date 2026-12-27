@@ -1,7 +1,11 @@
 import db from '../../data/win-rules.json' with {type:'json'};
 import {statsOf,towerOrder} from './winStats.mjs';
 
-const moves=Object.fromEntries(Object.entries(db.moves).map(([key,m])=>[key,{...m,key}]));
+// Keep the hot move reads monomorphic, including status and multi-hit moves.
+const moves=Object.fromEntries(Object.entries(db.moves).map(([key,m])=>[key,{
+  key,type:m.type,cat:m.cat,power:m.power,accuracy:m.accuracy,hits:m.hits,perHit:m.perHit,
+  effect:m.effect,chance:m.chance,blacklisted:m.blacklisted,typeless:false
+}]));
 const fallback={...moves.struggle,typeless:true};
 const immunity=Object.fromEntries(Object.entries(db.immunity).map(([effect,ids])=>[effect,new Set(ids)]));
 export function unit(m,tier,boost,scale=1,enemy=false){
@@ -20,12 +24,13 @@ export function unit(m,tier,boost,scale=1,enemy=false){
 }
 
 const factor=(type,types)=>types.reduce((f,t)=>f*(db.chart[type]?.[t]??1),1);
-function choices(a,b,weather,night,tower){
+function choices(a,b,weather,night,tower,fixedScale){
   const original=a;
   if(a.transform&&b.id!==a.id)a=a.transform(b.id);
   const damage=[],effects=[];
   const base=(2*a.level/5+2)/50;
-  for(const move of [...a.moves,fallback]){
+  for(let i=0;i<=a.moves.length;i++){
+    const move=i===a.moves.length?fallback:a.moves[i];
     if(move===fallback&&damage.length)break;
     const eff=move.typeless?1:factor(move.type,b.types);
     if(!eff)continue;
@@ -46,7 +51,29 @@ function choices(a,b,weather,night,tower){
   const hit=Math.floor((main.slope*main.move.power+2)*main.mult*0.925);
   const expected=(tower||db.battle?Math.max(1,hit):hit)*main.move.accuracy;
   const turns=db.battle&&!expected?1000:Math.max(1,b.max/Math.max(0.001,expected));
-  return {damage,effects,main,turns};
+  // A Box underground matchup is reused across thousands of trips. With
+  // no status modifiers the guaranteed damage and tie order are constant.
+  let finishers;
+  if(fixedScale!==undefined){
+    finishers=damage.slice().sort((x,y)=>y.move.accuracy-x.move.accuracy||y.move.power-x.move.power);
+    let kept=0,threshold=-Infinity;
+    for(const x of finishers){
+      const power=x.move.hits==='2-5'?2*x.move.perHit:x.move.power;
+      const minimum=Math.round(Math.max(1,Math.floor((x.slope*power+2)*x.mult*0.85))*fixedScale);
+      // An earlier move covers every HP value this one could finish.
+      if(minimum<=threshold)continue;
+      x.minimum=threshold=minimum;
+      finishers[kept++]=x;
+    }
+    finishers.length=kept;
+  }
+  return {damage,effects,main,turns,finishers};
+}
+// Ranks 0..5, levels up to 100 and six-digit IDs fit exactly in this key.
+// Floors with fractional stat multipliers keep their full value.
+function opponentKey(m){
+  return m.statMult===1||m.statMult===2
+    ?((m.statMult*101+m.level)*6+m.rank)*1000000+m.id:[m.id,m.level,m.rank,m.statMult].join('/');
 }
 function prepareGroup(group,model,offset,matchups){
   const {allies,tier,zone,boss,condition:q}=model;
@@ -56,13 +83,9 @@ function prepareGroup(group,model,offset,matchups){
   group.power=(gym?db.gymDamage:db.enemyDamage[group.kind])*power;
   group.offset=offset;
   group.monsters=group.team.map((m,i)=>{
-    // Underground's common case has no extra floor multiplier. Pack the
-    // six ranks, level and six-digit ID exactly, retaining the full string
-    // key for guards and all scaled opponents.
-    const key=matchups&&(model.undergroundBatch&&m.statMult===1
-      ?(m.level*6+m.rank)*1000000+m.id:[m.id,m.level,m.rank,m.statMult].join('/'));
+    const key=matchups&&opponentKey(m);
     const cached=matchups?.get(key);
-    if(cached)return model.undergroundBatch&&cached.index===offset+i?cached:{...cached,index:offset+i};
+    if(cached)return model.undergroundBatch||cached.index===offset+i?cached:{...cached,index:offset+i};
     const scale=boss?(1+db.perAlly*(db.size-1))*m.hpPower:multiplier;
     const mon=unit(m,0,zone?1:db.hpBoost,scale,true);
     mon.index=offset+i;
@@ -71,7 +94,8 @@ function prepareGroup(group,model,offset,matchups){
     mon.elite=tier;
     const matchup=a=>{
       const night=group.night??model.night??q.night;
-      const out=choices(a,mon,weather,night,model.tower),incoming=choices(mon,a,weather,night,model.tower);
+      const out=choices(a,mon,weather,night,model.tower,model.undergroundBatch?1:undefined);
+      const incoming=choices(mon,a,weather,night,model.tower,model.undergroundBatch?group.power:undefined);
       // These trainer fights never use the boss counter or burst tables.
       if(model.undergroundBatch)return {out,incoming,value:Math.log2(incoming.turns/out.turns)};
       const pool=incoming.damage.filter(x=>!x.move.typeless);
@@ -143,7 +167,14 @@ export function climbGroups(model,formation){
   return function* (trial){
     let offset=0;
     for(const group of fixed??model.floors(trial)){
-      if(!group.monsters)prepareGroup(group,model,offset,matchups);
+      // The underground generator yields exactly one trainer per encounter.
+      // Keep offsets on the encounter, never on the shared opponent.
+      const known=model.undergroundBatch&&matchups.get(opponentKey(group.team[0]));
+      if(known){
+        group.power=db.enemyDamage.trainer;
+        group.offset=offset;
+        group.monsters=[known];
+      }else if(!group.monsters)prepareGroup(group,model,offset,matchups);
       offset+=group.team.length;
       yield group;
     }
@@ -229,6 +260,12 @@ function best(opts,a,b){
   return selected;
 }
 function finisher(opts,a,v,scale){
+  if(opts.finishers&&!a.status&&!v.status){
+    const list=opts.finishers;
+    if(list[list.length-1].minimum<v.hp)return;
+    for(let i=0;i<list.length;i++)if(list[i].minimum>=v.hp)return list[i];
+    return;
+  }
   let selected;
   for(const x of opts.damage){
     const m=x.move;
@@ -244,7 +281,7 @@ function hit(a,v,opts,scale,rand,forced,review,onStatus,spread=false){
   let attack=forced??finisher(opts,a,v,scale);
   if(!attack){
     attack=best(opts,a,v);
-    const status=opts.effects.findLast(m=>available(v,m.effect));
+    const status=opts.effects.length&&opts.effects.findLast(m=>available(v,m.effect));
     if(status&&(rand()<db.statusChance||attack.move.typeless)){
       a.trace?.(a,v,status,0);
       if(rand()<status.chance*statusChance(v,status.effect)){
@@ -355,17 +392,20 @@ export function matchupRating(options,multiple){
   }
   return Math.log2(out/incoming)-(weak>=4?1.5:weak>=2?0.5:0);
 }
+function strongest(side,options){
+  let best,score=-Infinity;
+  for(const member of side){
+    if(!alive(member))continue;
+    const value=options[member.index].value;
+    if(value>score){best=member;score=value;}
+  }
+  return best;
+}
 function selectTeam(side,enemies,slots,current,model){
   // Underground always brings one fighter against one opponent. The
   // dispatch shuffles side before each encounter. Keep that order on ties.
   if(model.undergroundBatch){
-    const options=enemies[0].mon.options;
-    let best,score=-Infinity;
-    for(const member of side){
-      if(!alive(member))continue;
-      const value=options[member.index].value;
-      if(value>score){best=member;score=value;}
-    }
+    const best=strongest(side,enemies[0].mon.options);
     return best?[best]:[];
   }
   const {tower}=model;
@@ -492,6 +532,45 @@ export function boundaryResult(mode,tier,side,enemies){
   // Only an Underground escape advances the simulated route. A normal
   // wild escape remains a failed attempt with no catch roll.
   return mode==='underground'?'fled':'defeat';
+}
+// Box dispatches have one active ally and one enemy. Keep the same rolls
+// and status handling as battle(), without constructing a queue per turn.
+function undergroundDuel(group,model,side,rand){
+  const foe=fresh(group.monsters[0],0),options=foe.mon.options;
+  let ally=strongest(side,options),turns=0,steps=1,calm=0;
+  while(ally){
+    if(turns>=db.rounds+1||calm>=db.stall){
+      const ruling=boundaryResult(model.mode,model.tier,side,[foe]);
+      if(ruling==='fled')return {turns,steps:steps+1,exited:true,knockouts:0};
+      return {turns,steps:steps+1,loss:null,directDefeat:false};
+    }
+    if(turns>0)calm++;
+    turns++;
+    const actor=ally,diff=speed(actor)-speed(foe);
+    const enemyFirst=diff<0||diff===0&&rand()<0.5;
+    for(let i=0;i<2;i++){
+      const incoming=enemyFirst===(i===0);
+      // A replacement does not inherit the fainted member's pending move.
+      if(!incoming&&actor!==ally)break;
+      const a=incoming?foe:actor;
+      steps++;
+      let dealt=0;
+      if(!skippedBy(a,rand)){
+        rand(); // Enemy target or friendly targeting jitter, even for one target.
+        const pair=options[ally.index];
+        dealt=incoming?hit(foe,ally,pair.incoming,group.power,rand):hit(ally,foe,pair.out,1,rand);
+      }
+      if(a.status&&alive(a)&&(incoming?alive(ally)||side.some(alive):alive(foe)))residual(a);
+      if(dealt||a.status==='burn'||a.status==='poison')calm=0;
+      if(!alive(foe))return {turns,steps};
+      if(!alive(ally)){
+        ally=strongest(side,options);
+        if(!ally)return {turns,loss:foe,steps};
+        steps++;
+      }
+    }
+  }
+  return {turns,loss:foe,steps};
 }
 function battle(group,model,side,rand,review,rotate){
   const single=model.undergroundBatch;
@@ -661,7 +740,11 @@ export function fight(model,rand,groups=model.groups,observe){
       statuses:[...new Set(ready.filter(alive).map(a=>a.status).filter(Boolean))],
       missedActions:{},allyCrits:0,foeCrits:0,misses:0
     };
-    const result=battle(group,model,lineup,rand,review,rotate);
+    if(observe&&model.undergroundBatch&&group.monsters[0].index!==group.offset)
+      group.monsters[0]={...group.monsters[0],index:group.offset};
+    const result=model.undergroundBatch&&!review&&!model.entry&&!model.order&&!model.trace
+      ?undergroundDuel(group,model,lineup,rand)
+      :battle(group,model,lineup,rand,review,rotate);
     if(under){
       // A normal camp belongs to the floor just cleared. Both camps
       // before a guard belong to the guard's own floor.
@@ -684,7 +767,8 @@ export function fight(model,rand,groups=model.groups,observe){
     observe?.(group,result,review);
     turns+=result.turns;
     if(result.loss){
-      stop=result.loss.mon.index;
+      // Single-foe Box battles reuse the static matchup at different route offsets.
+      stop=model.undergroundBatch?group.offset:result.loss.mon.index;
       failure=group.floor?'#'+group.floor:String(result.loss.mon.id);
       if(group.guard)guardId=result.loss.mon.id;
       cleared+=stop-group.offset;

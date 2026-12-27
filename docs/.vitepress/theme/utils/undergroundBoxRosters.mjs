@@ -55,20 +55,37 @@ export function bestRoster(rows,count,caps,budget,accept){
   return {best,expanded,pruned,limited:expanded>=budget};
 }
 
-// One representative per cave and set of individuals during shortlisting.
-// Keep the winning row intact, including its actual order and starting floor.
-export function shortlistRosters(rows,profiles,count,budget,diversify){
-  const unique=new Map();
+// Only compare rows with interchangeable occupancy. A shorter, lower-paying
+// row can reduce a wave's collection time enough to unlock another departure.
+// Keep the exact floor and order; no interpolation between alternatives.
+function fronts(rows,keys){
+  const groups=new Map();
   for(const row of rows){
-    const key=JSON.stringify([row.theme,[...row.order].sort()]);
-    const old=unique.get(key);
-    if(!old||row.eq>old.eq||row.eq===old.eq&&row.minutes<old.minutes)unique.set(key,row);
+    const key=JSON.stringify([row.theme,[...keys(row)].sort(),row.quota?.owner,row.quota?.limit]);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(row);
   }
-  const pool=[...unique.values()],finalists=new Set();
+  return [...groups.values()].map(group=>{
+    let time=Infinity;
+    return group.sort((a,b)=>b.eq-a.eq||a.minutes-b.minutes).filter(row=>{
+      if(row.minutes>=time)return false;
+      time=row.minutes;
+      return true;
+    });
+  });
+}
+
+// Anonymous guest templates share a capacity profile when they use the
+// same owners. Real guest UIDs and remaining lender credits are resources.
+export const waveFrontier=rows=>fronts(rows,resources).flat();
+
+export function shortlistRosters(rows,profiles,count,budget,diversify){
+  const groups=fronts(rows,t=>t.order);
+  const pool=groups.map(g=>g[0]),anchors=new Set();
   let expanded=0,pruned=0,limited=false;
   function pick(caps,allowed){
     const found=bestRoster(pool,count,caps,budget,team=>allowed(team)&&team.slice());
-    for(const row of found.best??[])finalists.add(row);
+    for(const row of found.best??[])anchors.add(row);
     expanded+=found.expanded;pruned+=found.pruned;limited||=found.limited;
   }
   pick(profiles.caps,team=>profiles.visits(team));
@@ -79,5 +96,6 @@ export function shortlistRosters(rows,profiles,count,budget,diversify){
     const cap=Math.ceil(count/profiles.slots);
     pick(Object.fromEntries(Object.keys(profiles.caps).map(k=>[k,Math.min(cap,profiles.caps[k])])),()=>true);
   }
-  return {finalists:[...finalists],expanded,pruned,limited};
+  const finalists=groups.filter(g=>anchors.has(g[0])).flat();
+  return {anchors:[...anchors],finalists,expanded,pruned,limited};
 }

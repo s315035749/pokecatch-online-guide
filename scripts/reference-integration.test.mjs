@@ -65,7 +65,7 @@ test('stone sources agree with both the dex and Mega.DROPS, independently of bas
   assert.equal(mega.build, engine.manifest.build);
   assert.equal(mega.gameVersion, g.CONFIG.VERSION);
   assert.equal(dex.size, g.POKEDEX.length);
-  assert.equal(dex.size, ['d26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb'].includes(build) ? 910 : hasPixiePlate ? 909 : 908);
+  assert.equal(dex.size, ['d26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(build) ? 910 : hasPixiePlate ? 909 : 908);
   assert.equal(total, dex.size);
   assert.deepEqual(new Set(dex.keys()), new Set(g.POKEDEX.map(p => p.id)));
   assert.equal(mega.forms.length, 50);
@@ -234,7 +234,7 @@ test('published learnsets preserve the engine level, move and original species f
   }
   assert.deepEqual(dexRules, { version, build, unownSpeciesIds: [...g.UNOWN.ids] });
   const forms = entries.filter(p => p.num !== p.id && p.id !== 90125);
-  assert.equal(entries.some(p => p.id === 90125), ['d26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb'].includes(build));
+  assert.equal(entries.some(p => p.id === 90125), ['d26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(build));
   assert.equal(forms.length, 34);
   assert.equal(forms.reduce((n, p) => n + p.learnset.length, 0), 620);
   for (const { id, learnset } of entries) {

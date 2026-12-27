@@ -1,11 +1,12 @@
 <script setup>
+import BoxBookmarkVersion from './BoxBookmarkVersion.vue';
 import {computed,onMounted,ref,useId,watch} from 'vue';
 import {readSetting,saveSetting,rememberFields,storageWarning} from '../utils/boxTeam/session';
 import {withBase} from 'vitepress';
 import {useLocale} from '../utils/i18n';
 import {useBox} from '../utils/useBox';
 import {useBoxRecommendations} from '../utils/boxTeam/useBoxRecommendations';
-import {borrowView} from '../utils/boxTeam/borrowProgress.mjs';
+import {borrowView, objectiveLabel} from '../utils/boxTeam/borrowProgress.mjs';
 import {poolLimit} from '../utils/boxTeam/blockPool.mjs';
 import TeamSimulationLink from './TeamSimulationLink.vue';
 import {boxSimulation} from '../utils/boxTeam/simulationLink.mjs';
@@ -30,6 +31,8 @@ const boxPath=computed(()=>withBase(localePath('/tools/box')));
 const quality=ref('quick'),group=useId();
 // The thread limit belongs to this tab, outside the persisted plan key.
 const maxWorkers=ref(1);
+const workersOpen=ref(true);
+const automaticLimit=computed(()=>t('自动','Auto')+' ('+Math.min(2,maxWorkers.value)+')');
 const workerChoices=computed(()=>[1,2,4,6,8].filter(n=>n<=maxWorkers.value));
 rememberFields(props.mode,{quality});
 const sourceKey=props.mode+'/source';
@@ -66,6 +69,7 @@ const phases={
   verify:['独立复测','Verifying teams'],ties:['复核多人同速','Checking multi-way speed ties']
 };
 const phase=computed(()=>t(...(phases[progress.value?.phase]??['正在计算','Computing'])));
+const objective=computed(()=>objectiveLabel(progress.value?.axis,t));
 const borrow=computed(()=>borrowView(progress.value,t));
 const fields={
   unlocked:['关卡解锁','unlock status'],night:['昼夜','time of day'],eliteBest:['最高已过难度','highest tier cleared'],
@@ -141,6 +145,7 @@ const notice=computed(()=>{
           {{ t('已导入 '+box.mons.length+' 只',box.mons.length+' Pokémon imported') }}
         </strong>
         <a v-if="box" :href="boxPath">{{ t('管理 Box','Manage Box') }} →</a>
+        <BoxBookmarkVersion v-if="box" :box="box" />
       </div>
     </div>
     <div v-if="source==='box'" class="workspace">
@@ -150,20 +155,27 @@ const notice=computed(()=>{
         <a :href="boxPath">{{ t('导入 Box','Import Box') }} →</a>
       </div>
       <template v-if="box">
-        <BoxTeamArena :mode="mode" :target="target ?? previewTarget" :night="night" :box="box" :dispatch-plan="dispatchPlan"
+        <BoxTeamArena v-if="mode!=='underground'" :mode="mode" :target="target ?? previewTarget" :night="night" :box="box" :dispatch-plan="dispatchPlan"
           :report="hasResult ? report : null" />
         <div class="setup">
-          <slot name="settings" :box="box" :revision="revision" />
-          <details v-if="mode==='underground'" class="worker-options">
-            <summary>{{ t('高级设置','Advanced settings') }} · {{ t('计算线程','Workers') }} {{ workerLimit==='auto'?t('自动','Auto'):workerLimit }}</summary>
-            <label>
-              {{ t('计算线程上限','Worker limit') }}
-              <select v-model="workerLimit" :disabled="!!progress">
-                <option value="auto">{{ t('自动','Auto') }} ({{ Math.min(2,maxWorkers) }})</option>
+          <slot name="settings" :box="box" :revision="revision" :running="!!progress" />
+          <details v-if="mode==='underground'" class="worker-options" :open="workersOpen" @toggle="workersOpen=$event.target.open">
+            <summary>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                <rect x="5" y="5" width="14" height="14" rx="3"/>
+                <rect x="9" y="9" width="6" height="6" rx="1"/>
+                <path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/>
+              </svg>
+              {{ t('计算线程','Workers') }}
+              <span>{{ workerLimit==='auto'?automaticLimit:workerLimit }}</span>
+            </summary>
+            <div class="worker-choice">
+              <select v-model="workerLimit" :aria-label="t('计算线程上限','Worker limit')" :disabled="!!progress">
+                <option value="auto">{{ automaticLimit }}</option>
                 <option v-for="n in workerChoices" :key="n" :value="n">{{ n }}</option>
               </select>
-            </label>
-            <p>{{ t('切到后台保留线程上限。更多线程会占用更多处理器和内存，边玩边算建议选自动。','The worker limit stays the same in background tabs. More workers use more CPU and memory. Use Auto while playing.') }}</p>
+              <p>{{ t('切到后台保留线程上限。更多线程会占用更多处理器和内存，边玩边算建议选自动。','The worker limit stays the same in background tabs. More workers use more CPU and memory. Use Auto while playing.') }}</p>
+            </div>
           </details>
           <div class="actions">
             <div class="quality" role="radiogroup" :aria-label="t('搜索深度','Search depth')">
@@ -178,6 +190,7 @@ const notice=computed(()=>{
               {{ progress?t('取消计算','Cancel'):hasResult?t('重新计算','Recalculate'):t('生成推荐','Generate teams') }}
             </button>
           </div>
+          <strong v-if="objective" class="objective">{{ objective }}</strong>
           <div v-if="borrow" class="progress borrow-progress">
             <div class="borrow-stage">
               <strong role="status">{{ borrow.title }}</strong>
@@ -228,6 +241,7 @@ const notice=computed(()=>{
   font-variant-numeric:tabular-nums;color:var(--vp-c-text-1);container-type:inline-size;
 }
 :global(.dark .box-team-panel) {--tone:#86d7ff}
+.objective {display:block;color:var(--tone);margin-top:12px;}
 .panel-head,.source,.actions,.inventory,.progress {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .panel-head {justify-content:space-between}
 .source {gap:6px;max-width:100%}
@@ -259,11 +273,34 @@ const notice=computed(()=>{
 .setup :deep(select:focus-visible) {outline:2px solid var(--tone);outline-offset:2px}
 .worker-options,.run-note {font-size:13px;color:var(--vp-c-text-2)}
 .run-note {margin:0}
-.worker-options summary {width:fit-content;padding:4px 0;color:var(--tone);font-weight:650;cursor:pointer}
-.worker-options label {display:flex;align-items:center;gap:12px;margin:6px 0;color:var(--vp-c-text-1)}
-.worker-options select {appearance:auto;min-height:38px;padding:6px 10px;border:1px solid var(--line);font:inherit}
+.worker-options {
+  background:var(--wash);border:1px solid color-mix(in srgb,var(--tone) 42%,var(--line));
+  border-radius:12px;min-width:0
+}
+.worker-options summary {
+  display:flex;align-items:center;gap:8px;min-height:46px;padding:10px 14px;margin:0;border-radius:11px;
+  list-style:none;color:var(--tone);font-size:16px;font-weight:700;cursor:pointer
+}
+.worker-options summary::-webkit-details-marker {display:none}
+.worker-options summary span {margin-inline-start:auto;font-size:14px}
+.worker-options[open] summary span {display:none}
+.worker-options summary::after {
+  content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;
+  transform:translateY(-2px) rotate(45deg);margin-inline:5px 3px
+}
+.worker-options[open] summary::after {margin-inline-start:auto;transform:translateY(2px) rotate(225deg)}
+.worker-choice {display:flex;align-items:center;gap:8px 14px;padding:0 14px 14px}
+.worker-options select {
+  appearance:auto;min-height:42px;min-width:132px;padding:6px 10px;
+  border:1px solid var(--tone);font-size:15px;font-weight:650;cursor:pointer
+}
+.worker-options select:disabled {cursor:not-allowed;opacity:.65}
 .worker-options p {margin:0;line-height:1.55}
 .worker-options summary:focus-visible {outline:2px solid var(--tone);outline-offset:2px}
+@container(max-width:510px){
+  .worker-choice {flex-direction:column;align-items:stretch;padding:0 12px 12px}
+  .worker-options summary {padding-inline:12px}
+}
 .actions {display:grid;grid-template-columns:minmax(0,1fr) minmax(155px,23%);align-items:stretch;gap:14px}
 .quality {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .quality label {

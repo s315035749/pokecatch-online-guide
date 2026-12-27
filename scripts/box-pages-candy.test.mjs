@@ -13,7 +13,7 @@ import db from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
 import guide from '../docs/.vitepress/data/candy-guide.json' with {type:'json'};
 import dex from '../docs/.vitepress/data/pokemon-index.json' with {type:'json'};
 
-let server,Report,Settings,Payout;
+let server,Report,Settings,Payout,Types;
 const solver=nodeSolver();
 before(async()=>{
   // Only the document locale comes from the test harness. Pass complete
@@ -30,6 +30,7 @@ before(async()=>{
   const load=async name=>(await server.ssrLoadModule('/docs/.vitepress/theme/components/'+name+'.vue')).default;
   Report=await load('CandyBoxResult');
   Settings=await load('CandyBoxSettings');
+  Types=await load('CandyFactoryTypes');
   Payout=await load('CandyFactoryPayout');
 });
 after(async()=>{await solver.close();await server?.close();});
@@ -49,7 +50,7 @@ test('only the theme needs input, including for a new run after an active one',a
     assert.equal(change.context.simulation,true);
     assert.match(html,/通关卡洛斯联盟后的对手池/);
     assert.match(html,/data-candy="type"/);
-    assert.doesNotMatch(html,/data-candy="(entry|time|date|assume)"|<input/);
+    assert.doesNotMatch(html,/data-candy="(entry|time|date|assume)"|<input|<select|aria-pressed="true"/);
     const busy=await render(Settings,{box,selection:{theme:'water'},onChange},'en-US');
     assert.equal(change.target.type,'water');
     assert.equal(change.target.fromFloor,1);
@@ -62,13 +63,48 @@ test('only the theme needs input, including for a new run after an active one',a
   }
 });
 
-test('the theme survives remount while the date is automatic',async()=>{
+test('both sources offer the same 18 type buttons, only public tiers show historical floors',async()=>{
+  for(const lang of ['zh-CN','en-US']){
+    const box=await render(Settings,{box:example().box,selection:{theme:'water'}},lang);
+    const buttons=html=>[...html.matchAll(/<button [^>]*data-type="([^"]+)" aria-pressed="([^"]+)"[^>]*>(.*?)<\/button>/g)]
+      .map(([,type,pressed,body])=>[type,pressed,body.match(/<span class="cf-type-name">(.*?)<\/span>/)[1]]);
+    const personal=buttons(box);
+    assert.deepEqual(personal.map(([key])=>key),guide.types.map(row=>row.type));
+    assert.equal(new Set(personal.map(([, ,name])=>name.match(/<path d="([^"]+)"/)[1])).size,18);
+    assert.deepEqual(personal.filter(([,pressed])=>pressed==='true').map(([key])=>key),['water']);
+    assert(box.includes(lang==='zh-CN'?'请选择游戏内显示的属性':'Select the type shown in game'));
+    assert.doesNotMatch(box,/cf-floor|factory-yield|<select|<img/);
+    for(const tier of ['r0','r5']){
+      const html=await render(Types,{modelValue:'water',tier},lang);
+      assert.deepEqual(buttons(html),personal);
+      assert.deepEqual([...html.matchAll(/class="cf-floor">([\d.]+)/g)].map(m=>Number(m[1])),
+        guide.types.map(row=>row[tier].avg));
+    }
+  }
+});
+
+test('a type selection cannot override a fully unavailable Box',async()=>{
+  const box=example().box;
+  box.mons.forEach(m=>{m.away=true;});
+  let change;
+  const html=await render(Settings,{box,selection:{theme:'water'},onChange:v=>{change=v;}});
+  assert.equal(change.target,null);
+  assert.match(html,/没有可用成员/);
+});
+
+test('legacy theme survives remount, a stamped selection expires on the next Paris day',async()=>{
   let change,restored;
   await render(Settings,{box:example().box,selection:{theme:'water',date:'2000-01-01'},
     onChange:v=>{change=v;},onSelection:v=>{restored=v;}});
-  assert.deepEqual(restored,{theme:'water'});
+  assert.deepEqual(restored,{theme:'water',selectedOn:change.target.date});
   assert.equal(change.target.type,restored.theme);
   assert.notEqual(change.target.date,'2000-01-01');
+  await render(Settings,{box:example().box,selection:restored,onChange:v=>{change=v;}});
+  assert.equal(change.target.type,'water');
+  const expired=await render(Settings,{box:example().box,selection:{...restored,selectedOn:'2000-01-01'},
+    onChange:v=>{change=v;}});
+  assert.equal(change.target,null);
+  assert.doesNotMatch(expired,/aria-pressed="true"/);
 });
 
 test('public estimates use the selected team, per-run amounts and its own sample size',async()=>{

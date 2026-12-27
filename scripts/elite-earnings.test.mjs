@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
-import {parseBox,bookmark} from '../docs/.vitepress/theme/utils/box.mjs';
+import {parseBox,bookmark,bookmarkVersion} from '../docs/.vitepress/theme/utils/box.mjs';
 import {ladders,tiers,progressFor,prerequisite,reward,stageQueue,summarize,stageRequest,stageKey,bestPlan,deoxysForm} from '../docs/.vitepress/theme/utils/eliteEarnings.mjs';
 import {eliteScope} from '../docs/.vitepress/theme/utils/eliteBoxGate.mjs';
 import {example} from './box-elite-example.mjs';
@@ -19,7 +19,9 @@ test('export, import and backup keep reward kinds but no history, identity or pa
     URL:{createObjectURL(blob){out=blob}},document:{createElement:()=>({click(){}})}
   });
   const data=await out.text();assert.doesNotMatch(data,/private|uid|team|ats|99999/);
-  assert.deepEqual(parseBox(data),box);assert.deepEqual(read(box),box);
+  const {boxSource,...compact}=box;
+  assert.equal(boxSource,'save');
+  assert.deepEqual(parseBox(data),{...compact,bookmarkVersion});assert.deepEqual(read(box),box);
   const log=progressFor(box,get(150));assert.equal(log.best,1);
   assert.deepEqual(log.rewards.map(r=>r.state),['claimed','claimed','unclaimed','unclaimed','claimed']);
   assert.equal(progressFor(box,get(71501)).rewards[0].state,'unclaimed');

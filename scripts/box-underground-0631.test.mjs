@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {example,nodeSolver} from './box-underground-example.mjs';
 import {supportsLoot,lootVersion,lootModel} from '../docs/.vitepress/theme/utils/undergroundBoxLoot.mjs';
 import {freshDay,conditions,dispatchPreview} from '../docs/.vitepress/theme/utils/undergroundBoxPage.mjs';
-import {inventory,requestContext,version} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
+import {inventory,requestContext,version,reportAlgorithm} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import {checkDay,themes} from '../docs/.vitepress/theme/utils/undergroundBoxDay.mjs';
 import targets from '../docs/.vitepress/data/win-targets.json' with {type:'json'};
 import rules from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
@@ -45,7 +45,7 @@ test('daily maxima, same-day reservations, refresh strategy and report identity'
   for(const [i,n] of [8,9,10,10].entries()){
     const slots=i+1,q=opening(slots),result=await solver.start(q).result;
     assert.equal(result.status,'complete');
-    assert.equal(result.rules,version+'/under-7/'+rules.build);
+    assert.equal(result.rules,version+'/'+reportAlgorithm('underground')+'/'+rules.build);
     assert.equal(result.lootVerified,false);
     assert.equal(result.forecast,slots>=3?'fixed-waves':'conditional-template');
     assert.equal(result.conditional,slots<3);

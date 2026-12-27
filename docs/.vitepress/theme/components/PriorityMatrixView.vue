@@ -363,6 +363,7 @@ function breedingSource(item: PriorityItem) {
       <li v-if="props.system === 'rank'">{{ t('各榜统一采用所选阶段的宝石档位。碎片数是全额兑换价。攒石按历史每天 12 趟估算，含掉落、合成与兑换，不含重练到 Lv.100 的时间。计入时间时，攒石越慢，资源分折扣越大。', 'All views use the selected step’s gem tier. Shards show the full purchase price. Gem time assumes 12 daily trips with drops, fusion and trades, excluding retraining to Lv.100. When included, longer waits reduce the resource score more.') }}</li>
       <li v-if="higherRank && dim !== 'end'">{{ t('高阶只比较同阶队伍的入选成员，某玩法为零也可能是这只没有入选该玩法。', 'Higher steps cover selected teams at that rank. A zero can mean the Pokémon was absent from that mode.') }}</li>
       <li v-if="props.system === 'shiny'">{{ t('孵蛋与化石是获取线索。请在图鉴核对任务、形态和进化条件，排名不计获取时间。', 'Breeding and fossils are suggested sources. Check quests, forms and evolutions in the Dex. Acquisition time is excluded.') }}</li>
+      <li v-if="props.system === 'shiny'">{{ t('玛纳霏的异色来自第二颗任务蛋，常规配对只产霏欧纳蛋。', 'Shiny Manaphy comes from the second quest Egg. Breeding only produces Phione Eggs.') }} <button type="button" class="pc-link" @click="openQuickDex(490)">{{ t('查看玛纳霏图鉴', 'Manaphy requirements') }} →</button></li>
       <li>{{ t('同榜按显示的主指标并列，搜索保留原顺位。历史估算未按你的队伍重算，投入前请核对游戏内条件。', 'Ties use the displayed primary value. Search keeps original ranks. Historical estimates use preset teams. Check in-game requirements before spending.') }}</li>
     </ul>
 

@@ -1,4 +1,5 @@
 import targets from '../../data/win-targets.json' with {type:'json'};
+import {undergroundDepth,undergroundStarts} from './box.mjs';
 import {tripLimit,requestContext,capacity} from './boxTeam/request.mjs';
 import {loanIssue} from './boxTeam/loans.mjs';
 import {dispatchMembers} from './undergroundBoxLoans.mjs';
@@ -8,7 +9,7 @@ const known=new Set(targets.underground.themes.map(row=>row.key));
 const importedLink=box=>box.linkTo===undefined||box.linkTo==='unknown'?'':box.linkTo==='sinnoh'?'sinnoh':'other';
 export function freshDay(box){
   const ug=box.underground;
-  return {slots:ug?.slots??0,highest:ug?Math.max(1,ug.best):0,themes:['','','',''],
+  return {slots:ug?.slots??0,highest:ug?Math.max(1,undergroundDepth(ug)):0,themes:['','','',''],
     unlocked:false,link:importedLink(box),
     returned:false,released:false,night:false,resume:null};
 }
@@ -19,12 +20,13 @@ export function conditions(form,box){
   const link=imported||form.link;
   const visible=form.themes.slice(0,slots);
   const duplicate=visible.some((v,i)=>v&&visible.indexOf(v)!==i);
-  const levels=starts.filter(x=>x<=highest);
+  // A restored form can predate the migration. Only a Box without progress needs manual input.
+  const levels=box.underground?undergroundStarts(box.underground):starts.filter(x=>x<=highest);
   const maxTrips=tripLimit(slots);
   const mismatch=!!box.underground&&slots!==box.underground.extra+1;
   const ready=slots&&levels.length&&link&&(form.simulation||form.unlocked)&&!duplicate&&!mismatch&&visible.every(v=>known.has(v));
   const context={...(form.simulation?{simulation:true}:{unlocked:form.unlocked}),snapshot:'new-day',returnedBeforeStart:form.returned,
-    ...(slots>=3?{undergroundPlan:'fixed-waves-v3'}:{}),
+    ...(slots>=3?{undergroundPlan:'fixed-waves-v4'}:{}),
     ...(!imported&&link?{linkTo:link==='sinnoh'?'sinnoh':null}:{}),
     ...(form.released?{factoryRunning:false}:{}),...(resume?{undergroundResume:resume}:{})};
   // Like the solver's hypothetical guest, assume the Leagues are cleared.

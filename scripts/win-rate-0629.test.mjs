@@ -3,6 +3,7 @@ import {existsSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {verifyReferenceBuild} from './reference-build.mjs';
+import {pinBattleClock} from './win-battle-rules.mjs';
 import {fight} from '../docs/.vitepress/theme/utils/winCombat.mjs';
 import {candyFloor,floorDates,factoryRewards,randomStream,towerFloor} from '../docs/.vitepress/theme/utils/winFloors.mjs';
 import {defaultMember} from '../docs/.vitepress/theme/utils/winModes.mjs';
@@ -20,6 +21,8 @@ const config=(mode,target,extra={})=>({mode,target,team:party(),night:false,date
 const snapshots={
   '0.6.32':{build:'d26d21e3d6',sha256:'a209244c0ee7265284ae49e44d7bfd1a301a923fc2432ec23890ff89291ccbf5'},
   '0.6.33':{build:'85caf67db8',sha256:'b88fc5fa8a885616082db9fe458ee8b8216ec60a9ee9bbd3775764d9929c3dad'},
+  '0.6.342':{build:'89eb0ac82c',sha256:'9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b'},
+  '0.6.341':{build:'2211e63b0a',sha256:'69ed3ef6022f3442df2b899b8e1384fe3d2a2f35f79162f29a229f4ecad91bb2'},
   '0.6.332':{build:'e2057e16bb',sha256:'c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734'}
 };
 const snapshot=snapshots[db.version];
@@ -29,9 +32,9 @@ test('Build, inherited moves, multi-hit power and opponent data match the pinned
   for(const data of [targets,db,refs]){
     assert.equal(data.version,db.version);
     assert.equal(data.build,snapshot.build);
-    if(db.version==='0.6.332')assert.equal(data.sha256,snapshot.sha256);
+    if(['0.6.332','0.6.341','0.6.342'].includes(db.version))assert.equal(data.sha256,snapshot.sha256);
   }
-  const updated=['0.6.33','0.6.332'].includes(db.version);
+  const updated=['0.6.33','0.6.332','0.6.341','0.6.342'].includes(db.version);
   assert.deepEqual([73031,73081].map(id=>db.stats[id].base.atk),updated?[147,140]:[105,100]);
   assert.equal(db.moves['oblivion-wing'].power,updated?150:80);
   if(updated){
@@ -186,6 +189,16 @@ test('Local engine replay matches wins and every party member’s damage meter o
   const {createEngine,setChapterRaidTrialProfile}=await import('../../sim/core/engine.mjs');
   const engine=await createEngine({autoUpdate:false,cacheDir:fileURLToPath(new URL('.',app))});
   const {g}=engine;
+  await t.test('a backwards reference date pins the weekly opponent even with a steady clock',()=>{
+    pinBattleClock(g,'2026-12-27T12:00:00+08:00');
+    const z=g.LegendZones.get(386);
+    assert.equal(g.LegendZones.eliteFoe(z),386);
+    const time=pinBattleClock(g);
+    assert.equal(g.Clock.now(),Date.parse(time));
+    if(g.Clock.steady)assert.equal(g.Clock.steady(),Date.parse(time));
+    assert.equal(g.LegendZones.eliteFoe(z),38603);
+    assert.equal(targets.zones.find(row=>row.id===386).eliteId,38603);
+  });
   g.Game.load();
   await t.test('every level and inherited move matches the active engine, including old bans',()=>{
     const dex=Object.values(g.Game.DEX);
@@ -199,7 +212,7 @@ test('Local engine replay matches wins and every party member’s damage meter o
       assert.deepEqual(model.groups[0].monsters[0].moves.map(x=>x.key),keys);
     }
   });
-  if(['0.6.33','0.6.332'].includes(db.version)){
+  if(['0.6.33','0.6.332','0.6.341','0.6.342'].includes(db.version)){
     const tower=[248,94,212,47,442,130,445,149].map(id=>defaultMember(id));
     const cases=[
       ['underground','flooded',23007,1,400,[12,26,25].map(id=>defaultMember(id,70))],
@@ -237,6 +250,7 @@ test('Local engine replay matches wins and every party member’s damage meter o
           const env={time:date+'T12:00:00Z',daytime:'day',weather:ug?'storm':'clear',
             allowXp:false,allowCapture:false,shinyDex:0,badges:'all'};
           const req={mode,team,fromFloor,env,...(ug?{theme:target}:{type:target,date,maxFloors:toFloor})};
+          pinBattleClock(g,env.time);
           const native=await engine.runOnce(req,seed,false);
           const model=prepare(q);
           model.trace=(a,b,m,n)=>actual.push([a.mon.id,b.mon.id,m.key,n]);
@@ -258,7 +272,7 @@ test('Local engine replay matches wins and every party member’s damage meter o
   await t.test('Pokéblock damage, stage, KO move and rewards match the offline weekday and weekend plans',async()=>{
     const team=[534,71501,620,68,286,214,106,448,297,57].map(id=>({...defaultMember(id),rank:2}));
     await engine.runOnce({mode:'bloc',team,taste:'atk',target:143,env:{
-      time:'2026-12-20T12:00:00+08:00',weather:'clear',daytime:'day',allowXp:false
+      time:pinBattleClock(g),weather:'clear',daytime:'day',allowXp:false
     }},834000,false);
     const mons=g.Game.teamMons();
     for(const flavor of ['atk','all']){
@@ -315,6 +329,7 @@ test('Local engine replay matches wins and every party member’s damage meter o
       setChapterRaidTrialProfile(g);
       Object.assign(req,{foeId:target,target:g.MegaChapters.zoneId(raid.key),rollIndex:0});
     }
+    pinBattleClock(g,req.env.time);
     const native=await engine.runOnce(req,seed,true);
     const browser=fight(prepare(q),randomStream(seed));
     assert.ok(native.meter?.rows.length,mode+' battle must start');

@@ -166,8 +166,15 @@ export function waveContext(initial){
 
 // With the roster frozen, enumerate simultaneous waves over at most 10
 // trips. Minimize visits first, then time. The slowest team sets collection.
-function arrange(ctx,roster,window,visits){
+function arrange(ctx,roster,window,visits,maxVisits){
   const {first,slots,layouts,opening}=ctx;
+  // Even with arbitrary refreshes, each wave can cover at most 'slots'
+  // trips and each additional visit takes at least the shortest duration.
+  // Reject impossible time budgets before building the subset table.
+  const times=roster.map(t=>t.minutes).sort((a,b)=>b-a);
+  let lower=0;
+  for(let i=0;i<visits;i++)lower+=times[Math.min(i*slots,times.length-1)];
+  if(first.now+lower>window+1e-8)return;
   const n=roster.length,full=(1<<n)-1,flags=roster.map(t=>bit(t.theme));
   const demand=new Int32Array(full+1),length=new Uint8Array(full+1);
   const byCave=new Uint8Array(full+1),duration=new Float64Array(full+1);
@@ -195,7 +202,8 @@ function arrange(ctx,roster,window,visits){
     memo.set(id,best);
     return best;
   }
-  for(let steps=visits;steps<=n;steps++){
+  for(let steps=visits;steps<=maxVisits;steps++){
+    if(first.now+lower+(steps-visits)*times.at(-1)>window+1e-8)break;
     const result=fastest(full,first.known,steps);
     if(!result||first.now+result.time>window)continue;
     const trips=first.trips.slice();
@@ -213,6 +221,24 @@ function arrange(ctx,roster,window,visits){
   }
 }
 
+// An income-first traversal can exhaust its node budget on slow teams.
+// For a partial day, try one more packing with equal time per return.
+// This is only a source of candidates; never impose that split on the
+// main search, which can trade a slow wave against a faster one.
+export function balancedRoster(waves,rows,{limit,window,width}){
+  const {first}=waves,count=limit-first.trips.length;
+  const {quickCaps,visits,minimum}=waves.profiles(count);
+  const allowed=(window-first.now)/minimum;
+  const pool=rows.filter(t=>t.minutes<=allowed&&!resources(t).some(k=>first.used.has(k)));
+  if(pool.length<count)return;
+  // Even with unlimited templates each departure needs distinct owners.
+  const sizes=pool.map(t=>resources(t).length);
+  const available=new Set(pool.flatMap(resources)).size;
+  const maxSize=available-Math.min(...sizes)*(count-1);
+  return bestRoster(pool.filter((t,i)=>sizes[i]<=maxSize),count,quickCaps,width*200,
+    team=>visits(team)===minimum&&team.slice()).best;
+}
+
 export function planWaves(initial,rows,{limit,window,width,easy=false,waves=waveContext(initial)}){
   const {first}=waves;
   const pool=[...rows.values()].flat().filter(t=>t.minutes+first.now<=window&&
@@ -225,8 +251,7 @@ export function planWaves(initial,rows,{limit,window,width,easy=false,waves=wave
       const found=bestRoster(pool,count,target===minimum?quickCaps:caps,width*200,team=>{
         const v=visits(team);
         if(!v||v>target)return;
-        const plan=arrange(waves,team,window,v);
-        if(plan&&plan.trips.at(-1).wave-first.wave+1<=target)return plan;
+        return arrange(waves,team,window,v,target);
       });
       expanded+=found.expanded;pruned+=found.pruned;limited||=found.limited;
       if(found.best)return {...found.best,expanded,pruned,limited};

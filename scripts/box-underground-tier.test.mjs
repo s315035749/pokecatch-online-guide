@@ -11,6 +11,7 @@ import {compareBorrow} from '../docs/.vitepress/theme/utils/undergroundBoxBorrow
 import {withFriendBonus} from '../docs/.vitepress/theme/utils/undergroundBoxLoot.mjs';
 import {requestContext} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import {partyIssue} from '../docs/.vitepress/theme/utils/boxTeam/party.mjs';
+import {tasteText} from '../docs/.vitepress/theme/utils/teamSimulation.mjs';
 import rules from '../docs/.vitepress/data/box-rules.json' with {type:'json'};
 
 const modes=['income','easy'],fields=['eq','shards','geodeEq','count','visits','minutes'];
@@ -20,7 +21,7 @@ const withTier=(q,borrowTier)=>({...q,context:{...q.context,borrowTier}});
 const owned=(ids,slots=1)=>{
   const q=example(ids.length,slots);q.windowMinutes=1440;q.box.shinyDex=[];
   q.target.starts=[1];q.context.snapshot='new-day';
-  q.box.mons=ids.map(id=>({...template(id),source:'box',away:false,level:35,rank:0}));
+  q.box.mons=ids.map(id=>({...template(id),source:'box',away:false,level:35,rank:0,up:{},h:''}));
   return q;
 };
 function local(t,templates){
@@ -57,7 +58,8 @@ test('five tiers compare full days independently with a stable no-loan baseline 
     assert.equal(r.borrow.bonus,bonus);assert.equal(r.borrow.tier,tier);assert.equal(r.cached,false);
     assert.equal(r.borrow.search.pool,loanPool().length);assert.equal(r.borrow.income.used,1);
     const picked=r.borrow.search.candidates;
-    assert.equal(picked.length,3);assert.equal(new Set(picked.map(m=>m.id)).size,3);
+    assert.equal(picked.length,4);assert.equal(new Set(picked.map(m=>m.id)).size,4);
+    assert(picked.some(m=>m.id===289));
     assert(progress.some(v=>v.phase==='borrow'&&v.done===picked.length));
     if(tier)assert(r.reused>0);
     check(r,base);
@@ -65,6 +67,38 @@ test('five tiers compare full days independently with a stable no-loan baseline 
   assert((await s.start(withTier(q,0)).result).cached);
   const off=await s.start(q).result;assert(off.cached);assert(!off.borrow);assert.deepEqual(off.income,base.income);
   assert.deepEqual(q,before);
+});
+
+test('deep screening, verification, cards and simulation keep the default only on hypothetical copies',async t=>{
+  const q=owned([149,212]);
+  q.quality='deep';q.context.simulation=true;q.box.shinyDex=rules.pools.hoenn.slice();
+  q.box.mons[0].up={spe:11};q.box.mons[0].h='spd';
+  const original=structuredClone(q.box),guest=template(289,true),blocks=[];
+  const solver=createUndergroundSolver({loanPool:()=>[guest],workerFactory:()=>({terminate(){},postMessage(msg){
+    const {team,seed,runs:n}=msg.input;
+    blocks.push({team,seed,n});
+    const result={seed,n,counts:{80:n},exits:0,turns:0,damage:0,wins:0};
+    queueMicrotask(()=>this.onmessage({data:{...msg,result}}));
+  }})});
+  t.after(()=>solver.dispose());
+  for(const [up,h,assumed] of [[{atk:25},'spa',true],[{},'',false],[{spe:7},'def',false]]){
+    blocks.length=0;
+    const card={...guest,up,h,owner:'manual',key:'guest',points:0,away:false,usedToday:false,regionOk:true};
+    const report=await solver.start(assumed?withTier(q,1):{...q,loans:[card]}).result;
+    const [trip]=report.income.trips;
+    assert.equal(trip.trials,10000);
+    assert(blocks.some(b=>b.n===10));assert(blocks.filter(b=>b.n===100).length>=100);
+    const check=team=>{
+      const m=team.find(m=>m.id===289),own=team.find(m=>m.id===149);
+      assert.deepEqual([m.up,m.h,m.ban,m.shinyBonus],[up,h,[],20]);
+      assert.deepEqual([own.up,own.h],[{spe:11},'spd']);
+    };
+    for(const b of blocks)check(b.team);
+    const team=tripMembers(q.box,trip);
+    check(team);check(boxTripRequest(q.box,trip,{night:false,seed:report.seeds.verify}).team);
+    if(assumed)assert.equal(tasteText(team.find(m=>m.id===289),k=>k),'atk +20% / spa −20%');
+    assert.deepEqual(q.box,original);
+  }
 });
 
 test('a tiny pool matches exhaustive one-off solves for both objectives, even when reversed',async t=>{

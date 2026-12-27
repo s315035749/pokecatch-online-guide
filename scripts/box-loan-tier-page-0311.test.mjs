@@ -12,6 +12,7 @@ import * as request from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import * as simulation from '../docs/.vitepress/theme/utils/undergroundSimulation.mjs';
 import {teamSimulation} from '../docs/.vitepress/theme/utils/teamSimulation.mjs';
 import {sideForSimulation} from '../docs/.vitepress/theme/utils/boxTeam/simulation.mjs';
+import * as opening from '../docs/.vitepress/theme/utils/undergroundPublic.mjs';
 import * as themes from '../docs/.vitepress/theme/utils/undergroundThemes.mjs';
 
 // Compile the page itself. Only locale, clock and visual children are stubs.
@@ -26,6 +27,7 @@ function component(name,en=false){
   const t=(zh,english)=>en?english:zh;
   const locale={t,tf:(zh,english,vars)=>t(zh,english).replace(/\{(\w+)\}/g,(_,key)=>vars[key]),pokeName:id=>'P'+id};
   const imports={vue,'vue/server-renderer':renderer,'../utils/undergroundThemes.mjs':themes,
+    '../utils/undergroundPublic.mjs':opening,'./UndergroundMine.vue':()=>null,'./UndergroundPublicGoals.vue':()=>null,
     './UndergroundCaveSelect.vue':()=>null,'./UndergroundTypes.vue':()=>null,
     '../utils/i18n':{useLocale:()=>locale},'../utils/domainI18n':{useDomainI18n:()=>({trUgTheme:name=>name})},
     '../utils/undergroundBoxPage.mjs':dispatch,'../utils/box.mjs':box,'../utils/boxTeam/request.mjs':request,
@@ -41,11 +43,51 @@ function component(name,en=false){
 }
 function settings(q,saved){
   const events={},scope=vue.effectScope();
-  const {form}=scope.run(()=>component('UndergroundBoxSettings').setup({...q,saved},{
+  const {form,pickCave}=scope.run(()=>component('UndergroundBoxSettings').setup({...q,saved},{
     emit:(name,value)=>events[name]=value,expose(){}
   }));
-  return {form,events,stop:()=>scope.stop()};
+  return {form,pickCave,events,stop:()=>scope.stop()};
 }
+
+test('opening cards preserve physical bay assignments while editing caves and rewards',async t=>{
+  const q=example(32,4);
+  const a=settings(q);t.after(()=>a.stop());
+  const caves=['flooded','dark','crystal','ancient'];
+  for(const i of [2,0,3,1])a.pickCave(i,caves[i]);
+  await vue.nextTick();
+  assert.deepEqual(a.events.change.target.themes,caves);
+  a.pickCave(1,'volcanic');await vue.nextTick();
+  assert.deepEqual(a.events.change.target.themes,['flooded','volcanic','crystal','ancient']);
+  a.pickCave(1,'');await vue.nextTick();
+  assert.equal(a.events.change.target,null);
+  assert.deepEqual(a.form.themes,['flooded','','crystal','ancient']);
+  a.pickCave(1,'galleries');a.form.goal=opening.goalFromMask(60);await vue.nextTick();
+  assert.deepEqual(a.events.change.target.themes,['flooded','galleries','crystal','ancient']);
+  assert.deepEqual(a.events.change.context.goal,{stones:[2,3,4],candy:true});
+  a.form.goal=opening.goalFromMask(0);await vue.nextTick();
+  assert.equal(a.events.change.target,null);
+});
+
+test('only open bays count and saved gaps never shift a later cave',async t=>{
+  for(const slots of [1,2,3,4]){
+    const q=example(32,slots);
+    const a=settings(q);t.after(()=>a.stop());
+    const caves=['dark','crystal','ancient','galleries'].slice(0,slots);
+    for(const i of caves.keys())a.pickCave(i,caves[i]);
+    await vue.nextTick();
+    assert.deepEqual(a.events.change.target.themes,caves);
+    a.pickCave(0,'');await vue.nextTick();
+    const b=settings(q,JSON.parse(JSON.stringify(a.events.remember)));t.after(()=>b.stop());
+    assert.equal(b.events.change.target,null);
+    assert.deepEqual(b.form.themes.slice(0,slots),['',...caves.slice(1)]);
+    if(slots>1){
+      b.pickCave(0,caves[1]);await vue.nextTick();
+      assert.equal(b.events.change.target,null);
+    }
+    b.pickCave(0,'flooded');await vue.nextTick();
+    assert.deepEqual(b.events.change.target.themes,['flooded',...caves.slice(1)]);
+  }
+});
 
 test('off omits borrowTier, zero is active and restoring a saved selection respects the import',async()=>{
   const q=example(3,1);

@@ -34,7 +34,9 @@ test('主包必须命中完整 SHA-256，版本号和构建号分别核对', () 
   const v33 = { version: '0.6.33', build: '85caf67db8', sha256: 'b88fc5fa8a885616082db9fe458ee8b8216ec60a9ee9bbd3775764d9929c3dad' };
   const v332 = { version: '0.6.332', build: 'e2057e16bb', sha256: '6c8ff59690b3d37b59ad5ceb15d233ccaf3992e8e46c1346df2325d122954367' };
   const v332b = { ...v332, sha256: 'c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734' };
-  const modern = [v26, v26b, v27, v29, v292, v31, v311, v313, v313b, v32, v32b, v33, v332, v332b];
+  const v341 = { version: '0.6.341', build: '2211e63b0a', sha256: '69ed3ef6022f3442df2b899b8e1384fe3d2a2f35f79162f29a229f4ecad91bb2' };
+  const v342 = { version: '0.6.342', build: '89eb0ac82c', sha256: '9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b' };
+  const modern = [v26, v26b, v27, v29, v292, v31, v311, v313, v313b, v32, v32b, v33, v332, v332b, v341, v342];
   const digest = verifyReferenceBuild(app).sha256;
   const current = [old, latest, ...modern].find(ref => ref.build === g.BUILD && ref.sha256 === digest);
   const other = current === latest ? old : latest;
@@ -291,7 +293,7 @@ test('仅内存生成：42 石、84 色槽、50 形态、7 组同图、8 位传�
     assert.deepEqual([boss.weatherZh, boss.weatherEn], ['精神场地', 'Psychic Terrain']);
     assert.deepEqual(boss.weatherDamage, plain(g.LegendZones.get(boss.foeId).weatherDamage));
   }
-  if (g.BUILD === 'e2057e16bb') {
+  if (['e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(g.BUILD)) {
     assert.deepEqual(data.chapterRaids.filter(r => r.naturalWeather).map(r => r.chapter), [5,39,40]);
     const hound = data.stones.find(s => s.key === 'houndoominite');
     assert.deepEqual(hound.wildLocations.filter(p => p.chapter === 23).map(p => p.en),
@@ -517,7 +519,7 @@ test('双语攻略按当前构建展示保底、捕获和官方推荐，不推�
     assert.ok(pages['sec-chapter-raids'].includes(en ? 'up to 1 loan' : '最多借 1 只'));
     assert.ok(pages['sec-chapter-raids'].includes(en ? 'Rowap Berry' : '雾莲果'));
     assert.match(pages['sec-multi-farm'], en ? /Hordes roll once per foe.*first stone/ : /群战胜利后按敌人数逐次判定，首次出石即停止/);
-    if (g.BUILD === 'e2057e16bb') {
+    if (['e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(g.BUILD)) {
       for (const [id, types] of [[71501, ['flying', 'fairy']], [71502, ['bug', 'ghost']]]) {
         const row = raids.split('id="legend-' + id + '"')[1].split('</tr>')[0];
         assert.ok(row.includes(en ? 'Psychic Terrain' : '精神场地'));

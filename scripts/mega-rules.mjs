@@ -238,7 +238,7 @@ export function buildMegaRules(g, { appSrc, types } = {}) {
   // registered builds still use the event window alone.
   const selector = appSrc.slice(appSrc.indexOf('"mraid:"'), appSrc.indexOf('"mraid:"') + 700);
   const extraTypes = selector.match(/(\["rain","snow"\]).{1,220}\.WEATHER\.roll\(.{1,24}===\w+\.when/);
-  if (!extraTypes && (selector.includes('.WEATHER.roll(') || reference.version === '0.6.332')) {
+  if (!extraTypes && (selector.includes('.WEATHER.roll(') || ['0.6.332', '0.6.341', '0.6.342'].includes(reference.version))) {
     throw new Error('Check natural weather conditions for chapter raids');
   }
   const naturalTypes = extraTypes ? JSON.parse(extraTypes[1]) : [];

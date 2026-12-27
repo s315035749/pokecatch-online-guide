@@ -1,6 +1,6 @@
 import {loanMembers,loanIssue,resolveLoanDay} from './loans.mjs';
 import {restores,withBans} from './openMoves.mjs';
-import {parseBox,boxMembers} from '../box.mjs';
+import {parseBox,boxMembers,undergroundStarts} from '../box.mjs';
 import {available,modeLimit,sameBuild,tastePenalty} from '../winModes.mjs';
 import {challengeRegion,validChallenge} from '../eliteBoxTarget.mjs';
 import db from '../../../data/win-rules.json' with {type:'json'};
@@ -12,8 +12,8 @@ import {beingOf,boxModes,editMoves,effectiveSwitch,partyIssue} from './party.mjs
 export const version='box-team-7-open/'+db.sha256+'/'+db.version+'/'+db.build;
 // Bump only the affected persisted results when selection or scoring changes.
 // All three earnings stores use the Elite solver and its winning-turn ranking.
-const algorithms={underground:'under-7',bloc:'bloc-2',candy:'candy-1',elite:'elite-win-turns-1'};
-export const borrowKey='borrow-friends-30-swap-2';
+const algorithms={underground:'under-11-pairs-1',bloc:'bloc-2',candy:'candy-1',elite:'elite-win-turns-1'};
+export const borrowKey='borrow-friends-30-goals-1';
 export const reportAlgorithm=mode=>algorithms[mode.startsWith('elite-earnings')?'elite':mode];
 export const tripLimit=slots=>[0,8,9,10,10][slots];
 export function inventory(revision,input){
@@ -27,7 +27,7 @@ export function inventory(revision,input){
   return {revision,members,shinyDex:box.shinyDex,byKey:new Map(members.map(m=>[m.key,m])),autoSwitch:box.autoSwitch,
     factory:box.factoryIndices?.map(i=>members[i].key),
     linkTo:box.linkTo,underground:ug&&{slots:ug.slots,maxTrips:tripLimit(ug.extra+1),
-      starts:data.underground.starts.filter(f=>f<=Math.max(1,ug.best))}};
+      starts:undergroundStarts(ug)}};
 }
 
 const day=value=>typeof value==='string'&&/^\d{4}-\d\d-\d\d$/.test(value)&&

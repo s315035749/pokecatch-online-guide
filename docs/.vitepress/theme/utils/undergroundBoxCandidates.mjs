@@ -54,9 +54,9 @@ export function shortlistLoans(owners,guests,plans,topics,quality,joint=false){
     gaps.sort((a,b)=>a.cost-b.cost);
     return {theme,gaps,team:sorted.map(v=>v.m),floor:sorted[2]?.scores[theme]??0};
   });
-  const ranked=[];
+  const ranked=[],generalists=new Map();
   for(const m of guests){
-    const {scores}=rate(m);
+    const {scores,mean}=rate(m);
     let score=-Infinity,topic;
     for(const {theme,gaps,team,floor} of opportunities){
       const gap=gaps.find(g=>legal([...g.pair,m]));
@@ -64,7 +64,13 @@ export function shortlistLoans(owners,guests,plans,topics,quality,joint=false){
       const gain=scores[theme]-(gap?.cost??floor);
       if(gain>score){score=gain;topic=theme;}
     }
-    if(topic)ranked.push({m,score,topic});
+    if(!topic)continue;
+    const row={m,score,topic};
+    ranked.push(row);
+    const mega=beingOf(m)==='mega';
+    const prior=generalists.get(mega);
+    if(!prior||mean>prior.mean||mean===prior.mean&&score>prior.row.score)
+      generalists.set(mega,{mean,row});
   }
   ranked.sort((a,b)=>b.score-a.score||a.m.id-b.m.id||Number(a.m.shiny)-Number(b.m.shiny));
   // Reserve early slots for different caves and forms. Fill from the
@@ -85,6 +91,11 @@ export function shortlistLoans(owners,guests,plans,topics,quality,joint=false){
       if(groups.has(beingOf(row.m)))continue;
       groups.add(beingOf(row.m));picks.push(row);
     }
+  }
+  // Peak type advantage can crowd out a broadly strong attacker. Keep
+  // the cave picks and add at most one legal form per Mega-slot policy.
+  for(const {row} of generalists.values()){
+    if(!picks.some(p=>p.m.id===row.m.id))picks.push(row);
   }
   return {ranked:ranked.length,picks};
 }
@@ -174,10 +185,14 @@ export function candidateRows(members,limit,starts,topics,quality,joint=false){
         const best=arrange([a,b,choices[0]]);
         for(const f of levels.slice(1,1+config.starts))add(best,f);
       }
-      // Include a strong legal pair for every shortlisted form.
+      // Also check the highest unlocked start for one strong pair per
+      // template. Low starts alone can miss a viable short wave.
       for(const m of guests){
         const p=fill(sorted,new Set(),m);
-        if(p)add(arrange(p),levels[0]);
+        if(p){
+          add(arrange(p),levels[0]);
+          add(arrange(p),levels.at(-1));
+        }
       }
     }else if(guests.length){
       const owners=sorted.filter(m=>m.source!=='loan'),taken=new Set();
@@ -187,6 +202,7 @@ export function candidateRows(members,limit,starts,topics,quality,joint=false){
         team.forEach(v=>taken.add(v.key));
         add(arrange(team),levels[0]);
         for(const f of levels.slice(1,1+config.starts))add(arrange(team),f);
+        add(arrange(team),levels.at(-1));
       }
     }
     const top=[];
@@ -262,6 +278,95 @@ export function reserveSwaps(scope,{order,theme,fromFloor},idle,quality){
       const next=order.slice();
       next[i]=m.key;
       rows.push({theme,fromFloor,order:next,resources:next.filter(k=>scope.stock.byKey.has(k))});
+    }
+  }
+  return rows;
+}
+
+// Actual and neutral scores are two ways to nominate a partner. Retain
+// the physical key throughout. Neither view supplies any combat stats.
+export function partnerRanks(owners,guests){
+  const strength=new Map();
+  function rank(list){
+    const actual=list.map(rate);
+    const neutral=actual.map(a=>a.m.h||Object.keys(a.m.up).length?
+      {...rate({...a.m,up:{},h:''}),m:a.m}:a);
+    for(const r of neutral)strength.set(r.m.key,r);
+    const cache=new Map();
+    return theme=>{
+      if(!cache.has(theme)){
+        const sorted=rows=>rows.slice().sort((a,b)=>b.scores[theme]-a.scores[theme]).map(r=>r.m);
+        cache.set(theme,[sorted(actual),sorted(neutral)]);
+      }
+      return cache.get(theme);
+    };
+  }
+  return {owners:rank(owners),guests:rank(guests),strength};
+}
+
+// The ordinary draft packs consecutive pairs. One changed rating can
+// shift every subsequent pair, including pairs of two untouched owners.
+// Form an independent slate from a bounded neighbourhood of each cave.
+// The neutral order is only a nomination. Dispatch uses the real members.
+export function pairDraft(ranks,topics,fromFloor,count){
+  const rows=[];
+  const broad=[...ranks.guests(topics[0])[1]].sort((a,b)=>
+    ranks.strength.get(b.key).mean-ranks.strength.get(a.key).mean);
+  for(const theme of topics){
+    const owners=ranks.owners(theme)[1].slice(0,2*count+2);
+    const guests=ranks.guests(theme)[1];
+    const score=m=>ranks.strength.get(m.key).scores[theme];
+    for(let i=0;i<owners.length;i++)for(let j=i+1;j<owners.length;j++){
+      const a=owners[i],b=owners[j];
+      if(!legal([a,b]))continue;
+      const first=guests.find(m=>legal([a,b,m]));
+      if(!first)continue;
+      const second=broad.find(m=>m.id!==first.id&&legal([a,b,m]));
+      for(const guest of second?[first,second]:[first]){
+        const order=keys([a,b,guest].sort((x,y)=>score(y)-score(x)));
+        rows.push({theme,fromFloor,order});
+      }
+    }
+  }
+  return rows;
+}
+
+// Protect each incumbent trio separately. A globally popular reserve
+// must not consume the nominations for every other pair of owners.
+export function partnerRows(scope,plan,ranks,quality){
+  const depth={quick:1,standard:2,deep:3}[quality];
+  const used=new Set(plan.trips.flatMap(t=>t.order));
+  const rows=[];
+  for(const trip of plan.trips){
+    const {order,theme,fromFloor}=trip;
+    const team=order.map(k=>scope.stock.byKey.get(k)??scope.loanByKey.get(k));
+    const guest=team.findIndex(m=>m.source==='loan');
+    function propose(slot,lists,idle){
+      // A different template on the same two owners does not consume a
+      // scarce reserve. Give that one slot a wider range of forms.
+      const limit=slot===guest?2*depth:depth;
+      const seen=new Set();
+      for(const sorted of lists){
+        const nominations=new Set();
+        for(const m of sorted){
+          if(m.key===order[slot]||idle&&used.has(m.key))continue;
+          // Owned copies compete for different physical slots. For a
+          // borrowed template prefer distinct forms within each ranking.
+          const id=idle?m.key:m.id;
+          if(nominations.has(id))continue;
+          if(!legal(team.map((x,i)=>slot===i?m:x)))continue;
+          nominations.add(id);
+          if(!seen.has(m.key)){
+            seen.add(m.key);
+            rows.push({trip,row:{order:order.map((k,i)=>slot===i?m.key:k),theme,fromFloor}});
+          }
+          if(nominations.size===limit)break;
+        }
+      }
+    }
+    for(let i=0;i<3;i++){
+      if(i!==guest)propose(i,ranks.owners(theme),true);
+      if(i===guest||guest<0)propose(i,ranks.guests(theme),false);
     }
   }
   return rows;

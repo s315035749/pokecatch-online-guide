@@ -5,6 +5,7 @@ import rules from '../docs/.vitepress/data/box-rules.json' with {type:'json'};
 import {example,nodeSolver} from './box-underground-example.mjs';
 import {createRecommendationSolver} from '../docs/.vitepress/theme/utils/boxTeam/recommendations.mjs';
 import {keepReport} from '../docs/.vitepress/theme/utils/boxTeam/session.js';
+import {reportAlgorithm} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import {useBoxRecommendations} from '../docs/.vitepress/theme/utils/boxTeam/useBoxRecommendations.js';
 import {loanPool} from '../docs/.vitepress/theme/utils/undergroundLoanPool.mjs';
 import {reserveSwaps} from '../docs/.vitepress/theme/utils/undergroundBoxCandidates.mjs';
@@ -119,6 +120,9 @@ test('one template can cover ten trips through ten of thirty friends, with fresh
   }
   const resume=commitWave(day.easy,q.target.themes,q.revision,0),sent=resume.trips.length;
   assert(sent>0&&sent<10);
+  // An imported pre-taste dispatch keeps its empty taste even when new
+  // recommendations use the same form and color.
+  resume.trips[0].loan={...resume.trips[0].loan,up:{},h:''};
   const next=await run(tier({...q,resume},4));
   for(const mode of modes){
     const b=next.borrow[mode],plan=next[mode];verify(q,plan);
@@ -126,6 +130,9 @@ test('one template can cover ten trips through ten of thirty friends, with fresh
     assert(b.sources.every(s=>s.assumed&&s.total===1));assert.equal(b.sourceCount,10);
     assert.equal(b.minFriends,sent+Math.ceil((10-sent)/3));
     assert.deepEqual(plan.trips.slice(0,sent).map(t=>t.order),resume.trips.map(t=>t.order));
+    assert.deepEqual(plan.trips[0].loan,resume.trips[0].loan);
+    assert.deepEqual(plan.trips[sent].loan.up,pick(74451).up);
+    assert.equal(plan.trips[sent].loan.h,pick(74451).h);
     assert(plan.trips.every(t=>t.fb===(t.protected?0:.15)));
     assert(next.borrow.fallback[mode].trips.every(t=>t.protected||!t.loan));
   }
@@ -239,6 +246,7 @@ test('a held legacy template consumes one individual, not every copy of that for
 });
 
 test('the persisted lookup ignores single-loan results while preserving the original owned key',async t=>{
+  assert.notEqual(reportAlgorithm('underground'),'under-7');
   globalThis.window=new EventTarget();
   const req=ref(null),q=input();
   const renderer=createRenderer({createComment:()=>({}),insert(){},remove(){},parentNode(){},nextSibling(){}});
@@ -252,10 +260,16 @@ test('the persisted lookup ignores single-loan results while preserving the orig
       {revision,status:'partial',grouped:true});
     if(input.context.borrowTier!==undefined)await keepReport(mode,JSON.stringify([revision,settings,'borrow-friends-30']),
       {revision,status:'partial',beforeSwaps:true});
+    if(input.context.borrowTier!==undefined)await keepReport(mode,JSON.stringify([revision,settings,'borrow-friends-30-swap-2']),
+      {revision,status:'partial',beforeTastes:true});
+    if(input.context.borrowTier!==undefined)await keepReport(mode,JSON.stringify([revision,settings,'borrow-friends-30-taste-1']),
+      {revision,status:'partial',beforeGoals:true});
     req.value=input;await nextTick();await new Promise(r=>setImmediate(r));
     assert.equal(!!run.report.value?.legacy,input===q);
     assert.equal(!!run.report.value?.grouped,!!input.loans);
     assert(!run.report.value?.beforeSwaps);
+    assert(!run.report.value?.beforeTastes);
+    assert(!run.report.value?.beforeGoals);
   }
 });
 

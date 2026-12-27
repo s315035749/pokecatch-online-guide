@@ -85,7 +85,7 @@ test('Shared combat keeps seeded floor and turn totals across automatic switches
     const {counts,turns}=simulateBatch({...q,autoSwitch,tieRule});
     return [counts,turns];
   };
-  const current=['0.6.33','0.6.332'].includes(db.version);
+  const current=['0.6.33','0.6.332','0.6.341','0.6.342'].includes(db.version);
   const expected=current?[{48:1},348]:[{53:1},407];
   assert.deepEqual(run(true),expected);
   assert.deepEqual(run(false),current?[{47:1},375]:[{48:1},379]);

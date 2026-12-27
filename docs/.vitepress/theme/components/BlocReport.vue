@@ -1,12 +1,13 @@
 <script setup>
 import {useLocale} from '../utils/i18n';
+import {blocStageLabel} from '../utils/blocBoxRewards.mjs';
 import targets from '../../data/win-targets.json';
 
 const props=defineProps({result:Object,pct:Function});
 const {t}=useLocale();
 const {bloc:r,n}=props.result;
 const rows=[...r.rows].sort((a,b)=>b.ended-a.ended);
-const title=b=>b.r?'R'+b.r:'Lv.'+b.lv;
+const title=b=>blocStageLabel(b,t);
 const stage=i=>title(rows.find(b=>b.stage===i));
 const num=v=>Number(v.toFixed(2)).toLocaleString('en-US');
 const moves=k=>t(...targets.bloc.moveNames[k]);
@@ -18,8 +19,8 @@ const span=r.low===r.high?r.low:r.low+'–'+r.high;
   <div class="bloc-report">
     <div class="summary">
       <div><small>{{ t('平均突破','Mean advances') }}</small>
-        <strong>{{ num(result.avgStage) }} {{ t('阶','stages') }}</strong>
-        <small>{{ t('常见范围 '+span+' 阶 · 中位数 '+r.median, 'Typical range '+span+' · Median '+r.median) }}</small>
+        <strong>{{ num(result.avgStage) }} {{ t('次','advances') }}</strong>
+        <small>{{ t('常见范围 '+span+' 次 · 中位数 '+r.median, 'Typical range '+span+' · Median '+r.median) }}</small>
       </div>
       <div><small>{{ t('最常结束于','Most common finish') }}</small>
         <strong>{{ title(rows[0]) }}</strong>
@@ -34,7 +35,7 @@ const span=r.low===r.high?r.low:r.low+'–'+r.high;
       <span>{{ t('普通方块','Regular blocks') }} × {{ num(r.blocks) }}</span>
       <span>{{ t('彩虹方块','Rainbow blocks') }} × {{ num(r.rainbow) }}</span>
     </p>
-    <small>{{ t('从 Lv.50 开始，首领每升一次级或进阶记为突破一阶。常见范围取第 10 至 90 百分位，最高可突破 '+r.cap+' 阶。','Each level or rank increase from Lv.50 counts as one advance. The range spans the 10th to 90th percentiles. Up to '+r.cap+' advances are possible.') }}</small>
+    <small>{{ t('从 Lv.50 开始，首领每升级或进阶一次记为一次突破。常见范围取第 10 至 90 百分位，最多突破 '+r.cap+' 次。','Each level or rank increase from Lv.50 counts as one advance. The range spans the 10th to 90th percentiles. Up to '+r.cap+' advances are possible.') }}</small>
     <h4>{{ t('挑战如何结束','How runs ended') }}</h4>
     <div class="meter"><i :style="{width:100*r.knockouts/n+'%'}"></i></div>
     <div class="legend">
@@ -48,7 +49,7 @@ const span=r.low===r.high?r.low:r.low+'–'+r.high;
     <h4>{{ r.highest?t('最低与最高伤害场次','Lowest and highest damage'):t('所有场次伤害相同','Same damage in every run') }}</h4>
     <div class="examples">
       <article v-for="(b,i) in examples" :key="b.trial">
-        <b>{{ t('第 '+num(b.trial)+' 场','Run '+num(b.trial)) }} · {{ t('突破 '+b.stage+' 阶',b.stage+' advances') }} · {{ t('伤害 ','Damage ') }}{{ num(b.total) }}</b>
+        <b>{{ t('第 '+num(b.trial)+' 场','Run '+num(b.trial)) }} · {{ stage(b.stage) }} · {{ t('伤害 ','Damage ') }}{{ num(b.total) }}</b>
         <p v-if="b.finish">{{ t(num(b.turns)+' 秒时，首领用'+moves(b.finish.move)+'击倒最后 '+b.finish.knocked+' 只队员。',
           'At '+num(b.turns)+' s, '+moves(b.finish.move)+' knocked out the last '+b.finish.knocked+'.') }}</p>
         <p v-else>{{ t('坚持到 150 秒，仍有 '+b.survivors+' 只队员在场。','At 150 s, '+b.survivors+' still standing.') }}</p>

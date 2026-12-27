@@ -12,7 +12,7 @@ const floodedTeam=[[598,4,8],[64601,1,0],[103,5,12]].map(([id,rank,shinyBonus])=
   ...defaultMember(id),rank,shiny:!!shinyBonus,shinyBonus
 }));
 const climb={mode:'underground',target:'flooded',date:'2026-12-21',seed:1260000,runs:100,night:false,team:[solo],fromFloor:1};
-const current=['0.6.33','0.6.332'].includes(data.version);
+const current=['0.6.33','0.6.332','0.6.341','0.6.342'].includes(data.version);
 
 test('Tower traces include a reserve promoted after the floor opened',()=>{
   const team=[248,94,212,47,442,130,445,149].map(id=>defaultMember(id));

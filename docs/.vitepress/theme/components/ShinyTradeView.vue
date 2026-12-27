@@ -4,6 +4,7 @@ let lastFilters;
 </script>
 
 <script setup>
+import BoxBookmarkVersion from './BoxBookmarkVersion.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { withBase } from 'vitepress';
 import dex from '../../data/pokedex-full.json';
@@ -191,6 +192,7 @@ onBeforeUnmount(() => {
 
     <div v-if="fromBox" class="source-note" role="status">
       <template v-if="known">
+        <BoxBookmarkVersion :box="box" />
         {{ t(`六区异色登记 ${known.size} 种（只读），含曾持有的异色。游戏有新进度时请`, `Shiny Dex · ${known.size} species (read-only), including past registrations. After in-game changes,`) }}
         <a :href="boxPath">{{ t('重新导入 Box', 'reimport My Box') }} →</a>
       </template>
@@ -245,9 +247,9 @@ onBeforeUnmount(() => {
           </div>
           <div class="requirements">
             <span v-if="baseId(pick.id) === 201">{{ pick.id === 201
-              ? t('普通档选 A，须先登记普通色 A。', 'For Common, request A after registering a regular A.')
-              : t('以 B 为例。罕见档可选 B–Z、! 或 ?，须先登记所选字形的普通色。', 'B is an example. For Uncommon, choose B–Z, ! or ? with a regular registration for that exact form.') }}</span>
-            <span v-else>{{ t('先登记目标形态或本体的普通色，再用同档异色交换。', 'Register the regular target form or its base first. Offer a Shiny of the same rarity.') }}</span>
+              ? t('普通档选 A。', 'Request A in the Common tier.')
+              : t('罕见档可选 B–Z、! 或 ?，任一字形都计入未知图腾。', 'For Uncommon, request B–Z, ! or ?. Any letter counts toward Unown.') }}</span>
+            <span v-else>{{ t('用同档异色交换，无需先登记普通色。', 'Offer a Shiny of the same rarity. No regular Dex entry needed.') }}</span>
             <span v-if="pick.steps[1]?.arrival">{{ t('自动进化成功时，前后两种都登记，只留下进化后的个体。', 'If it evolves on arrival, both species register. You keep only the evolution.') }}</span>
             <div class="terms">
               <span>{{ t('手续费', 'Fee') }} <b>{{ terms[tier].fee }} ₽</b> {{ t('（地区倍率 ×1）', '(region ×1)') }}</span>
@@ -281,11 +283,10 @@ onBeforeUnmount(() => {
     <details class="trade-rules">
       <summary>{{ t('挂单限制与进化登记', 'Listing limits and Dex credit') }}</summary>
       <ul>
-        <li>{{ t('先确认双方地区和形态可交换。目标普通色登记过即可，只有其他变体的记录不算。异色百变怪不能交换。', 'Check both regions and forms. You only need its regular Dex entry, even if you no longer own it. Another variant alone does not qualify. Shiny Ditto cannot be traded.') }}</li>
+        <li>{{ t('指定异色无需先登记普通色。请核对双方地区和形态，异色百变怪不能交换。', 'Request a Shiny without registering its regular form first. Check both regions and forms. Shiny Ditto cannot be traded.') }}</li>
         <li>{{ t('挂单预留当日同档 1 次额度。普通档起始 2 次，城都、神奥、卡洛斯冠军徽章各加 1 次。额度按巴黎午夜重置。', 'Each listing reserves one trade in its tier. Common starts at two per day. Johto, Sinnoh and Kalos Champion badges each add one. Limits reset at midnight in Paris.') }}</li>
         <li>{{ t('无人接单时，180 分钟到期退还宝可梦和手续费。主动撤回不退手续费。', 'If no one accepts within 180 minutes, you get the Pokémon and fee back. Withdrawing early costs the fee.') }}</li>
         <li>{{ t('新增数按路线完成后本区未登记的种数计算。家族容量可能阻止进化或让重复个体转为经验，请先核对游戏内预览。', 'Gains count missing species in this region if you complete the route. Check the in-game preview for family limits that can block evolution or turn a duplicate into XP.') }}</li>
-        <li v-if="fromBox">{{ t('Box 同步异色登记。普通色登记资格请在游戏中确认，图鉴头像亮起也可能是持有异色。', 'My Box syncs Shiny registrations. Check regular registration in the game. A lit portrait can also mean you own a Shiny.') }}</li>
       </ul>
       <a :href="withBase(localePath('/reference/trade-market'))">{{ t('查看交易市场与需求', 'Check market demand') }} →</a>
     </details>

@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import { useData, withBase } from 'vitepress';
 import DefaultTheme from 'vitepress/theme';
 import './atlas.css';
-import QuickDexModal from './components/QuickDexModal.vue';
+import { closeQuickDex, quickDexId } from './utils/quickDex';
+import { deferred } from './utils/deferred';
 import SiteFooterLine from './components/SiteFooterLine.vue';
 import { useLocale } from './utils/i18n';
 
 const { Layout } = DefaultTheme;
 const { page } = useData();
+const QuickDexModal = deferred(() => import('./components/QuickDexModal.vue'));
+watch(() => page.value.relativePath, closeQuickDex);
+onMounted(() => window.dispatchEvent(new Event('guide:ready')));
 const { t, localePath } = useLocale();
 const atlas = computed(() => {
   const path = page.value.relativePath.replace(/^en\//, '').replace(/\.md$/, '');
@@ -36,7 +40,7 @@ const artwork = {
       <SiteFooterLine />
     </template>
     <template #layout-bottom>
-      <QuickDexModal />
+      <QuickDexModal v-if="quickDexId !== null" />
     </template>
   </Layout>
 </template>

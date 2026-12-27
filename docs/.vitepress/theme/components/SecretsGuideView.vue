@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, withBase } from 'vitepress';
 import pokemonIndex from '../../data/pokemon-index.json';
 import megaGuide from '../../data/mega-guide.json';
+import { secondEgg, eggColor } from '../../../../shared/manaphy-egg.mjs';
 import {
   deoxysForms, deoxysSteps, genesectDrives, genesectSteps, hasGuideFixes, patternRegions, patternWeights,
   questTrades, questTradeSteps, raidOnly, specialNotes, tradeHistory, tradeHistorySteps, tradeInfoFor,
@@ -106,8 +107,8 @@ function playerExamples() {
 
 const listingSteps: Pair[] = playerRates ? [
   ...playerOfferSteps.slice(0, 2),
-  { zh: '计算完成度时，不按指定目标的普通登记条件筛选，也不排除送出的物种。神秘异色优先选你缺少的异色，候选不足时仍可能抽到重复的异色。',
-    en: 'The coverage pool does not require regular registration for every species and can include the species you offer. A Mystery Shiny favors missing Shinies but can still be a duplicate if the preferred pool is empty.' },
+  { zh: '计算完成度时，计入送出的物种。神秘异色优先选你缺少的异色，候选不足时仍可能抽到重复的异色。',
+    en: 'Coverage includes the species you offer. A Mystery Shiny favors missing Shinies but can still be a duplicate if the preferred pool is empty.' },
   playerRates.formula,
   ...playerOfferSteps.slice(2, 4),
   playerRates.timing,
@@ -588,8 +589,8 @@ const SECRETS: SecretItem[] = [
     titleEn: 'Quest Pokémon: receiving, sending and Shiny restrictions',
     region: '全地区', regionEn: 'All regions',
     location: '世界交换板', locationEn: 'World Trade board',
-    prereq: '单人模式按具体形态检查普通图鉴登记。',
-    prereqEn: 'Solo mode checks the regular Pokédex entry for each form.',
+    prereq: '以下限制仅针对任务宝可梦。',
+    prereqEn: 'These restrictions apply specifically to quest Pokémon.',
     ...localizedSteps(questTradeSteps),
     pokemonIds: [442, 479, 636, 610, 17201, 132]
   },
@@ -748,16 +749,16 @@ const SECRETS: SecretItem[] = [
     regionEn: 'Sinnoh',
     location: 'Ch.59 220号 / Ch.60 223号 / Ch.66 226号水路',
     locationEn: 'Ch.59 Route 220 / Ch.60 Route 223 / Ch.66 Route 226',
-    prereq: '通关神奥联盟后新孵化 20 颗蛋',
-    prereqEn: 'Hatch 20 new Eggs after clearing the Sinnoh League',
+    prereq: specialNotes(490)!.zh,
+    prereqEn: specialNotes(490)!.en,
     method: [
-      specialNotes(490)!.zh,
-      '每次经过 220号、223号或 226号水路，有 70% 概率触发道具事件。满足孵蛋条件后，首次触发该事件必得玛纳霏的蛋，送入培育屋孵化。',
+      '每次经过上述任一水路，有 70% 概率触发道具事件。满足条件后首次触发必得第一颗玛纳霏的蛋，送入培育屋孵化。',
+      secondEgg.zh, eggColor.zh,
       '将孵出的玛纳霏（或霏欧纳）放进培育屋与百变怪配对，下出的蛋必定为霏欧纳（#489）。'
     ],
     methodEn: [
-      specialNotes(490)!.en,
-      'Each visit to Route 220, 223 or 226 has a 70% chance of an item event. The first event after meeting the hatch requirement guarantees a Manaphy Egg. Hatch it at Day Care.',
+      'Each visit to one of these routes has a 70% chance of an item event. The first eligible event guarantees a Manaphy Egg. Hatch it at Day Care.',
+      secondEgg.en, eggColor.en,
       'Breeding Manaphy (or Phione) with Ditto always produces Phione (#489) Eggs.'
     ],
     pokemonIds: [490, 489]

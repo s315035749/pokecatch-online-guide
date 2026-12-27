@@ -1,9 +1,10 @@
 <script setup>
+import BoxBookmarkVersion from './BoxBookmarkVersion.vue';
 import {computed,nextTick,onMounted,ref,shallowRef,watch} from 'vue';
 import {withBase} from 'vitepress';
 import {useLocale} from '../utils/i18n';
 import {sideForSimulation} from '../utils/boxTeam/simulation.mjs';
-import {bookmark,parseBox,boxMembers} from '../utils/box.mjs';
+import {bookmark,bookmarkVersion,parseBox,boxMembers,undergroundDepth,undergroundStarts} from '../utils/box.mjs';
 import {useBox} from '../utils/useBox';
 import {findMembers} from '../utils/winSearch.mjs';
 import {towerRoster} from '../utils/winStats.mjs';
@@ -50,7 +51,7 @@ const snapshot=computed(()=>preview.value??box.value);
 const side=computed(()=>sideForSimulation(snapshot.value,'sinnoh'));
 const needsInput=computed(()=>side.value===undefined||!snapshot.value.underground);
 const inTransit=computed(()=>snapshot.value.mons.filter(m=>m.source==='under').length);
-const highestStart=computed(()=>targets.underground.starts.filter(f=>f<=Math.max(1,snapshot.value.underground.best)).at(-1));
+const highestStart=computed(()=>undergroundStarts(snapshot.value.underground).at(-1));
 const list=computed(()=>{
   const matches=query.value.trim()?new Set(findMembers(query.value).map(m=>m.id)):null;
   return members.value.map((m,i)=>({m,i})).filter(({m,i})=>
@@ -107,6 +108,7 @@ function backup(){
       <button v-else-if="!preview" class="cta" @click="file.click()">{{ t('导入 JSON 文件','Import JSON file') }}</button>
       <span v-else-if="box">{{ tf('确认后将替换本机的 {n} 只。','Confirm to replace the {n} Pokémon saved here.',{n:count(members.length)}) }}</span>
     </div>
+    <BoxBookmarkVersion v-if="snapshot" :box="snapshot" />
     <p v-if="notice||error" role="status" class="feedback">{{ error||notice }}</p>
     <p class="privacy">{{ t('精简 Box 和配队方案只保存在此浏览器，不上传存档。每个玩法保留最近 3 组方案，条件相同时可在重开网页后恢复。重新导入或清空 Box 会移除旧方案。','Your reduced Box and team plans stay in this browser. Each mode keeps the last 3 plans for matching settings, even after reopening. Importing again or clearing My Box removes old plans.') }}</p>
     <input ref="file" type="file" accept=".json,application/json" hidden @change="event=>{if(event.target.files.length)inspect(event.target.files[0]);event.target.value=''}"/>
@@ -138,7 +140,12 @@ function backup(){
           <dd v-if="!snapshot.underground" class="manual">{{ t('未记录，需手选两项','Not recorded · Select both manually') }}</dd>
           <dd v-else>{{ tf('{n} 坑 · 最高起层 F{floor}','{n} open · Start up to F{floor}',{n:snapshot.underground.slots,floor:highestStart}) }}</dd>
         </div>
+        <div v-if="snapshot.underground?.top!==undefined">
+          <dt>{{ t('历史最高 / 当前纪录','All-time best / Current record') }}</dt>
+          <dd>{{ undergroundDepth(snapshot.underground) }} / {{ snapshot.underground.best }}</dd>
+        </div>
       </dl>
+      <p v-if="snapshot.underground && snapshot.underground.top===undefined && highestStart<targets.underground.starts.at(-1)" class="tip">{{ t('这份 Box 只含一项地下纪录。若游戏中可选更高起层，请更新下方书签，从游戏重新导出并导入。','This Box contains only one Underground record. If the game allows a higher start, update the bookmark below and import a fresh export from the game.') }}</p>
       <p v-if="inTransit">{{ tf('导出时有 {n} 只在地下通道派遣中，所有配队模拟均按已归队计算。','On Underground trips at export · {n} Pokémon. All team simulations assume they have returned.',{n:inTransit}) }}</p>
       <p v-if="inTransit&&!snapshot.ownedOnly" class="tip">{{ t('旧版 Box 无法区分借来的队员。仅当导出时地下队伍里有借用成员，才需用下方新书签替换旧书签，回游戏重新导出并导入，以免把借用成员算进自己的队伍。','Older Box files do not identify loans. If a borrowed Pokémon was on a trip at export, replace your old bookmark with the one below, export from the game again and import the new file. Otherwise, keep this Box.') }}</p>
       <p v-if="snapshot.factoryIndices">{{ t('导出时糖果工厂正在进行，配队按本趟结束后计算。','A Candy Factory run was active at export. Teams assume the run has ended.') }}</p>
@@ -150,7 +157,7 @@ function backup(){
       </div>
     </div>
     <details :open="!box&&!preview" class="instructions">
-      <summary>{{ t('从游戏导出 Box 或更新书签','Export from the game or update your bookmark') }}</summary>
+      <summary>{{ t('从游戏导出 Box 或更新书签','Export from the game or update your bookmark') }}<span v-if="!snapshot"> · v{{ bookmarkVersion }}</span></summary>
       <div class="device" role="group" :aria-label="t('选择导出设备','Choose export device')">
         <button type="button" :aria-pressed="!mobile" @click="mobile=false">{{ t('电脑','Desktop') }}</button>
         <button type="button" :aria-pressed="mobile" @click="mobile=true">{{ t('安卓手机','Android') }}</button>
@@ -242,6 +249,7 @@ function backup(){
 .box-tool :is(a,button,summary,input,select,textarea):focus-visible {outline:2px solid var(--accent);outline-offset:3px}
 .box-tool .summary {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-radius:14px;padding:18px 22px 21px;background:linear-gradient(120deg,#12385c,#176386);color:white;box-shadow:inset 0 -4px #10285055;scroll-margin-top:130px;font-variant-numeric:tabular-nums}
 .summary:focus {outline:none}
+.summary + .box-bookmark-version {margin-top:8px}
 .summary :is(.cta,button):focus-visible {outline-color:white}
 .summary .intro {display:block;font-size:20px;margin-bottom:4px}
 .summary .state {display:inline-block;vertical-align:4px;background:#c8f6df;color:#075242;padding:2px 8px;font-size:13px;font-weight:750;border-radius:6px;margin-right:9px}

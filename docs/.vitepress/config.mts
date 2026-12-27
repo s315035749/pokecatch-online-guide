@@ -3,7 +3,20 @@ import { resolveGameVersion } from '../../scripts/local-game-version.mjs';
 
 const base = process.env.SITE_BASE || '/';
 
+// VitePress adds the app's dynamic imports to every page's modulepreload list.
+// Retain static dependencies and let the router request deferred views on use.
+const deferredFiles = new Set<string>();
+
 export default defineConfig({
+  router: { prefetchLinks: false },
+  transformHead({ head }) {
+    for (let i = head.length - 1; i >= 0; i--) {
+      const [tag, attrs] = head[i];
+      if (tag === 'link' && attrs?.rel === 'modulepreload' && deferredFiles.has(attrs.href)) {
+        head.splice(i, 1);
+      }
+    }
+  },
   base,
   lastUpdated: false,
   cleanUrls: true,
@@ -23,6 +36,15 @@ export default defineConfig({
     }
   },
   vite: {
+    plugins: [{
+      name: 'guide-deferred-views',
+      apply: 'build',
+      generateBundle(_, bundle) {
+        for (const item of Object.values(bundle)) {
+          if (item.type === 'chunk' && item.isDynamicEntry) deferredFiles.add(base + item.fileName);
+        }
+      }
+    }],
     define: { __PC_LOCAL_GAME_VERSION__: JSON.stringify(resolveGameVersion()) },
     build: {
       rollupOptions: {
@@ -53,6 +75,22 @@ export default defineConfig({
   },
 
   head: [
+    // The app cannot show its own error if a startup dependency never arrives.
+    ['script', {}, `(() => {
+      const retry = document.createElement('button');
+      const timer = setTimeout(() => {
+        retry.type = 'button';
+        retry.className = 'pc-load-retry';
+        retry.textContent = document.documentElement.lang.startsWith('zh')
+          ? '加载较慢，点击重新加载' : 'Taking longer than usual. Reload page';
+        retry.onclick = () => location.reload();
+        document.body.append(retry);
+      }, 15000);
+      window.addEventListener('guide:ready', () => {
+        clearTimeout(timer);
+        retry.remove();
+      }, { once: true });
+    })()`],
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}favicon.svg` }],
     ['meta', { name: 'theme-color', content: '#d94834' }],
     ['link', { rel: 'preconnect', href: 'https://fonts.googleapis.com' }],
@@ -61,6 +99,8 @@ export default defineConfig({
       'link',
       {
         rel: 'stylesheet',
+        media: 'print',
+        onload: "this.media='all'",
         href: 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap'
       }
     ]
@@ -236,7 +276,7 @@ export default defineConfig({
               const tokens: string[] = [];
               const rawParts = text
                 .toLowerCase()
-                .split(/[\s\-_.,:;!?()[\]{}"'`/\\|<>~@#$%^&*+=，。、！？：；（）【】《》“”‘’·—…]+/)
+                .split(/[\s\-_.,:;!?()[\]{}"'`/\\|<>~@#$%^&*+=，。、！？：；（）【】《》“”’·—…]+/)
                 .filter(Boolean);
               for (const part of rawParts) {
                 tokens.push(part);

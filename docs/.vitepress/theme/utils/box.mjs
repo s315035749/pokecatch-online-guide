@@ -5,6 +5,8 @@ import targets from '../../data/win-targets.json' with {type:'json'};
 import db from '../../data/win-rules.json' with {type:'json'};
 
 export const boxKey='pokecatch-guide:box:v1';
+// Independent of the game build, site release and pc-box-1 storage format.
+export const bookmarkVersion='1.0.0';
 
 // Also runs inside the user's game tab as a bookmark. Keep it self-contained.
 // A game save never leaves that tab when using the bookmark.
@@ -55,7 +57,7 @@ export function pickBox(s){
   const under=s.under;
   const underground=under&&{
     extra:under.extra??0,slots:Math.max(1+(under.extra??0),under.slots?.length??0),
-    best:under.best??0
+    best:under.best??0,...under.top!==undefined&&{top:under.top}
   };
   if(underground){
     const own=team=>Array.isArray(team)?team.filter(uid=>indices.has(uid)).map(uid=>indices.get(uid)):[];
@@ -96,18 +98,20 @@ export function pickBox(s){
     linkTo:s.link?.to??null,...underground&&{underground},...run&&{factoryIndices}};
 }
 
-function downloadBox(select){
+function downloadBox(select,version){
   if(location.origin!=='https://pokecatch-online.app')return alert('请在游戏页使用 / Open the game first');
   const raw=localStorage.getItem('gachamon-save-v1');
   if(!raw)return alert('未找到本机存档 / No local save');
-  const file=new Blob([JSON.stringify(select(JSON.parse(raw)))],{type:'application/json'});
+  const box=select(JSON.parse(raw));
+  box.bookmarkVersion=version;
+  const file=new Blob([JSON.stringify(box)],{type:'application/json'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(file);
   a.download='pokecatch-box.json';
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
-export const bookmark='javascript:'+encodeURIComponent('('+downloadBox.toString()+')('+pickBox.toString()+')');
+export const bookmark='javascript:'+encodeURIComponent('('+downloadBox.toString()+')('+pickBox.toString()+','+JSON.stringify(bookmarkVersion)+')');
 
 const check=ok=>{if(!ok)throw new RangeError('Invalid Box file');};
 const stat=k=>['atk','spa','def','spd','spe'].includes(k);
@@ -136,6 +140,11 @@ export function parseBox(text){
     return {id,level,rank,shiny,source,away,up,h,ban:[...new Set(ban)]};
   });
   const result={format:box.format,autoSwitch:box.autoSwitch,shinyDex,mons};
+  // Preserve the original source through storage and site backups. Legacy
+  // exports carry no version. Never infer one from the available game fields.
+  if(input.format===undefined||box.boxSource==='save')result.boxSource='save';
+  else if(typeof box.bookmarkVersion==='string'&&/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(box.bookmarkVersion))
+    result.bookmarkVersion=box.bookmarkVersion;
   if(box.dexDisplay!==undefined){
     const display=source=>{
       const caught=dexIds(source?.caught),seen=dexIds(source?.seen);
@@ -179,9 +188,14 @@ export function parseBox(text){
     result.linkTo=box.linkTo;
   }
   if(box.underground!==undefined){
-    const {extra,slots,best}=box.underground??{};
-    check(int(extra,3)&&int(slots,4)&&slots>=1+extra&&int(best,targets.underground.cap));
+    const {extra,slots,best,top}=box.underground??{};
+    const {cap}=targets.underground;
+    check(int(extra,3)&&int(slots,4)&&slots>=1+extra&&int(best,cap));
     result.underground={extra,slots,best};
+    if(top!==undefined){
+      check(int(top,cap));
+      result.underground.top=top;
+    }
     const a=box.underground.assignments;
     if(a!==undefined){
       const owned=team=>{
@@ -193,6 +207,14 @@ export function parseBox(text){
     }
   }
   return result;
+}
+
+// Since 0.6.34 migration can reset the current record. Older exports only carry best.
+/** @param {{best:number, top?:number}} progress */
+export const undergroundDepth=progress=>Math.max(progress.top??0,progress.best);
+export function undergroundStarts(progress){
+  const depth=undergroundDepth(progress);
+  return targets.underground.starts.filter(f=>f===1||f<=depth);
 }
 
 export function boxMembers(box){

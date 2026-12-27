@@ -18,11 +18,12 @@ export function buildTradeMarket(g, sha256) {
       !['moodLevel', 'mood', 'speed', 'score', 'monScore', 'delayMin'].every(k => typeof g.WorldTrade?.[k] === 'function')) {
     throw new Error('Unsupported trade market rules');
   }
-  const decaying = ['3590dc75ba', 'e2057e16bb'].includes(build);
+  const decaying = ['3590dc75ba', 'e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(build);
   const separateScores = decaying || build === '85caf67db8';
   const keys = separateScores ? [...fields, 'SHINY_NEW', 'SHINY_DAILY', 'SHINY_DEMAND', 'SHINY_LAST', 'SHINY_OFFERS']
     : ['9e78ef7b17', 'd26d21e3d6'].includes(build) ? [...fields, 'SHINY_NEW'] : fields;
   if (decaying) keys.push('SHINY_WAIT', 'SHINY_LAST_HALF');
+  if (['2211e63b0a', '89eb0ac82c'].includes(build)) keys.push('SHINY_MORE', 'SHINY_MYST');
   const rules = Object.fromEntries(keys.map(k => {
     if (world[k] == null) throw new Error(`Missing WORLD_TRADE.${k}`);
     return [k, structuredClone(world[k])];
