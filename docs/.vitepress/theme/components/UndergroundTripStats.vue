@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useLocale } from '../utils/i18n';
-import { floorSeries, floorStats } from '../utils/undergroundFloorRange.mjs';
+import { floorSeries, reachedFloor, reachedStats } from '../utils/undergroundFloorRange.mjs';
 import UndergroundFloorChart from './UndergroundFloorChart.vue';
 
 const props = defineProps<{
@@ -12,8 +12,12 @@ const { t, tf, isEn } = useLocale();
 const expanded = ref(false);
 const stats = computed(() => {
   const series = props.distribution ?? floorSeries(props.terminal);
-  return series && floorStats(series);
+  return reachedStats(props.start, series);
 });
+const mean = computed(() => stats.value?.mean ?? reachedFloor(props.floor));
+const floorHint = computed(() => stats.value
+  ? t('按实际到达的楼层统计，包含队伍倒下的那一层。','Includes the floor where the team fell.')
+  : t('旧记录仅有平均通过层，估算到达层，无法还原分布。','Estimated from the old mean cleared floor. No distribution was saved.'));
 function duration(min: number) {
   const total = Math.ceil(min);
   const h = Math.floor(total / 60), m = total % 60;
@@ -25,8 +29,8 @@ function duration(min: number) {
 
 <template>
   <div class="trip-stats">
-    <dl class="floors" :title="t('按最后通过的楼层统计，不计倒下的那一层。','Last floor cleared, excluding the floor where the team fell.')">
-      <div><dt>{{ t('期望层数','Mean') }}</dt><dd>F{{ floor.toFixed(1) }}</dd></div>
+    <dl class="floors" :title="floorHint" :aria-label="t('到达层统计','Floors reached')">
+      <div><dt>{{ stats ? t('期望到达','Avg. floor') : t('估算到达','Est. floor') }}</dt><dd>F{{ mean.toFixed(1) }}</dd></div>
       <div>
         <dt :title="t('第 10 至 90 百分位','10th–90th percentiles')">{{ t('80% 范围','Mid 80%') }}</dt>
         <dd v-if="stats" class="typical">F{{ stats.low }}<template v-if="stats.high !== stats.low">–{{ stats.high }}</template></dd>

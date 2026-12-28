@@ -125,6 +125,9 @@ test('restore only finished reports with the exact same settings and Box',async 
   const out={status:'partial',income:{count:3}};
   c.jobs[0].resolve(out);
   await run;
+  const finished=c.report.value;
+  assert.equal(finished.undergroundSteps.status,'done');
+  assert.deepEqual(finished,{...out,undergroundSteps:c.steps.value});
   c.request.value=null;
   for(const change of [{quality:'quick'},{night:!q.night},{context:{simulation:true}},
     {target:{...q.target,themes:['dark']}},{revision:q.revision+1}]){
@@ -132,7 +135,8 @@ test('restore only finished reports with the exact same settings and Box',async 
     assert.equal(c.report.value,null);
   }
   c.request.value=structuredClone(q);
-  assert.equal(c.report.value,out);
+  assert.equal(c.report.value,finished);
+  assert.equal(c.steps.value,finished.undergroundSteps);
   assert.equal(c.restored.value,true);
   assert.equal(c.jobs.length,1);
   c.request.value=null;
@@ -142,6 +146,39 @@ test('restore only finished reports with the exact same settings and Box',async 
   assert.equal(boxRevision(),q.revision+1);
   c.request.value=q;
   assert.equal(c.report.value,null);
+});
+
+test('Elite restores only the chosen ownership mode, loan assumptions and progress',async t=>{
+  const c=mount(t),q={...sample('elite'),revision:boxRevision(),quality:'quick'};
+  const own={simulation:true,linkTo:null,eliteRoster:'own',eliteTeamCount:1};
+  const guest={...own,eliteRoster:'guest',eliteGuest:{rank:5,bonus:14,taste:true}};
+  const reports=[];
+  for(const context of [own,guest]){
+    c.request.value={...q,context};
+    assert.equal(c.report.value,null);
+    const run=c.generate();
+    await tick();
+    const out={status:'complete',revision:q.revision,plans:[]};
+    c.jobs.at(-1).resolve(out);
+    await run;
+    reports.push(out);
+  }
+  for(const eliteTeamCount of [5,10]){
+    c.request.value={...q,context:{...guest,eliteTeamCount}};
+    assert.equal(c.report.value,null);
+  }
+  for(const changed of [{bonus:20},{rank:4},{taste:false}]){
+    c.request.value={...q,context:{...guest,eliteGuest:{...guest.eliteGuest,...changed}}};
+    assert.equal(c.report.value,null);
+  }
+  c.request.value={...q,context:{...guest,eliteBest:5}};
+  assert.equal(c.report.value,null);
+  for(const [i,context] of [own,guest].entries()){
+    c.request.value={...q,context};
+    assert.equal(c.report.value,reports[i]);
+    assert.equal(c.restored.value,true);
+  }
+  assert.equal(c.jobs.length,2);
 });
 
 test('a new import in another tab invalidates even while all panels are closed',async t=>{

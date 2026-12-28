@@ -6,6 +6,7 @@ import {renderToString} from 'vue/server-renderer';
 import {parse,compileScript} from 'vue/compiler-sfc';
 import {transformSync} from 'esbuild';
 import {example} from './box-underground-example.mjs';
+import * as boxGoals from '../docs/.vitepress/theme/utils/undergroundBoxGoals.mjs';
 import * as dispatch from '../docs/.vitepress/theme/utils/undergroundBoxPage.mjs';
 import * as simulation from '../docs/.vitepress/theme/utils/undergroundSimulation.mjs';
 import * as box from '../docs/.vitepress/theme/utils/box.mjs';
@@ -23,7 +24,7 @@ function compile(name){
   const {content}=compileScript(descriptor,{id:name});
   const {code}=transformSync(content,{format:'cjs',loader:'ts'});
   const imports={vue,'../utils/undergroundThemes.mjs':themes,'../utils/box.mjs':box,
-    '../utils/undergroundBoxPage.mjs':dispatch,'../utils/undergroundSimulation.mjs':simulation,
+    '../utils/undergroundBoxPage.mjs':dispatch,'../utils/undergroundBoxGoals.mjs':boxGoals,'../utils/undergroundSimulation.mjs':simulation,
     '../utils/undergroundPublic.mjs':publicDay,
     '../utils/i18n':{useLocale:()=>locale},'../utils/domainI18n':{useDomainI18n:()=>({trUgTheme:k=>k})}};
   const mod={exports:{}};
@@ -95,44 +96,40 @@ function sample(){
   const loan={owner:'X',key:'g',id:72481,level:100,rank:5,shiny:true,points:0,up:{},h:'',ban:[],regionOk:true,usedToday:false,away:false};
   const base={slot:0,wave:0,theme:'dark',fromFloor:1,start:0,end:20,claim:21,trials:100,meanFloor:25,changes:[]};
   const own={...base,order:['1:2','1:1','1:0'],bans:[[],['lick'],[]]};
-  const guest={...base,order:['1:0','loan:1:X:g','1:2'],loan,loanShinyBonus:10};
+  const guest={...base,order:['1:0','loan:1:X:g','1:2'],loan,loanShinyBonus:10,bans:[[],[],[]]};
   const plan=(trip,eq)=>({trips:[trip],eq,shards:10,geodeEq:eq-10,minutes:trip.claim,visits:1,count:1});
-  const fallback={income:plan(own,20),easy:plan({...own,order:['1:0','1:1','1:2'],end:16,claim:17},18)};
-  const borrow={tier:0,bonus:0,income:{used:1,baseline:fallback.income},easy:{used:1,baseline:fallback.easy},fallback};
-  const report={revision:1,quality:'quick',rules:'sample',seeds:{verify:23001},forecast:'fixed-waves',borrow,income:plan(guest,25),easy:plan(guest,22)};
-  return {box:q.box,revision:1,target:{themes:['dark'],maxTrips:8},night:false,borrowTier:0,report};
+  const borrow={tier:0,bonus:0,income:{used:1},easy:{used:0}};
+  const report={revision:1,quality:'quick',rules:'sample',seeds:{verify:23001},forecast:'fixed-waves',
+    borrow,income:plan(guest,25),easy:plan(own,20)};
+  return {box:q.box,revision:1,target:{themes:['dark'],maxTrips:8},night:false,report};
 }
 
-test('no-new-guest choice updates both plans, replay, move instructions and dispatch together',async()=>{
+test('the selected final card determines the guest, replay, move instructions and dispatched wave',async()=>{
   const q=sample(),events=[];
-  const first=await mount(results,q);
-  assert.ok(first.canCompare.value);assert.equal(first.suggestions.value.length,1);
   for(const plan of ['income','easy']){
-    const page=await mount(results,{...q,plan,ownKey:first.reportKey.value,onRecord:e=>events.push(e)});
-    assert.equal(page.borrow.value,null);assert.deepEqual(page.suggestions.value,[]);
-    const expected=q.report.borrow.fallback[plan],trip=expected.trips[0];
+    const page=await mount(results,{...q,plan,onRecord:e=>events.push(e)});
+    const expected=q.report[plan],trip=expected.trips[0];
+    assert.equal(page.suggestions.value.length,Number(!!trip.loan));
     assert.deepEqual(page.plan.value,expected);assert.equal(page.waves.value[0].claim,trip.claim);
     const team=page.lineup(trip);
-    assert.deepEqual(team.map(m=>m.id),plan==='income'?[445,94,212]:[212,94,445]);
+    assert.deepEqual(team.map(m=>m.id),plan==='income'?[212,72481,445]:[445,94,212]);
     assert.deepEqual(team.find(m=>m.id===212).restore,['quick-attack']);
-    assert.deepEqual(team[1].ban,['lick']);
+    assert.deepEqual(team[1].ban,trip.loan?[]:['lick']);
     const replay=simulation.boxTripRequest(page.roster(trip),trip,page.replay.value);
     assert.deepEqual(replay.team.map(m=>[m.id,m.ban]),team.map(m=>[m.id,m.ban]));
     page.record();const [held]=events.at(-1).trips;
-    assert.ok(held.protected&&!held.loan);assert.deepEqual(held.order,trip.order);assert.deepEqual(held.bans,trip.bans);
+    assert.ok(held.protected);assert.deepEqual(held.loan,trip.loan);
+    assert.deepEqual(held.order,trip.order);assert.deepEqual(held.bans,trip.bans);
   }
   assert.deepEqual(q.box.mons[0].ban,['quick-attack']);
   assert.equal(q.report.income.trips[0].loan.id,72481);
 });
 
-test('a stale choice cannot force a different report into fallback or invent a missing plan',async()=>{
-  const q=sample();q.ownKey=(await mount(results,q)).reportKey.value;
-  for(const change of [{revision:2},{night:true},{borrowTier:1},{report:{...q.report,quality:'standard'}},
-    {target:{...q.target,themes:['crystal']}},{resume:{now:10,trips:[]}}]){
-    assert.equal((await mount(results,{...q,...change})).own.value,false);
-  }
-  delete q.report.borrow.fallback;
-  const current=await mount(results,q);
-  assert.ok(!current.canCompare.value&&!current.own.value);
+test('stale ownership or focus choices cannot replace a final card',async()=>{
+  const q=sample();
+  q.report.borrow.fallback={income:q.report.easy};
+  q.report.preferences={income:{candy:q.report.easy}};
+  const current=await mount(results,{...q,ownKey:'old',focus:'candy'});
   assert.equal(current.plan.value,q.report.income);
+  assert.deepEqual(current.suggestions.value,[{key:'72481/1',id:72481,shiny:true,count:1}]);
 });

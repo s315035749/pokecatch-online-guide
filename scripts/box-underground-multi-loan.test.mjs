@@ -5,7 +5,8 @@ import rules from '../docs/.vitepress/data/box-rules.json' with {type:'json'};
 import {example,nodeSolver} from './box-underground-example.mjs';
 import {createRecommendationSolver} from '../docs/.vitepress/theme/utils/boxTeam/recommendations.mjs';
 import {keepReport} from '../docs/.vitepress/theme/utils/boxTeam/session.js';
-import {reportAlgorithm} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
+import {withGuests} from '../docs/.vitepress/theme/utils/undergroundBoxBorrow.mjs';
+import {reportAlgorithm,requestContext} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import {useBoxRecommendations} from '../docs/.vitepress/theme/utils/boxTeam/useBoxRecommendations.js';
 import {loanPool} from '../docs/.vitepress/theme/utils/undergroundLoanPool.mjs';
 import {reserveSwaps} from '../docs/.vitepress/theme/utils/undergroundBoxCandidates.mjs';
@@ -50,16 +51,16 @@ function verify(q,plan){
   }
 }
 
-test('four owned members can borrow twice on the production worker, with both no-loan plans intact',async t=>{
+test('four owned members can borrow twice on the production worker, without duplicating a no-loan report',async t=>{
   const s=nodeSolver();t.after(()=>s.close());
   const q=input(),base=await s.start(q).result;
   const report=await s.start(tier(q,4)).result;
-  assert.equal(report.borrow.search.candidates.length,1);
-  assert(report.borrow.search.templates.length>=3);
+  assert(!('fallback' in report.borrow));
+  assert(report.borrow.search.shortlisted>=3);
   for(const mode of modes){
     const plan=report[mode],b=report.borrow[mode];
-    assert.deepEqual([plan.count,b.used,b.held,b.minFriends,b.baseline.count],[2,2,0,1,1]);
-    assert.deepEqual(report.borrow.fallback[mode],base[mode]);verify(q,plan);
+    assert.deepEqual([plan.count,b.used,b.held,b.minFriends,base[mode].count],[2,2,0,1,1]);
+    assert(plan.eq>base[mode].eq);verify(q,plan);
     for(const trip of plan.trips){
       assert.equal(trip.fb,.15);assert(!('points' in trip.loan));
       const actual=simulate(boxTripRequest(q.box,trip,{night:false,seed:report.seeds.verify}));
@@ -101,7 +102,7 @@ test('all 24 allocations of two pairs and two repeatable forms agree with the ti
 });
 
 test('one template can cover ten trips through ten of thirty friends, with fresh identities after resume',async t=>{
-  const q=input(20,4),run=fixture(t,[pick(74451)]),day=await run(tier(q,0));
+  const q=input(20,4),run=fixture(t,[pick(74451)]),base=await run(q),day=await run(tier(q,0));
   assert.equal(day.borrow.assumedFriends,30);
   assert.equal(day.status,'complete');assert(day.borrowing.assumed);assert.equal(day.pool.templates,1);
   assert.equal(day.pool.loans,undefined);
@@ -116,7 +117,7 @@ test('one template can cover ten trips through ten of thirty friends, with fresh
       assert.deepEqual(m,{...pick(74451),regionOk:true,usedToday:false,away:false});
       assert.equal(trip.fb,0);
     }
-    assert.equal(day.borrow.fallback[mode].count,6);
+    assert.equal(base[mode].count,6);
   }
   const resume=commitWave(day.easy,q.target.themes,q.revision,0),sent=resume.trips.length;
   assert(sent>0&&sent<10);
@@ -134,10 +135,14 @@ test('one template can cover ten trips through ten of thirty friends, with fresh
     assert.deepEqual(plan.trips[sent].loan.up,pick(74451).up);
     assert.equal(plan.trips[sent].loan.h,pick(74451).h);
     assert(plan.trips.every(t=>t.fb===(t.protected?0:.15)));
-    assert(next.borrow.fallback[mode].trips.every(t=>t.protected||!t.loan));
+    assert(!("fallback" in next.borrow));
   }
   assert((await run(tier({...q,resume},4))).cached);
-  const off=await run({...q,resume});assert.deepEqual(off.easy,next.borrow.fallback.easy);
+  const off=await run({...q,resume});
+  for(const mode of modes){
+    assert(off[mode].trips.every(t=>t.protected||!t.loan));
+    assert.deepEqual(off[mode].trips.slice(0,sent).map(t=>t.order),resume.trips.map(t=>t.order));
+  }
   assert(!off.borrow);
 });
 
@@ -156,7 +161,9 @@ test('a higher rank copy outside the global shortlist can replace one member of 
     return 60;
   });
   const report=await run(tier(q,1));
-  assert(!report.borrow.search.templates.some(m=>m.id===55501));
+  const shortlist=withGuests(requestContext(q),{used:new Set(),trips:[],bays:q.target.themes.map(theme=>({theme}))},tier(q,1).context,pool,'quick');
+  assert.equal(report.borrow.search.shortlisted,shortlist.pool.loans.length);
+  assert(!shortlist.pool.loans.some(m=>m.id===55501));
   for(const mode of modes){
     const plan=report[mode],trip=plan.trips.find(t=>t.theme==='ancient');
     verify(q,plan);
@@ -189,7 +196,9 @@ test('a full supply does not force any loans if the owned day pays more',async t
   assert.equal(day.borrow.assumedFriends,30);
   assert.equal(day.borrow.status,'no-improvement');
   for(const mode of modes){
-    assert.deepEqual(day[mode],base[mode]);assert.equal(day.borrow[mode].sourceCount,0);
+    verify(q,day[mode]);
+    for(const field of ['eq','shards','geodeEq','count','minutes','visits'])assert.equal(day[mode][field],base[mode][field]);
+    assert(day[mode].trips.every(trip=>!trip.loan));assert.equal(day.borrow[mode].sourceCount,0);
     assert.equal(day.borrow[mode].used,0);assert.deepEqual(day.borrow[mode].sources,[]);
   }
 });
@@ -245,7 +254,7 @@ test('a held legacy template consumes one individual, not every copy of that for
   assert.equal((await run({...q,loans:[card('A','x'),card('A','x')]})).reason,'INVALID_LOANS');
 });
 
-test('the persisted lookup ignores single-loan results while preserving the original owned key',async t=>{
+test('persisted reports from before selected-only planning are not restored for any loan setting',async t=>{
   assert.notEqual(reportAlgorithm('underground'),'under-7');
   globalThis.window=new EventTarget();
   const req=ref(null),q=input();
@@ -265,15 +274,12 @@ test('the persisted lookup ignores single-loan results while preserving the orig
     if(input.context.borrowTier!==undefined)await keepReport(mode,JSON.stringify([revision,settings,'borrow-friends-30-taste-1']),
       {revision,status:'partial',beforeGoals:true});
     req.value=input;await nextTick();await new Promise(r=>setImmediate(r));
-    assert.equal(!!run.report.value?.legacy,input===q);
-    assert.equal(!!run.report.value?.grouped,!!input.loans);
-    assert(!run.report.value?.beforeSwaps);
-    assert(!run.report.value?.beforeTastes);
-    assert(!run.report.value?.beforeGoals);
+    assert.equal(run.report.value,null);
+    assert.equal(run.steps.value,null);
   }
 });
 
-test('ten identical regular gifts retain separate sources, fallback, reservations and cache identity',
+test('ten identical regular gifts retain separate sources, reservations and cache identity',
   {skip:rules.version==='0.6.313'},async t=>{
   const q=input(20,4),run=fixture(t,[pick(90125)]),base=await run(q);
   const full=tier(q,4),r=await run(full);
@@ -282,7 +288,8 @@ test('ten identical regular gifts retain separate sources, fallback, reservation
     const plan=r[mode];verify(q,plan);
     assert.equal(plan.count,10);assert.equal(r.borrow[mode].sourceCount,10);
     assert(plan.trips.every(trip=>trip.loan.id===90125&&!trip.loan.shiny&&trip.fb===.15));
-    assert.deepEqual(r.borrow.fallback[mode],base[mode]);
+    assert.equal(base[mode].count,6);assert(plan.eq>base[mode].eq);
+    assert(!('fallback' in r.borrow));
   }
   assert((await run(full)).cached);
   const resume=commitWave(r.easy,q.target.themes,q.revision,0),n=resume.trips.length;

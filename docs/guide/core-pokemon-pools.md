@@ -9,6 +9,8 @@ import CorePoolLinks from '../.vitepress/theme/components/CorePoolLinks.vue'
 
 # 终局核心宝可梦池
 
+[查看 8 + 4 核心池、异色捕捉队与地下派遣](./core-growth.md)。下表保留旧版分池资料。
+
 <CorePoolLinks />
 
 - **准备终局出战**时，先找池 1 的出战形态。计数键相同可以共用个体，普通色和异色仍要按队伍要求分别准备。

@@ -1180,6 +1180,11 @@ img:is([src$="/pokemon/10029.png"], [src$="/pokemon/10032.png"]) { scale: 1.36; 
   }
 }
 
+[data-pc-pending]:disabled {
+  opacity: .55 !important;
+  cursor: progress !important;
+}
+
 .pc-load-retry {
   position: fixed;
   z-index: 1200;

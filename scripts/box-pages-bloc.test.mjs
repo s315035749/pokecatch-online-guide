@@ -9,27 +9,36 @@ import { nodeSolver, example } from './box-bloc-example.mjs';
 import { blocStageLabel, blocSteps, lootTable, rewards } from '../docs/.vitepress/theme/utils/blocBoxRewards.mjs';
 import { requestContext, orderedTeam } from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import { simulateBatch } from '../docs/.vitepress/theme/utils/winRate.mjs';
+import { blocPublicRequest } from '../docs/.vitepress/theme/utils/blocPublicSimulation.mjs';
+import data from '../docs/.vitepress/data/bloc-boss.json' with { type: 'json' };
 
 const solver = nodeSolver();
-let server, Target, Result;
+let server, Target, Result, Public;
 before(async () => {
-  // Only provide the locale that VitePress normally injects. Render the
-  // actual SFCs and real solver reports, including Pokémon slots and moves.
+  // Supply VitePress and the public page's remembered choices during SSR.
   server = await createServer({
     root: fileURLToPath(new URL('../', import.meta.url)), configFile: false,
     server: { middlewareMode: true, watch: null, hmr: false },
     optimizeDeps: { noDiscovery: true }, ssr: { noExternal: ['vitepress'] },
     plugins: [vue(), {
       name: 'bloc-ssr-locale', enforce: 'pre',
-      resolveId(id) { if (id === 'vitepress') return '\0bloc-locale'; },
+      resolveId(id, importer) {
+        if (id === 'vitepress') return '\0bloc-locale';
+        if (importer?.endsWith('/BlocBossView.vue') && id === '../utils/boxTeam/session') return '\0bloc-settings';
+      },
       load(id) {
-        if (id === '\0bloc-locale') return "import {inject} from 'vue';export function useData(){return {lang:inject('lang')}}";
+        if (id === '\0bloc-locale') return "import {inject} from 'vue';export function useData(){return {lang:inject('lang')}};export const withBase=p=>p,useRouter=()=>({})";
+        if (id === '\0bloc-settings') return `import {inject} from 'vue';
+          export function rememberFields(_, fields) {
+            for (const [k, v] of Object.entries(inject('choices'))) fields[k].value = v;
+          }`;
       }
     }]
   });
   const load = async name => (await server.ssrLoadModule('/docs/.vitepress/theme/components/' + name + '.vue')).default;
   Target = await load('BlocBoxTarget');
   Result = await load('BlocBoxResult');
+  Public = await load('BlocBossView');
 });
 after(async () => {
   await solver.close();
@@ -42,6 +51,27 @@ async function solve(q) {
   assert.equal(result.status, 'complete');
   return result;
 }
+
+test('public cards separate each shiny Dex bonus from taste, including before selecting a flavor', async () => {
+  const boss = data.bosses.find(b => b.bossId === 214);
+  for (const lang of ['zh-CN', 'en-US']) {
+    for (const [tierKey, publicFlavor] of [['r5', ''], ['r5', 'def'], ['r0', 'all']]) {
+      const html = await renderToString(createSSRApp(Public).provide('lang', { value: lang })
+        .provide('choices', { selectedBossId: boss.bossId, tierKey, publicFlavor }));
+      const captions = [...html.matchAll(/class="ps-avatar-cap"[^>]*>([^<]+)</g)].map(m => m[1]);
+      const { team } = blocPublicRequest(boss, tierKey, publicFlavor || 'all');
+      assert.equal(html.includes('class="team-sim-link"'), !!publicFlavor);
+      assert.doesNotMatch(html, /class="bb-build"[^>]*>[^<]*(图鉴|Dex)/);
+      assert.equal(captions.length, team.filter(m => m.shiny).length);
+      for (const [i, caption] of captions.entries()) {
+        const [dex, taste] = caption.split('\n');
+        assert.equal(dex, (lang === 'en-US' ? 'Shiny Dex +' : '异色图鉴 +') + team[i].shinyBonus + '%');
+        assert.ok(taste.includes('+' + team[i].tastePct + '%'));
+        assert.ok(taste.includes(lang === 'en-US' ? 'Dislikes' : '忌'));
+      }
+    }
+  }
+});
 
 test('both languages offer the public boss cards and six manual flavors without a calendar', async () => {
   for(const lang of ['zh-CN','en-US']){

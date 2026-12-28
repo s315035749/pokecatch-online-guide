@@ -188,9 +188,10 @@ const habitatGroups = computed(() => {
 
 const noteText = (note: DexNote) => isEn.value ? note.en : note.zh;
 const changesPlate = computed(() => selectedMon.value?.num === 493 && selectedMon.value.id !== 493);
-const guideLinks = computed(() => (selectedMon.value?.guideLinks || []).filter(path => path !== '/reference/honey-tree'));
+const guideLinks = computed(() => (selectedMon.value?.guideLinks || []).filter(path => path !== '/reference/honey-tree')
+  .map(path => path === '/guide/world-boss' ? '/guide/legendary-challenges?mode=world-boss' : path));
 function guideLabel(path: string) {
-  if (path === '/guide/world-boss') return t('查看世界首领', 'View World Boss');
+  if (path === '/guide/world-boss' || path.includes('mode=world-boss')) return t('查看世界首领', 'View World Boss');
   if (path === '/guide/underground') return t('查看地下通道', 'View Underground');
   return t('查看解密方法', 'View puzzle and quest guide');
 }

@@ -86,7 +86,11 @@ export function initialState(scope,visible,seed,resume){
   if(new Set(known).size!==known.length)throw new RangeError('CONFLICTING_THEMES');
   bays.forEach((b,i)=>{if(b.job==null)reveal(bays,i,seed);});
   const returns=new Set(trips.filter(t=>t.claim<=now).map(t=>t.claim));
-  return {now,bays,trips:trips.map(t=>({...t,protected:true})),eq:sum(trips,t=>t.eq),
+  // A late partial pickup may be past another bay's estimated end.
+  // Preserve the unconfirmed bay until at least its next visit.
+  const reserved=trips.map(t=>({...t,protected:true,
+    end:t.claim>now&&t.end<=now?Math.min(t.claim,now+1):t.end}));
+  return {now,bays,trips:reserved,eq:sum(trips,t=>t.eq),
     wave:trips.length?Math.max(returns.size,...trips.map(t=>t.wave+1)):0,
     used:new Set(trips.flatMap(t=>t.order))};
 }
@@ -100,7 +104,7 @@ function finish(state){
     changes:sum(trips,t=>t.changes?.length??0),conditional:trips.some(t=>t.conditional)};
 }
 export function comparePlans(a,b,easy){
-  return b.count-a.count||(easy?a.visits-b.visits:0)||b.eq-a.eq||
+  return b.count-a.count||(easy?a.visits-b.visits:0)||(b.due??b.eq)-(a.due??a.eq)||b.eq-a.eq||
     a.visits-b.visits||a.minutes-b.minutes||a.changes-b.changes;
 }
 
@@ -162,6 +166,32 @@ export function waveContext(initial){
     return {caps,quickCaps,visits,minimum,slots};
   }
   return {first,opening,slots,profiles,layouts};
+}
+
+// Revisit a verified roster without changing any team. Move an entire
+// later wave forward only if each subsequent cave is still guaranteed.
+export function earlierWaves(ctx,plan){
+  const {first,opening,slots}=ctx;
+  const groups=[...Map.groupBy(plan.trips.filter(t=>!t.protected),t=>t.wave).values()];
+  const proposals=[];
+  for(let i=1;i<groups.length;i++)for(let j=0;j<i;j++){
+    const order=groups.slice();
+    order.splice(j,0,...order.splice(i,1));
+    let known=first.known,now=first.now,wave=first.wave;
+    const trips=first.trips.slice();
+    for(const batch of order){
+      const sent=mask(batch.map(t=>t.theme));
+      if(sent&~known)break;
+      const claim=now+Math.max(...batch.map(t=>t.minutes));
+      const visible=wave===first.wave&&first.visible;
+      for(const [slot,t] of batch.entries())trips.push({...t,wave,start:now,
+        slot:visible?opening.indexOf(t.theme):slot,end:now+t.minutes,claim});
+      known=guaranteedAfter(known,sent,slots);
+      now=claim;wave++;
+    }
+    if(trips.length===plan.count)proposals.push(finish({trips,now,eq:plan.eq}));
+  }
+  return proposals;
 }
 
 // With the roster frozen, enumerate simultaneous waves over at most 10

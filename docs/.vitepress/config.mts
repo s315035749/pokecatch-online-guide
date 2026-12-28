@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitepress';
+import { NodeTypes } from '@vue/compiler-core';
 import { resolveGameVersion } from '../../scripts/local-game-version.mjs';
 
 const base = process.env.SITE_BASE || '/';
@@ -20,6 +21,22 @@ export default defineConfig({
   base,
   lastUpdated: false,
   cleanUrls: true,
+  // Give native controls in our Vue templates v-pc-pending. Their listeners
+  // may hydrate much later than the page shell, even inside another view.
+  vue: {
+    template: {
+      compilerOptions: {
+        nodeTransforms: [(node, ctx) => {
+          if (node.type !== NodeTypes.ELEMENT || !['button', 'input', 'select', 'textarea'].includes(node.tag)) return;
+          if (!ctx.filename.replace(/\\/g, '/').includes('/.vitepress/theme/components/')) return;
+          node.props.push({
+            type: NodeTypes.DIRECTIVE, name: 'pc-pending', loc: node.loc,
+            exp: undefined, arg: undefined, modifiers: []
+          });
+        }]
+      }
+    }
+  },
   markdown: {
     config(md) {
       // Decorate the rendered heading without changing the page title or slug.
@@ -77,18 +94,51 @@ export default defineConfig({
   head: [
     // The app cannot show its own error if a startup dependency never arrives.
     ['script', {}, `(() => {
+      // Even a disabled button receives pointerdown. If it becomes enabled
+      // before release, the browser can still send it a click.
+      const guardPress = event => {
+        const control = event.target.closest('[data-pc-pending]');
+        if (!control) return;
+        const guard = click => {
+          if (!click.detail) return; // keyboard or assistive activation
+          click.preventDefault();
+          click.stopImmediatePropagation();
+        };
+        control.addEventListener('click', guard, true);
+        document.addEventListener('pointerdown', () => control.removeEventListener('click', guard, true),
+          { capture: true, once: true });
+      };
+      document.addEventListener('pointerdown', guardPress, true);
       const retry = document.createElement('button');
+      let ready = false;
+      let observer;
+      const pending = () => !ready || document.querySelector('[data-pc-pending]');
+      const finish = () => {
+        if (pending() && !document.querySelector('.pc-load-retry[role="alert"]')) return;
+        document.removeEventListener('pointerdown', guardPress, true);
+        clearTimeout(timer);
+        observer?.disconnect();
+        retry.remove();
+      };
       const timer = setTimeout(() => {
+        if (!pending()) return finish();
+        if (document.querySelector('.pc-load-retry')) return;
         retry.type = 'button';
         retry.className = 'pc-load-retry';
         retry.textContent = document.documentElement.lang.startsWith('zh')
           ? '加载较慢，点击重新加载' : 'Taking longer than usual. Reload page';
         retry.onclick = () => location.reload();
         document.body.append(retry);
+        // Only monitor the DOM on slow loads. A route change or a late
+        // hydration can remove the last pending control after the timeout.
+        observer = new MutationObserver(finish);
+        observer.observe(document.body, {
+          subtree: true, childList: true, attributeFilter: ['data-pc-pending']
+        });
       }, 15000);
       window.addEventListener('guide:ready', () => {
-        clearTimeout(timer);
-        retry.remove();
+        ready = true;
+        finish();
       }, { once: true });
     })()`],
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}favicon.svg` }],
@@ -130,7 +180,6 @@ export default defineConfig({
               { text: '宝可方块首领', link: '/guide/bloc-boss' },
               { text: '地下通道', link: '/guide/underground' },
               { text: '糖果工厂', link: '/guide/candy-factory' },
-              { text: '世界首领', link: '/guide/world-boss' }
             ]
           },
           {
@@ -209,7 +258,6 @@ export default defineConfig({
               { text: 'Pokéblock Boss', link: '/en/guide/bloc-boss' },
               { text: 'Underground', link: '/en/guide/underground' },
               { text: 'Candy Factory', link: '/en/guide/candy-factory' },
-              { text: 'World Boss', link: '/en/guide/world-boss' }
             ]
           },
           {

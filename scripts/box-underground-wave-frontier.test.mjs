@@ -166,9 +166,10 @@ test('a weak loan at the owned start can unlock a second trip at a different flo
     if(cave==='ancient'&&id&&pair==='1,3'&&start===1)return 100;
   },[149]);
   const r=await run(q);
-  assert.equal(r.borrow.fallback.income.count,1);
+  const own=await run({...q,context:{...q.context,borrowTier:undefined}});
+  assert.equal(own.income.count,1);
   assert.equal(r.income.count,2);
-  assert(r.income.eq>r.borrow.fallback.income.eq);
+  assert(r.income.eq>own.income.eq);
   assert.equal(r.income.trips.find(t=>t.theme==='volcanic').fromFloor,75);
   assert(seen.some(x=>x.floor===350&&x.seed===r.seeds.verify));
 });

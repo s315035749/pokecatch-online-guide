@@ -6,12 +6,12 @@ import {withBase} from 'vitepress';
 import {useLocale} from '../utils/i18n';
 import {useBox} from '../utils/useBox';
 import {useBoxRecommendations} from '../utils/boxTeam/useBoxRecommendations';
-import {borrowView, objectiveLabel} from '../utils/boxTeam/borrowProgress.mjs';
 import {poolLimit} from '../utils/boxTeam/blockPool.mjs';
 import TeamSimulationLink from './TeamSimulationLink.vue';
 import {boxSimulation} from '../utils/boxTeam/simulationLink.mjs';
 import BoxTieNotice from './BoxTieNotice.vue';
 import BoxTeamArena from './BoxTeamArena.vue';
+import EliteBoxRankings from './EliteBoxRankings.vue';
 import BoxDayCareNotice from './BoxDayCareNotice.vue';
 
 const props=defineProps({
@@ -20,6 +20,7 @@ const props=defineProps({
   target:Object,
   previewTarget:Object,
   dispatchPlan:String,
+  undergroundFocus:String,
   context:{type:Object,default:()=>({})},
   night:{type:Boolean,default:undefined}
 });
@@ -31,13 +32,13 @@ const boxPath=computed(()=>withBase(localePath('/tools/box')));
 const quality=ref('quick'),group=useId();
 // The thread limit belongs to this tab, outside the persisted plan key.
 const maxWorkers=ref(1);
-const workersOpen=ref(true);
+const workersOpen=ref(props.mode==='underground');
 const automaticLimit=computed(()=>t('自动','Auto')+' ('+Math.min(2,maxWorkers.value)+')');
 const workerChoices=computed(()=>[1,2,4,6,8].filter(n=>n<=maxWorkers.value));
 rememberFields(props.mode,{quality});
 const sourceKey=props.mode+'/source';
 onMounted(()=>{
-  if(props.mode==='underground')maxWorkers.value=poolLimit(8);
+  if(['underground','elite'].includes(props.mode))maxWorkers.value=poolLimit(8);
   if(box.value&&readSetting(sourceKey)==='box')emit('update:source','box');
 });
 watch(()=>props.source,value=>saveSetting(sourceKey,value));
@@ -48,14 +49,19 @@ const levels=[
 ];
 const request=computed(()=>props.source==='box'&&box.value?{
   mode:props.mode,target:props.target,context:props.context,night:props.night,
+  ...(props.mode==='underground'&&props.context?.goal?.candy&&props.context.goal.stones.length
+    ?{undergroundFocus:props.undergroundFocus??'balanced'}:{}),
   box:box.value,revision:revision.value,quality:quality.value
 }:null);
-const {report,progress,restored,workerLimit,generate,cancel}=useBoxRecommendations(request,undefined,props.mode);
-const hasResult=computed(()=>['complete','partial'].includes(report.value?.status));
+const {report,steps,progress,restored,workerLimit,generate,cancel}=useBoxRecommendations(request,undefined,props.mode);
+const hasResult=computed(()=>(props.mode!=='underground'||!progress.value)&&['complete','partial'].includes(report.value?.status));
+const arenaTarget=computed(()=>props.target??props.previewTarget);
+const teamIndex=ref(0);
+watch(report,()=>{teamIndex.value=0},{flush:'sync'});
 const mainPlan=computed(()=>{
   if(props.mode==='bloc')return report.value.recommended;
   if(props.mode==='candy')return report.value.recommendation;
-  if(props.mode==='elite')return report.value.plans[0];
+  if(props.mode==='elite')return report.value.plans[teamIndex.value];
 });
 const simulation=computed(()=>mainPlan.value&&boxSimulation(request.value,mainPlan.value));
 const phases={
@@ -69,8 +75,6 @@ const phases={
   verify:['独立复测','Verifying teams'],ties:['复核多人同速','Checking multi-way speed ties']
 };
 const phase=computed(()=>t(...(phases[progress.value?.phase]??['正在计算','Computing'])));
-const objective=computed(()=>objectiveLabel(progress.value?.axis,t));
-const borrow=computed(()=>borrowView(progress.value,t));
 const fields={
   unlocked:['关卡解锁','unlock status'],night:['昼夜','time of day'],eliteBest:['最高已过难度','highest tier cleared'],
   linkTo:['未合流地区','linked region'],windowOpen:['开放时段','availability window'],
@@ -116,6 +120,7 @@ const notice=computed(()=>{
     return labels.length?t('请确认'+labels.join('、')+'后再生成。','Confirm '+labels.join(', ')+' before generating.')
       :t('请先补充挑战条件。','Complete the challenge settings first.');
   }
+  if(r.reason==='NO_ELITE_GUEST')return t('没有符合条件的借员，请改用全自有。','No eligible guest. Choose Owned only.');
   if(reasons[r.reason])return t(...reasons[r.reason]);
   if(r.status==='locked')return t('尚未解锁这个挑战。','This challenge is locked.');
   if(r.status==='impossible')return t('当前库存无法组成符合条件的队伍。','No eligible team can be formed from this Box.');
@@ -149,17 +154,17 @@ const notice=computed(()=>{
       </div>
     </div>
     <div v-if="source==='box'" class="workspace">
-      <div v-if="error" role="alert" class="message">{{ error }}</div>
-      <div v-if="!box" class="privacy">
-        <strong>{{ t('尚未导入 Box','No Box imported') }}</strong>
-        <a :href="boxPath">{{ t('导入 Box','Import Box') }} →</a>
+      <div v-if="!box" class="privacy" :role="error?'alert':'status'">
+        <strong>{{ error || t('尚未导入 Box','No Box imported') }}</strong>
+        <a :href="boxPath">{{ error?t('重新导入 Box','Reimport Box'):t('导入 Box','Import Box') }} →</a>
       </div>
-      <template v-if="box">
-        <BoxTeamArena v-if="mode!=='underground'" :mode="mode" :target="target ?? previewTarget" :night="night" :box="box" :dispatch-plan="dispatchPlan"
-          :report="hasResult ? report : null" />
+      <template v-else>
+        <BoxTeamArena v-if="mode==='elite' || (mode==='bloc' && arenaTarget) || (mode==='candy' && hasResult)"
+          :mode="mode" :target="arenaTarget" :night="night" :box="box" :dispatch-plan="dispatchPlan"
+          :report="hasResult ? report : null" :team-index="teamIndex" />
         <div class="setup">
           <slot name="settings" :box="box" :revision="revision" :running="!!progress" />
-          <details v-if="mode==='underground'" class="worker-options" :open="workersOpen" @toggle="workersOpen=$event.target.open">
+          <details v-if="mode==='underground'||mode==='elite'" class="worker-options" :open="workersOpen" @toggle="workersOpen=$event.target.open">
             <summary>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
                 <rect x="5" y="5" width="14" height="14" rx="3"/>
@@ -174,7 +179,7 @@ const notice=computed(()=>{
                 <option value="auto">{{ automaticLimit }}</option>
                 <option v-for="n in workerChoices" :key="n" :value="n">{{ n }}</option>
               </select>
-              <p>{{ t('切到后台保留线程上限。更多线程会占用更多处理器和内存，边玩边算建议选自动。','The worker limit stays the same in background tabs. More workers use more CPU and memory. Use Auto while playing.') }}</p>
+              <p v-if="mode==='underground'">{{ t('切到后台保留线程上限。更多线程会占用更多处理器和内存，边玩边算建议选自动。','The worker limit stays the same in background tabs. More workers use more CPU and memory. Use Auto while playing.') }}</p>
             </div>
           </details>
           <div class="actions">
@@ -190,20 +195,7 @@ const notice=computed(()=>{
               {{ progress?t('取消计算','Cancel'):hasResult?t('重新计算','Recalculate'):t('生成推荐','Generate teams') }}
             </button>
           </div>
-          <strong v-if="objective" class="objective">{{ objective }}</strong>
-          <div v-if="borrow" class="progress borrow-progress">
-            <div class="borrow-stage">
-              <strong role="status">{{ borrow.title }}</strong>
-              <span v-if="borrow.total" class="borrow-steps" aria-hidden="true">
-                <i v-for="n in borrow.total" :key="n" :class="{done:n<=borrow.done,current:n===borrow.done+1}"></i>
-              </span>
-            </div>
-            <div class="borrow-local">
-              <span role="status">{{ borrow.step ?? phase }}</span>
-              <span v-if="borrow.detail">{{ borrow.detail }}</span>
-            </div>
-            <progress v-if="borrow.meter" :aria-label="borrow.title+' · '+borrow.meter" :value="progress.done" :max="progress.total"></progress>
-          </div>
+          <slot v-if="steps" name="steps" :steps="steps" :progress="progress" />
           <div v-else-if="progress" class="progress">
             <span role="status">{{ phase }}</span>
             <template v-if="progress.total">
@@ -221,10 +213,11 @@ const notice=computed(()=>{
         <div v-if="hasResult" class="output">
           <div v-if="memoryOnly" class="message" role="status">{{ t('浏览器未能保存方案或设置，关闭后可能需要重算。','Could not save this plan or settings. You may need to recalculate after closing the page.') }}</div>
           <div v-else-if="restored" class="restored" role="status">{{ t('已恢复上次方案','Previous result restored') }}</div>
-          <BoxTieNotice v-if="report.tieImpact" :impact="report.tieImpact" :box="box" />
+          <EliteBoxRankings v-if="mode==='elite'" v-model="teamIndex" :plans="report.plans" :box="box" />
+          <BoxTieNotice v-if="report.tieImpact && teamIndex===0" :impact="report.tieImpact" :box="box" />
           <BoxDayCareNotice v-if="mainPlan" :box="box" :order="mainPlan.order" />
           <TeamSimulationLink v-if="simulation" :request="simulation" class="simulate-plan" />
-          <slot name="result" :report="report" :box="box" :revision="revision" :simulation="simulation" />
+          <slot name="result" :report="report" :box="box" :revision="revision" :simulation="simulation" :team-index="teamIndex" />
         </div>
       </template>
     </div>
@@ -241,7 +234,6 @@ const notice=computed(()=>{
   font-variant-numeric:tabular-nums;color:var(--vp-c-text-1);container-type:inline-size;
 }
 :global(.dark .box-team-panel) {--tone:#86d7ff}
-.objective {display:block;color:var(--tone);margin-top:12px;}
 .panel-head,.source,.actions,.inventory,.progress {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .panel-head {justify-content:space-between}
 .source {gap:6px;max-width:100%}
@@ -266,7 +258,8 @@ const notice=computed(()=>{
 .workspace {margin-top:10px;overflow-wrap:anywhere}
 .privacy,.setup,.output {border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:14px 16px}
 .privacy {color:var(--vp-c-text-2);display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px}
-.setup {border-top:0;border-radius:0 0 10px 10px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.setup {display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.arena + .setup {border-top:0;border-radius:0 0 10px 10px}
 .simulate-plan {margin:0 0 10px}
 .restored {color:var(--tone);font-size:13px;margin-bottom:8px}
 .setup :deep(select) {border-radius:6px;color:var(--vp-c-text-1);background-color:var(--surface);border-color:var(--pc-border-strong)}
@@ -320,15 +313,6 @@ const notice=computed(()=>{
 .source button:focus-visible,.inventory a:focus-visible,.run:focus-visible,.quality label:has(:focus-visible) {outline:3px solid var(--tone);outline-offset:3px}
 .progress,.message {border-radius:6px;background:var(--wash);padding:10px 12px;color:var(--tone)}
 .progress progress {min-width:70px;flex:1 1 96px;accent-color:var(--tone)}
-.borrow-progress {display:grid;gap:5px}
-.borrow-stage,.borrow-local {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px 8px}
-.borrow-stage strong {font-size:15px}
-.borrow-steps {display:flex;gap:4px}
-.borrow-steps i {width:16px;height:6px;border-radius:3px;background:color-mix(in srgb,var(--tone) 18%,transparent)}
-.borrow-steps .done {background:var(--tone)}
-.borrow-steps .current {box-shadow:inset 0 0 0 1.5px var(--tone);background:var(--surface)}
-.borrow-local {font-size:13px;color:var(--vp-c-text-1)}
-.borrow-progress progress {width:100%;height:10px}
 .output {
   --accent:var(--tone);--tint:var(--wash);--ink:#125883;
   --keyline:color-mix(in srgb,var(--tone) 25%,var(--surface));
@@ -341,7 +325,6 @@ const notice=computed(()=>{
   .quality label {flex-direction:column;gap:0;padding-block:6px}
 }
 @container(max-width:580px){
-  .borrow-steps i {width:10px}
   .source,.inventory {width:100%}
   .source button {flex:1;white-space:nowrap;padding-inline:4px;font-size:13px;gap:5px}
   .inventory {justify-content:space-between}

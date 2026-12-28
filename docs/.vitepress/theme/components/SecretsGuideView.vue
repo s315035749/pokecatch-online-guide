@@ -869,7 +869,7 @@ const SECRETS: SecretItem[] = [
     ],
     note: `集齐本体和全部石板形态（共 ${plateForms.length + 1} 种）可解锁成就头像框。见到或登记阿尔宙斯后才会显示该成就。`,
     noteEn: `Collect all ${plateForms.length + 1} forms, including base Arceus, to unlock the profile frame. The achievement is hidden until you see or register Arceus.`,
-    link: '/guide/world-boss', linkLabel: '查看世界首领', linkLabelEn: 'View World Boss',
+    link: '/guide/legendary-challenges?mode=world-boss', linkLabel: '查看世界首领', linkLabelEn: 'View World Boss',
     pokemonIds: [493]
   },
   {

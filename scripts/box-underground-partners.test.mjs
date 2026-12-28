@@ -69,7 +69,7 @@ test('a taste change cannot dislodge unrelated owner pairs from the independent 
     assert.equal(rows.length,30);
   }
 });
-test('deep compares a complete alternative day without changing loan limits or sample size',async t=>{
+test('deep verifies a complete joint day without changing loan limits or sample size',async t=>{
   const {q,run}=fixture(t);
   const report=await run({...q,quality:'deep'});
   assert.equal(report.status,'complete');
@@ -77,7 +77,8 @@ test('deep compares a complete alternative day without changing loan limits or s
   assert.equal(report.coverage.pairVerified,10);
   assert(report.income.trips.every(t=>t.trials===10000&&t.loan));
   assert.equal(report.borrow.income.sourceCount,10);
-  assert.equal(report.borrow.fallback.income.count,6);
+  assert.equal(new Set(report.income.trips.flatMap(t=>t.experienceKeys)).size,20);
+  assert(!('fallback' in report.borrow));
 });
 const seeds={screen:41001,verify:51001};
 test('same snapshot rechecks all ten loan slots with current seeds and budget',async t=>{
@@ -96,7 +97,8 @@ test('same snapshot rechecks all ten loan slots with current seeds and budget',a
     assert.equal(trip.fb,.03);
     assert.deepEqual(trip.bans,[[],[],[]]);
   }
-  assert.equal(next.borrow.fallback.income.count,6);
+  assert.equal(new Set(next.income.trips.flatMap(t=>t.experienceKeys)).size,20);
+  assert(!('fallback' in next.borrow));
   assert.equal((await run({...q,seeds,quality:'standard'})).cached,true);
 });
 test('a different snapshot, loan tier, target, or reset never promotes stale rows',async t=>{

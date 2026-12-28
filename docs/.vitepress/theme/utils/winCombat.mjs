@@ -1,5 +1,6 @@
 import db from '../../data/win-rules.json' with {type:'json'};
 import {statsOf,towerOrder} from './winStats.mjs';
+import {wildRoute} from './eliteWild.mjs';
 
 // Keep the hot move reads monomorphic, including status and multi-hit moves.
 const moves=Object.fromEntries(Object.entries(db.moves).map(([key,m])=>[key,{
@@ -28,7 +29,8 @@ function choices(a,b,weather,night,tower,fixedScale){
   const original=a;
   if(a.transform&&b.id!==a.id)a=a.transform(b.id);
   const damage=[],effects=[];
-  const base=(2*a.level/5+2)/50;
+  const level=2*a.level/5+2,base=level/50;
+  const gap=db.levelGap**(a.level-b.level);
   for(let i=0;i<=a.moves.length;i++){
     const move=i===a.moves.length?fallback:a.moves[i];
     if(move===fallback&&damage.length)break;
@@ -39,16 +41,21 @@ function choices(a,b,weather,night,tower,fixedScale){
       continue;
     }
     const stab=!move.typeless&&a.types.includes(move.type);
-    const boost=eff*(stab?1.5:1)*(move.typeless?1:(weather[move.type]??1)*(night?db.night[move.type]??1:1));
+    const climate=move.typeless?1:(weather[move.type]??1)*(night?db.night[move.type]??1:1);
+    const boost=eff*(stab?1.5:1)*climate;
     const physical=move.cat==='phys';
     const slope=base*(physical?a.stats.atk/b.stats.def:a.stats.spa/b.stats.spd);
     const score=(slope*move.power+2)*boost*move.accuracy;
-    damage.push({move,eff,stab,slope,physical,score,boost,mult:boost*db.levelGap**(a.level-b.level)});
+    damage.push({move,eff,stab,slope,physical,score,boost,climate,mult:boost*gap});
   }
   const main=damage.reduce((a,b)=>b.score>a.score?b:a);
   // At large level gaps even the best incoming attack can round down to zero.
   // Rate a hit at a minimum of one HP before weighting by accuracy.
-  const hit=Math.floor((main.slope*main.move.power+2)*main.mult*0.925);
+  // Switching uses the game's damage order. Factoring out a slope can turn
+  // an exact integer into the preceding float just before the floor.
+  const atk=main.physical?a.stats.atk:a.stats.spa,def=main.physical?b.stats.def:b.stats.spd;
+  const raw=level*main.move.power*atk/def/50+2;
+  const hit=Math.floor(raw*((main.stab?1.5:1)*main.climate)*main.eff*gap*0.925);
   const expected=(tower||db.battle?Math.max(1,hit):hit)*main.move.accuracy;
   const turns=db.battle&&!expected?1000:Math.max(1,b.max/Math.max(0.001,expected));
   // A Box underground matchup is reused across thousands of trips. With
@@ -456,7 +463,14 @@ function groupMove(foe,field){
     const options=foe.mon.options[a.index].incoming;
     for(const x of options.damage){
       if(x.move.typeless)continue;
-      const amount=moveScore(x,foe,a);
+      // The native party-wide sum applies accuracy before effectiveness.
+      // A one-ulp change can break a tie that should follow learn order.
+      const {physical,move}=x;
+      const source=foe.mon.stats,target=a.mon.stats;
+      const atk=(physical?source.atk:source.spa)*(foe.status===(physical?'burn':'poison')?0.75:1);
+      const def=(physical?target.def:target.spd)*(a.status===(physical?'sleep':'freeze')?0.75:1);
+      const weight=move.accuracy*(x.stab?1.5:1)*x.climate;
+      const amount=((2*foe.mon.level/5+2)*move.power*atk/Math.max(1,def)/50+2)*weight*x.eff;
       scores.set(x.move.key,(scores.get(x.move.key)??0)+amount);
     }
   }
@@ -575,6 +589,7 @@ function undergroundDuel(group,model,side,rand){
 function battle(group,model,side,rand,review,rotate){
   const single=model.undergroundBatch;
   const enemies=group.monsters.map(fresh);
+  if(group.asleep)inflict(enemies[0],'sleep',null,rand);
   if(model.trace)for(const m of enemies)m.trace=model.trace;
   const max=group.kind==='static'||model.boss?db.size:group.slots??(
     group.kind==='trainer'&&enemies.length>=3&&db.triple.REGIONS.includes(group.region)&&rand()<db.triple.CHANCE?3:
@@ -671,7 +686,8 @@ function battle(group,model,side,rand,review,rotate){
             if(pending>=0)queue[pending]=null;
           }
           field=next;
-          if(field.length&&model.mode==='underground')steps++;
+          // Wild replacements use a separate send tick. A boss already fields all survivors.
+          if(field.length&&(model.mode==='underground'||model.condition.zoneApproach&&group.kind==='wild'))steps++;
           if(field.length)model.order?.(field,front);
         }
       }
@@ -679,6 +695,31 @@ function battle(group,model,side,rand,review,rotate){
     for(const f of front)if(f.lock>0)f.lock--;
   }
   return {turns,loss:front[0],steps};
+}
+// Use the same combatants across the approach and the boss. Each encounter
+// selects a fresh field; HP and persistent effects follow the physical slot.
+function approach(model,side,rand){
+  if(!model.approach){
+    const wild={...model,boss:false,groups:[]};
+    model.approach={wild,...wildRoute(model.condition,group=>{
+      prepareGroup(group,wild,0);
+      return group;
+    })};
+  }
+  const {wild,count,next}=model.approach;
+  wild.entry=model.entry;
+  wild.trace=model.trace;
+  wild.order=model.order;
+  let steps=0;
+  for(let i=0;i<count;i++){
+    for(const a of side){a.confusion=0;a.resist=0;a.miss=false;}
+    const result=battle(next(rand),wild,side,rand);
+    for(const a of side)if(a.hp<0)a.hp=0;
+    steps+=result.steps;
+    if(result.loss)return {steps,loss:result.loss};
+  }
+  for(const a of side){a.damage=0;a.miss=false;}
+  return {steps};
 }
 export function fight(model,rand,groups=model.groups,observe){
   const side=model.allies.map(fresh);
@@ -692,6 +733,9 @@ export function fight(model,rand,groups=model.groups,observe){
   let exits=0,bossExits=0;
   let turns=0,stage=0,cleared=0,failure,stop,guardId,levelStop;
   let timing;
+  const path=model.condition.zoneApproach?approach(model,side,rand):null;
+  if(path?.loss)return {win:false,beforeBoss:true,turns:0,steps:path.steps,stage:0,cleared:0,
+    failure:String(path.loss.mon.id),damage:side.map(()=>0),alive:side.map(alive)};
   // Seeded battle entry also assigns opponent UIDs before the turn queue.
   if(model.boss&&model.mode!=='roam')rand();
   if(model.mode==='roam'){rand();rand();}
@@ -763,6 +807,7 @@ export function fight(model,rand,groups=model.groups,observe){
     if(road&&!result.loss&&!result.exited&&model.condition.casino!==false&&rand()<db.battle.trainerChance)rand();
     if(model.boss&&model.mode!=='raid'&&(model.catchRate||model.mode==='chapterRaid')){
       timing={steps:result.steps,directDefeat:!!result.directDefeat};
+      if(path){timing.approachSteps=path.steps;timing.steps+=path.steps;}
     }
     observe?.(group,result,review);
     turns+=result.turns;

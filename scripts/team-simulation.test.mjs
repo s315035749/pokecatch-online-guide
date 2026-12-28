@@ -84,7 +84,7 @@ test('Validate the transfer boundary without accepting full inventory, illegal p
     {mode:'candy',target:'water',date:'2027-02-29',fromFloor:1,tier:0},
     {mode:'bloc',target:143,flavor:'invalid',tier:0},{mode:'bloc',target:143,flavor:['spa'],tier:0},{encounter:'league',target:'unova',tier:0},
     {target:386,forme:38604},{tier:0,encounter:'chapterRaid',target:74481,shinyFoe:false},
-    {runs:200},{seed:-1},{autoSwitch:'on'},{night:1},
+    {runs:201},{mode:'underground',target:'dark',team:team.slice(0,3),tier:0,fromFloor:1,runs:200},{seed:-1},{autoSwitch:'on'},{night:1},
     ...[{level:0},{rank:6},{up:{atk:26}},{h:'atk'},{ban:['not-a-move']},{shinyBonus:21}].map(m=>({team:[{...team[0],...m}]}))
   ])assert.throws(()=>teamSimulation(pack({...base,...change})),RangeError);
   const request={...base,team:team.map(m=>({...m,source:'box',statMult:99,hp:99}))};

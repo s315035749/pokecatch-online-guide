@@ -2,6 +2,7 @@ import {loanMembers,loanIssue,resolveLoanDay} from './loans.mjs';
 import {restores,withBans} from './openMoves.mjs';
 import {parseBox,boxMembers,undergroundStarts} from '../box.mjs';
 import {available,modeLimit,sameBuild,tastePenalty} from '../winModes.mjs';
+import {eliteGuests} from '../eliteBoxGuest.mjs';
 import {challengeRegion,validChallenge} from '../eliteBoxTarget.mjs';
 import db from '../../../data/win-rules.json' with {type:'json'};
 import data from '../../../data/win-targets.json' with {type:'json'};
@@ -9,7 +10,7 @@ import rules from '../../../data/box-rules.json' with {type:'json'};
 import {beingOf,boxModes,editMoves,effectiveSwitch,partyIssue} from './party.mjs';
 
 // Multiple game bundles can share both the version and the Build.
-export const version='box-team-7-open/'+db.sha256+'/'+db.version+'/'+db.build;
+export const version='box-team-8-combat/'+db.sha256+'/'+db.version+'/'+db.build;
 // Bump only the affected persisted results when selection or scoring changes.
 // All three earnings stores use the Elite solver and its winning-turn ranking.
 const algorithms={underground:'under-11-pairs-1',bloc:'bloc-2',candy:'candy-1',elite:'elite-win-turns-1'};
@@ -146,6 +147,18 @@ export function requestContext(input,stock=inventory(input.revision,input.box)){
   const autoSwitch=effectiveSwitch(mode,stock.autoSwitch);
   const eligibility=stock.members.map(m=>({key:m.key,reason:availability(m,mode,target,effective,linkTo)}));
   let pool;
+  if(mode==='elite'&&context.eliteTeamCount!==undefined&&
+    (!context.eliteRoster||![1,5,10].includes(context.eliteTeamCount)))return invalid;
+  if(mode==='elite'&&context.eliteRoster!==undefined&&
+    (!simulation||!['own','guest'].includes(context.eliteRoster)||
+      (context.eliteRoster==='guest')!==(context.eliteGuest!==undefined)))return invalid;
+  if(mode==='elite'&&simulation&&context.eliteGuest!==undefined){
+    if(!context.eliteGuest)return invalid;
+    const guests=eliteGuests(target,linkTo,stock.revision,context);
+    if(!guests)return invalid;
+    const {loans,reason}=guests;
+    pool={loans,guestReason:reason,loanByKey:new Map(loans.map(m=>[m.key,m]))};
+  }
   if(mode==='underground'&&context.useLoans!==false&&input.loans!==undefined){
     let loans;
     try{loans=loanMembers(stock.revision,input.loans,stock.shinyDex);}

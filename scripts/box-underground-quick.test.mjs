@@ -29,9 +29,10 @@ test('a capped quick guest shortlist can verify at most one extra day of owner g
   const solver=createUndergroundSolver({workerFactory:factory});
   t.after(()=>solver.dispose());
   const result=await solver.start(q).result;
-  const {limited,finalists,ownerChallengers}=result.coverage;
+  const {limited,finalists,jointFinalists,ownedAdded,ownerChallengers}=result.coverage;
   assert(limited);
-  assert.equal(finalists,10);
+  assert.equal(jointFinalists,10);
+  assert(ownedAdded>0);assert.equal(finalists,jointFinalists+ownedAdded);
   assert(ownerChallengers>0&&ownerChallengers<=10);
   for(const plan of [result.income,result.easy]){
     assert.equal(plan.count,10);
@@ -44,5 +45,7 @@ test('a capped quick guest shortlist can verify at most one extra day of owner g
   assert.equal((await solver.start(q).result).computed,0);
   const own=await solver.start({...q,context:{...q.context,borrowTier:undefined}}).result;
   assert.equal(own.coverage.ownerChallengers,undefined);
-  assert.deepEqual(own.income,result.borrow.fallback.income);
+  assert.equal(own.income.count,10);
+  assert(result.income.eq>own.income.eq);
+  assert(!('fallback' in result.borrow));
 });

@@ -3,13 +3,13 @@ import { computed } from 'vue';
 import { useLocale } from '../utils/i18n';
 import { floorChart } from '../utils/undergroundFloorRange.mjs';
 
-const props = defineProps<{stats: {min:number; max:number; n:number; counts:number[]}}>();
+const props = defineProps<{stats: {start:number; min:number; max:number; n:number; counts:number[]}}>();
 const { t } = useLocale();
 const chart = computed(() => floorChart(props.stats));
 </script>
 
 <template>
-  <figure class="floor-chart" :aria-label="t('通过层数分布','Distribution of floors cleared')">
+  <figure class="floor-chart" :aria-label="t('到达层分布','Distribution of floors reached')">
     <div class="peak-row">
       <span v-for="peak in chart.peaks" :key="peak.floor" class="peak-label">
         <b>F{{ peak.floor }}</b><span>{{ peak.share }}</span>
@@ -29,7 +29,7 @@ const chart = computed(() => floorChart(props.stats));
         :style="{left:peak.x+'%',top:peak.y+'%'}" aria-hidden="true"></i>
       <span v-for="tick in chart.xTicks" :key="tick.floor" class="x-tick" :style="{left:tick.at+'%'}">{{ tick.floor }}</span>
     </div>
-    <figcaption>{{ t('通过层数','Last floor cleared') }}</figcaption>
+    <figcaption>{{ t('到达层','Floor reached') }}</figcaption>
   </figure>
 </template>
 

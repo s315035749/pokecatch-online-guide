@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {example} from './box-underground-example.mjs';
 import {supportsLoot} from '../docs/.vitepress/theme/utils/undergroundBoxLoot.mjs';
-import {collectionsBefore,goalModel,normalizeGoal} from '../docs/.vitepress/theme/utils/undergroundBoxGoals.mjs';
+import {evaluate} from '../docs/.vitepress/theme/utils/undergroundGoals.mjs';
+import {goalModel,normalizeGoal} from '../docs/.vitepress/theme/utils/undergroundBoxGoals.mjs';
 import {createUndergroundSolver} from '../docs/.vitepress/theme/utils/undergroundBoxSolver.mjs';
 import {loanPool} from '../docs/.vitepress/theme/utils/undergroundLoanPool.mjs';
 import {goalFromMask,rewards} from '../docs/.vitepress/theme/utils/undergroundPublic.mjs';
@@ -16,24 +17,23 @@ test('only the checked .341 tables are eligible for the new payout profile',()=>
   assert(!supportsLoot({...data,build:'e2057e16bb'},combat));
 });
 
-test('midnight is exclusive and a separate pickup does not advance the next wave',()=>{
+test('midnight excludes the whole wave, including pre-histogram dispatches and their reservations',()=>{
+  const model=goalModel({stones:[3],candy:true},{});
   const trips=[
-    {protected:true,end:10,claim:10,terminal:true,eq:1},
-    {protected:true,end:20,claim:35,eq:2}, // older dispatch, no histogram
-    {protected:true,end:21,claim:35,terminal:true,eq:4},
-    {end:35,claim:35,terminal:true,eq:8},
-    {end:45,claim:45,terminal:true,eq:16}
+    {protected:true,start:0,end:10,claim:10,eq:1},
+    {protected:true,start:0,end:20,claim:35,eq:2},
+    {protected:true,start:0,end:21,claim:35,eq:4},
+    {start:10,end:35,claim:35,eq:8},
+    {start:35,end:45,claim:45,eq:16}
   ];
-  const goalTotals={scores:[0],byTrip:[1,4,8,16].map(n=>({scores:[n],candy:n/2}))};
-  const result=collectionsBefore({trips,goalTotals},10,35);
-  assert.equal(result.total,3);
-  assert.deepEqual(result.scheduled,{scores:[0],count:0,candy:0});
-  assert.deepEqual(result.prompt,{scores:[4],count:1,candy:2});
-  const next=collectionsBefore({trips,goalTotals},10,36);
-  assert.deepEqual(next.prompt,next.scheduled);assert.equal(next.prompt.count,2);
-  const classic=collectionsBefore({trips},10,35);
-  assert.equal(classic.total,4);assert.deepEqual(classic.prompt.scores,[6]);
-  assert.deepEqual(classic.scheduled.scores,[0]);
+  const result=model.project({trips},10,25);
+  assert.equal(result.total,4);
+  assert.equal(result.scheduled.count,0);assert.equal(result.scheduled.eq,0);
+  assert(!('prompt' in result));
+  const next=model.project({trips},10,26);
+  assert.equal(next.scheduled.count,3);assert.equal(next.scheduled.eq,14);
+  assert.equal(next.scheduled.excluded,4);assert.equal(next.scheduled.candy,0);
+  assert.equal(next.trips[4].start,35);
 });
 
 test('both entrances price the same guest and owner ledger for every nonempty mask',()=>{
@@ -48,11 +48,13 @@ test('both entrances price the same guest and owner ledger for every nonempty ma
     assert.deepEqual(trips[0].geodes,trips[1].geodes);
     const lines=rewards(goal,{shards:total('shards'),geodes:trips[0].geodes.map(n=>n*2),candy:x.candy});
     assert.deepEqual(lines.map(t=>t.n),[...x.scores,...(goal.candy?[x.candy]:[])]);
-    if(x.gems){
-      const bought=x.gems.exchange.flatMap((q,i)=>q?[i]:[]);
+    if(goal.stones.length){
+      const gems=evaluate({shards:total('shards'),geodes:trips[0].geodes.map(n=>n*2)},goal.stones);
+      assert.deepEqual(x.scores,gems.scores);
+      const bought=gems.exchange.flatMap((q,i)=>q?[i]:[]);
       const tier=goal.stones.length===5?undefined:goal.stones.findLast(i=>i<4);
       assert.deepEqual(bought,tier===undefined?[]:[tier]);
-      assert.equal(x.gems.recycled[4],0);
+      assert.equal(gems.recycled[4],0);
     }
   }
 });
@@ -77,7 +79,8 @@ test('owned-first cache, loan nomination, goal switches and move replay agree in
   const own=await run(undefined);
   const before=await run(4);
   assert.equal(before.income.count,2);
-  assert.deepEqual(before.borrow.fallback.income,own.income);
+  assert.equal(own.income.count,1);
+  assert(before.income.eq>own.income.eq);assert(!('fallback' in before.borrow));
   assert.equal(new Set(before.income.trips.map(t=>t.loan.owner)).size,2);
   const mixed=await run(4,{stones:[3,4],candy:true});
   assert(!mixed.cached);assert.equal(mixed.income.count,2);

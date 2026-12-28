@@ -11,6 +11,17 @@ export default {
   extends: DefaultTheme,
   Layout,
   enhanceApp({ app }) {
+    app.directive('pc-pending', {
+      getSSRProps: () => ({ disabled: true, 'data-pc-pending': '' }),
+      created(el, _, vnode) {
+        // Hydration installs this element's listeners in the same task.
+        // Restore its actual disabled binding, including a bare disabled.
+        if (!el.hasAttribute('data-pc-pending')) return;
+        el.removeAttribute('data-pc-pending');
+        const disabled = vnode.props?.disabled;
+        el.disabled = disabled === '' || !!disabled;
+      }
+    });
     app.component('FeatureVersion', FeatureVersion);
     app.component('PokemonSlot', PokemonSlot);
     app.component('ChapterProgressionExplorer', deferred(() => import('./components/ChapterProgressionExplorer.vue')));
@@ -30,7 +41,6 @@ export default {
     app.component('CandyFactoryView', deferred(() => import('./components/CandyFactoryView.vue')));
     app.component('LegendaryChallengesView', deferred(() => import('./components/LegendaryChallengesView.vue')));
     app.component('BlocBossView', deferred(() => import('./components/BlocBossView.vue')));
-    app.component('WorldBossView', deferred(() => import('./components/WorldBossView.vue')));
     app.component('TastePriorityView', deferred(() => import('./components/TastePriorityView.vue')));
     app.component('RankPriorityView', deferred(() => import('./components/RankPriorityView.vue')));
     app.component('ShinyPriorityView', deferred(() => import('./components/ShinyPriorityView.vue')));

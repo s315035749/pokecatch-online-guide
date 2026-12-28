@@ -66,6 +66,19 @@ const applied = computed(()=>options.value[side.value]?.available ? side.value :
 const day = computed(()=>chosen(arm.value,screen.value,applied.value));
 const plan = computed(()=>({...day.value,trips:day.value.trips.map(k=>tripOf(data,k))}));
 const waves = computed(()=>day.value.waves.map((_,i)=>plan.value.trips.slice(2*i,2*i+2)));
+const activeTeams = computed(()=>waves.value[tab.value].map(trip=>{
+  const request=tripRequest(data.members,trip);
+  const cards=request.team.map((member,i)=>{
+    const taste=tasteText(member,stat);
+    const subText=[
+      member.shiny && t('异色图鉴','Shiny Dex')+' +'+member.shinyBonus+'%',
+      taste && t('口味','Taste')+' '+taste
+    ].filter(Boolean).join('\n');
+    return {id:member.id,shiny:member.shiny,name:pokeName(member.id),subText,
+      badgeText:i===trip.guest?t('借入','Guest'):''};
+  });
+  return {trip,request,cards};
+}));
 const current = computed(()=>progress.value?.wave??0);
 const sent = computed(()=>progress.value?.sent!=null);
 const showingCurrent = computed(()=>current.value===tab.value);
@@ -327,7 +340,7 @@ onUnmounted(()=>{
           </p>
         </template>
         <div class="ud-team-grid">
-          <article v-for="(trip,j) in waves[tab]" :key="trip.theme" class="ud-team">
+          <article v-for="({trip,request,cards},j) in activeTeams" :key="trip.theme" class="ud-team">
             <h4>
               <span>{{ cave(trip.theme) }}</span>
               <span class="ud-types"><UndergroundTypes :types="caveTypes[trip.theme]" /></span>
@@ -337,9 +350,8 @@ onUnmounted(()=>{
               :minutes="trip.minutes" :value="trip.eq" />
             <div v-if="mask!==31" class="ud-target-trip"><UndergroundPublicYield compact :goal="goal" :loot="trip" /></div>
             <div class="ud-members" :aria-label="t('编队顺序','Team slots')">
-              <PokemonSlot v-for="(code,i) in trip.ids" :key="i" variant="card" :id="Math.abs(code)" :slot-no="i+1"
-                :name="pokeName(Math.abs(code))" :shiny="code>0" :sub-text="tasteText(data.members[code],stat)"
-                :badge-text="i===trip.guest?t('借入','Guest'):''" badge-tone="brand" />
+              <PokemonSlot v-for="(card,i) in cards" :key="i" variant="card" :slot-no="i+1"
+                v-bind="card" badge-tone="brand" />
             </div>
             <div class="ud-replay">
               <details>
@@ -347,7 +359,7 @@ onUnmounted(()=>{
                 <p>{{ t('真碎片','Shards') }} {{ number(trip.shards,1) }} · {{ t('晶洞折价','Geode value') }} {{ number(trip.geodeEq,1) }}</p>
                 <span v-for="(g,index) in trip.geodes" :key="index">{{ tiers()[index] }} {{ number(g,2) }} </span>
               </details>
-              <TeamSimulationLink :request="tripRequest(data.members,trip)" />
+              <TeamSimulationLink :request="request" />
             </div>
           </article>
         </div>
@@ -410,7 +422,7 @@ onUnmounted(()=>{
 .ud-members {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:10px;}
 .ud-members :deep(.ps-card) {padding:6px;border:0;box-shadow:none;background:var(--tint);}
 .ud-members :deep(.ps-dex-dot) {right:0;bottom:0;}
-.ud-members :deep(.ps-sub) {white-space:normal;line-height:1.45;font-size:13px;}
+.ud-members :deep(.ps-sub) {white-space:pre-line;line-height:1.35;font-size:13px;text-wrap:balance;}
 @container trip (max-width:410px) {
   .ud-members {grid-template-columns:1fr;}
   .ud-members :deep(.ps-card) {display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:3px;}

@@ -7,6 +7,7 @@ import * as renderer from 'vue/server-renderer';
 import {parse,compileScript} from 'vue/compiler-sfc';
 import * as themes from '../docs/.vitepress/theme/utils/undergroundThemes.mjs';
 import * as schedules from '../docs/.vitepress/theme/utils/undergroundPublic.mjs';
+import * as simulation from '../docs/.vitepress/theme/utils/teamSimulation.mjs';
 import data from '../docs/.vitepress/data/underground-public.json' with {type:'json'};
 
 const file=new URL('../docs/.vitepress/theme/components/UndergroundCaveSelect.vue',import.meta.url);
@@ -44,20 +45,51 @@ for(const en of [false,true])test('opening bay choices, clear action and return 
   assert.match(frozen,/<select[^>]*disabled/);
 });
 
-test('early reward priorities always resolve to a published day for the selected bays and profile',()=>{
+function dailyPage(en=false){
   const page=new URL('UndergroundDailyBatches.vue',file);
   const {descriptor}=parse(readFileSync(page,'utf8'),{filename:page.pathname});
   const {content}=compileScript(descriptor,{id:'public'});
   const imports={
     vue:{...vue,onMounted(){},onUnmounted(){}},
-    '../utils/i18n':{useLocale:()=>({t:zh=>zh})},
+    '../utils/i18n':{useLocale:()=>({t:(zh,english)=>en?english:zh,pokeName:id=>'P'+id})},
     '../utils/domainI18n':{useDomainI18n:()=>({})},
     '../utils/undergroundPublic.mjs':schedules,
+    '../utils/teamSimulation.mjs':simulation,
     '../../data/underground-public.json':data,
   };
   const mod={exports:{}};
   new Function('module','require',transformSync(content,{format:'cjs'}).code)(mod,k=>imports[k]);
-  const {changeGoal,changeArm,applied,bays,side,day,profiles,options}=mod.exports.default.setup({},{expose(){}});
+  return mod.exports.default.setup({},{expose(){}});
+}
+
+for(const en of [false,true])test('public cards match the replay team, dex, taste and guest slot '+(en?'EN':'ZH'),()=>{
+  const {changeArm,bays,tab,activeTeams}=dailyPage(en);
+  const seen=new Set();
+  for(const arm of ['A','C'])for(const screen of new Set(Object.values(data.days).map(d=>d.screen))){
+    changeArm(arm);
+    bays.value=Array.from(screen,i=>schedules.caves[i]);
+    for(tab.value=0;tab.value<5;tab.value++){
+      assert.equal(activeTeams.value.length,2);
+      for(const {trip,request,cards} of activeTeams.value){
+        assert.deepEqual(request,schedules.tripRequest(data.members,trip));
+        assert.equal(cards.length,3);
+        cards.forEach((card,i)=>{
+          const m=request.team[i],guest=i===trip.guest;
+          assert.deepEqual([card.id,card.shiny,card.name],[m.id,m.shiny,'P'+m.id]);
+          assert.equal(card.badgeText,guest?(en?'Guest':'借入'):'');
+          const lines=card.subText.split('\n');
+          assert.match(lines.pop(),en?/^Taste .+\+\d/:/^口味 .+\+\d/);
+          assert.deepEqual(lines,m.shiny?[(en?'Shiny Dex':'异色图鉴')+' +'+m.shinyBonus+'%']:[]);
+          seen.add(guest?'guest':m.shiny?'shiny':'regular');
+        });
+      }
+    }
+  }
+  assert.deepEqual(seen,new Set(['guest','shiny','regular']));
+});
+
+test('early reward priorities always resolve to a published day for the selected bays and profile',()=>{
+  const {changeGoal,changeArm,applied,bays,side,day,profiles,options}=dailyPage();
   const openings=[...new Set(Object.values(data.days).map(r=>r.screen))];
   for(let m=1;m<=63;m++){
     changeGoal(schedules.goalFromMask(m));

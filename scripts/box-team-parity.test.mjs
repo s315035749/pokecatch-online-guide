@@ -48,7 +48,10 @@ const jointBrowserCandy=[
   [53,53,48,53,53,53,53,53,53,53,53,53,53,53,53,53,53,53,48,52],
   ...browserCandy.slice(2)
 ];
-const joint=['0.6.33','0.6.332'].includes(db.version);
+// This exact build reproduces the joint-switch panels, including F43.
+const joint=['0.6.33','0.6.332'].includes(db.version)||
+  db.version==='0.6.342'&&db.build==='89eb0ac82c'&&
+  db.sha256==='9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b';
 const floor43=joint?3624:3821;
 
 function *panels(eliteRows,candyRows){

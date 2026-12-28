@@ -160,7 +160,9 @@ test('single bay and partial two-bay inventory give feasible plans and explicit 
     const r=await solver.start({...q,...conditions(configure(q),q.box)}).result;
     assert.equal(r.pool.shortfall,short);
     assert.equal(r.easy.count,trips);assert.equal(r.income.count,trips);
-    assert.equal(r.difference.visits,r.income.visits-r.easy.visits);
+    assert(!('difference' in r));
+    assert(r.easy.visits<=r.income.visits);
+    for(const p of [r.income,r.easy])assert.equal(p.visits,p.returns.length);
     for(const plan of [r.income,r.easy]){
       assert.equal(plan.returns.at(-1),plan.minutes);
       assert(!plan.returns.includes(0));

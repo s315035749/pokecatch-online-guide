@@ -24,7 +24,6 @@ import {
   typeDim,
   undergroundTheme,
   undergroundGuideMode,
-  worldBossPhase,
   type PriorityDimKey,
   type PriorityTopN,
   type MegaTabKey,
@@ -62,7 +61,6 @@ const pageKind = computed(() => {
   if (p.endsWith('/guide/progression-teams')) return 'progression';
   if (p.endsWith('/guide/farming')) return 'farming';
   if (p.endsWith('/guide/candy-factory')) return 'candy';
-  if (p.endsWith('/guide/world-boss')) return 'world-boss';
   if (p.endsWith('/guide/legendary-challenges')) return 'challenges';
   if (p.endsWith('/guide/underground')) return 'underground';
   if (
@@ -190,31 +188,6 @@ onBeforeUnmount(() => {
       </div>
     </template>
 
-    <!-- 世界首领：顶栏切换 护盾输出战 / 阿尔宙斯捕获战 -->
-    <template v-else-if="pageKind === 'world-boss'">
-      <div class="ctx-group" role="tablist" :aria-label="t('切换世界首领阶段', 'Select World Boss Phase')">
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="worldBossPhase === 'shield'"
-          class="ctx-btn"
-          :class="{ active: worldBossPhase === 'shield' }"
-          @click="worldBossPhase = 'shield'"
-        >
-          {{ t('护盾输出战', 'Shield Phase') }}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="worldBossPhase === 'capture'"
-          class="ctx-btn"
-          :class="{ active: worldBossPhase === 'capture' }"
-          @click="worldBossPhase = 'capture'"
-        >
-          {{ t('阿尔宙斯捕获战', 'Arceus Capture') }}
-        </button>
-      </div>
-    </template>
 
     <!-- 精英挑战页按地区筛选 -->
     <template v-else-if="pageKind === 'challenges'">

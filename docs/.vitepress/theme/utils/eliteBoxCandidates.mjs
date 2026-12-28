@@ -92,12 +92,14 @@ function* expandedOrders(pool,legal){
 
 // All choices are derived from the current inventory. The iterator yields
 // checkpoints for large imports, even when almost all combinations conflict.
-export function* candidates(scope,pool,limit){
-  const profiles=new Map(),seen=new Set();
+export function* candidates(scope,pool,limit,profiles=new Map()){
+  const seen=new Set();
   for(const m of pool){
     profiles.set(m.key,profile(scope,m));
     if(profiles.size%32===0)yield null;
   }
+  // A guest-only search needs the profiles, but no owned-only battles.
+  if(!limit)return;
   const ranked=[...profiles.values()];
   const legal=team=>!partyIssue('elite',team.map(p=>p.m),scope.target.encounter);
   const stream=pool.length<=4?smallOrders(ranked,legal):expandedOrders(ranked,legal);
@@ -112,11 +114,45 @@ export function* candidates(scope,pool,limit){
   }
 }
 
+// Assemble legal parties around a card. Refill from the entire owned ranking
+// after a Mega/species conflict. Try both leads and bench slots, including
+// specialists for individual League legs. No guest can become owned stock.
+export function* guestOrders(scope,profiles,limit){
+  const guests=scope.loans.map(m=>profile(scope,m)),owned=[...profiles.values()];
+  const by=fn=>(a,b)=>fn(b)-fn(a)||b.value-a.value;
+  const scores=[p=>p.value,p=>p.attack,p=>p.durability,p=>p.speed];
+  if(guests[0].stages.length>1)guests[0].stages.forEach((_,i)=>scores.push(p=>p.stages[i]));
+  const lists=scores.map(fn=>({cards:guests.toSorted(by(fn)),stock:owned.toSorted(by(fn))}));
+  const seen=new Set();
+  for(let i=0;i<guests.length;i++){
+    for(const {cards,stock} of lists){
+      const guest=cards[i],team=[guest];
+      for(const p of stock){
+        if(!partyIssue('elite',[...team,p].map(v=>v.m),scope.target.encounter))team.push(p);
+        if(team.length===6)break;
+      }
+      // Spend the first rounds on distinct cards, rotating the guest slot
+      // across rankings instead of filling a quick budget with permutations.
+      const slots=[0,team.length-1];
+      if(i&&team.length>2)slots.push(1+(i-1)%(team.length-2));
+      for(const slot of slots){
+        const party=[...team.slice(1,slot+1),guest,...team.slice(slot+1)];
+        const order=party.map(p=>p.m.key),key=order.join(',');
+        if(seen.has(key))continue;
+        seen.add(key);
+        yield {order,profiles:party};
+        if(seen.size>=limit)return;
+      }
+    }
+  }
+}
+
 // Disabling an attack can reduce recoil or favour accuracy. Status effects
 // can also waste turns. Fight samples, not this priority, decide acceptance.
 export function variations(scope,row,limit){
   const ideas=[];
   for(const p of row.profiles){
+    if(p.m.source==='loan')continue;
     const m=p.m,allowed=new Set(moveOptions(m));
     for(const move of new Set([...m.ban,...p.attacks,...p.effects])){
       if(!allowed.has(move))continue;

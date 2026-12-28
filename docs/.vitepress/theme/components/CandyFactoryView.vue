@@ -43,21 +43,30 @@ const date = computed({
 });
 const night = ref(false);
 const autoSwitch = ref(true);
-const simulation = computed(() => candySimulationRequest(current.value, tier.value, {
-  date: date.value, night: night.value, autoSwitch: autoSwitch.value
-}));
+function requestFor(day: string) {
+  return candySimulationRequest(current.value, tier.value, {
+    date: day, night: night.value, autoSwitch: autoSwitch.value
+  });
+}
+const simulation = computed(() => requestFor(date.value));
+// Clearing the opponent date disables import, but the published team stays visible.
+const members = computed(() => (simulation.value ?? requestFor(today.value))?.team);
 
 const sample = computed(() => 'sample' in team.value ? team.value.sample : undefined);
 const fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const checkpoints = [50, 70, 90, 110] as const;
 const high = computed(() => tier.value === 'r5');
 const names = computed(() => team.value.ids.map(id => pokeName(id, namesById[id])));
-const captions = computed(() => high.value
-  ? current.value.r5.flavors?.map(flavor => `${trFlavor(flavor)} +20%`)
-  : undefined);
+const captions = computed(() => team.value.ids.map((_, i) => {
+  const member = members.value?.[i];
+  return [
+    member?.shiny ? tf('异色图鉴 +{n}%', 'Shiny Dex +{n}%', { n: member.shinyBonus }) : '',
+    member?.taste ? `${trFlavor(current.value.r5.flavors[i])} +${member.tastePct}%` : ''
+  ].filter(Boolean).join('\n');
+}));
 const title = computed(() => tf('{type}属性队', '{type} team', { type: typeName(current.value.type, current.value.zh) }));
 const setup = computed(() => high.value
-  ? t('异色 R5 · 满单味 · 异色图鉴全满', 'Shiny R5 · Max single flavor · Full Shiny Dex')
+  ? t('异色 R5 · 满单味', 'Shiny R5 · Max single flavor')
   : t('普通 R0 · 未开味', 'Non-shiny R0 · No flavor'));
 
 const copyState = ref<'idle' | 'done' | 'error'>('idle');
@@ -71,7 +80,7 @@ onBeforeUnmount(resetCopy);
 
 async function copyTeam() {
   const source = team.value;
-  const lineup = names.value.map((name, i) => captions.value ? `${name} (${captions.value[i]})` : name);
+  const lineup = names.value.map((name, i) => captions.value[i] ? `${name} (${captions.value[i].replace('\n', ' · ')})` : name);
   resetCopy();
   try {
     await navigator.clipboard.writeText(`${title.value} · Lv.100 · ${setup.value}\n${lineup.join(' / ')}`);
@@ -121,7 +130,7 @@ async function copyTeam() {
       :ids="team.ids"
       :names="names"
       :captions="captions"
-      :shinies="team.ids.map(() => high)"
+      :shinies="team.ids.map((_, i) => members?.[i]?.shiny ?? high)"
       show-order
       size="lg"
     />
@@ -193,8 +202,6 @@ async function copyTeam() {
   line-height: 1.55;
   font-variant-numeric: tabular-nums;
 }
-/* The shared arena uses the first three imported Pokémon until a plan exists. */
-.cf-panel :deep(.workspace:not(:has(> .output)) > .arena) { display: none; }
 .cf-panel :deep(.workspace > .arena) { border-radius: 10px; margin-bottom: 14px; }
 .cf-panel :deep(.workspace > .setup) { padding: 0; border: 0; background: transparent; }
 .cf-head, .cf-title, .cf-reach, .cf-copy { display: flex; align-items: center; gap: 6px; }
@@ -206,6 +213,11 @@ async function copyTeam() {
 .cf-head { justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .cf-title { font-size: 17px; }
 .cf-setup { display: block; margin-top: 2px; font-weight: 600; }
+.cf-wrap :deep(.ps-avatar-chip .ps-avatar-cap) {
+  white-space: pre-line;
+  word-break: keep-all;
+  font-size: 12px;
+}
 .cf-copy { flex: none; justify-content: center; min-height: 40px; }
 .cf-error { margin-bottom: 8px; color: var(--pc-warn); }
 .cf-reach { flex-wrap: wrap; gap: 5px 20px; padding: 12px 0; }

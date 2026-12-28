@@ -31,7 +31,8 @@ export function partyIssue(mode,team,encounter){
     // The picker replaces a matching being (including any other Mega)
     // before canSend runs. Loans share those slots with owned members.
     if(m.source==='loan'){
-      if(mode!=='underground')return 'LOAN_MODE';
+      if(mode!=='underground'&&!(mode==='elite'&&m.eliteGuest===true&&encounter!=='roam'&&
+        !dex[m.id].legendary&&!dex[m.id].mythical&&m.ban?.length===0))return 'LOAN_MODE';
       if(++loans>1)return 'LOAN_LIMIT';
     }
     const key=elite?speciesOf(m):beingOf(m);

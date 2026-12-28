@@ -1,6 +1,6 @@
 ---
 aside: false
-description: Teams and training costs for 67 Legendary bosses, 6 regional leagues and 8 Legendary Mega Raids. Normal Capture targets an 80% win rate. Elite I–V prioritize low-cost first clears.
+description: Starter teams and upgrades for Legendaries, Leagues and Mega Raids, plus World Boss shield and capture teams.
 ---
 
 # Elite Challenges {#elite-challenges-v1-0-1}

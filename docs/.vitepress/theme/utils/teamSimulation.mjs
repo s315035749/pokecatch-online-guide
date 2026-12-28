@@ -1,5 +1,6 @@
 import {boxModes,partyIssue} from './boxTeam/party.mjs';
 import {challengeRow,validChallenge} from './eliteBoxTarget.mjs';
+import {zonePath} from './eliteWild.mjs';
 import {available,battlePlan,modeLimit,tastePenalty,validMember} from './winModes.mjs';
 import {tasteBoost} from './winStats.mjs';
 import targets from '../../data/win-targets.json' with {type:'json'};
@@ -60,15 +61,24 @@ export function teamSimulation(payload){
   const q=payload.request;
   const {mode,target,night,autoSwitch,runs,seed,team}=q;
   requireValid(boxModes.includes(mode)&&typeof night==='boolean'&&typeof autoSwitch==='boolean'&&
-    [100,1000,10000].includes(runs)&&Number.isInteger(seed)&&seed>=0&&seed<=2147483647&&
+    ([100,1000,10000].includes(runs)||(mode==='elite'&&runs===200))&&Number.isInteger(seed)&&seed>=0&&seed<=2147483647&&
     Array.isArray(team)&&team.length>0&&team.length<=modeLimit(mode)&&!q.box&&!q.mons);
-  const request={mode,target,night,autoSwitch,runs,seed,team:team.map(combatant)};
+  const request={mode,target,night,autoSwitch,runs,seed,team:team.map(m=>{
+    const selected=combatant(m);
+    // Loan identity must survive the edit and replay boundary without forwarding any inventory keys.
+    return mode==='elite'&&m.eliteGuest===true&&m.source==='loan'
+      ?{...selected,eliteGuest:true,source:'loan'}:selected;
+  })};
   requireValid(!partyIssue(mode,team,q.encounter));
   let screen=mode,row;
   if(mode==='elite'){
     const stage={id:target,tier:q.tier,encounter:q.encounter,forme:q.forme,shinyFoe:q.shinyFoe};
     requireValid(validChallenge(stage,true));
     row=challengeRow(stage);
+    if(q.zoneApproach===true){
+      zonePath(q);
+      request.zoneApproach=true;
+    }
     for(const key of ['tier','encounter','forme','shinyFoe'])if(q[key]!==undefined)request[key]=q[key];
     if(q.encounter==='roam'&&q.masterBall!==undefined){
       requireValid(typeof q.masterBall==='boolean');
@@ -109,6 +119,7 @@ export function guideSettings(source,settings,autoSwitch){
   if(source.mode==='elite'){
     if(q.mode!=='elite')q.encounter=q.mode;
     q.mode='elite';
+    if(source.zoneApproach&&q.encounter==='zone'&&q.tier===0&&q.target===source.target)q.zoneApproach=true;
     if(q.target===source.target&&source.forme!==undefined)q.forme=source.forme;
     if(!q.masterBall&&source.masterBall===undefined)delete q.masterBall;
   }else{

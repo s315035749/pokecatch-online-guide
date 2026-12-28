@@ -4,7 +4,7 @@ import { useLocale } from '../utils/i18n';
 
 const props = defineProps({ box: Object, order: Array });
 const { t, pokeName } = useLocale();
-const team = computed(() => props.order.map(key => props.box.mons[Number(key.split(':')[1])]));
+const team = computed(() => props.order.filter(key=>!key.startsWith('loan:')).map(key => props.box.mons[Number(key.split(':')[1])]));
 const names = source => team.value.filter(m => m.source === source)
   .map(m => pokeName(m.id) + (m.shiny ? ' ★' : '')).join(t('、', ', '));
 const pickups = computed(() => names('daycare'));

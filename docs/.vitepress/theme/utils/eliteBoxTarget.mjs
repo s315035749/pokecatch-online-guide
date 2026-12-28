@@ -2,6 +2,8 @@ import {available} from './winModes.mjs';
 import {isDeoxys,isGenesectDrive} from './challengeForms.mjs';
 
 const encounters=['zone','roam','mega','chroma','league','chapterRaid'];
+export const raidBase=new Map([[71501,150],[71502,150],[73801,380],[73811,381],
+  [73841,384],[77191,719],[73821,382],[73831,383]]);
 
 // These are distinct rosters: a roaming boss also has a static Elite battle,
 // and a Genesect drive can have a shiny battle without an Elite entry.

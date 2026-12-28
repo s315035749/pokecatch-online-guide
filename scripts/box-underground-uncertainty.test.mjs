@@ -43,12 +43,13 @@ test('quick rechecks both partner assignments before locking the four-owner day'
   const result=await solver.start(q).result;
   assert.equal(result.status,'partial');
   assert.equal(result.missingTrips,8);
+  const own=await solver.start({...q,context:{...q.context,borrowTier:undefined}}).result;
   assert(result.coverage.contestedPairs>0&&result.coverage.contestedPairs<=8);
   for(const mode of ['income','easy']){
     const plan=result[mode];
     assert.equal(plan.visits,1);
     assert.equal(plan.count,2);
-    assert.equal(result.borrow.fallback[mode].count,1);
+    assert.equal(own[mode].count,1);
     assert.equal(new Set(plan.trips.flatMap(t=>t.order)).size,6);
     assert.deepEqual(plan.trips.map(t=>[t.theme,t.fromFloor,t.experienceKeys]),
       [['galleries',1,['12:3','12:2']],['crystal',1,['12:1','12:0']]]);

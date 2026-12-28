@@ -103,15 +103,28 @@ test('same ranked plans with loans and full replay samples across widths and rev
   q.target={themes:['dark'],starts:[1]};q.context={simulation:true,borrowTier:0};
   let first;
   for(const limit of [1,8]){
+    // Real combat is serial. Only the replies are buffered and delivered
+    // in reverse order to exercise both logical scheduler widths.
+    const pending=[],received=[];
+    let sent=0;
     const workerFactory=Object.assign(()=>({terminate(){},postMessage(data){
-      const result=simulateBatch(data.input);
-      setTimeout(()=>this.onmessage({data:{...data,result}}),limit===1?0:7-data.block%8);
+      const result=simulateBatch(data.input),id=sent++;
+      pending.push(()=>{received.push(id);this.onmessage({data:{...data,result}});});
+      if(pending.length===1)setImmediate(()=>pending.splice(0).reverse().forEach(reply=>reply()));
     }}),{device,limit});
     const solver=createRecommendationSolver('underground',{workerFactory});t.after(()=>solver.dispose());
     const events=[];
     const r=await solver.start(q,p=>events.push(p)).result;
-    assert.equal(r.status,'partial');assert.equal(r.borrow.search.candidates.length,3);
-    assert.deepEqual(events.filter(e=>e.phase==='borrow').map(e=>e.done),[0,1,2,3]);
+    assert.equal(r.status,'partial');assert(r.borrow.search.shortlisted>=3);
+    assert.equal(events.filter(e=>e.phase==='borrow').length,1);
+    assert.equal(events.at(-1).phase,'finalize');
+    assert.equal(received.length,sent);
+    assert.equal(received.some((id,i)=>i>0&&id<received[i-1]),limit===8);
+    for(const mode of ['income','easy']){
+      const trip=r[mode].trips[0];
+      assert.equal(r.borrow[mode].used,1);assert(trip.loan&&trip.order.some(k=>k.startsWith('loan:')));
+      assert.equal(Object.values(trip.terminal).reduce((a,b)=>a+b),100);
+    }
     first??=r;assert.deepEqual(r,first);workerFactory.limit=2;
     const warm=await solver.start(q).result;assert.ok(warm.cached);assert.equal(warm.computed,0);
     assert.deepEqual(warm.income,r.income);assert.deepEqual(warm.easy,r.easy);

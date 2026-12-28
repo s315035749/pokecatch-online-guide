@@ -1,6 +1,6 @@
 ---
 aside: false
-description: Start with nine Pokémon, choose Elite teammates, and check Shiny capture teams and endgame Underground dispatches.
+description: Build an 8 + 4 core roster, check teams for 22 Shiny targets and plan Underground dispatches for each opening.
 ---
 
 <script setup>

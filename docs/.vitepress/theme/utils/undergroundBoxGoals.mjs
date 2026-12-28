@@ -1,6 +1,7 @@
-import {evaluate,mixedPlans,tripCandy} from './undergroundGoals.mjs';
+import {evaluate,tripCandy} from './undergroundGoals.mjs';
 import {withFriendBonus,lootModel} from './undergroundBoxLoot.mjs';
-import {comparison,difference} from './undergroundBoxBorrow.mjs';
+import {projectVisits} from './undergroundBoxMidnight.mjs';
+import {rewardAxes} from './undergroundBoxSteps.mjs';
 
 export const allStones=Object.freeze([0,1,2,3,4]);
 export function normalizeGoal(goal){
@@ -12,30 +13,6 @@ export function normalizeGoal(goal){
 }
 export const defaultGoal=g=>g.stones.length===5&&!g.candy;
 const sum=(items,get)=>items.reduce((n,t)=>n+get(t),0);
-const modes=['income','easy'];
-
-// A visit may bundle several finished trips. Keep the dispatches fixed in
-// both projections. Picking up a faster team early does not unlock a new wave.
-export function collectionsBefore(plan,now,deadline){
-  const {trips,goalTotals}=plan;
-  const blank=()=>({count:0,candy:0,scores:goalTotals?goalTotals.scores.map(()=>0):[0]});
-  const scheduled=blank(),prompt=blank();
-  function add(out,row){
-    out.count++;
-    out.candy+=row.candy;
-    row.scores.forEach((v,j)=>{out.scores[j]+=v;});
-  }
-  let total=0,i=0;
-  for(const t of trips){
-    if(goalTotals&&!t.terminal)continue;
-    const row=goalTotals?goalTotals.byTrip[i++]:{candy:0,scores:[t.eq]};
-    if(t.protected&&t.claim<=now)continue;
-    total++;
-    if(t.claim<deadline)add(scheduled,row);
-    if(t.end<deadline)add(prompt,row);
-  }
-  return {total,scheduled,prompt};
-}
 
 // The roster and wave searches use a single additive utility. Each pass
 // nominates whole schedules. Only their verified outcomes enter the final
@@ -72,8 +49,8 @@ export function goalModel(goal,profile){
       shards:sum(priced,t=>t.shards),geodes:allStones.map(i=>sum(priced,t=>t.geodes[i]))
     },goal.stones):null;
     const scores=gems?.scores??[],errors=scores.map(()=>0);
-    let candy=0,candyError=0;
-    const byTrip=[];
+    let candy=0;
+    let guestContributes=false;
     for(const t of priced){
       const n=t.trials,hist=Object.entries(t.terminal).map(([f,k])=>[endpoint(t,f),k]);
       // Marginal histograms have no cross-trip or cross-plan covariance.
@@ -83,20 +60,49 @@ export function goalModel(goal,profile){
         const ss=sum(hist,([x,k])=>k*(get(x)-mean)**2);
         return [mean,Math.sqrt(ss/(n*(n-1)))];
       }
-      const [mean,se]=estimate(x=>x.candy);
-      candy+=mean;candyError+=se;
-      byTrip.push({candy:mean,scores:scores.map((_,i)=>{
+      const mean=sum(hist,([x,k])=>x.candy*k)/n;
+      candy+=mean;
+      if(t.loan&&!t.protected&&mean>0)guestContributes=true;
+      scores.forEach((_,i)=>{
         const [score,error]=estimate(x=>x.scores[i]);
         errors[i]+=error;
-        return score;
-      })});
+        if(t.loan&&!t.protected&&score>0)guestContributes=true;
+      });
     }
-    return {...restored(plan),trips,goalTotals:{gems,scores,candy,candyError,errors,byTrip,excluded:trips.length-priced.length}};
+    return {...restored(plan),trips,goalTotals:{scores,candy,errors,guestContributes,excluded:trips.length-priced.length}};
   }
-  return {quote,price};
+  // Credit only the floors which finish before the deadline. Late samples
+  // contribute zero, including the loot correlated with those longer runs.
+  function project(plan,now,remaining){
+    const {n,complete,minutes,trips,scheduled,total}=projectVisits(plan,now,remaining);
+    function paid(items){
+      let count=0;
+      const included=items.map(({t,n:picked,counts})=>{
+        count+=picked/n;
+        if(!t.terminal){
+          // Old templates have no distribution. Their saved clock still
+          // blocks the bay, even when the selected goal cannot price them.
+          return picked?t:{...t,eq:0};
+        }
+        if(picked===n)return t;
+        const zero=t.fromFloor-1;
+        counts[zero]=(counts[zero]??0)+n-picked;
+        const raw=withFriendBonus(value(t.fromFloor,{counts,n}),t.fb??0);
+        return {...t,...raw,trials:n,terminal:counts};
+      });
+      const shards=sum(included.filter(t=>t.terminal),t=>t.shards);
+      const geodeEq=sum(included.filter(t=>t.terminal),t=>t.geodeEq);
+      const totals=price({trips:included,shards,geodeEq},'deadline').goalTotals;
+      const eq=shards+geodeEq+sum(included.filter(t=>!t.terminal),t=>t.eq);
+      return {...totals,count,shards,geodeEq,eq};
+    }
+    const day=paid(scheduled);
+    return {now,remaining,total,minutes,complete,n,scheduled:day,trips};
+  }
+  return {quote,price,project};
 }
 
-const totals=p=>p.goalTotals;
+const totals=p=>p.today?.scheduled??p.goalTotals;
 const margin=(a,b,i)=>2*(a.errors[i]+b.errors[i]);
 const key=p=>JSON.stringify(p.trips.map(t=>[t.wave,t.theme,t.fromFloor,t.order,t.loan?.id,t.loan?.shiny,t.changes]));
 const guest=p=>p.trips.some(t=>t.loan&&!t.protected);
@@ -111,45 +117,40 @@ function stoneWinners(rows){
   }
   return rows;
 }
-export function chooseGoal(goal,plans,easy=false){
+export function chooseGoal(goal,plans,easy=false,focus='balanced'){
   let rows=[...new Map(plans.map(p=>[key(p),p])).values()];
   if(easy){
     const count=Math.max(...rows.map(p=>p.count));
     const visits=Math.min(...rows.filter(p=>p.count===count).map(p=>p.visits));
     rows=rows.filter(p=>p.count===count&&p.visits===visits);
   }
-  rows.sort((a,b)=>guest(a)-guest(b)||b.count-a.count||a.visits-b.visits||a.minutes-b.minutes);
+  rows.sort((a,b)=>b.count-a.count||guest(a)-guest(b)||a.visits-b.visits||a.minutes-b.minutes);
   const sugar=p=>totals(p).candy;
-  const candy=peak(rows,sugar);
-  if(!goal.candy)return {plan:stoneWinners(rows)[0]};
-  if(!goal.stones.length)return {plan:candy};
-  const mixed=mixedPlans(rows.map((p,id)=>({id,...totals(p)})),(a,b)=>({
-    candy:2*(a.candyError+b.candyError),stones:a.errors.map((_,i)=>margin(a,b,i))
-  }));
-  const choices=Object.fromEntries(mixed.alternatives.map(({focus,id})=>[focus,rows[id]]));
-  return {plan:rows[mixed.id],choices,gemMax:mixed.bestStone,candyMax:mixed.bestCandy};
+  if(!goal.candy)return stoneWinners(rows)[0];
+  if(!goal.stones.length)return peak(rows,sugar);
+  // Always account for both rewards. Only the requested ordering wins.
+  if(focus==='stones')return peak(stoneWinners(rows),sugar);
+  const bestCandy=sugar(peak(rows,sugar));
+  if(focus==='candy')return stoneWinners(rows.filter(p=>sugar(p)===bestCandy))[0];
+  const stone=p=>totals(p).scores[0];
+  const bestStone=stone(peak(rows,stone));
+  const retention=p=>Math.min(bestCandy?sugar(p)/bestCandy:1,bestStone?stone(p)/bestStone:1);
+  const best=retention(peak(rows,retention));
+  return peak(stoneWinners(rows.filter(p=>retention(p)===best)),sugar);
 }
 
-// Keep the two owned recommendations independent even when a loan wins
-// one objective. Borrowing is optional, including when all rewards are zero.
-export async function optimizeGoals(goal,profile,borrow,run,job){
+export async function optimizeGoals(goal,profile,run,job,{focus,clock,maxTrips}){
   const model=goalModel(goal,profile),pool=[],passes=[];
+  const order=rewardAxes(goal,focus);
+  const stoneAxes=rewardAxes({...goal,candy:false});
   let computed=0,reused=0,last;
   async function search(name,utility){
-    const axis={name,index:passes.length+1,count:axes.length+Number(goal.candy)};
-    const report=await run({axis,value:model.quote(utility),
-      collect:(result,hypothesis)=>{
-        for(const mode of modes){
-          const plan=model.price(result[mode],name);
-          if(hypothesis){
-            // A zero-value guest must not win merely by filling another
-            // departure. Protected trips belong to every continuation.
-            const priced=plan.trips.filter(t=>t.terminal);
-            if(!priced.some((t,i)=>{
-              const x=plan.goalTotals.byTrip[i];
-              return t.loan&&!t.protected&&(x.candy>0||x.scores.some(v=>v>0));
-            }))continue;
-          }
+    const axis={name};
+    const report=await run({axis,value:model.quote(utility),utility,
+      collect:(result,hypothesis,choices=[result.income,result.easy])=>{
+        for(const choice of choices){
+          const plan=model.price(choice,name);
+          if(hypothesis&&guest(plan)&&!plan.goalTotals.guestContributes)continue;
           pool.push({result,plan});
         }
       }});
@@ -158,39 +159,44 @@ export async function optimizeGoals(goal,profile,borrow,run,job){
     last=report;
     if(job.cancelled||!['complete','partial','not-found'].includes(report.status))return report;
   }
-  const axes=goal.stones.length===5?['equivalent']:[...goal.stones].reverse();
-  if(goal.candy){
-    const error=await search('candy',x=>x.candy);
+  for(const name of order){
+    const i=stoneAxes.indexOf(name);
+    const utility=name==='candy'?x=>x.candy:x=>x.scores[i];
+    const error=await search(name,utility);
     if(error)return error;
   }
-  for(const [i,tier] of axes.entries()){
-    const error=await search('stone-'+tier,x=>x.scores[i]);
-    if(error)return error;
+  if(!pool.length)return last.income?{status:'not-found',reason:'NO_BORROW_GAIN',computed,reused}:
+    {...last,computed,reused};
+  function updateClock(){
+    if(!clock)return;
+    const remaining=clock.left();
+    for(const row of pool){
+      const plan=row.plan;
+      if(plan.today.remaining===remaining)continue;
+      const {trips,...today}=model.project(plan,clock.now,remaining);
+      row.plan={...plan,today};
+    }
   }
-  if(!pool.length)return {...last,computed,reused};
-  const choose=(easy=false,own=false)=>chooseGoal(goal,pool.map(x=>x.plan).filter(p=>!own||!guest(p)),easy);
-  const first=choose();
-  // An additional normalized nomination can expose a compromise lineup
-  // absent from either extreme. The final selection uses minimum retention.
-  if(first.gemMax>0&&first.candyMax>0&&Object.keys(first.choices).length){
-    const error=await search('mixed',x=>x.candy/first.candyMax+x.scores[0]/first.gemMax);
-    if(error)return error;
+  updateClock();
+  if(goal.candy&&goal.stones.length&&(focus??'balanced')==='balanced'){
+    // Only a balanced search needs the two scales. If every wave is
+    // late, use the full slate to normalize this internal nomination.
+    const reference=get=>Math.max(...pool.map(x=>get(totals(x.plan))))||
+      Math.max(...pool.map(x=>get(x.plan.goalTotals)));
+    const candy=reference(x=>x.candy),stone=reference(x=>x.scores[0]);
+    if(candy>0&&stone>0){
+      const error=await search('mixed',x=>x.candy/candy+x.scores[0]/stone);
+      if(error)return error;
+      updateClock();
+    }
   }
-  function pair(own){
-    const income=choose(false,own),easy=choose(true,own);
-    return {income:income.plan,easy:easy.plan,preferences:{income:income.choices,easy:easy.choices}};
-  }
-  const selected=pair(false),{income,easy}=selected;
+  const plans=pool.map(x=>x.plan);
+  const income=chooseGoal(goal,plans,false,focus),easy=chooseGoal(goal,plans,true,focus);
   const source=pool.find(x=>x.plan===income).result;
-  const output={...source,...selected,score:'selected-goals',goal,passes,computed,reused,
-    conditional:income.conditional||easy.conditional,difference:difference(income,easy)};
-  if(borrow){
-    const fallback=pool.some(x=>!guest(x.plan))?pair(true):undefined;
-    const detail={...last.borrow,fallback};
-    for(const mode of modes)detail[mode]=comparison(fallback?.[mode],selected[mode]);
-    detail.status=detail.income.used||detail.easy.used?'recommended':
-      last.borrow?.status==='budget-exhausted'?'budget-exhausted':'no-improvement';
-    output.borrow=detail;
-  }
-  return output;
+  // A re-ordered or deadline-limited candidate can have a different
+  // length than the primary nomination for the same reward axis.
+  const missingTrips=maxTrips-income.count;
+  return {...source,income,easy,score:'selected-goals',goal,passes,computed,reused,missingTrips,
+    status:missingTrips?'partial':'complete',reason:missingTrips?source.reason??'BUDGET_EXHAUSTED':null,
+    conditional:income.conditional||easy.conditional};
 }

@@ -192,6 +192,7 @@ onBeforeUnmount(() => {
 
     <div v-if="fromBox" class="source-note" role="status">
       <template v-if="known">
+        <strong>{{ t(`已导入 ${box.mons.length} 只`, `${box.mons.length} Pokémon imported`) }}</strong>
         <BoxBookmarkVersion :box="box" />
         {{ t(`六区异色登记 ${known.size} 种（只读），含曾持有的异色。游戏有新进度时请`, `Shiny Dex · ${known.size} species (read-only), including past registrations. After in-game changes,`) }}
         <a :href="boxPath">{{ t('重新导入 Box', 'reimport My Box') }} →</a>

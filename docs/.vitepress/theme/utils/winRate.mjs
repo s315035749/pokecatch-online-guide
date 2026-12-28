@@ -23,15 +23,13 @@ function createModel(input,variant=0){
   // Keep the standalone simulator's existing partial-party diagnostics.
   // A real Underground dispatch from a Box must contain exactly three.
   if(typeof night!=='boolean'||!Array.isArray(team)||!team.length||!team.every(validMember))throw new RangeError('Invalid party');
-  if(input.mode!=='underground'&&team.some(m=>m.source==='loan'))throw new RangeError('Invalid party');
+  if(!['underground','elite'].includes(input.mode)&&team.some(m=>m.source==='loan'))throw new RangeError('Invalid party');
   if(!tower){
     const limit=modeLimit(input.mode);
     const incomplete=input.mode==='underground'&&team.length!==limit&&team.some(m=>m.source!==undefined||m.key!==undefined);
     // Ordinary encounters use beingOf, even for a chapter's Mega opponent.
     // League, legendary Mega, shiny captures and Elite keep the Elite limits.
-    const partyMode=input.mode==='elite'&&['zone','roam','chapterRaid'].includes(input.encounter)
-      ?input.encounter:input.mode;
-    const conflict=boxModes.includes(input.mode)?partyIssue(partyMode,team):new Set(team.map(m=>m.id)).size!==team.length;
+    const conflict=boxModes.includes(input.mode)?partyIssue(input.mode,team,input.encounter):new Set(team.map(m=>m.id)).size!==team.length;
     if(incomplete||team.length>limit||conflict)throw new RangeError('Invalid party');
   }
   // The raid picker limit applies only to the player's own mons. A local
@@ -85,7 +83,8 @@ function runTrial(current,seed,j,climb,observe){
 
 function recordSteps(stats,result){
   if(result.steps===undefined)return;
-  stats.steps=(stats.steps??0)+result.steps;
+  // The capture clock and the damage report cover the boss encounter only.
+  stats.steps=(stats.steps??0)+result.steps-(result.approachSteps??0);
   stats.directDefeats=(stats.directDefeats??0)+Number(result.directDefeat);
 }
 
@@ -185,7 +184,7 @@ export function simulateBatch(input,onProgress,formation){
 
 export function simulate(input,progress=()=>{}){
   const {runs,seed,team}=input;
-  if(![100,1000,10000].includes(runs)||!Number.isInteger(seed)||seed<0||seed>2147483647)throw new RangeError('Invalid sample');
+  if(!([100,1000,10000].includes(runs)||(input.mode==='elite'&&runs===200))||!Number.isInteger(seed)||seed<0||seed>2147483647)throw new RangeError('Invalid sample');
   const model=createModel(input);
   const climb=model.floors?climbGroups(model):null;
   Object.assign(model,prepareGroups(model));
@@ -197,13 +196,19 @@ export function simulate(input,progress=()=>{}){
   const route=model.mode==='chapter'||model.mode==='league'?routeReport(model):null;
   const bloc=model.mode==='bloc'?blocReport(model.steps):null;
   // Route draws and battle rolls are independent. Replay a trial with the same two streams.
-  let done=0,exits=0,winTurns=0;
+  let done=0,exits=0,winTurns=0,beforeBoss=0;
   for(let i=0;i<variants;i++){
     const current=i?prepare(input,i):model;
     const record=route?.register(current.groups);
     for(let j=i;j<runs;j+=variants){
       const observe=record&&((group,outcome,review)=>record(j,group,outcome,review));
       const result=runTrial(current,seed,j,climb,observe);
+      if(result.beforeBoss){
+        beforeBoss++;
+        done++;
+        if(done%Math.max(1,runs/100)===0)progress({done,wins:stats.wins,timeouts:0});
+        continue;
+      }
       exits+=result.exits??0;
       if(result.win){
         stats.wins++;
@@ -232,7 +237,10 @@ export function simulate(input,progress=()=>{}){
         ...(floors||bloc?{mean:(floors?input.fromFloor-1:0)+stats.stage/done}:{})});
     }
   }
-  const n=done,rate=stats.wins/n;
+  const n=done-beforeBoss;
+  if(!n)return {n:0,beforeBoss,wins:0,winTurns:0,avgWinTurns:null};
+  if(input.zoneApproach)stats.beforeBoss=beforeBoss;
+  const rate=stats.wins/n;
   const challenge=['elite','zone','roam','mega','chroma','chapterRaid','league'].includes(model.mode);
   const depth=floors?depthSummary(input,stats,floors):undefined;
   const report=depth

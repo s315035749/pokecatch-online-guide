@@ -2371,7 +2371,7 @@ onUnmounted(() => {
         <a :href="withBase(localePath('/guide/legendary-route'))">{{ isEn ? 'Zero-to-All Legendaries' : '从零神兽' }}</a>
         <template v-if="isV7">
           <span aria-hidden="true">·</span>
-          <a :href="withBase(localePath('/guide/world-boss'))">{{ isEn ? 'World Boss' : '世界首领' }}</a>
+          <a :href="withBase(localePath('/guide/legendary-challenges?mode=world-boss'))">{{ isEn ? 'World Boss' : '世界首领' }}</a>
         </template>
       </nav>
       <section
@@ -3986,7 +3986,7 @@ onUnmounted(() => {
                 : `按此概率估算，约需 ${arceusBranch.latest.p90Starts} 战才有 90% 机会捕获。` }}
             </span>
           </div>
-          <a :href="withBase(localePath('/guide/world-boss'))" class="gr-elite-link">
+          <a :href="withBase(localePath('/guide/legendary-challenges?mode=world-boss'))" class="gr-elite-link">
             {{ isEn ? 'World Boss Guide ↗' : '查看世界首领指南 ↗' }}
           </a>
         </div>

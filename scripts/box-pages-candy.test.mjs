@@ -9,6 +9,7 @@ import {example,nodeSolver} from './box-factory-example.mjs';
 import {moveOptions} from '../docs/.vitepress/theme/utils/boxTeam/party.mjs';
 import {simulateBatch} from '../docs/.vitepress/theme/utils/winRate.mjs';
 import {summarize} from '../docs/.vitepress/theme/utils/boxTeam/statistics.mjs';
+import {candySimulationRequest} from '../docs/.vitepress/theme/utils/candySimulation.mjs';
 import db from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
 import guide from '../docs/.vitepress/data/candy-guide.json' with {type:'json'};
 import dex from '../docs/.vitepress/data/pokemon-index.json' with {type:'json'};
@@ -16,15 +17,17 @@ import dex from '../docs/.vitepress/data/pokemon-index.json' with {type:'json'};
 let server,Report,Settings,Payout,Types;
 const solver=nodeSolver();
 before(async()=>{
-  // Only the document locale comes from the test harness. Pass complete
+  // Only the VitePress page and router come from the test harness. Pass complete
   // production Box results directly into the real Vue components.
   server=await createServer({
     root:fileURLToPath(new URL('..',import.meta.url)),
-    configFile:false,ssr:{noExternal:['vitepress']},server:{middlewareMode:true,hmr:false,watch:null},
+    configFile:false,ssr:{noExternal:['vitepress']},server:{middlewareMode:true,hmr:false,ws:false,watch:null},
     optimizeDeps:{noDiscovery:true},plugins:[vue(),{
       name:'factory-locale', enforce:'pre',
       resolveId(id){if(id==='vitepress')return '\0factory-locale';},
-      load(id){if(id==='\0factory-locale')return "import {inject} from 'vue';export function useData(){return inject('page')}";}
+      load(id){
+        if(id==='\0factory-locale')return "import {inject} from 'vue';export const useData=()=>inject('page'),withBase=x=>x,useRouter=()=>({});";
+      }
     }]
   });
   const load=async name=>(await server.ssrLoadModule('/docs/.vitepress/theme/components/'+name+'.vue')).default;
@@ -79,6 +82,30 @@ test('both sources offer the same 18 type buttons, only public tiers show histor
       assert.deepEqual(buttons(html),personal);
       assert.deepEqual([...html.matchAll(/class="cf-floor">([\d.]+)/g)].map(m=>Number(m[1])),
         guide.types.map(row=>row[tier].avg));
+    }
+  }
+});
+
+test('public factory cards separate each shiny Dex bonus from flavor and omit both on plain R0',async t=>{
+  const {default:Factory}=await server.ssrLoadModule('/docs/.vitepress/theme/components/CandyFactoryView.vue');
+  const {candyTier}=await server.ssrLoadModule('/docs/.vitepress/theme/utils/pageContext.ts');
+  const initial=candyTier.value;
+  t.after(()=>{candyTier.value=initial;});
+  const grass=guide.types.find(row=>row.type==='grass');
+  for(const lang of ['zh-CN','en-US']){
+    const en=lang==='en-US';
+    for(const tier of ['r5','r0']){
+      candyTier.value=tier;
+      const html=await render(Factory,{},lang);
+      const setup=html.match(/class="cf-setup">([^<]+)</)[1];
+      const captions=[...html.matchAll(/class="ps-avatar-cap">([^<]+)</g)].map(m=>m[1]);
+      const training=tier==='r5'?(en?'Shiny R5 · Max single flavor':'异色 R5 · 满单味')
+        :(en?'Non-shiny R0 · No flavor':'普通 R0 · 未开味');
+      assert.equal(setup,'Lv.100 · '+training);
+      const {team}=candySimulationRequest(grass,tier,{date:'2026-12-25',night:false,autoSwitch:true});
+      const flavors=en?{atk:'Spicy',spa:'Dry'}:{atk:'辣',spa:'涩'};
+      assert.deepEqual(captions,team.filter(m=>m.shiny).map(m=>
+        (en?'Shiny Dex':'异色图鉴')+' +'+m.shinyBonus+'% '+flavors[m.taste]+' +'+m.tastePct+'%'));
     }
   }
 });

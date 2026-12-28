@@ -59,6 +59,7 @@ const list=computed(()=>{
       filter.value==='tower'?qualified.value.has(i):filter.value===m.source)));
 });
 watch([query,filter,box],()=>limit.value=48);
+watch([box,error],()=>{notice.value='';},{flush:'sync'});
 function showSummary(){
   nextTick(()=>summary.value?.focus());
 }
@@ -73,6 +74,7 @@ async function inspect(input){
 }
 function accept(){
   if(save(preview.value)){preview.value=null;query.value='';filter.value='all';}
+  else notice.value=error.value;
   showSummary();
 }
 function clear(){
@@ -99,21 +101,22 @@ function backup(){
             <span>{{ t('自动换人','Auto-switch') }} <b>{{ snapshot.autoSwitch?t('开','On'):t('关','Off') }}</b></span>
           </div>
         </template>
+        <b v-else-if="notice||error" role="status">{{ notice||error }}</b>
         <template v-else>
           <b class="intro">{{ t('导入收藏，用自己的宝可梦配队','Build teams from your collection') }}</b>
           <div>{{ t('选择游戏导出的 JSON 文件，核对数量后再保存。','Choose your exported JSON file, then check the count before saving.') }}</div>
         </template>
       </div>
       <a v-if="box&&!preview" :href="towerLink" class="cta">{{ t('模拟对战塔','Simulate Tower') }} →</a>
-      <button v-else-if="!preview" class="cta" @click="file.click()">{{ t('导入 JSON 文件','Import JSON file') }}</button>
+      <button v-else-if="!preview" class="cta" @click="file.click()">{{ error?t('重新导入','Import again'):t('导入 JSON 文件','Import JSON file') }}</button>
       <span v-else-if="box">{{ tf('确认后将替换本机的 {n} 只。','Confirm to replace the {n} Pokémon saved here.',{n:count(members.length)}) }}</span>
     </div>
     <BoxBookmarkVersion v-if="snapshot" :box="snapshot" />
-    <p v-if="notice||error" role="status" class="feedback">{{ error||notice }}</p>
+    <p v-if="snapshot && (notice||(!preview&&error))" role="status" class="feedback">{{ notice||error }}</p>
     <p class="privacy">{{ t('精简 Box 和配队方案只保存在此浏览器，不上传存档。每个玩法保留最近 3 组方案，条件相同时可在重开网页后恢复。重新导入或清空 Box 会移除旧方案。','Your reduced Box and team plans stay in this browser. Each mode keeps the last 3 plans for matching settings, even after reopening. Importing again or clearing My Box removes old plans.') }}</p>
     <input ref="file" type="file" accept=".json,application/json" hidden @change="event=>{if(event.target.files.length)inspect(event.target.files[0]);event.target.value=''}"/>
     <div v-if="!preview&&(box||error)" class="bar">
-      <button @click="file.click()">{{ t('重新导入','Import again') }}</button>
+      <button v-if="box" @click="file.click()">{{ t('重新导入','Import again') }}</button>
       <button v-if="box" @click="backup">{{ t('导出 Box','Export Box') }}</button>
       <button class="clear" @click="clear">{{ t('清除本机 Box','Clear local Box') }}</button>
     </div>

@@ -115,8 +115,8 @@ export function commitWave(plan,visible,revision,now,previous,replay){
 
 // Players confirm only what has actually returned. The predicted end of an
 // outstanding team cannot silently free a bay or a member.
-export function afterVisit(prefix,returned,at){
-  if(!Number.isFinite(at)||at<=prefix.now||at>=1440||!returned.length)return null;
+export function afterVisit(prefix,returned,at,dayMinutes=1440){
+  if(!Number.isFinite(at)||at<=prefix.now||at>=dayMinutes||!returned.length)return null;
   const trips=prefix.trips.map(t=>{
     if(t.claim<=prefix.now)return t;
     if(returned.includes(t.slot))return {...t,end:Math.min(t.end,at),claim:at};

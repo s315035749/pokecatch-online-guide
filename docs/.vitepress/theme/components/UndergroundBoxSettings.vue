@@ -8,8 +8,9 @@ import UndergroundPublicGoals from './UndergroundPublicGoals.vue';
 import { sideForSimulation, useBoxClock } from '../utils/boxTeam/simulation.mjs';
 import { inventory } from '../utils/boxTeam/request.mjs';
 
-const props = defineProps(['box', 'revision', 'saved', 'running']);
-const emit = defineEmits(['change','remember']);
+const props = defineProps(['box', 'revision', 'saved', 'running', 'priority', 'dayMinutes']);
+const dayLimit = computed(()=>props.dayMinutes??1440);
+const emit = defineEmits(['change','remember','prioritize']);
 const { t, tf } = useLocale();
 const saved = props.saved?.revision === props.revision ? restoreDispatch(props.saved) : null;
 const { night } = useBoxClock();
@@ -59,7 +60,7 @@ const frozen = computed(() => !!(pending.value || form.resume));
 const needsNew = i => pending.value && collected.value.includes(i);
 const canApply = computed(() => pending.value && collected.value.length && state.value.target &&
   (form.slots<3 || collected.value.length===active.value.length) &&
-  elapsed.value > pending.value.now && elapsed.value < 1440);
+  elapsed.value > pending.value.now && elapsed.value < dayLimit.value);
 watch([state, pending, preview], () => {
   const {target, context, night} = state.value;
   emit('change', {target:pending.value || preview.value.issue || empty.value ? null : target, context, night, revision:props.revision});
@@ -83,7 +84,7 @@ function toggle(i) {
 }
 function applyVisit() {
   if (!canApply.value) return;
-  form.resume = afterVisit(pending.value, collected.value, elapsed.value);
+  form.resume = afterVisit(pending.value, collected.value, elapsed.value, dayLimit.value);
   pending.value = null;
   nextTick(() => root.value.querySelector('[data-ug="resume"]').focus());
 }
@@ -106,6 +107,13 @@ defineExpose({record});
           <UndergroundMine />
         </div>
         <UndergroundPublicGoals data-ug="goals" :goal="form.goal" @change="form.goal=$event" />
+        <div v-if="form.goal.candy && form.goal.stones.length" class="ug-priority" role="group"
+          :aria-label="t('本次计算侧重', 'Focus for this run')">
+          <strong>{{ t('本次计算侧重','Focus for this run') }}</strong>
+          <button v-for="[id,zh,en] in [['balanced','兼顾两项','Balanced'],['stones','偏重进阶石','More stones'],['candy','偏重糖果','More candy']]"
+            :key="id" type="button" :data-priority="id" :aria-pressed="priority===id" :disabled="running"
+            @click="emit('prioritize',id)">{{ t(zh,en) }}</button>
+        </div>
         <div v-if="!frozen" class="ud-step">
           <div class="ud-head">
             <h3><i aria-hidden="true">1</i>{{ t('按坑位选当前洞窟','Choose caves by bay') }}</h3>
@@ -143,7 +151,6 @@ defineExpose({record});
         </div>
         <div class="ud-step" :class="{'ug-resuming':frozen}">
           <h3><i v-if="!frozen" aria-hidden="true">2</i>{{ t('选择全天方案','Choose a daily plan') }}</h3>
-          <p class="ud-rule">{{ t('自由借位会同时计算全自有方案。','Loans allowed also checks an owned-only plan.') }}</p>
           <div class="ud-profiles" role="group" :aria-label="t('派队方案','Dispatch profile')">
             <button v-for="loan in [true,false]" :key="String(loan)" type="button" :data-ug="loan?'borrow':'owned'"
               :aria-pressed="form.borrowEnabled===loan" :class="{'ud-selected':form.borrowEnabled===loan}" @click="form.borrowEnabled=loan">
@@ -181,7 +188,7 @@ defineExpose({record});
         </label>
       </div>
       <label>{{ t('实际收队距首次派出（分钟，可修正预填值）', 'Minutes since first dispatch at collection (edit the estimate)') }}
-        <input v-model.number="elapsed" data-ug="elapsed" type="number" :min="Math.floor(pending.now)+1" max="1439">
+        <input v-model.number="elapsed" data-ug="elapsed" type="number" :min="Math.floor(pending.now)+1" :max="dayLimit-1">
       </label>
     </div>
     <div v-if="frozen" class="ug-row caves">
@@ -217,6 +224,15 @@ defineExpose({record});
 </template>
 <style scoped src="./undergroundOpening.css"></style>
 <style scoped>
+.ug-priority {display:flex;flex-wrap:wrap;align-items:center;gap:6px;grid-column:1/-1;}
+.ug-priority button {min-height:42px;cursor:pointer;border:1px solid var(--keyline);border-radius:8px;padding:5px 12px;font-weight:600;}
+.ug-priority button[aria-pressed=true] {color:var(--accent);background:var(--tint);border-color:currentColor;}
+.ug-priority button:focus-visible {outline:3px solid var(--accent);outline-offset:2px;}
+@container (max-width:480px) {
+  .ug-priority {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));}
+  .ug-priority strong {grid-column:1/-1;}
+  .ug-priority button {padding:5px 3px;}
+}
 .ug-settings { --vp-c-brand-1:var(--tone); --vp-c-brand-soft:var(--wash); scroll-margin-top:120px; font-size:14px; line-height:1.55; }
 .ud-routing { --ink:#125883; --accent:var(--tone); --keyline:var(--line); --tint:var(--wash); }
 .ug-resuming {grid-column:1/-1}

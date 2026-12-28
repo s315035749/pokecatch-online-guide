@@ -14,6 +14,8 @@ const forms = rows('endgame').flatMap(member => member.forms.map(form => ({ form
 
 # Endgame Pokémon pools
 
+[View the 8 + 4 roster, Shiny targets and Underground teams](./core-growth.md). The tables below cover the previous pools.
+
 <CorePoolLinks />
 
 - **Building endgame teams?** Check the battle form in Pool 1. Matching keys can share a Pokémon. Keep separate regular and Shiny copies when a team calls for both.

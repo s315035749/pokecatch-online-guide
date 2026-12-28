@@ -150,11 +150,8 @@ function fixture(){
   const trip={slot:0,wave:0,start:0,end:20,claim:21,theme:'dark',fromFloor:1,meanFloor:25,trials:100,changes:[],
     order:['1:0','loan:1:X:g','1:2'],loan:offer,loanShinyBonus:10,eq:24,shards:15,geodeEq:9};
   const income={trips:[trip],eq:24,shards:15,geodeEq:9,count:1,visits:1,minutes:21,returns:[21]};
-  const baseline={eq:20,shards:12,geodeEq:8,count:1,visits:1,minutes:22};
-  const delta={eq:4,shards:3,geodeEq:1,count:0,visits:0,minutes:-1};
-  const borrow={tier:4,bonus:.15,income:{used:1,baseline,delta},easy:{used:1,baseline:{...baseline,eq:26,shards:18,visits:2},
-    delta:{...delta,eq:-2,shards:-3,visits:-1}}};
-  const report={revision:1,seeds:{verify:23001},income,easy:structuredClone(income),borrow,difference:{eq:0,shards:0,visits:0,minutes:0}};
+  const borrow={tier:4,bonus:.15,income:{used:1},easy:{used:1}};
+  const report={revision:1,seeds:{verify:23001},income,easy:structuredClone(income),borrow};
   return {...q,night:false,borrowTier:4,target:{maxTrips:8,themes:['dark']},report};
 }
 const render=(q,plan='income',en=false)=>renderer.renderToString(vue.createSSRApp(component('UndergroundBoxResults',en),{...q,plan}));
@@ -191,19 +188,17 @@ test('ten independent loans of the same form share one icon and an explicit quan
   assert.match(mixed,/×8/);
 });
 
-test('missing baseline, a reserved loan and no new gain remain distinct',async()=>{
+test('new and reserved loans stay distinct with no fallback or comparison controls',async()=>{
   const q=fixture(),{borrow,income,easy}=q.report;
-  for(const c of [borrow.income,borrow.easy])Object.assign(c,{baseline:null,delta:null});
   const absent=await render(q);assert.match(absent,/建议借/);assert.doesNotMatch(absent,/ug-fallback/);assert.doesNotMatch(absent,/NaN|比不借/);
   for(const plan of [income,easy])plan.trips[0].protected=true;
-  borrow.income=borrow.easy={used:0,baseline:{...income},delta:{eq:0,visits:0}};
+  borrow.income=borrow.easy={used:0,held:1};
   const held=await render(q);assert.match(held,/已借/);assert.doesNotMatch(held,/borrow-result|data-delta/);
   assert.doesNotMatch(held,/巴黎时间午夜/);
   assert.doesNotMatch(held,/建议借|不含好友加成/);
-  borrow.status='budget-exhausted';
-  const limited=await render(q);assert.match(limited,/借位比较未完成/);
-  assert.doesNotMatch(limited,/未找到更好的借位|建议借/);
-  assert.match(await render(q,'easy',true),/Loan comparison incomplete/);
+  const en=await render(q,'easy',true);
+  assert.doesNotMatch(en,/Loan comparison|View no-loan|borrow-result/);
+  assert.match(en,/72481/);
   delete q.report.borrow;delete q.borrowTier;
   const off=await render(q);assert.doesNotMatch(off,/未找到更好的借位|建议借|不含好友加成/);
 });
@@ -212,12 +207,13 @@ test('switching to an owned-only plan drops the other plan’s guest and compari
   const q=fixture(),{borrow,easy}=q.report;
   const [trip]=easy.trips;
   delete trip.loan;delete trip.loanShinyBonus;trip.order[1]='1:1';
-  borrow.easy={used:0,baseline:{...easy},delta:{eq:0,visits:0}};
+  borrow.easy={used:0};
   const view=await render(q,'easy');
   assert.doesNotMatch(view,/borrow-result|data-delta/);
   assert.match(view,/data-member="1"/);assert.doesNotMatch(view,/建议借|ug-guest|不借预计全天/);
   delete q.report.borrow;
-  assert.match(await render(q,'easy'),/没有借位对照数据/);
+  const owned=await render(q,'easy');assert.match(owned,/data-member="1"/);
+  assert.doesNotMatch(owned,/没有借位对照数据|查看不借方案|返回借位方案|ug-fallback/);
 });
 
 test('a real guest trip stays replayable with borrowing off even if only two members are owned',async t=>{

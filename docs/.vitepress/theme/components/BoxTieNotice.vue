@@ -11,6 +11,7 @@ const { t, pokeName } = useLocale();
 // alternative separate from the instructions for the recommended lineup.
 const alternative = computed(() => props.impact.state === 'reversal' ? props.impact.alternative : null);
 const team = computed(() => alternative.value?.order.map(key => {
+  if(key.startsWith('loan:'))return {key,member:alternative.value.loan,ban:[]};
   const member = props.box.mons[Number(key.split(':')[1])];
   const edit = alternative.value.changes.find(change => change.key === key);
   return { key, member, ban: edit ? editMoves(member, edit).ban : member.ban, restore: edit?.restore };
@@ -24,6 +25,7 @@ const team = computed(() => alternative.value?.order.map(key => {
       <BoxDayCareNotice :box="box" :order="alternative.order" />
       <ol>
         <li v-for="{ key, member, ban, restore } in team" :key="key">
+          <b v-if="member.eliteGuest">{{ t('好友借员','Guest') }} · </b>
           {{ pokeName(member.id) }}{{ member.shiny ? ' ★' : '' }} · Lv.{{ member.level }} · R{{ member.rank }}
           <BoxMoveSettings :ban="ban" :restore="restore" />
         </li>

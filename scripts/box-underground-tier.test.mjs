@@ -7,14 +7,11 @@ import {simulateBatch,simulate} from '../docs/.vitepress/theme/utils/winRate.mjs
 import {boxTripRequest} from '../docs/.vitepress/theme/utils/undergroundSimulation.mjs';
 import {afterVisit,commitWave,tripMembers} from '../docs/.vitepress/theme/utils/undergroundBoxPage.mjs';
 import {comparePlans} from '../docs/.vitepress/theme/utils/undergroundBoxDay.mjs';
-import {compareBorrow} from '../docs/.vitepress/theme/utils/undergroundBoxBorrow.mjs';
-import {withFriendBonus} from '../docs/.vitepress/theme/utils/undergroundBoxLoot.mjs';
-import {requestContext} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import {partyIssue} from '../docs/.vitepress/theme/utils/boxTeam/party.mjs';
 import {tasteText} from '../docs/.vitepress/theme/utils/teamSimulation.mjs';
 import rules from '../docs/.vitepress/data/box-rules.json' with {type:'json'};
 
-const modes=['income','easy'],fields=['eq','shards','geodeEq','count','visits','minutes'];
+const modes=['income','easy'];
 const near=(a,b)=>assert(Math.abs(a-b)<1e-7,a+' != '+b);
 const template=(id,shiny=false)=>loanPool().find(m=>m.id===id&&m.shiny===shiny);
 const withTier=(q,borrowTier)=>({...q,context:{...q.context,borrowTier}});
@@ -33,15 +30,16 @@ function local(t,templates){
 function actual(t){const s=nodeSolver();t.after(()=>s.close());return s;}
 function check(r,base){
   for(const mode of modes){
-    const plan=r[mode],{used,baseline,delta}=r.borrow[mode];
+    const plan=r[mode],{used}=r.borrow[mode];
     const guests=plan.trips.filter(t=>t.loan&&!t.protected);
     assert.equal(guests.length,used);assert(used<=plan.count);
     assert.equal(new Set(plan.trips.flatMap(t=>t.order)).size,3*plan.count);
+    assert(!('fallback' in r.borrow));
+    assert(!('baseline' in r.borrow[mode])&&!('delta' in r.borrow[mode]));
     if(base){
-      assert.deepEqual(r.borrow.fallback[mode],base[mode]);
-      for(const k of fields){near(baseline[k],base[mode][k]);near(delta[k],plan[k]-baseline[k]);}
-      if(used)assert(delta.eq>0);
-    }else{assert.equal(baseline,null);assert.equal(delta,null);}
+      assert(plan.eq>=base[mode].eq-1e-8);
+      if(used)assert(plan.eq>base[mode].eq);
+    }
     for(const g of guests){
       assert.equal(g.fb,r.borrow.bonus);assert.equal(g.borrowTier,r.borrow.tier);
       assert(!('points' in g.loan));assert(!g.requiresPoint);assert.deepEqual(g.loan.ban,[]);
@@ -57,10 +55,11 @@ test('five tiers compare full days independently with a stable no-loan baseline 
     const progress=[],r=await s.start(withTier(q,tier),x=>progress.push(x)).result;
     assert.equal(r.borrow.bonus,bonus);assert.equal(r.borrow.tier,tier);assert.equal(r.cached,false);
     assert.equal(r.borrow.search.pool,loanPool().length);assert.equal(r.borrow.income.used,1);
-    const picked=r.borrow.search.candidates;
-    assert.equal(picked.length,4);assert.equal(new Set(picked.map(m=>m.id)).size,4);
-    assert(picked.some(m=>m.id===289));
-    assert(progress.some(v=>v.phase==='borrow'&&v.done===picked.length));
+    assert(r.borrow.search.shortlisted>=3);
+    assert.equal(progress.filter(v=>v.phase==='borrow').length,1);
+    assert.equal(progress.filter(v=>v.phase==='profile').length,1);
+    assert.equal(progress.at(-1).phase,'finalize');
+    assert(progress.every(v=>!('provisional' in v)&&!('income' in v)));
     if(tier)assert(r.reused>0);
     check(r,base);
   }
@@ -128,7 +127,7 @@ test('zero bonus can complete a missing team. Changing the tier reuses combat an
   q.box.shinyDex=rules.pools.johto.slice();
   const zero=await run(withTier(q,0)),high=await run(withTier(q,4));
   for(const r of [zero,high]){
-    assert.equal(r.status,'partial');assert.equal(r.borrow.baselineStatus,'impossible');check(r,null);
+    assert.equal(r.status,'partial');assert.equal(r.borrow.income.used,1);check(r,null);
     const [trip]=r.income.trips;
     const team=tripMembers(q.box,trip);assert.equal(partyIssue('underground',team),null);
     assert(!('points' in team.find(m=>m.source==='loan')));
@@ -146,14 +145,20 @@ test('no gain keeps the original. Missing prerequisites, invalid tiers, infeasib
   const run=local(t,[{...template(129),level:5,rank:0}]),q=owned([94,130,212]);
   q.box.mons.forEach(m=>Object.assign(m,{level:100,rank:5}));
   const base=await run(q),r=await run(withTier(q,0));check(r,base);
-  assert.equal(r.borrow.status,'no-improvement');assert.deepEqual(r.income,base.income);assert.deepEqual(r.easy,base.easy);
+  assert.equal(r.borrow.status,'no-improvement');
+  for(const mode of modes){
+    const dispatch=p=>p.trips.map(({order,theme,fromFloor,terminal,changes})=>({order,theme,fromFloor,terminal,changes}));
+    assert.deepEqual(dispatch(r[mode]),dispatch(base[mode]));
+    for(const field of ['eq','visits','minutes'])assert.equal(r[mode][field],base[mode][field]);
+    assert.equal(r.borrow[mode].used,0);
+  }
   for(const tier of [null,false,'0',-1,5,2.5])assert.equal((await run(withTier(q,tier))).reason,'INVALID_CONTEXT');
   assert.equal((await run(withTier({...q,loans:[]},2))).reason,'INVALID_CONTEXT');
   const tiny=withTier(owned([94]),1);assert.equal((await run(tiny)).status,'impossible');
   const weak=owned([1,4]);weak.box.mons.forEach(m=>{m.level=1;});
   weak.box.underground.best=150;weak.target.starts=[150];
   const none=await run(withTier(weak,4));
-  assert.equal(none.reason,'NO_BORROW_GAIN');assert.equal(none.borrow.income.used,0);
+  assert.equal(none.reason,'NO_BORROW_GAIN');assert(!none.income&&!none.easy);
   const empty=await run({...withTier(q,4),budget:{maxCandidates:0}});
   assert.deepEqual([empty.status,empty.reason],['not-found','BUDGET_EXHAUSTED']);
   const old=withTier(owned([94,130]),4);delete old.box.linkTo;delete old.box.underground;
@@ -171,7 +176,7 @@ test('prefix survives pool removal and tier changes. Dispatched individuals stay
   const resume=afterVisit(sent,[trip.slot],Math.ceil(trip.end));
   const next={...q,resume,target:{...q.target,themes:q.target.themes.map((k,i)=>i===trip.slot?'dark':k)}};
   const base=await run(next),low=await run(withTier(next,0));check(low,base);
-  assert.equal(low.borrow.income.used,0);assert.equal(low.borrow.search.candidates.length,0);
+  assert.equal(low.borrow.income.used,0);assert.equal(low.borrow.search.shortlisted,0);
   const carried=low.income.trips.find(t=>t.loan);assert.equal(carried.fb,.15);assert(carried.protected);
   assert.deepEqual(carried.order,trip.order);assert.equal(boxTripRequest(q.box,carried).seed,first.seeds.verify);
   templates.length=0;assert.equal((await run(withTier(next,0))).cached,false);
@@ -185,22 +190,32 @@ test('cancelling the comparison never publishes a partial winner or stale tier r
   const result=await s.start(q).result;assert(!result.cached);assert.equal(result.borrow.income.used,1);
 });
 
-test('fixed payouts cross tiers only through shards. A stronger owned-only search is never loan credit',async()=>{
-  const q=owned([94,130,212]),scope=requestContext({...q,mode:'underground'});
-  const initial={bays:[{theme:'flooded'}],trips:[],used:new Set()};
-  const plan=(shards,geodeEq,bonus,loan)=>({count:1,visits:1,minutes:10,changes:0,
-    ...withFriendBonus({shards,geodeEq,eq:shards+geodeEq},bonus),
-    trips:[{order:['12:0','12:1','12:2'],theme:'flooded',loan}]});
-  const both=p=>({status:'partial',income:p,easy:p,computed:0,reused:0});
-  const baseline=both(plan(5,90,0));
-  for(const [tier,expected] of [149,149,248,248,248].entries()){
-    const result=await compareBorrow({scope,initial,context:q.context,quality:'quick',baseline,tier,
-      templates:[149,248,72481].map(id=>template(id)),job:{},progress(){},
-      solve:async(s,{bonus})=>{
-        const [m]=s.loans;
-        if(m.id===72481)return both(plan(50,150,0));
-        return both(m.id===149?plan(10,90,bonus,m):plan(30,69,bonus,m));
-      }});
-    for(const mode of modes)assert.equal(result[mode].trips[0].loan.id,expected);
+test('tier changes price the same verified panel and never double count geodes',async t=>{
+  const q=owned([94,130,212]),seen=[];
+  const solver=createUndergroundSolver({loanPool:()=>[template(149)],workerFactory:()=>({
+    terminate(){},postMessage(msg){
+      const {team,seed,runs:n}=msg.input;
+      const loan=team.some(m=>m.source==='loan');
+      // An owned trio takes a small lead before the bonus.
+      const down=Math.round(n*.25);
+      const result={seed,n,counts:loan?{120:down,121:n-down}:{121:n},wins:0,turns:0,damage:0,exits:0};
+      seen.push({seed,n,loan});queueMicrotask(()=>this.onmessage({data:{...msg,result}}));
+    }
+  })});
+  t.after(()=>solver.dispose());
+  const own=await solver.start(q).result,guest=await solver.start(withTier({...q,box:{...q.box,mons:q.box.mons.slice(0,2)}},0)).result;
+  const results=[];
+  for(const [i,rate] of [0,.03,.06,.10,.15].entries()){
+    const result=await solver.start(withTier(q,i)).result;
+    for(const mode of modes){
+      const paid=guest[mode].shards*(1+rate)+guest[mode].geodeEq;
+      const expected=Math.max(paid,own[mode].eq);
+      near(result[mode].eq,expected);
+      assert.equal(result.borrow[mode].used,Number(paid>own[mode].eq));
+      if(result.borrow[mode].used)near(result[mode].geodeEq,guest[mode].geodeEq);
+    }
+    results.push(result.borrow.income.used);
   }
+  assert.equal(results[0],0);assert.equal(results.at(-1),1);
+  assert(seen.some(b=>b.loan&&b.seed===23001));
 });

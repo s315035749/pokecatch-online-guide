@@ -36,7 +36,9 @@ const currentBoss = computed(
 );
 
 const activePlan = computed(() => currentBoss.value.plans[tierKey.value]);
-const simulationRequest = computed(() => blocPublicRequest(currentBoss.value, tierKey.value, publicFlavor.value));
+// All six encounters use the same members. Only enable transfer after a flavor is selected.
+const lineupRequest = computed(() => blocPublicRequest(currentBoss.value, tierKey.value, publicFlavor.value || 'all'));
+const simulationRequest = computed(() => publicFlavor.value ? lineupRequest.value : null);
 const activeWeekdayStat = computed(() => activePlan.value.weekday);
 const activeWeekendStat = computed(() => activePlan.value.weekend);
 // solve-bloc-boss evaluates ten seeds per flavor and per weekend day.
@@ -70,9 +72,11 @@ const tierLabel = (key: PlanTierKey) => key === 'r0' ? t('普通色 R0', 'Regula
 const tiers = data.tierLabels.map(({ key }) => key as PlanTierKey);
 
 function monCaption(idx: number) {
-  if (tierKey.value === 'r0') return '';
+  const member = lineupRequest.value?.team[idx];
+  if (!member?.shiny) return '';
   const profile = currentBoss.value.plans.r5.tasteProfiles[idx];
-  return tf('{up} +20% · 忌{down}', '{up} +20% · Dislikes {down}', {
+  return tf('异色图鉴 +{dex}%\n{up} +{boost}% · 忌{down}', 'Shiny Dex +{dex}%\n{up} +{boost}% · Dislikes {down}', {
+    dex: member.shinyBonus, boost: member.tastePct,
     up: trFlavor(profile.flavorZh), down: trFlavor(profile.hateZh)
   });
 }
@@ -144,7 +148,7 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
       <p v-if="failedKey === bossCopyKey" role="alert">{{ copyError }}</p>
       <p class="bb-build">
         {{ tierKey === 'r5'
-          ? t('全员 Lv.100，地区异色图鉴加成 20%。口味按下方成员设置。', 'All Lv.100 with a 20% regional Shiny Dex bonus. Match the flavors below.')
+          ? t('全员 Lv.100，口味按下方成员设置。', 'All Lv.100. Match the flavors below.')
           : t('全员 Lv.100，未开启口味。', 'All Lv.100 with no flavors unlocked.') }}
       </p>
       <div class="bb-estimates" aria-live="polite">
@@ -267,6 +271,7 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.bb-team-10 :deep(.ps-avatar-chip .ps-avatar-cap) { white-space: pre-line; }
 .bb-moves { gap: 6px 18px; }
 @container boss (max-width: 680px) {
   .bb-estimates { grid-template-columns: 1fr; }

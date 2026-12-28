@@ -1,6 +1,6 @@
 ---
 aside: false
-description: 从 9 只起步，查看精英挑战补员、异色神兽捕获阵容和地下通道毕业派遣。
+description: 并行准备 8 只起步成员和 4 只补员，查 22 个异色目标的实战阵容与 15 种地下派遣。
 ---
 
 <script setup>
