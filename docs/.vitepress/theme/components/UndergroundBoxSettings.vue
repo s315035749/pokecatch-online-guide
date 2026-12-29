@@ -5,15 +5,14 @@ import UndergroundCaveSelect from './UndergroundCaveSelect.vue';
 import { freshDay, conditions, starts, afterVisit, dispatchPreview, restoreDispatch } from '../utils/undergroundBoxPage.mjs';
 import UndergroundMine from './UndergroundMine.vue';
 import UndergroundPublicGoals from './UndergroundPublicGoals.vue';
-import { sideForSimulation, useBoxClock } from '../utils/boxTeam/simulation.mjs';
+import { sideForSimulation } from '../utils/boxTeam/simulation.mjs';
 import { inventory } from '../utils/boxTeam/request.mjs';
 
-const props = defineProps(['box', 'revision', 'saved', 'running', 'priority', 'dayMinutes']);
+const props = defineProps(['box', 'revision', 'saved', 'running', 'priority', 'dayMinutes', 'playing']);
 const dayLimit = computed(()=>props.dayMinutes??1440);
 const emit = defineEmits(['change','remember','prioritize']);
 const { t, tf } = useLocale();
 const saved = props.saved?.revision === props.revision ? restoreDispatch(props.saved) : null;
-const { night } = useBoxClock();
 const side = computed(() => sideForSimulation(props.box, 'sinnoh'));
 function newPlan() {
   return { ...freshDay(props.box), simulation: true, returned: true,
@@ -34,7 +33,8 @@ function pickCave(bay,key) {
 }
 const state = computed(() => {
   const {borrowEnabled,borrowTier,goal,...dispatch} = form;
-  const next = conditions({ ...dispatch, night: night.value }, props.box);
+  // Use the same fixed daytime battle assumptions as the public daily plan.
+  const next = conditions({ ...dispatch, night: false }, props.box);
   if (goal.candy || goal.stones.length!==5) next.context.goal={stones:[...goal.stones],candy:goal.candy};
   if (borrowEnabled && !next.borrowBlocked) next.context.borrowTier = borrowTier;
   return next;
@@ -114,7 +114,7 @@ defineExpose({record});
             :key="id" type="button" :data-priority="id" :aria-pressed="priority===id" :disabled="running"
             @click="emit('prioritize',id)">{{ t(zh,en) }}</button>
         </div>
-        <div v-if="!frozen" class="ud-step">
+        <div v-if="!frozen && !playing" class="ud-step">
           <div class="ud-head">
             <h3><i aria-hidden="true">1</i>{{ t('按坑位选当前洞窟','Choose caves by bay') }}</h3>
             <span class="ud-count" aria-live="polite">{{ filled }} / {{ form.slots }}</span>
@@ -150,7 +150,7 @@ defineExpose({record});
           </div>
         </div>
         <div class="ud-step" :class="{'ug-resuming':frozen}">
-          <h3><i v-if="!frozen" aria-hidden="true">2</i>{{ t('选择全天方案','Choose a daily plan') }}</h3>
+          <h3><i v-if="!frozen && !playing" aria-hidden="true">2</i>{{ playing?t('后续派遣','Remaining trips'):t('选择全天方案','Choose a daily plan') }}</h3>
           <div class="ud-profiles" role="group" :aria-label="t('派队方案','Dispatch profile')">
             <button v-for="loan in [true,false]" :key="String(loan)" type="button" :data-ug="loan?'borrow':'owned'"
               :aria-pressed="form.borrowEnabled===loan" :class="{'ud-selected':form.borrowEnabled===loan}" @click="form.borrowEnabled=loan">

@@ -83,5 +83,12 @@ export function undergroundRules(g,stats){
     const guard=pool(...regions.find(r=>r.key==='sinnoh').dex).sort((a,b)=>bst(b)-bst(a)).slice(0,u.GUARD_POOL);
     return {key,types,wild,guard:guard.length?guard:wild};
   });
-  return {size:u.TEAM,starts:[1,...u.START_FLOORS],themes:ugThemes,extra:u.EXTRA_FIGHTS,start:u.LV0,step:u.STEP,guard:u.GUARD_EVERY,guardMult:u.GUARD_MULT,cap:u.FLOORS,camp:u.CAMP,ranks:u.FOE_RANKS,over:u.OVER};
+  const timing={stepMs:u.STEP_MS,floorExtra:u.FLOOR_EXTRA,wallMs:u.WALL_MS,wallFrom:u.WALL_FROM,
+    slow:u.WALL_SLOW,deep:u.WALL_DEEP};
+  const l=u.LOOT;
+  const loot={base:u.LOOT_MULT,startBonus:u.START_BONUS,bands:l.BANDS,fight:l.FIGHT,money:l.MONEY,
+    shards:l.SHARDS,guardShards:l.GUARD_SHARDS,guardMult:l.GUARD_MULT,wallRolls:l.WALL_ROLLS,
+    guardRolls:l.GUARD_ROLLS,plateTheme:l.PLATE_THEME,
+    items:l.ITEMS.map(({id,kind,guard,tier,w})=>({id,kind,guard,tier,w}))};
+  return {size:u.TEAM,starts:[1,...u.START_FLOORS],themes:ugThemes,extra:u.EXTRA_FIGHTS,start:u.LV0,step:u.STEP,guard:u.GUARD_EVERY,guardMult:u.GUARD_MULT,cap:u.FLOORS,camp:u.CAMP,ranks:u.FOE_RANKS,over:u.OVER,timing,loot};
 }

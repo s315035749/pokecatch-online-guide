@@ -50,7 +50,9 @@ async function render({ lang = 'zh-CN', now = null, pair = {}, picker } = {}) {
 }
 
 test('中英文静态首屏无过时倒计时，收集工具链接保留语言和站点前缀', async () => {
-  assert.deepEqual([TRADE_MARKET_VERSION, TRADE_MARKET_BUILD], ['0.6.342', '89eb0ac82c']);
+  assert.equal(TRADE_MARKET_BUILD, {
+    '0.6.342': '89eb0ac82c', '0.6.35': '4683d5b759', '0.6.351': 'ab134b0fa7'
+  }[TRADE_MARKET_VERSION]);
   const zh = await render();
   const en = await render({ lang: 'en-US' });
   assert.ok(zh.includes(`市场规则预览 ${TRADE_MARKET_VERSION} · ${TRADE_MARKET_BUILD}`));
@@ -72,6 +74,16 @@ test('中英文静态首屏无过时倒计时，收集工具链接保留语言�
   assert.match(en, /Bulbasaur/);
   assert.match(zh, /指定异色.*无需先登记普通色.*未知图腾/);
   assert.match(zh, /第 175 分钟兜底/);
+  if (TRADE_MARKET_BUILD === '89eb0ac82c') {
+    assert.match(zh, /低于 1\/3 为需求低/);
+    assert.match(en, /Below 1\/3 is low/);
+  } else {
+    assert.match(zh, /达到 2\/3 为需求高，低于 2\/3 都是有需求，即使比例为零/);
+    assert.match(en, /At least 2\/3 means high demand.*even zero, means moderate demand/);
+    assert.doesNotMatch(zh + en, /低于 1\/3 为需求低|Below 1\/3 is low/);
+  }
+  assert.match(zh, /单次判定为 2%.*乘 10\.8%/);
+  assert.match(en, /Each check uses 2% plus 10\.8%/);
   assert.doesNotMatch(zh, /必须登记过该形态|已登记普通和异色|符合普通登记|发单前确认目标形态或本体已有普通登记/);
   assert.match(en, /without registering its regular form first.*Unown/);
   assert.match(en, /final fallback at minute 175/);

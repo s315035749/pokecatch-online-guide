@@ -18,6 +18,7 @@ const offline = { skip: !root && (!existsSync(engine) || !existsSync(bundle)) };
 // Numeric object keys canonicalize the bosses, but list positions are significant.
 const legacyHash = '8bb9947ccb4609725eff53ed8dd110abcf4128a2bdbe723d5be2e2d344114b55';
 const expandedHash = '1004ae079dcc3c6a22f56eb664b39a5d6340db12aaee4b958e53d9f430fc7820';
+const revisedHash = '9c43444241a5516643927d8749b1ee605c5f33b56bdd25a626276327d631d41f';
 const expected = {
   '293b5bb7e4': ['0.6.245', 7, legacyHash],
   c3fc96bd86: ['0.6.247', 7, legacyHash],
@@ -29,10 +30,11 @@ const expected = {
   '3414d6b575': ['0.6.31', 12, expandedHash],
   '3d4b31f6fd': ['0.6.311', 12, expandedHash],
   '9e78ef7b17': ['0.6.313', 12, expandedHash],
-  '85caf67db8': ['0.6.33', 12, '9c43444241a5516643927d8749b1ee605c5f33b56bdd25a626276327d631d41f'],
-  e2057e16bb: ['0.6.332', 12, '9c43444241a5516643927d8749b1ee605c5f33b56bdd25a626276327d631d41f'],
-  '2211e63b0a': ['0.6.341', 12, '9c43444241a5516643927d8749b1ee605c5f33b56bdd25a626276327d631d41f'],
-  '89eb0ac82c': ['0.6.342', 12, '9c43444241a5516643927d8749b1ee605c5f33b56bdd25a626276327d631d41f'],
+  '85caf67db8': ['0.6.33', 12, revisedHash],
+  e2057e16bb: ['0.6.332', 12, revisedHash],
+  '2211e63b0a': ['0.6.341', 12, revisedHash],
+  '89eb0ac82c': ['0.6.342', 12, revisedHash],
+  ab134b0fa7: ['0.6.351', 12, revisedHash],
   d26d21e3d6: ['0.6.32', 12, expandedHash]
 };
 
@@ -55,6 +57,7 @@ test('a claimed build cannot authorize a fabricated recommendation table', () =>
 test('all eight ordered lists match the engine and the build snapshot', offline, async () => {
   const { g, options } = await load();
   const result = extractMegaOfficial(g, options);
+  assert.ok(expected[result.build], 'Missing verified Mega tips snapshot for ' + result.build);
   const [version, count, hash] = expected[options.manifest.build];
   assert.equal(result.version, version);
   assert.equal(result.build, options.manifest.build);

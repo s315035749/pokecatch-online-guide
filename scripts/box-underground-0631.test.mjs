@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {route} from './box-underground-path.mjs';
 import assert from 'node:assert/strict';
 import {example,nodeSolver} from './box-underground-example.mjs';
 import {supportsLoot,lootVersion,lootModel} from '../docs/.vitepress/theme/utils/undergroundBoxLoot.mjs';
@@ -43,20 +44,24 @@ test('simulation includes returning and Factory members while respecting region 
 test('daily maxima, same-day reservations, refresh strategy and report identity',async t=>{
   const solver=nodeSolver();t.after(()=>solver.close());
   for(const [i,n] of [8,9,10,10].entries()){
-    const slots=i+1,q=opening(slots),result=await solver.start(q).result;
+    const slots=i+1,q=opening(slots);
+    q.box.mons.forEach(m=>{m.rank=0;m.level=26;});
+    const result=await solver.start(q).result;
     assert.equal(result.status,'complete');
     assert.equal(result.rules,version+'/'+reportAlgorithm('underground')+'/'+rules.build);
     assert.equal(result.lootVerified,false);
-    assert.equal(result.forecast,slots>=3?'fixed-waves':'conditional-template');
-    assert.equal(result.conditional,slots<3);
+    assert.equal(result.forecast,'refresh-branches');
+    assert.equal(result.conditional,false);
     const scope=requestContext({...q,target:{...q.target,themes}});
     for(const plan of [result.income,result.easy]){
-      assert.equal(plan.count,n);assert.equal(checkDay(scope,plan.trips),null);
-      assert.equal(new Set(plan.trips.flatMap(t=>t.order)).size,3*n);
+      const trips=route(plan);
+      assert.equal(plan.count,n);assert.equal(checkDay(scope,trips),null);
+      assert.equal(plan.trips.length,plan.sizes[0]);
+      assert.equal(new Set(trips.flatMap(t=>t.order)).size,3*n);
       assert.equal(plan.returns.at(-1),plan.minutes);assert.equal(plan.returns.length,plan.visits);
       assert(plan.minutes<=1440&&plan.returns[0]>0);
       assert(Math.abs(plan.eq-plan.shards-plan.geodeEq)<1e-8);
-      const conflict=structuredClone(plan.trips);
+      const conflict=structuredClone(trips);
       conflict.at(-1).order[0]=conflict[0].order[0];
       assert.equal(checkDay(scope,conflict),'REUSED_TODAY');
     }

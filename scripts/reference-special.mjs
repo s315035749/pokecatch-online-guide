@@ -10,7 +10,7 @@ import market331 from '../shared/trade-market-0331.json' with { type: 'json' };
 import market332Before from '../shared/trade-market-0332-before.json' with { type: 'json' };
 import market332 from '../shared/trade-market-0332.json' with { type: 'json' };
 import market341 from '../shared/trade-market-0341.json' with { type: 'json' };
-import market342 from '../shared/trade-market-data.json' with { type: 'json' };
+import publishedMarket from '../shared/trade-market-data.json' with { type: 'json' };
 import { marketBoardRules, playerOfferRules, shinyPlayerSteps } from './reference-trade.mjs';
 export { shinySystemRate, shinyAskPool, shinyPlayerEstimate } from './reference-trade.mjs';
 
@@ -126,12 +126,23 @@ const trade0341 = {
   shinyMore: market341.rules.SHINY_MORE, shinyMystery: market341.rules.SHINY_MYST
 };
 const trade0342 = {
-  ...trade029, sourceVersion: '0.6.342', build: '89eb0ac82c',
-  sha256: '9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b',
-  shinyMin: market342.rules.SHINY_MIN, shinyOffers: market342.rules.SHINY_OFFERS,
-  shinyMore: market342.rules.SHINY_MORE, shinyMystery: market342.rules.SHINY_MYST
+  ...trade0341, sourceVersion: '0.6.342', build: '89eb0ac82c',
+  sha256: '9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b'
 };
-const markets = [trade029, trade0292, trade031, trade0311, trade0313, trade032, trade033, trade0331, trade0332, trade0341, trade0342];
+// All 769 price rows match 0.6.342. The mystery demand indicator
+// now has two outcomes (2 or 3) and uses a single threshold.
+const mystery35 = { ...market341.rules.SHINY_MYST, POP: 2 / 3 };
+const trade035 = {
+  ...trade0342, sourceVersion: '0.6.35', build: '4683d5b759',
+  sha256: '443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682',
+  shinyMystery: mystery35
+};
+const trade0351 = {
+  ...trade0342, sourceVersion: '0.6.351', build: 'ab134b0fa7',
+  sha256: 'a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4',
+  shinyMystery: mystery35
+};
+const markets = [trade029, trade0292, trade031, trade0311, trade0313, trade032, trade033, trade0331, trade0332, trade0341, trade0342, trade035, trade0351];
 // A build alone selects the published snapshot. The first .332 had a distinct SHINY_NEW.
 const trade0332Before = { ...trade0332, sha256: '6c8ff59690b3d37b59ad5ceb15d233ccaf3992e8e46c1346df2325d122954367' };
 const alternateMarkets = new Map([
@@ -139,7 +150,19 @@ const alternateMarkets = new Map([
   { ...trade0313, sha256: 'a96e0042545ac8c59bfdeeff892e53608acd6b16f5d583c1a91e30823ef021b5' },
   { ...trade032, sha256: '84d26a2ecc717f1928f64b7470f8b66652a7e8346cae6fb7f8c07fb768cbfe40' }
 ].map(market => [market.sha256, market]));
-const snapshots = new Map([previousMarket, market292, market31, market311, market313, market32, market33, market331, market332, market341, market342].map(data => [data.build, data]));
+const snapshots = new Map([previousMarket, market292, market31, market311, market313, market32, market33, market331, market332, market341].map(data => [data.build, data]));
+// .342 matches the archived .341 field for field except for source identity.
+// Keep the historical fixtures independent of the live market switch.
+for (const rule of [trade0342, trade035, trade0351]) {
+  snapshots.set(rule.build, {
+    ...market341, version: rule.sourceVersion, build: rule.build, sha256: rule.sha256,
+    rules: { ...market341.rules, SHINY_MYST: rule.shinyMystery }
+  });
+}
+if (![trade0342, trade035, trade0351].some(rule => rule.build === publishedMarket.build &&
+    rule.sourceVersion === publishedMarket.version && rule.sha256 === publishedMarket.sha256)) {
+  throw new Error('交易市场：发布快照来源不符。');
+}
 export function marketSource(version, build, sha256) {
   const { worldTrade } = tradeInfoFor(version, build, sha256);
   return worldTrade === trade0332Before ? worldTrade : tradeByBuild.get(worldTrade.build).worldTrade;
@@ -359,6 +382,9 @@ function sameSetting(value, actual) {
 }
 
 export function validateTradeEngine(g, build = g.BUILD, sha256) {
+  if (!sameSetting(snapshots.get(publishedMarket.build), publishedMarket)) {
+    throw new Error('交易市场：发布数据与已核快照不符。');
+  }
   if (g.BUILD !== undefined && build !== g.BUILD) throw new Error('世界训练家交换：原版构建不匹配。');
   const worldTrade = marketSource(g.CONFIG?.VERSION, build, sha256);
   const marketData = marketSnapshot(worldTrade.build, sha256);

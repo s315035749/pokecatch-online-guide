@@ -1,5 +1,6 @@
 <script setup>
 import { useLocale } from '../utils/i18n';
+import market from '../../../../shared/trade-market-data.json';
 defineProps({ fees: { type: Array, required: true } });
 const { t } = useLocale();
 </script>
@@ -80,7 +81,8 @@ const { t } = useLocale();
     </details>
     <details>
       <summary>{{ t('神秘异色挂单如何看需求？', 'How does demand work for mystery listings?') }}</summary>
-      <p>{{ t('看送出方比多少候选更值钱。按同档候选中价值严格较低的比例分档，低于 1/3 为需求低，达到 1/3 为有需求，达到 2/3 为需求高。需求在发布时确定，挑选奖励时才优先避开已持有的异色。', 'Demand uses the share of eligible same-tier targets worth strictly less than your offer. Below 1/3 is low, at least 1/3 is moderate and at least 2/3 is high. Posting locks demand. Owned Shinies are avoided later when choosing a reward.') }}</p>
+      <p v-if="market.rules.SHINY_MYST.POP === 2 / 3">{{ t('看同档候选中价值严格低于送出方的比例。达到 2/3 为需求高，低于 2/3 都是有需求，即使比例为零。发布时锁定需求，挑选奖励时才优先避开已持有的异色。', 'Count the share of eligible same-tier targets worth strictly less than your offer. At least 2/3 means high demand. Anything lower, even zero, means moderate demand. Posting locks demand. Owned Shinies are avoided later when choosing a reward.') }}</p>
+      <p v-else>{{ t('看送出方比多少候选更值钱。按同档候选中价值严格较低的比例分档，低于 1/3 为需求低，达到 1/3 为有需求，达到 2/3 为需求高。需求在发布时确定，挑选奖励时才优先避开已持有的异色。', 'Demand uses the share of eligible same-tier targets worth strictly less than your offer. Below 1/3 is low, at least 1/3 is moderate and at least 2/3 is high. Posting locks demand. Owned Shinies are avoided later when choosing a reward.') }}</p>
       <p>{{ t('首次等待 2–8 分钟，随后按挂单的三个小时分别间隔 7.5、15、10 分钟，每段除以起点行情速度。单次判定为 2% 加上上述比例乘 10.8%。需求高且仍有候选时，第 175 分钟兜底，指定目标的 120 分钟规则不适用。', 'Wait 2–8 minutes initially, then 7.5, 15 or 10 minutes in the first, second or third hour. Divide each wait by market speed when it starts. Each check uses 2% plus 10.8% times that share. High demand with an eligible candidate gets a final fallback at minute 175, instead of minute 120 for a named target.') }}</p>
     </details>
   </section>

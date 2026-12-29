@@ -87,7 +87,7 @@ export function overQuota(scope,trips){
 
 // Anonymous providers are assigned only to selected rows. Neither combat
 // nor the search tree is multiplied by provider permutations.
-function allocator(trips){
+export function allocator(trips){
   const held=new Set(trips.filter(t=>t.loan).map(t=>t.loan.owner));
   // At most ten departures. Skip any held sources and assign a fresh
   // friend only after a guest wins a slot, even for identical templates.
@@ -208,7 +208,7 @@ export function dispatchDetails(scope,plan,context={},hypothesis){
     if(!loan)return row;
     if(hypothesis){
       const {points,...template}=snapshot(loan);
-      const {owner,key}=allocate();
+      const {owner,key}=hypothesis.provider??allocate();
       const order=t.order.map(k=>k===loan.key?'loan:'+scope.stock.revision+':'+owner+':'+key:k);
       return {...row,order,loan:{...template,owner,key},loanShinyBonus:loan.shinyBonus,borrowTier:hypothesis.tier,
         fb:hypothesis.bonus,requiresPoint:false};

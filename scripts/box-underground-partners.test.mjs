@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {route} from './box-underground-path.mjs';
+import {sourceDemand} from '../docs/.vitepress/theme/utils/undergroundBoxLoans.mjs';
 import {example} from './box-underground-example.mjs';
 import {partnerRanks,partnerRows,pairDraft} from '../docs/.vitepress/theme/utils/undergroundBoxCandidates.mjs';
 import {createRecommendationSolver} from '../docs/.vitepress/theme/utils/boxTeam/recommendations.mjs';
@@ -73,31 +75,32 @@ test('deep verifies a complete joint day without changing loan limits or sample 
   const {q,run}=fixture(t);
   const report=await run({...q,quality:'deep'});
   assert.equal(report.status,'complete');
-  assert(report.coverage.pairDraft>report.coverage.pairScreened);
-  assert.equal(report.coverage.pairVerified,10);
-  assert(report.income.trips.every(t=>t.trials===10000&&t.loan));
-  assert.equal(report.borrow.income.sourceCount,10);
-  assert.equal(new Set(report.income.trips.flatMap(t=>t.experienceKeys)).size,20);
+  assert(report.coverage.screened>report.coverage.finalists);
+  assert(report.coverage.guestFinalists>=10*12);
+  assert(route(report.income).every(t=>t.trials===10000&&t.loan));
+  assert.equal(sourceDemand(route(report.income)).sourceCount,10);
+  assert.equal(new Set(route(report.income).flatMap(t=>t.experienceKeys)).size,20);
   assert(!('fallback' in report.borrow));
 });
 const seeds={screen:41001,verify:51001};
 test('same snapshot rechecks all ten loan slots with current seeds and budget',async t=>{
   const {q,run}=fixture(t);
   const first=await run(q);
-  assert.equal(first.borrow.income.used,10);
+  assert.equal(sourceDemand(route(first.income)).used,10);
   assert.equal(first.coverage.previousVerified,undefined);
   const next=await run({...q,seeds,quality:'standard'});
   assert.equal(next.status,'complete');
-  assert(next.coverage.previousVerified>=10);
-  assert.equal(next.borrow.income.used,10);
-  assert.equal(next.borrow.income.sourceCount,10);
-  assert.equal(new Set(next.income.trips.flatMap(x=>x.order)).size,30);
-  for(const trip of next.income.trips){
+  assert(next.coverage.guestFinalists>=10*12);
+  assert.equal(next.seeds.verify,seeds.verify);
+  assert.equal(sourceDemand(route(next.income)).used,10);
+  assert.equal(sourceDemand(route(next.income)).sourceCount,10);
+  assert.equal(new Set(route(next.income).flatMap(x=>x.order)).size,30);
+  for(const trip of route(next.income)){
     assert.deepEqual(trip.terminal,{62:1000});
     assert.equal(trip.fb,.03);
     assert.deepEqual(trip.bans,[[],[],[]]);
   }
-  assert.equal(new Set(next.income.trips.flatMap(t=>t.experienceKeys)).size,20);
+  assert.equal(new Set(route(next.income).flatMap(t=>t.experienceKeys)).size,20);
   assert(!('fallback' in next.borrow));
   assert.equal((await run({...q,seeds,quality:'standard'})).cached,true);
 });
@@ -115,10 +118,11 @@ test('a different snapshot, loan tier, target, or reset never promotes stale row
   solver.clear();
   assert.equal((await run({...tier,seeds,revision:q.revision+1})).coverage.previousVerified,undefined);
 });
-test('only fixed-wave persisted requests carry the new cache discriminator',()=>{
+test('all bay counts use the refresh policy cache discriminator',()=>{
   for(const n of [1,2,3,4]){
     const {box,target}=example(20,n);
     const view=conditions({...freshDay(box),simulation:true,themes:target.themes},box);
-    assert.equal(view.context.undergroundPlan,n>=3?'fixed-waves-v4':undefined);
+    assert.equal(view.context.undergroundPlan,'refresh-branches');
+    assert.equal(view.context.undergroundPacking,'owner-exchange-1');
   }
 });

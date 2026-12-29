@@ -1,5 +1,6 @@
 import {evaluate,tripCandy} from './undergroundGoals.mjs';
 import {withFriendBonus,lootModel} from './undergroundBoxLoot.mjs';
+import {projectBranches} from './undergroundBoxProjection.mjs';
 import {projectVisits} from './undergroundBoxMidnight.mjs';
 import {rewardAxes} from './undergroundBoxSteps.mjs';
 
@@ -35,7 +36,8 @@ export function goalModel(goal,profile){
     const fb=t.fb??0,key=[t.fromFloor,fb,f].join('/');
     if(!cache.has(key)){
       const stats={n:1,counts:{[f]:1}};
-      cache.set(key,rewards(withFriendBonus(value(t.fromFloor,stats),fb),t.fromFloor,stats,fb));
+      const raw=withFriendBonus(value(t.fromFloor,stats),fb);
+      cache.set(key,{...raw,...rewards(raw,t.fromFloor,stats,fb)});
     }
     return cache.get(key);
   }
@@ -74,6 +76,7 @@ export function goalModel(goal,profile){
   // Credit only the floors which finish before the deadline. Late samples
   // contribute zero, including the loot correlated with those longer runs.
   function project(plan,now,remaining){
+    if(plan.branches)return projectBranches(plan,remaining,endpoint);
     const {n,complete,minutes,trips,scheduled,total}=projectVisits(plan,now,remaining);
     function paid(items){
       let count=0;
@@ -99,14 +102,26 @@ export function goalModel(goal,profile){
     const day=paid(scheduled);
     return {now,remaining,total,minutes,complete,n,scheduled:day,trips};
   }
-  return {quote,price,project};
+  return {quote,price,project,endpoint};
 }
 
 const totals=p=>p.today?.scheduled??p.goalTotals;
 const margin=(a,b,i)=>2*(a.errors[i]+b.errors[i]);
-const key=p=>JSON.stringify(p.trips.map(t=>[t.wave,t.theme,t.fromFloor,t.order,t.loan?.id,t.loan?.shiny,t.changes]));
-const guest=p=>p.trips.some(t=>t.loan&&!t.protected);
+const key=p=>p.branches??JSON.stringify(p.trips.map(t=>[t.wave,t.theme,t.fromFloor,t.order,t.loan?.id,t.loan?.shiny,t.changes]));
+const guest=p=>p.branches?p.expectedLoans>0:p.trips.some(t=>t.loan&&!t.protected);
 const peak=(rows,score)=>rows.reduce((a,b)=>score(b)>score(a)?b:a);
+
+// Compare collectible rewards on the same horizon. A noisy lower estimate
+// can survive an error band that excludes a better, more precise estimate.
+// Exclude such dominated schedules before applying any uncertainty bands.
+export function rewardFrontier(goal,plans){
+  const vectors=plans.map(p=>{
+    const t=totals(p);
+    return goal.candy?[...t.scores,t.candy]:t.scores;
+  });
+  return plans.filter((_,i)=>!vectors.some(v=>v.every((x,j)=>x>=vectors[i][j])&&
+    v.some((x,j)=>x>vectors[i][j]+1e-10)));
+}
 
 // Compare each tier against one anchor. Pairwise "close enough" is not
 // transitive. Filtering against a moving incumbent can lose the top tier.
@@ -124,12 +139,21 @@ export function chooseGoal(goal,plans,easy=false,focus='balanced'){
     const visits=Math.min(...rows.filter(p=>p.count===count).map(p=>p.visits));
     rows=rows.filter(p=>p.count===count&&p.visits===visits);
   }
+  rows=rewardFrontier(goal,rows);
   rows.sort((a,b)=>b.count-a.count||guest(a)-guest(b)||a.visits-b.visits||a.minutes-b.minutes);
   const sugar=p=>totals(p).candy;
-  if(!goal.candy)return stoneWinners(rows)[0];
+  if(!goal.candy){
+    if(rows[0].branches)return stoneWinners(rows).reduce((a,b)=>
+      totals(b).scores[0]>totals(a).scores[0]+1e-10?b:a);
+    return stoneWinners(rows)[0];
+  }
   if(!goal.stones.length)return peak(rows,sugar);
   // Always account for both rewards. Only the requested ordering wins.
-  if(focus==='stones')return peak(stoneWinners(rows),sugar);
+  if(focus==='stones'){
+    // Candy only breaks a stone tie. In a broad confidence band do not
+    // trade away every stone tier for sugar.
+    return peak(stoneWinners(rewardFrontier({...goal,candy:false},rows)),sugar);
+  }
   const bestCandy=sugar(peak(rows,sugar));
   if(focus==='candy')return stoneWinners(rows.filter(p=>sugar(p)===bestCandy))[0];
   const stone=p=>totals(p).scores[0];

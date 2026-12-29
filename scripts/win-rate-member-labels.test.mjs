@@ -64,6 +64,19 @@ test('imported guest, zero Dex and taste stay distinct on the cards, setup and m
   }
 });
 
+test('split tastes show both boosts on the card and use only selects for tastes',async()=>{
+  const member={...shiny(248,6),up:{spa:8,atk:8.244602},h:'spe'};
+  for(const en of [false,true]){
+    const html=await render('elite',[member],en);
+    const card=html.split('class="party-deck"')[1].split('</button>')[0];
+    for(const text of en?['Atk +9.2%','SpA +9%','Spe −20%']:['物攻 +9.2%','特攻 +9%','速度 −20%'])assert.ok(card.includes(text),text);
+    for(const key of ['first','level','second','pair','hate'])assert.ok(html.includes('<select class="taste-'+key+'"'));
+    assert.ok(html.includes(en?'8 blocks · Atk +9.2% / SpA +9%':'8 颗 · 物攻 +9.2% / 特攻 +9%'));
+    assert.ok(html.includes('class="report-taste">'+(en?'Atk +9.2% / SpA +9% / Spe −20%':'物攻 +9.2% / 特攻 +9% / 速度 −20%')));
+    assert.doesNotMatch(html,/口味加成 (%)|taste bonus (%)|9.25%|9.01%/);
+  }
+});
+
 test('the tower uses each opening member and reserve’s Dex bonus, including zero',async()=>{
   const team=[248,376,445,289,589,462,409].map((id,i)=>shiny(id,i*2));
   const html=await render('tower',team,true);
@@ -78,7 +91,7 @@ test('only the world shield replaces Dex and taste with fixed shiny power',async
   const team=[{...shiny(248,6),taste:'atk'},regular];
   const shield=await render('worldboss',team,true);
   assert.ok(shield.includes('Fixed +10%'));
-  assert.doesNotMatch(shield,/Dex \+|Taste Atk|\+18%|\+6%/);
+  assert.doesNotMatch(shield,/Dex \+|Taste Atk|\+18%|\+6%|report-taste|unit-taste/);
   const capture=await render('worldCatch',team,true);
   assert.ok(capture.includes('Dex +6%')&&capture.includes('Taste Atk +20%'));
   assert.doesNotMatch(capture,/Fixed \+10%|\+18%/);

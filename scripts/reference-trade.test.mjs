@@ -24,10 +24,11 @@ const legacy27 = tradeInfoFor('0.6.27', '725f2cd2bb').worldTrade;
 const near = (n, expected) => assert.ok(Math.abs(n - expected) < 1e-10, `${n} ≠ ${expected}`);
 
 if (features.tradeMarket) {
-  test('正式 .32、.33、.332、.341 和当前 .342 的市场来源分开登记，保留历史挂单限制', async () => {
+  test('正式 .32 到 .351 的市场来源分开登记，保留历史挂单限制', async () => {
     const { default: archived } = await import('../shared/trade-market-032.json', { with: { type: 'json' } });
     assert.deepEqual(marketSnapshot('d26d21e3d6'), archived);
-    for (const [build, limit] of [['85caf67db8', 1], ['e2057e16bb', 3], ['2211e63b0a', 3], ['89eb0ac82c', 3]]) {
+    for (const [build, limit] of [['85caf67db8', 1], ['e2057e16bb', 3], ['2211e63b0a', 3], ['89eb0ac82c', 3],
+      ['4683d5b759', 3], ['ab134b0fa7', 3]]) {
       const snapshot = marketSnapshot(build);
       const { worldTrade } = tradeInfoFor(snapshot.version, build, snapshot.sha256);
       assert.deepEqual([worldTrade.offers, worldTrade.shinyOffers, snapshot.rules.SHINY_OFFERS], [3, limit, limit]);
@@ -48,6 +49,7 @@ if (features.tradeMarket) {
     validateTradeEngine(g, ref.build);
     const { buildTradeMarket } = await import('./build-trade-market.mjs');
     assert.deepEqual(buildTradeMarket(g), data);
+    assert.deepEqual(buildTradeMarket(g, ref.sha256), marketSnapshot(ref.build, ref.sha256));
     assert.equal(data.version, ref.version);
     assert.equal(data.build, ref.build);
     const published = tradeInfoFor(ref.version, ref.build).worldTrade;

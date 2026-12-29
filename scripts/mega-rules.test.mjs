@@ -14,6 +14,7 @@ g.Game.load();
 const rules = buildMegaRules(g, { appSrc: app });
 const target = typeof g.Mega.dropChance === 'function';
 const separate = referenceFeatures(verifyReferenceBuild(app)).separateNormalCapture;
+const johtoIndoor = ['e2057e16bb', '2211e63b0a', '89eb0ac82c', 'ab134b0fa7'].includes(g.BUILD);
 const sources = key => rules.sourcesByKey[key];
 const plain = obj => JSON.parse(JSON.stringify(obj));
 
@@ -36,9 +37,16 @@ test('主包必须命中完整 SHA-256，版本号和构建号分别核对', () 
   const v332b = { ...v332, sha256: 'c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734' };
   const v341 = { version: '0.6.341', build: '2211e63b0a', sha256: '69ed3ef6022f3442df2b899b8e1384fe3d2a2f35f79162f29a229f4ecad91bb2' };
   const v342 = { version: '0.6.342', build: '89eb0ac82c', sha256: '9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b' };
-  const modern = [v26, v26b, v27, v29, v292, v31, v311, v313, v313b, v32, v32b, v33, v332, v332b, v341, v342];
+  const v351 = { version: '0.6.351', build: 'ab134b0fa7', sha256: 'a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4' };
+  const modern = [v26, v26b, v27, v29, v292, v31, v311, v313, v313b, v32, v32b, v33, v332, v332b, v341, v342, v351];
   const digest = verifyReferenceBuild(app).sha256;
   const current = [old, latest, ...modern].find(ref => ref.build === g.BUILD && ref.sha256 === digest);
+  assert.ok(current, 'Missing verified Mega rule fixture for ' + g.BUILD + ' / ' + digest);
+  // Recorded in trade history, but this actual older revision has no verified Mega reference.
+  const unsupported = { version: '0.6.241', build: 'f2c4ba62a1', sha256: '0f1c482e35197abe0cb1c630a6d5632dd1fa3feb19394e2be1d9802e7da5d40b' };
+  assert.throws(() => referenceFeatures(unsupported), /Unknown reference build/);
+  assert.throws(() => verifyReferenceBuild(app, { sha256: unsupported.sha256 }), /SHA-256 mismatch/);
+  assert.throws(() => buildMegaRules({ CONFIG: { VERSION: unsupported.version }, BUILD: unsupported.build }, { appSrc: app }), /engine version/);
   const other = current === latest ? old : latest;
   assert.equal(target, modern.includes(current));
   assert.equal(separate, current !== old);
@@ -269,6 +277,32 @@ test('使用中的石头也算持有，旧档清理只补缺失的异色石', ()
   });
 });
 
+// Compare the published HP cells with actual battle starts, independently of
+// the generator's HP formula. Seed only the completed prerequisites.
+function checkRaidHp(boss) {
+  const { Game, Adventure, MegaRaid, STORY } = g;
+  const id = boss.foeId;
+  MegaRaid.force(id);
+  try {
+    for (const stage of [1, 2, 3, 4, 5, 6]) {
+      const save = Game.freshState();
+      Game.sandbox(save, () => {
+        Game.receive(Game.makeMon(boss.baseId, 100), { home: 'kalos' });
+        Adventure.ensure();
+        save.adv.unlocked = STORY.CHAPTERS.length - 1;
+        save.elite = { [id]: { t: stage - 1, mc: { caught: true } } };
+        assert.ok(Adventure.startZone(id, stage));
+        assert.ok(Adventure.step().some(e => e.type === 'battleStart'));
+        const [foe] = save.adv.battle.enemies;
+        assert.deepEqual([foe.id, foe.elite, foe.shiny], [id, Math.min(stage, 5), stage === 6]);
+        assert.equal(boss.hps[stage === 6 ? 'chroma' : stage], foe.hp, 'Mega HP #' + id + ' stage ' + stage);
+      });
+    }
+  } finally {
+    MegaRaid.force(null);
+  }
+}
+
 test('仅内存生成：42 石、84 色槽、50 形态、7 组同图、8 位传说首领与官方推荐', async () => {
   const data = await buildMegaGuide({ write: false });
   assert.equal(data.stones.length, 42);
@@ -293,7 +327,7 @@ test('仅内存生成：42 石、84 色槽、50 形态、7 组同图、8 位传�
     assert.deepEqual([boss.weatherZh, boss.weatherEn], ['精神场地', 'Psychic Terrain']);
     assert.deepEqual(boss.weatherDamage, plain(g.LegendZones.get(boss.foeId).weatherDamage));
   }
-  if (['e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(g.BUILD)) {
+  if (johtoIndoor) {
     assert.deepEqual(data.chapterRaids.filter(r => r.naturalWeather).map(r => r.chapter), [5,39,40]);
     const hound = data.stones.find(s => s.key === 'houndoominite');
     assert.deepEqual(hound.wildLocations.filter(p => p.chapter === 23).map(p => p.en),
@@ -320,6 +354,7 @@ test('仅内存生成：42 石、84 色槽、50 形态、7 组同图、8 位传�
   assert.equal(official.build, data.build);
   assert.equal(official.perBoss, target ? 12 : 7);
   for (const boss of data.legendRaids) {
+    if (['89eb0ac82c', 'ab134b0fa7'].includes(g.BUILD)) checkRaidHp(boss);
     assert.ok(!('previewDate' in boss) && !('rotationOrder' in boss));
     assert.equal(boss.officialTips.length, official.perBoss);
     assert.deepEqual(boss.officialTips.map(mon => mon.id), plain(g.MegaRaid.tips(boss.foeId)));
@@ -519,7 +554,7 @@ test('双语攻略按当前构建展示保底、捕获和官方推荐，不推�
     assert.ok(pages['sec-chapter-raids'].includes(en ? 'up to 1 loan' : '最多借 1 只'));
     assert.ok(pages['sec-chapter-raids'].includes(en ? 'Rowap Berry' : '雾莲果'));
     assert.match(pages['sec-multi-farm'], en ? /Hordes roll once per foe.*first stone/ : /群战胜利后按敌人数逐次判定，首次出石即停止/);
-    if (['e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(g.BUILD)) {
+    if (johtoIndoor) {
       for (const [id, types] of [[71501, ['flying', 'fairy']], [71502, ['bug', 'ghost']]]) {
         const row = raids.split('id="legend-' + id + '"')[1].split('</tr>')[0];
         assert.ok(row.includes(en ? 'Psychic Terrain' : '精神场地'));

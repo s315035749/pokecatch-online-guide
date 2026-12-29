@@ -552,8 +552,8 @@ onUnmounted(() => {
                     <p class="qd-taste-note">
                       {{
                         t(
-                          '彩虹能量方块开启口味后，随机获得 1 项喜欢（+10.0%）和 1 项嫌弃（−20.0%）。喂同味方块，1 颗升到 +10.9%，6 颗升到 +14.9%，16 颗升到 +20.0%。改喂其他口味需 10 颗起步，25 颗封顶。最多 2 项属性获得加成，合计不超过 +20%。',
-                          'A Rainbow Pokéblock rolls one Favorite (+10.0%) and one Disliked stat (−20.0%). Feeding matching blocks gives +10.9% at 1, +14.9% at 6, and +20.0% at 16. Switching flavors takes 10 blocks to start and 25 to cap. Up to two stats can be boosted, for a combined maximum of +20%.'
+                          '彩虹能量方块随机开启 1 项喜欢（+10%）和 1 项嫌弃（−20%）。同味方块喂 1 颗升到 +10.9%，6 颗升到 +14.9%，16 颗升到 +20%。转喂其他非嫌弃口味时，原加成逐步降低，新加成从第 1 颗开始生效。最多同时提升 2 项，合计上限 +20%。',
+                          'A Rainbow Pokéblock rolls one favorite (+10%) and one dislike (−20%). Matching blocks give +10.9% after 1, +14.9% after 6 and +20% after 16. Switching to another allowed flavor lowers the original bonus and raises the new one from the first block. Up to two stats can be boosted, with a combined cap of +20%.'
                         )
                       }}
                     </p>

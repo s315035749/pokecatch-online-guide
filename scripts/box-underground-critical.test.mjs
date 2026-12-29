@@ -33,7 +33,7 @@ function check(r,cave,trials){
   }
 }
 
-test('only a contested screen gets extra blocks, and promotion still needs the full verification panel',async t=>{
+test('every visible cave gets an independent final panel, including a contested screen',async t=>{
   for(const final of [190,1]){
     const {run,seen}=runScenario(t,(cave,seed,n)=>{
       if(cave==='volcanic')return {160:n};
@@ -42,18 +42,13 @@ test('only a contested screen gets extra blocks, and promotion still needs the f
       return {[seed>=23001?final:190]:n};
     });
     const result=await run('quick');
-    assert(result.coverage.contested<result.coverage.screened);
-    // Test the contested seeds, regardless of worker packet boundaries.
-    const covered=(cave,seed)=>seen.some(v=>v.target===cave&&v.seed<=seed&&seed<v.seed+v.n);
-    for(let seed=13011;seed<=13030;seed++){
-      assert(covered('flooded',seed));
-      assert(!covered('dark',seed));
-    }
-    assert(seen.some(v=>v.target==='flooded'&&v.seed===23001&&v.n===100));
+    assert.equal(result.coverage.packs.length,10);
+    for(const cave of ['flooded','volcanic','dark','ancient'])
+      assert(seen.some(v=>v.target===cave&&v.seed===23001&&v.n===100));
     check(result,final===190?'flooded':'volcanic',100);
     assert.equal((await run('quick')).computed,0);
     const limited=await run('quick',{budget:{maxCandidates:6}});
-    assert.equal(limited.coverage?.contested,undefined);
+    assert.equal(limited.reason,'BUDGET_EXHAUSTED');
   }
 });
 
@@ -66,7 +61,7 @@ test('cold standard and deep recover a displaced quick roster on their own verif
   for(const [quality,trials] of [['standard',1000],['deep',10000]]){
     const {run}=runScenario(t,counts);
     const cold=await run(quality);
-    assert(cold.coverage.challengeVerified>0);
+    assert.equal(cold.coverage.finalists,20*4);
     check(cold,'flooded',trials);
     const warm=runScenario(t,counts);
     await warm.run('quick');

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { buildTradeMarket } from './build-trade-market.mjs';
 import published32 from '../shared/trade-market-032.json' with { type: 'json' };
 import current from '../shared/trade-market-data.json' with { type: 'json' };
@@ -67,10 +68,27 @@ test('0.6.33 分开验证普通和异色评分，以及分档的首次等待和�
   assert.throws(() => post(NaN), /Invalid Shiny/);
 });
 
-test('0.6.342 按独立异色价格分档，三笔共用总上限，不能误用 .33 估算', async () => {
+test('0.6.342 历史快照与新版分开核对，当前市场必须逐字段匹配登记版本', async () => {
+  const { marketSnapshot } = await import('./reference-special.mjs');
+  const old = marketSnapshot('89eb0ac82c');
+  assert.deepEqual([old.version, old.build], ['0.6.342', '89eb0ac82c']);
+  assert.equal(createHash('sha256').update(JSON.stringify(old)).digest('hex'),
+    'f861bede428904e00efff76425b365fc169657d922a2d3ea6b7b66c0f276ebd8');
+  assert.deepEqual([TRADE_MARKET_VERSION, TRADE_MARKET_BUILD], [current.version, current.build]);
+  assert.deepEqual(current, marketSnapshot(current.build, current.sha256));
+  for (const build of ['4683d5b759', 'ab134b0fa7']) {
+    const next = marketSnapshot(build);
+    assert.deepEqual(next, {
+      ...old, version: next.version, build, sha256: next.sha256,
+      rules: { ...old.rules, SHINY_MYST: { ...old.rules.SHINY_MYST, POP: 2 / 3 } }
+    });
+  }
+});
+
+test('按独立异色价格分档，三笔共用总上限，不能误用 .33 估算', async () => {
   const { shinyPosting033 } = await import('./reference-trade.mjs');
-  assert.deepEqual([TRADE_MARKET_VERSION, TRADE_MARKET_BUILD], ['0.6.342', '89eb0ac82c']);
-  const snapshot = current;
+  const { marketSnapshot } = await import('./reference-special.mjs');
+  const snapshot = marketSnapshot('89eb0ac82c');
   const { rules, sha256, lastRegion, lastRegionSince } = snapshot;
   assert.equal(sha256, '9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b');
   assert.equal(rules.SHINY_OFFERS, 3);
@@ -137,7 +155,7 @@ test('黄金时段只覆盖指定 UTC 小时；普通火爆和次日同一时段
   assert.deepEqual(getTradeMarket(golden), {
     index: 3, key: 'rush', speedMultiplier: 2.5, acceptMultiplier: 3, weight: .05,
     startsAtMs: golden, endsAtMs: golden + 60 * minute, remainingMs: 60 * minute,
-    version: '0.6.342', build: '89eb0ac82c', isGolden: true
+    version: TRADE_MARKET_VERSION, build: TRADE_MARKET_BUILD, isGolden: true
   });
   assert.equal(getTradeMarket(golden + 60 * minute - 1).isGolden, true);
   assert.equal(getTradeMarket(golden + 60 * minute).isGolden, false);

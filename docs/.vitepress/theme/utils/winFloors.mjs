@@ -92,6 +92,46 @@ export function candyFloor(floor,date,type){
 // The underground has an actual last floor. The other two use a simulator cutoff.
 export const floorLimit=mode=>mode==='underground'?data.underground.cap:data.scheduledLimit;
 
+// Underground.wallMs takes the surviving party size, the dispatch floor and
+// the absolute floor being dug. The deep rate applies on the threshold itself.
+export function undergroundWallMs(alive,fromFloor,floor){
+  const {wallMs,wallFrom,slow,deep}=data.underground.timing;
+  const base=deep&&floor>=deep.FROM?deep.MS:wallFrom[fromFloor]??wallMs;
+  return base*slow[Math.max(0,Math.min(slow.length-1,alive))];
+}
+export function undergroundStepCost(fromFloor,alive,floor){
+  const {floorExtra,stepMs}=data.underground.timing;
+  return floorExtra+undergroundWallMs(alive,fromFloor,floor)/stepMs;
+}
+export function undergroundMultiplier(fromFloor){
+  const {base,startBonus}=data.underground.loot;
+  return base*(startBonus[fromFloor]??1);
+}
+
+// The trial carries absolute last-cleared floor and cumulative Adventure.step
+// counts. aliveAfter and clearSteps start at the first attempted floor.
+export function undergroundClock(fromFloor,trial,teamSize=data.underground.size){
+  const {stage,underSteps,aliveAfter,clearSteps}=trial;
+  const {cap,timing:{stepMs,floorExtra}}=data.underground;
+  if(aliveAfter.length!==stage-fromFloor+1||clearSteps.length!==aliveAfter.length)
+    throw new RangeError('Incomplete Underground timing trace');
+  const at=Array(fromFloor-1).fill(0);
+  let alive=teamSize,extraSteps=0,wallMs=0;
+  for(let i=0;i<aliveAfter.length;i++){
+    const floor=fromFloor+i;
+    const wall=undergroundWallMs(alive,fromFloor,floor);
+    wallMs+=wall;
+    extraSteps+=floorExtra+wall/stepMs;
+    at.push(Math.round(clearSteps[i]+extraSteps));
+    alive=aliveAfter[i];
+  }
+  // Defeat includes the last combat but no more digging. At the cap, the
+  // chapterEnd step follows the final floor timestamp. Send adds one tick.
+  const last=at.at(-1)??0;
+  const end=stage===cap?last:Math.max(last,Math.round(underSteps+extraSteps));
+  return {at,end,ms:(Math.max(end,at.at(-1)??underSteps)+1)*stepMs,wallMs,extraSteps};
+}
+
 // Each entry stores the reward floor and amounts of Rare, XL and Mega XL Candy.
 export function factoryRewards(){
   const {reward,curve,payout}=data.candy;

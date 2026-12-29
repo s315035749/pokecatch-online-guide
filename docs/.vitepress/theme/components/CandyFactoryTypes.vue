@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { useId } from 'vue';
-import data from '../../data/candy-guide.json';
+import meta from '../../data/meta.json';
 import { useLocale } from '../utils/i18n';
 import { getTypeTextColor } from '../utils/typeColor';
 
-defineProps<{ modelValue: string; tier?: 'r0' | 'r5' }>();
+const types = Object.values(meta.types);
+const average = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+
+defineProps<{ modelValue: string; results?: Record<string, { avg: number }>; historical?: boolean }>();
 defineEmits<{ 'update:modelValue': [type: string] }>();
 const { t, typeName } = useLocale();
 const label = useId();
 
-// The type mark stays the same in both modes. Only public teams have historical averages.
+// The type mark stays the same in both modes. Only public teams have floor averages.
 const marks: Record<string, string> = {
   normal: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
   fire: 'M13 2c1 6-6 7-4 12-2-1-3-3-3-5-6 8 1 13 6 13s12-6 5-15c0 3-1 4-2 5 2-5-2-10-2-10Z',
@@ -35,24 +38,25 @@ const marks: Record<string, string> = {
 <template>
   <div class="cf-types" role="group" :aria-labelledby="label">
     <div class="cf-label">
-      <b :id="label">{{ tier ? t('选择属性主题', 'Select factory type') : t('今日工厂主题', 'Factory type today') }}</b>
-      <span>{{ tier
-        ? t('每趟平均通过层数', 'Average floors cleared per run')
+      <b :id="label">{{ results ? t('选择属性主题', 'Select factory type') : t('今日工厂主题', 'Factory type today') }}</b>
+      <span>{{ results
+        ? (historical ? t('历史平均通过层数 / 趟', 'Historical floors per run') : t('平均通过层数 / 趟', 'Average floors per run'))
         : t('请选择游戏内显示的属性', 'Select the type shown in game') }}</span>
     </div>
     <div class="cf-type-grid">
-      <button v-for="row in data.types" :key="row.type" type="button" class="cf-type-btn"
-        :data-type="row.type" :aria-pressed="row.type === modelValue"
-        @click="$emit('update:modelValue', row.type)">
+      <button v-for="row in types" :key="row.key" type="button" class="cf-type-btn"
+        :data-type="row.key" :aria-pressed="row.key === modelValue"
+        @click="$emit('update:modelValue', row.key)">
         <span class="cf-type-name">
           <svg class="cf-mark" viewBox="0 0 24 24" aria-hidden="true" fill="none"
             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-            :style="{ backgroundColor: row.color, color: getTypeTextColor(row.type) }">
-            <path :d="marks[row.type]" />
+            :style="{ backgroundColor: row.color, color: getTypeTextColor(row.key) }">
+            <path :d="marks[row.key]" />
           </svg>
-          {{ typeName(row.type, row.zh) }}
+          {{ typeName(row.key, row.zh) }}
         </span>
-        <span v-if="tier" class="cf-floor">{{ row[tier].avg }}{{ t(' 层', 'F') }}</span>
+        <span v-if="results" class="cf-floor">{{ results[row.key]
+          ? average.format(results[row.key].avg) + t(' 层', 'F') : t('待验证', 'Pending') }}</span>
       </button>
     </div>
   </div>

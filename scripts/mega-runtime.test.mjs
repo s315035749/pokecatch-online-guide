@@ -32,17 +32,22 @@ function withProgress({ Game, STORY }, done, run) {
 
 test('Johto indoor Houndour uses actual night and a horde stops at the first stone', offline, async t => {
   const g = await loadGame();
-  if (!['e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(g.BUILD)) return t.skip('Requires 0.6.332, 0.6.341 or 0.6.342');
+  if (!['e2057e16bb', '2211e63b0a', '89eb0ac82c', 'ab134b0fa7'].includes(g.BUILD)) {
+    return t.skip('Requires Johto indoor and horde rules from 0.6.332, 0.6.341, 0.6.342 or 0.6.351');
+  }
   const { Game, DAYTIME, Adventure, Mega, STORY } = g;
   const key = 'houndoominite';
   let first;
   t.mock.method(Game, 'fixedRoll', (_, index, lane) => lane === 0 && index === first ? 0 : .99);
   try {
-    for (const route of STORY.CHAPTERS[22].steps.filter(s => ['Sous-sol', 'Tour Radio'].includes(s.name))) {
+    const routes = STORY.CHAPTERS[22].steps.filter(s => ['Sous-sol', 'Tour Radio'].includes(s.name));
+    assert.deepEqual(Array.from(routes, s => s.name), ['Sous-sol', 'Tour Radio']);
+    for (const route of routes) {
       const node = { ...route, ch: 22 };
       assert.ok(DAYTIME.indoorNode(node));
       for (const phase of ['morning', 'day', 'night']) {
         DAYTIME.force(phase);
+        assert.equal(DAYTIME.phase().key, phase);
         withProgress(g, true, state => {
           const conditions = Adventure.condsNow(node);
           assert.equal(conditions.size, 0);
@@ -51,9 +56,11 @@ test('Johto indoor Houndour uses actual night and a horde stops at the first sto
         });
       }
     }
+    DAYTIME.force('night');
     for (first of [0, 2, 4, 5]) withProgress(g, true, state => {
       const drop = Mega.drop(228, 'Sous-sol', 'johto', new Set(), 5);
       assert.equal(!!drop, first < 5);
+      if (drop) assert.equal(drop.key, key);
       assert.equal(state.mega.n[key], Math.min(first + 1, 5));
       assert.equal(state.mega.nd[key], drop ? 0 : 5);
     });

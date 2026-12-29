@@ -332,6 +332,8 @@ function quests(g, byId, steps) {
 
 function sharedNotes(g, byId, steps) {
   const zones = g.LegendZones.ZONES;
+  // Only archived, pre-0.6.291 sources need a separate Shiny capture battle.
+  const separateShinyBattle = ['293b5bb7e4', 'c3fc96bd86', '289ea66b06', 'b1a1792659', '725f2cd2bb', '921f27e475'].includes(g.BUILD);
   // Form entries can initially share a single zoneInfo object. Never mutate it in place.
   const rotation = Array.from(zones.find(z => z.id === 386).forms);
   if (rotation.join() !== deoxysForms.map(f => f.id).join()) throw new Error('Deoxys rotation changed');
@@ -345,7 +347,7 @@ function sharedNotes(g, byId, steps) {
     const deoxys = rotation.includes(formId);
     const shared = specialNotes(formId);
     const shiny = deoxys ? deoxysSteps[2] : drive ? genesectSteps.at(-1) : shared;
-    const unlockText = ['34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(g.BUILD) || drive ? shiny : deoxys ? legacyDeoxys : legacyGenesect;
+    const unlockText = separateShinyBattle && !drive ? (deoxys ? legacyDeoxys : legacyGenesect) : shiny;
     if (!shared.zh.endsWith(shiny.zh) || !shared.en.endsWith(shiny.en)) throw new Error(`Shiny note mismatch: ${formId}`);
     const shinyUnlock = {
       kind: deoxys ? 'weekly' : drive ? 'chromaOf' : 'elite',
@@ -375,7 +377,8 @@ function sharedNotes(g, byId, steps) {
       extra = pair(`前往 Ch.59 220号水路、Ch.60 223号水路或 Ch.66 226号水路。每次经过有 ${rate} 概率触发道具事件，满足条件后首次触发必得玛纳霏的蛋，送入培育屋孵化。`,
         ` Visit Sea Route 220 (Ch.59), 223 (Ch.60) or 226 (Ch.66). Each visit has a ${rate} chance of an item event. The first eligible event guarantees a Manaphy Egg sent to Day Care.`);
       const second = steps.filter(s => s.loot?.['egg:490:shiny']);
-      if (second.length && g.BUILD === '89eb0ac82c') {
+      // Preserve the archived 0.6.341 wording. Later packs pin #490's first Egg to regular.
+      if (second.length && g.BUILD !== '2211e63b0a' && g.CONFIG.PENSION.SHINY_LOCK?.includes(490)) {
         extra = pair(
           '前往下列任一水路，每次有 ' + rate + ' 概率触发道具事件。满足条件后首次触发必得玛纳霏的蛋，送入培育屋孵化。\n' + secondEgg.zh + '\n' + eggColor.zh,
           ' Visit any sea route below. Each visit has a ' + rate + ' chance of an item event. The first eligible event guarantees a Manaphy Egg sent to Day Care.\n' + secondEgg.en + '\n' + eggColor.en);

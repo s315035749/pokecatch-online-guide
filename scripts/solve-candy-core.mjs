@@ -1,4 +1,4 @@
-// node scripts/solve-candy-core.mjs — 仅生成糖果工厂页面的核心池两档数据。
+// node scripts/solve-candy-core.mjs — 只生成历史核心池数据。大众推荐表由 import-candy-guide.mjs 导入。
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';

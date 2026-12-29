@@ -125,6 +125,7 @@ export const releases={
     ...baseline('模拟联盟连战，逐场检查队伍表现。','Review individual battles in a League run.')
   ],
   'sim/candy':[
+    entry('1.3.0','2026-12-28','可带入 18 种属性的毕业队，保留队序、口味和禁用招式。调整配置后得到新的模拟估算，原队实收仍在工厂攻略中查看。','Import endgame teams for all 18 types with their lineup order, tastes and disabled moves. Edits produce a new estimate. The Factory guide keeps the original collected rewards.'),
     entry('1.2.4','2026-12-26','糖果工厂双打按两个对手的威胁共同决定出战位置。','Candy Factory doubles now weigh both opposing Pokémon when choosing active slots.'),
     entry('1.2.3','2026-12-23','修正烧伤和中毒时的招式选择，保留伤害公式中的固定值。','Corrected move choices under burn and poison by keeping the flat part of the damage formula.'),
     entry('1.2.2','2026-12-23','按存活人数折算僵局时的剩余体力，修正停层和糖果估算。','Stalemates now account for the surviving team size when calculating the final floor and candy rewards.'),
@@ -136,6 +137,7 @@ export const releases={
     ...baseline('查看连续挑战的通过层数及糖果奖励。','See floors cleared and candy rewards in a continuous run.')
   ],
   'sim/underground':[
+    entry('1.5.0','2026-12-28','支持 12 种洞穴。带队时保留借员位置，按每层结束时的实际存活人数计算破墙用时。','Simulate all 12 cave types. Imported teams keep the borrowed slot. Wall time uses the number of Pokémon still standing after each floor.'),
     entry('1.4.1','2026-12-27','从按奖励筛选的排程带队模拟时，沿用该趟的起层、队序和借员口味。','Simulating a trip from a reward plan carries over its starting floor, team order and guest taste.'),
     entry('1.4.0','2026-12-26','可从新版四坑排程带入每趟的洞窟、起始层、队序和练度，逐队复算到达层数。','Bring the cave, starting floor, party order and training from any trip in the new four-bay schedule into the simulator to check how far that team can go.'),
     entry('1.3.1','2026-12-26','修正地下通道的行动顺序和选招估算，按新版招式计算层数。','Corrected turn order and move estimates. Floor projections use updated moves.'),
@@ -181,6 +183,7 @@ export const releases={
     ...baseline('在本机导入和管理 Box，保留个体练度和禁用招式。','Import a Box locally with individual training levels and disabled moves.')
   ],
   'tools/win-rate':[
+    entry('1.8.0','2026-12-28','编队时可选无口味、单项加成或连续转喂，包括同时提升攻击和特攻。模拟保留未舍入的加成和忌口，战报显示两项加成。换人或切换玩法时清除不再适用的借员标记。','Select no taste, a single bonus or a feeding sequence that switches flavors, including splits between Attack and Sp. Atk. Battles use unrounded bonuses and the original dislike. Reports show both bonuses. Replacing a Pokémon or changing modes clears obsolete loan markers.'),
     entry('1.7.1','2026-12-27','编队逐只标明图鉴加成，破盾显示固定异色加成。对战塔只在队伍来源处提示 Box 状态，切换到手动试队后可照常模拟。','Party cards label each Dex bonus and distinguish the fixed shield bonus. Battle Tower shows Box status once, next to the team source. Manual teams remain available.'),
     entry('1.7.0','2026-12-27','支持从新版精英挑战及世界首领带入队伍，保留借员和出战设置。修正自动换人和群体招式同分时的选择。','Import teams from Elite Challenge and World Boss with loans and battle settings intact. Corrected auto-switch estimates and tie-breaking for group moves.'),
     entry('1.6.4','2026-12-27','修正方块首领阶数显示，对战塔的我的 Box 显示来源与最新书签版本。','Corrected Pokéblock boss rank labels. The Battle Tower now shows the source and latest bookmark versions in My Box.'),
@@ -200,6 +203,7 @@ export const releases={
     ...baseline('配置队伍与对战条件，比较多次模拟的结果。各玩法的更新记录在对战场景标题旁。','Configure teams and conditions and compare simulation results. Each mode has its own history beside the arena title.')
   ],
   'guide/underground':[
+    entry('2.0.0','2026-12-28','从 12 种洞穴中填入当前坑位，每次刷新后补上新洞。大众推荐和我的 Box 会按剩余趟数、可用队员与借位重新安排。可选总收益优先或省操作优先。每波按最慢一队计时，从首派起累计 24 小时。旧版大众方案暂停，记录保留。','Enter the caves in your bays and fill in new ones after each refresh. Both public and My Box plans use the 12 cave types, remaining trips, available Pokémon and loans. Choose higher yield or fewer visits. The 24-hour budget starts with the first dispatch and each wave takes as long as its slowest team. Previous public plans are paused with their records saved.'),
     entry('1.16.0','2026-12-27','大众推荐逐只标明异色图鉴加成。我的 Box 按所选奖励侧重和巴黎午夜前预计可收的奖励选队，保留各步进度，完成后展示最终排程。修复自由借位漏选自有队和未排满却显示完成的问题。','Guide teams show each Shiny Dex bonus. My Box uses your reward priority and expected rewards before midnight in Paris. See each step and the final schedules when ready. Fixed missed owned teams when borrowing is allowed and incomplete schedules shown as full.'),
     entry('1.15.0','2026-12-27','混选奖励时优先计算所选侧重，先显示暂定十趟方案，再完成全部搜索。两种配队的分布图都从起始层画起，到达层包含倒下的那一层。','Mixed rewards prioritize your selection and show a provisional ten-trip plan while the full search continues. Charts in both views start at the chosen floor and include the floor where the team fell.'),
     entry('1.14.0','2026-12-27','大众推荐与我的 Box 都可按坑位下拉选洞、先选奖励侧重，再查看预计通过层数、常见范围、实测极值和分布图。我的 Box 展开线程设置并显示书签版本。深度计算提速，增加全天配队复核，减少调整口味后漏掉高收益组合的情况。','Pick a cave for each slot and set reward priorities in either planner. View the mean, middle 80%, observed extremes and distribution of floors cleared. My Box shows worker settings and bookmark versions. Deep searches run faster and check more full-day lineups to avoid overlooking strong teams after taste changes.'),
@@ -231,6 +235,7 @@ export const releases={
     entry('1.0.0','2026-12-13','按波次查看全天派遣队伍。','View daily expeditions by wave.')
   ],
   'guide/candy-factory':[
+    entry('2.0.0','2026-12-28','大众推荐改为 18 种属性的满练 R5 毕业队。每队按 30 个主题日、每天两趟的实收统计奖励。经验糖折算值上调 35%，不宜用新旧经验差衡量换队收益。','Public picks now cover fully trained Rank 5 teams for all 18 types. Rewards use actual collections from two runs per day over 30 matching days per type. Candy XP values rose by 35%, so the difference from older totals cannot measure the effect of changing teams.'),
     entry('1.5.3','2026-12-27','大众推荐在每只异色宝可梦下分开显示图鉴和口味加成。Box 读取失败时可直接重新导入，生成配队后才显示推荐队员。','Guide teams show each Shiny Dex bonus separately from taste. Reimport your Box if it cannot be read. The team preview appears once a recommendation is ready.'),
     entry('1.5.2','2026-12-27','两种推荐共用属性选择卡片。我的 Box 显示书签版本，计算前隐藏队员预览。','Both planners use the same type cards. My Box shows bookmark versions and hides the lineup until results are ready.'),
     entry('1.5.1','2026-12-26','我的 Box 按新版双打规则同时评估两个对手，修正首发和后续替换。','My Box now weighs both opponents when choosing leads and replacements in doubles.'),
@@ -251,6 +256,7 @@ export const releases={
     entry('1.0.0','2026-12-14','提供 R0 和 R5 两档核心队伍。','Added core teams for R0 and R5.')
   ],
   'guide/legendary-challenges':[
+    entry('1.10.0','2026-12-28','切换同一队伍的实测练度，查看各成员的投入变化和对应胜率。异色哲尔尼亚斯的队伍 01 还可在满练时分别调整自有和好友卡的异色图鉴加成，查看首个达标档、投球和实捕结果。','Switch between tested training levels for the same team to compare each member’s investment and the resulting win rate. For Shiny Xerneas team 01 at full training, vary your Shiny Dex bonus and the loan card’s bonus separately to see the first qualifying level, throws and catches.'),
     entry('1.9.1','2026-12-27','大众推荐在每只宝可梦下显示对应的异色图鉴加成，切换练度时同步更新。我的 Box 可在捕获首领或通过前置关卡前试算借员队。精英 V 可选首通或复战。未导入和读取失败分开提示。','Guide teams show each member’s Shiny Dex bonus for the selected build. Preview a loan in My Box before catching the boss or clearing earlier stages. Choose first clear or rematch for Elite V. Missing imports and read errors have separate messages.'),
     entry('1.9.0','2026-12-27','617 关优先展示起步阵容，可切换实测练度并带队模拟。我的 Box 可在计算前选全自有或借一只，并选 1、5 或 10 队。世界首领已并入本页。','Starter teams appear first across 617 stages. Switch between tested builds or open one in the simulator. In My Box, choose your own team or one loan where allowed, then request 1, 5 or 10 teams. World Boss is now a tab here.'),
     entry('1.8.4','2026-12-27','使用 Box 时可核对导出书签版本和最新版本。','When using your Box, compare the export bookmark version with the latest version.'),
@@ -390,6 +396,7 @@ export const releases={
     ...baseline('查询传说与幻之宝可梦的获取条件。','Look up requirements for legendary and mythical Pokémon.')
   ],
   'reference/mega':[
+    entry('1.1.3','2026-12-28','修正 8 位传说超级团体战首领的异色体力。原始盖欧卡的异色体力由 30,054 修正为 24,043。','Corrected Shiny HP for all eight Legendary Mega Raid bosses. Primal Kyogre’s Shiny HP is 24,043, down from the previously listed 30,054.'),
     entry('1.1.2','2026-12-26','补上自然雨雪触发的团战时段，更新进化石掉落、场地伤害和官方队员推荐。','Added raid hours triggered by natural rain or snow. Updated Mega Stone drops, terrain damage and official team suggestions.'),
     entry('1.1.1','2026-12-25','更新超级进化资料的游戏版本标记，沿用已核对的进化石规则。','Updated the Mega Evolution reference for 0.6.32. The verified Mega Stone rules are unchanged.'),
     entry('1.1.0','2026-12-24','在超级进化资料中直接查阅地下晶洞、楼层和兑换规则，旧晶洞链接会跳到新位置。','Find Underground geodes, floor tables and exchange rules in the Mega Evolution reference. Old geode links take you to the new section.'),
@@ -399,6 +406,7 @@ export const releases={
     ...baseline('查看超级进化条件和可用形态。','Check Mega Evolution requirements and available forms.')
   ],
   'reference/pokedex':[
+    entry('1.3.7','2026-12-28','补正玛纳霏第二颗任务蛋的领取和颜色条件。代欧奇希斯四种形态和盖诺赛克特本体进入异色捕获阶段后，首次获胜就能投球。快捷图鉴也说明了转喂第一颗方块的效果。','Clarified the second Manaphy Egg and its color rules. All four Deoxys forms and base Genesect allow a throw on the first win of the Shiny capture phase. Quick Dex also explains the first Pokéblock after switching flavors.'),
     entry('1.3.6','2026-12-27','修复慢速加载时首次点击版本按钮无响应的问题。临时图鉴可直达精英挑战中的世界首领。','Version buttons now wait until they can respond. The quick Pokédex links directly to World Boss in Elite Challenge.'),
     entry('1.3.5','2026-12-27','临时图鉴改为点击后加载，查看宝可梦和攻略入口时无需下载完整精英配队表。','The Quick Pokédex loads on demand. Viewing a Pokémon and its guide links no longer requires downloading the full Elite team list.'),
     entry('1.3.4','2026-12-27','使用 Box 时可核对导出书签版本和最新版本。','When using your Box, compare the export bookmark version with the latest version.'),
@@ -422,6 +430,7 @@ export const releases={
     ...baseline('查看谜题条件和解法。','Check puzzle requirements and solutions.')
   ],
   'reference/trade-market':[
+    entry('1.2.1','2026-12-28','神秘异色交易中，同档候选里价值低于送出方的比例达到三分之二时显示需求高，其余显示有需求。每次判定概率仍按实际比例计算。','Mystery Shiny listings show high demand when at least two thirds of eligible targets in the same tier are worth less than your offer. Otherwise they show moderate demand. Each check still uses the actual share.'),
     entry('1.2.0','2026-12-27','交易目标和单笔需求按同一组个体值与行情计算。补充挂单时限、撤回损失和神秘异色的选择规则。','Target rankings and individual offers use the same IVs and market conditions. Added listing durations, withdrawal costs and mystery Shiny rules.'),
     entry('1.1.2','2026-12-26','更新异色独立定价、需求和同时挂单上限。系统生成可满足的异色请求时，未登记本体或神秘异色保留原奖励的概率为 15%。','Updated Shiny pricing, demand and listing limits. For matchable Shiny requests, the system keeps a new base species or Mystery Shiny as the original reward 15% of the time.'),
     entry('1.1.1','2026-12-25','按 0.6.32 核对行情与交换规则。圣诞皮卡丘不参与交换。','Checked market and trade rules against 0.6.32. Holiday Pikachu is excluded from trades.'),
@@ -450,6 +459,7 @@ export const releases={
     ...baseline('查看传说超级团体战时段与首领。','Check Legendary Mega Raid times and bosses.')
   ],
   'home/market':[
+    entry('1.1.6','2026-12-28','首页行情支持游戏 0.6.351 的交易数据，保留原有分时价格。','The homepage market supports game version 0.6.351 and retains the existing hourly prices.'),
     entry('1.1.5','2026-12-27','修复加载时按钮首次点击无响应的问题。加载过慢时可手动重试。','Buttons become available when ready to respond. Slow loads now offer a manual retry.'),
     entry('1.1.4','2026-12-27','首页行情无需等待精英挑战数据即可显示。','Market conditions can appear without waiting for Elite Challenge data.'),
     entry('1.1.3','2026-12-27','当前行情与下一小时预估已同步游戏 0.6.342 的交易数据。','Current market conditions and the next-hour forecast now use trade data from game 0.6.342.'),

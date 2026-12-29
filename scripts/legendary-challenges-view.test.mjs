@@ -1,4 +1,5 @@
 import * as sim from '../docs/.vitepress/theme/utils/teamSimulation.mjs';
+import * as training from '../docs/.vitepress/theme/utils/eliteTraining.mjs';
 import * as guideHelpers from '../docs/.vitepress/theme/utils/eliteBoxView.mjs';
 import * as challengeForms from '../docs/.vitepress/theme/utils/challengeForms.mjs';
 import preview from '../docs/.vitepress/data/elite-core.json' with {type:'json'};
@@ -64,7 +65,7 @@ test('lineup displays translated final bans, the measured lead and one-feed perc
     const t=(zh,english)=>en?english:zh;
     const locale={t,pokeName:String,typeName:String};
     const imports={vue,'vue/server-renderer':renderer,'../utils/i18n':{useLocale:()=>locale},
-      '../utils/teamSimulation.mjs':sim,'./BoxMoveSettings.vue':moves.exports,
+      '../utils/teamSimulation.mjs':sim,'../utils/eliteTraining.mjs':training,'./BoxMoveSettings.vue':moves.exports,
       '../utils/sprite':{shinySpriteUrl:String},'../utils/quickDex':{openQuickDex(){}}};
     const loaded={exports:{}};
     module(loaded,k=>imports[k]);

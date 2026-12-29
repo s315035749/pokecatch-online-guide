@@ -1,4 +1,4 @@
-import {onMounted,ref,watch} from 'vue';
+import {onMounted,onUnmounted,ref,watch} from 'vue';
 import {boxKey} from '../box.mjs';
 import {version,reportAlgorithm} from './request.mjs';
 import {openPlans,plans,limit} from './planStore.mjs';
@@ -66,19 +66,53 @@ async function access(state,fn){
 export const storageWarning=()=>typeof window==='undefined'?ref(false):session().unavailable;
 export const boxRevision=()=>session().revision;
 export const readSetting=key=>typeof window==='undefined'?undefined:session().settings.get(key);
-export function saveSetting(key,value){
+export function saveSetting(key,value,accept){
   const state=session();
-  state.settings.set(key,value);
-  if(!state.hasBox)return;
-  try{
+  if(state.hasBox)try{
     // Merge just this field so another tab's unrelated choices survive.
     const storage=window.localStorage;
     const fields=settingsFor(storage,state.revision);
+    if(accept && !accept(fields[key]))return false;
     fields[key]=value;
     storage.setItem(settingsKey,JSON.stringify({revision:state.revision,fields}));
   }catch{
     state.unavailable.value=true;
   }
+  state.settings.set(key,value);
+  return true;
+}
+
+// Only opt in for records that are edited as a whole, such as a dispatch log.
+// Check the stored field again at commit, even if storage events are delayed.
+export function useGuardedSetting(key){
+  const initial=readSetting(key),stale=ref(false);
+  let snapshot=JSON.stringify(initial);
+  function matches(value){
+    if(JSON.stringify(value)!==snapshot)stale.value=true;
+    return !stale.value;
+  }
+  function check(event){
+    if(event && event.key!==settingsKey && event.key!==null)return;
+    const state=session();
+    if(!state.hasBox)return;
+    try{
+      // A queued event can predate our own last write. Read the live value.
+      matches(settingsFor(window.localStorage,state.revision)[key]);
+    }catch{
+      state.unavailable.value=true;
+    }
+  }
+  onMounted(()=>{
+    window.addEventListener('storage',check);
+    check();
+  });
+  onUnmounted(()=>window.removeEventListener('storage',check));
+  function save(value){
+    if(stale.value || !saveSetting(key,value,matches))return false;
+    snapshot=JSON.stringify(value);
+    return true;
+  }
+  return {initial,stale,save};
 }
 
 export function rememberFields(mode,fields){

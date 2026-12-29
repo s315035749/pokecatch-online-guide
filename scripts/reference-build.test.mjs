@@ -30,10 +30,12 @@ const v332 = { version: '0.6.332', build: 'e2057e16bb', sha256: '6c8ff59690b3d37
 
 const v341 = { version: '0.6.341', build: '2211e63b0a', sha256: '69ed3ef6022f3442df2b899b8e1384fe3d2a2f35f79162f29a229f4ecad91bb2' };
 const v342 = { version: '0.6.342', build: '89eb0ac82c', sha256: '9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b' };
-test('0.6.33, both hotfixes, 0.6.341 and 0.6.342 have distinct source identities', () => {
-  for (const ref of [v33, v331, v332, v341, v342]) {
+const v35 = { version: '0.6.35', build: '4683d5b759', sha256: '443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682' };
+const v351 = { version: '0.6.351', build: 'ab134b0fa7', sha256: 'a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4' };
+test('verified market releases since 0.6.33 have distinct source identities', () => {
+  for (const ref of [v33, v331, v332, v341, v342, v35, v351]) {
     assert.deepEqual(referenceFeatures(ref), referenceFeatures(v32));
-    for (const other of [v32, v32b, v33, v331, v332, v341, v342]) {
+    for (const other of [v32, v32b, v33, v331, v332, v341, v342, v35, v351]) {
       if (ref === other) continue;
       for (const key of ['version', 'build', 'sha256']) {
         assert.throws(() => referenceFeatures({ ...ref, [key]: other[key] }), /Unknown reference build/);
@@ -97,7 +99,7 @@ test('offline bundle must match the engine, manifest and full digest', { skip: !
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const expected = { version: g.CONFIG.VERSION, build: manifest.build, sha256 };
   assert.equal(g.BUILD, manifest.build);
-  const candidates = [v26a, v26b, v27, target, v292, v31, v311, v313, v313b, v32, v32b, v33, v331, v332, v332b, v341, v342].filter(entry => entry.build === manifest.build);
+  const candidates = [v26a, v26b, v27, target, v292, v31, v311, v313, v313b, v32, v32b, v33, v331, v332, v332b, v341, v342, v35, v351].filter(entry => entry.build === manifest.build);
   const known = candidates.find(entry => entry.sha256 === sha256);
   if (candidates.length) assert.deepEqual(expected, known);
   const verified = verifyReferenceBuild(bytes, { ...manifest, version: g.CONFIG.VERSION });

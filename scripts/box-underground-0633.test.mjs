@@ -33,7 +33,9 @@ test('0.6.33 pool totals, elapsed steps and per-item rounding match a four-bay d
     assert(Math.abs(total-w)<1e-8);
   }
   // F1 through F59, 261 native steps and three survivors at every wall.
-  assert.equal(durationMs(261,59*stepCost(1,3)),3525200);
+  // Preserve the historical wall explicitly. The current start uses 30s.
+  assert.equal(durationMs(261,59*(.83+45000/2800)),3525200);
+  assert.equal(stepCost(1,3),.83+30000/2800);
   const draws=[0.3887061339,0.4338400785,0.5195068857];
   const paid=settleFriendLoot({money:46080,shards:8,items:{'exp-candy-s':4},geodes:[0,1,0,0,0]},.15,
     ()=>draws.shift());

@@ -2,3 +2,4 @@
 scripts/ug-daily-fixtures/*.json text eol=lf linguist-generated=true
 docs/.vitepress/data/underground-daily-batches.json text eol=lf
 docs/.vitepress/data/underground-daily-loadouts.json text eol=lf
+docs/.vitepress/data/candy-guide-f43.json text eol=lf

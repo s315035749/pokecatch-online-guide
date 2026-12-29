@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {route} from './box-underground-path.mjs';
 import {example,nodeSolver} from './box-underground-example.mjs';
 import {freshDay,conditions,sections,commitWave,afterVisit,tripMembers} from '../docs/.vitepress/theme/utils/undergroundBoxPage.mjs';
 import {capacity,requestContext} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
@@ -146,7 +147,7 @@ test('real solver retains a sent batch when one bay changes, protects both sets 
     assert.deepEqual(s.protected.map(t=>t.order),a.trips.map(t=>t.order));
     assert.deepEqual(s.protected.map(t=>t.meanFloor),a.trips.map(t=>t.meanFloor));
     assert.ok(plan.trips.every(t=>t.meanFloor>=t.fromFloor-1 && t.trials===100));
-    assert.equal(new Set(plan.trips.flatMap(t=>t.order)).size,3*plan.count);
+    assert.equal(new Set(route(plan).flatMap(t=>t.order)).size,3*plan.dayCount);
     assert(s.current.every(t=>t.slot===0&&t.theme==='ancient'));
     assert(plan.trips.filter(t=>!t.protected&&t.slot===1).every(t=>t.conditional));
   }

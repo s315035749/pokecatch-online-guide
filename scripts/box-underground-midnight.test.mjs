@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {route} from './box-underground-path.mjs';
 import assert from 'node:assert/strict';
 import {example,nodeSolver} from './box-underground-example.mjs';
 import {goalModel,normalizeGoal,chooseGoal,optimizeGoals} from '../docs/.vitepress/theme/utils/undergroundBoxGoals.mjs';
@@ -56,12 +57,12 @@ test('the last wave waits for its slowest member; a wave delayed past midnight c
   const a=trip({20:50,180:50}),b=trip({80:100});
   const claim=a.claim=b.claim=Math.max(a.end,b.end);
   const c=trip({70:100},claim);
-  const p=prices.project({trips:[a,b,c]},0,120);
+  const p=prices.project({trips:[a,b,c]},0,100);
   equal(p.trips[0].claim,(estimateMinutes(1,180)+b.end)/2);
   assert(p.trips[0].claim>claim);
   equal(p.trips[2].start,p.trips[0].claim);
   equal(p.scheduled.count,1);
-  assert.deepEqual(projectVisits({trips:[a,b,c]},0,120).scheduled.map(t=>t.n),[50,50,0]);
+  assert.deepEqual(projectVisits({trips:[a,b,c]},0,100).scheduled.map(t=>t.n),[50,50,0]);
   assert(!('prompt' in p));
   assert.equal(p.complete,0);
   equal(p.scheduled.candy,prices.price({trips:[trip({20:50,0:50}),trip({80:50,0:50})]},'all').goalTotals.candy);
@@ -90,7 +91,7 @@ test('exclude already claimed trips and preserve pre-histogram active reservatio
   delete b.terminal;
   const prefix=afterVisit({trips:[a,b],now:0},[0],20);
   const c=trip({55:100},20);
-  const late=prices.project({trips:[...prefix.trips,c]},20,45);
+  const late=prices.project({trips:[...prefix.trips,c]},20,35);
   assert.equal(late.total,2);
   assert.equal(late.scheduled.count,1);
   assert.equal(late.scheduled.excluded,1);
@@ -197,7 +198,7 @@ test('a late collection in another bay does not mark a still-dispatched trip as 
   const next=await solver.start(q).result;
   const held=next.income.trips.find(x=>x.protected&&x.slot===b.slot);
   assert(held.claim>now);
-  assert.equal(projected(next.income,undefined,now).total,next.income.count-1);
+  assert.equal(projected(next.income,undefined,now).total,next.income.dayCount-1);
   assert.equal(next.income.trips.find(x=>!x.protected&&x.slot===b.slot)?.start<held.claim,false);
 });
 
@@ -239,14 +240,15 @@ test('a short night keeps a full, payable owned packing when guests delay the wa
     assert.equal(report.status,'complete');assert.equal(report.missingTrips,0);
     for(const mode of ['income','easy']){
       const p=report[mode];
-      assert.equal(p.count,10);assert.equal(p.trips.length,p.count);
-      assert.equal(new Set(p.trips.flatMap(t=>t.order)).size,30);
-      assert(p.trips.every(t=>t.trials===100&&!t.loan));
+      const dayTrips=route(p);
+      assert.equal(p.count,10);assert.equal(dayTrips.length,p.count);
+      assert.equal(new Set(dayTrips.flatMap(t=>t.order)).size,30);
+      assert(dayTrips.every(t=>t.trials===100&&!t.loan));
       const day=projected(p,q.context.goal);
       assert(day.complete>0&&day.complete<day.n);assert(day.scheduled.count>0&&day.scheduled.count<p.count);
       assert(day.scheduled.scores[1]>0&&day.scheduled.candy>0);
       assert.deepEqual(p.today.scheduled,own[mode].today.scheduled);
-      const orders=x=>x.trips.map(t=>[t.wave,t.theme,t.order,t.fromFloor,t.changes]);
+      const orders=x=>route(x).map(t=>[t.wave,t.theme,t.order,t.fromFloor,t.changes]);
       assert.deepEqual(orders(p),orders(own[mode]));
     }
   }

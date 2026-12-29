@@ -1,5 +1,6 @@
 import enDictData from '../../data/en-dict.json';
 import { useLocale } from './i18n';
+import { caveTranslations } from './undergroundNames.mjs';
 
 const moveMap = (enDictData.moves || {}) as Record<string, string>;
 const termMap = (enDictData.terms || {}) as Record<string, string>;
@@ -35,12 +36,7 @@ const TIER_LABEL_EN: Record<string, string> = {
 };
 
 const UG_THEME_EN: Record<string, string> = {
-  淹没洞窟: 'Flooded Cavern',
-  熔岩洞窟: 'Volcanic Cavern',
-  结晶洞窟: 'Crystal Cavern',
-  幽暗洞窟: 'Dark Cavern',
-  远古洞窟: 'Ancient Cavern',
-  普通坑道: 'Standard Galleries',
+  ...caveTranslations,
   '淹没洞窟（水 / 草 / 电）': 'Flooded Cavern (Water / Grass / Electric)',
   '熔岩洞窟（火 / 岩 / 地）': 'Volcanic Cavern (Fire / Rock / Ground)',
   '结晶洞窟（冰 / 超能 / 钢）': 'Crystal Cavern (Ice / Psychic / Steel)',

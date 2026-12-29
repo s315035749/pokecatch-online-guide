@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
-import data from '../../data/candy-guide.json';
-import { candyTier, candySource as source } from '../utils/pageContext';
+import data from '../../data/candy-guide-f43.json';
+import { tasteText } from '../utils/teamSimulation.mjs';
+import { moveName } from './BoxMoveSettings.vue';
 import { useLocale } from '../utils/i18n';
-import { useDomainI18n } from '../utils/domainI18n';
 import TeamAvatarStrip from './TeamAvatarStrip.vue';
 import TeamSimulationLink from './TeamSimulationLink.vue';
-import { candySimulationRequest, validCandyDate } from '../utils/candySimulation.mjs';
+import { candyGuide, candyModelVersion, candySimulationRequest, historicalGuide, validCandyDate } from '../utils/candySimulation.mjs';
 import { useBoxClock } from '../utils/boxTeam/simulation.mjs';
 import BoxTeamPanel from './BoxTeamPanel.vue';
 import CandyFactoryTypes from './CandyFactoryTypes.vue';
@@ -15,7 +15,7 @@ import CandyBoxSettings from './CandyBoxSettings.vue';
 import CandyBoxResult from './CandyBoxResult.vue';
 import { rememberFields } from '../utils/boxTeam/session';
 
-onBeforeUnmount(() => { source.value = 'public'; });
+const source = ref<'public' | 'box'>('public');
 const boxSelection = shallowRef<{revision:number; theme:string; selectedOn?:string}>();
 const request = shallowRef<{
   target: { type: string; date: string; fromFloor: number } | null;
@@ -25,49 +25,52 @@ const request = shallowRef<{
 watch(source, () => { request.value = undefined; });
 
 const { t, tf, pokeName, typeName } = useLocale();
-const { trFlavor } = useDomainI18n();
-const namesById: Record<string, string> = data.names;
+const results = candyGuide(data);
 const selected = ref('grass');
 rememberFields('candy', { boxSelection, publicTheme: selected });
-const current = computed(() => data.types.find(row => row.type === selected.value) ?? data.types[0]);
-const tier = computed(() => candyTier.value === 'r5' ? 'r5' : 'r0');
-const team = computed(() => current.value[tier.value]);
-
-// A new run uses today's Paris opponents unless the player picks another date.
-// The published samples used daytime and the game's default auto-switch.
+const team = computed(() => Object.hasOwn(results, selected.value) ? results[selected.value] : undefined);
 const { date: today } = useBoxClock();
 const pickedDate = ref<string>();
 const date = computed({
   get: () => pickedDate.value ?? today.value,
   set: value => { pickedDate.value = value === today.value ? undefined : value; }
 });
-const night = ref(false);
 const autoSwitch = ref(true);
-function requestFor(day: string) {
-  return candySimulationRequest(current.value, tier.value, {
-    date: day, night: night.value, autoSwitch: autoSwitch.value
-  });
-}
-const simulation = computed(() => requestFor(date.value));
-// Clearing the opponent date disables import, but the published team stays visible.
-const members = computed(() => (simulation.value ?? requestFor(today.value))?.team);
-
-const sample = computed(() => 'sample' in team.value ? team.value.sample : undefined);
-const fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-const checkpoints = [50, 70, 90, 110] as const;
-const high = computed(() => tier.value === 'r5');
-const names = computed(() => team.value.ids.map(id => pokeName(id, namesById[id])));
-const captions = computed(() => team.value.ids.map((_, i) => {
-  const member = members.value?.[i];
-  return [
-    member?.shiny ? tf('异色图鉴 +{n}%', 'Shiny Dex +{n}%', { n: member.shinyBonus }) : '',
-    member?.taste ? `${trFlavor(current.value.r5.flavors[i])} +${member.tastePct}%` : ''
-  ].filter(Boolean).join('\n');
+watch(team, row => { if (row) autoSwitch.value = row.autoSwitch; }, { immediate: true });
+const simulation = computed(() => team.value && candySimulationRequest(team.value, {
+  date: date.value, autoSwitch: autoSwitch.value
 }));
-const title = computed(() => tf('{type}属性队', '{type} team', { type: typeName(current.value.type, current.value.zh) }));
-const setup = computed(() => high.value
-  ? t('异色 R5 · 满单味', 'Shiny R5 · Max single flavor')
-  : t('普通 R0 · 未开味', 'Non-shiny R0 · No flavor'));
+const fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+const checkpoints = computed(() => (team.value.historical ? [50, 70, 90, 110] : [90, 95, 100, 105, 110])
+  .filter(floor => Object.hasOwn(team.value.reach, floor)));
+const names = computed(() => team.value.team.map(m => pokeName(m.id)));
+function flavor(key: string) {
+  const labels = {
+    atk: t('辣·物攻', 'Spicy Atk'), spa: t('涩·特攻', 'Dry SpA'), def: t('酸·物防', 'Sour Def'),
+    spd: t('苦·特防', 'Bitter SpD'), spe: t('甜·速度', 'Sweet Spe')
+  };
+  return labels[key as keyof typeof labels];
+}
+const captions = computed(() => team.value.team.map(m => [
+  'Lv.' + m.level + ' · R' + m.rank,
+  m.shiny ? tf('异色图鉴 +{n}%', 'Shiny Dex +{n}%', { n: m.shinyBonus }) : t('普通色', 'Non-shiny'),
+  tasteText(m, flavor).replaceAll(' / ', '\n') || t('未开口味', 'No flavor'),
+  m.ban.length ? t('禁用 ', 'Disable ') + m.ban.map(k => moveName(k, t, typeName)).join(' / ') : ''
+].filter(Boolean).join('\n')));
+const title = computed(() => tf('{type}属性毕业队', '{type} endgame team', { type: typeName(selected.value) }));
+const setup = computed(() => [
+  'F1', ...(team.value.weather === 'clear' ? [t('晴天', 'Clear')] : []), team.value.night ? t('夜晚', 'Night') : t('白天', 'Day'),
+  team.value.autoSwitch ? t('自动替换开', 'Auto-switch on') : t('自动替换关', 'Auto-switch off'),
+  team.value.team.some(m => m.ban.length) ? t('按卡片禁招', 'Disable marked moves') : t('招式全开', 'All moves enabled')
+].join(' · '));
+const copyText = computed(() => [
+  title.value + ' · ' + setup.value,
+  ...names.value.map((name, i) => {
+    const m = team.value.team[i];
+    const points = m.up ? ' · ' + Object.entries(m.up).map(([k, v]) => flavor(k) + ' ' + v).join(' / ') : '';
+    return (i + 1) + '. ' + name + ' · ' + captions.value[i].replaceAll('\n', ' · ') + points;
+  })
+].join('\n'));
 
 const copyState = ref<'idle' | 'done' | 'error'>('idle');
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -75,20 +78,20 @@ function resetCopy() {
   clearTimeout(timer);
   copyState.value = 'idle';
 }
-watch([selected, candyTier, source], resetCopy);
+watch([selected, source], resetCopy);
 onBeforeUnmount(resetCopy);
 
 async function copyTeam() {
-  const source = team.value;
-  const lineup = names.value.map((name, i) => captions.value[i] ? `${name} (${captions.value[i].replace('\n', ' · ')})` : name);
+  const text = copyText.value;
+  const row = team.value;
   resetCopy();
   try {
-    await navigator.clipboard.writeText(`${title.value} · Lv.100 · ${setup.value}\n${lineup.join(' / ')}`);
-    if (source !== team.value) return;
+    await navigator.clipboard.writeText(text);
+    if (source.value !== 'public' || row !== team.value) return;
     copyState.value = 'done';
     timer = setTimeout(resetCopy, 1800);
   } catch {
-    if (source === team.value) copyState.value = 'error';
+    if (source.value === 'public' && row === team.value) copyState.value = 'error';
   }
 }
 </script>
@@ -106,62 +109,82 @@ async function copyTeam() {
     </template>
   </BoxTeamPanel>
   <div v-if="source === 'public'" class="cf-wrap">
-    <CandyFactoryTypes v-model="selected" :tier="tier" />
-
-    <CandyFactoryPayout :candy="team.perRun" :floors="team.avg" :runs="sample?.trials ?? data.trials" historical />
-    <div class="cf-head">
-      <div aria-live="polite" aria-atomic="true">
-        <strong class="cf-title" :style="{ '--tp-color': current.color }">{{ title }}</strong>
-        <span class="cf-setup">Lv.100 · {{ setup }}</span>
+    <CandyFactoryTypes v-model="selected" :results="results" :historical="historicalGuide(data)" />
+    <div v-if="!team" role="status" class="cf-pending">
+      {{ tf('{type}属性的毕业队还在验证中。', 'The {type} endgame team is pending verification.', { type: typeName(selected) }) }}
+    </div>
+    <template v-else>
+      <CandyFactoryPayout :candy="team.daily2" :floors="team.avg" :runs="team.sample.trials"
+        :historical="team.historical" :days="team.sample.days">
+        <span>v{{ team.sample.version }}<template v-if="team.rewardVersion !== team.sample.version">
+          · {{ t('奖励规则', 'Reward rules') }} v{{ team.rewardVersion }}</template></span>
+      </CandyFactoryPayout>
+      <div class="cf-xp">{{ t('每日经验糖合计', 'Exp. Candy per day') }}
+        <strong>{{ fmt.format(team.daily2.xp) }} XP</strong>
+        <span v-if="team.historical">{{ t('毕业队历史估算，待新版复核', 'Historical endgame estimate · Recheck pending') }}</span>
+        <span v-else-if="selected === 'dragon'">{{ t('30 天里有 9 天两趟都通过了 90 层。', 'Both runs cleared floor 90 on 9 of 30 days.') }}</span>
+        <span v-else>{{ t('优先神奇糖果，收益接近时看总经验。每日实收会波动。', 'Rare Candy comes first, with XP as a tiebreaker. Daily rewards vary.') }}</span>
       </div>
-      <button type="button" class="pc-btn cf-copy" aria-live="polite" @click="copyTeam">
-        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"
-          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path v-if="copyState === 'done'" d="m3 10 5 5 9-10" />
-          <g v-else><rect x="7" y="7" width="10" height="11" rx="2" /><path d="M12 4v-1a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v7a1 1 0 0 0 1 1h1" /></g>
-        </svg>
-        {{ copyState === 'done' ? t('已复制', 'Copied') : t('复制队伍', 'Copy team') }}
-      </button>
-    </div>
-    <div v-if="copyState === 'error'" role="alert" class="cf-error">
-      {{ t('复制失败，请手动复制 · ', 'Copy failed. Select the team to copy it manually · ') }}{{ names.join(' / ') }}
-    </div>
-    <TeamAvatarStrip
-      :ids="team.ids"
-      :names="names"
-      :captions="captions"
-      :shinies="team.ids.map((_, i) => members?.[i]?.shiny ?? high)"
-      show-order
-      size="lg"
-    />
-    <div class="cf-reach">
-      <b>{{ t('通过率', 'Clear rate') }}</b>
-      <span v-for="floor in checkpoints" :key="floor">
-        {{ floor }}{{ t(' 层', 'F') }} <strong>{{ fmt.format(100 * team.reach[floor]) }}%</strong>
-      </span>
-    </div>
-    <div class="cf-sim">
-      <div class="cf-pool">{{ t('模拟按通关卡洛斯联盟后的对手池计算。进度较早时，同一天的对手也可能不同。',
-        'The simulation uses the opponent pool after the Kalos League. Earlier in the game, you may face different opponents on the same day.') }}</div>
-      <b>{{ t('从第 1 层模拟', 'Simulate from floor 1') }}</b>
-      <label class="cf-date">{{ t('巴黎日期', 'Paris date') }}
-        <input v-model="date" class="pc-input" type="date" required max="9999-12-31" />
-      </label>
-      <label><input v-model="night" type="checkbox" />{{ t('夜晚', 'Night') }}</label>
-      <label><input v-model="autoSwitch" type="checkbox" />{{ t('自动替换', 'Auto-switch') }}</label>
-      <TeamSimulationLink v-if="simulation" :request="simulation" />
-      <span v-else role="status" class="cf-error">{{ !validCandyDate(date)
-        ? t('请选择有效日期。', 'Select a valid date.')
-        : t('这支队伍的口味资料不完整，暂时无法导入。', 'Missing flavor data. This team cannot be imported.') }}</span>
-    </div>
-    <details class="cf-details">
-      <summary>{{ t('两趟合计与经验换算', 'Two-run totals and XP') }}</summary>
-      <div>{{ tf('通关卡洛斯联盟后，每天两趟预计共得神奇糖果 {rare} 颗、XL 经验糖 {xl} 颗、特大经验糖 {big} 颗。',
-        'After clearing the Kalos League, two runs with this team yield an estimated {rare} Rare Candy, {xl} XL Exp. Candy and {big} Mega XL Exp. Candy per day.',
-        { rare: fmt.format(team.daily2.rare), xl: fmt.format(team.daily2.xl), big: fmt.format(team.daily2.big) }) }}</div>
-      <div>{{ tf('经验糖折合每趟 {one} 经验，两趟 {two} 经验。', 'Exp. Candy gives {one} XP per run or {two} XP over two runs.',
-        { one: fmt.format(team.perRun.xp), two: fmt.format(team.daily2.xp) }) }}</div>
-    </details>
+      <div class="cf-head">
+        <div aria-live="polite" aria-atomic="true">
+          <strong class="cf-title">{{ title }}</strong>
+          <span class="cf-setup">{{ setup }}</span>
+        </div>
+        <button type="button" class="pc-btn cf-copy" aria-live="polite" @click="copyTeam">
+          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path v-if="copyState === 'done'" d="m3 10 5 5 9-10" />
+            <g v-else><rect x="7" y="7" width="10" height="11" rx="2" /><path d="M12 4v-1a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v7a1 1 0 0 0 1 1h1" /></g>
+          </svg>
+          {{ copyState === 'done' ? t('已复制', 'Copied') : t('复制队伍', 'Copy team') }}
+        </button>
+      </div>
+      <div v-if="copyState === 'error'" role="alert" class="cf-error">
+        {{ t('复制失败，请手动复制 · ', 'Copy failed. Select the team to copy it manually · ') }}{{ copyText }}
+      </div>
+      <TeamAvatarStrip
+        :ids="team.ids"
+        :names="names"
+        :captions="captions"
+        :shinies="team.team.map(m => m.shiny)"
+        show-order
+        size="lg"
+      />
+      <div v-if="checkpoints.length" class="cf-reach">
+        <b>{{ t('通过率', 'Clear rate') }}</b>
+        <span v-for="floor in checkpoints" :key="floor">
+          {{ floor }}{{ t(' 层', 'F') }} <strong>{{ fmt.format(100 * team.reach[floor]) }}%</strong>
+        </span>
+      </div>
+      <div class="cf-sim">
+        <template v-if="simulation || !validCandyDate(date)">
+          <div class="cf-pool">{{ tf('站点模型 v{v} 按所选日期和卡洛斯通关后的对手池另算单趟。日期或进度不同，对手可能变化。',
+            'Site model v{v} simulates a separate run for the date below with the post-Kalos opponent pool. Date and progression affect opponents.',
+            { v: candyModelVersion }) }}</div>
+          <div v-if="!team.historical && team.sample.version !== candyModelVersion" class="cf-pool">
+            {{ tf('带队后可调整配置，结果可能与 v{v} 的原局和实收不同。', 'Edit the team for a new estimate. Results may differ from the v{v} runs and rewards.', { v: team.sample.version }) }}
+            <strong v-if="selected === 'normal' || selected === 'electric'">{{ t('实测这支队伍出现过自动换人差异。', 'Auto-switch choices differed in tests with this team.') }}</strong>
+          </div>
+          <b>{{ team.night ? t('第 1 层起 · 夜晚', 'From floor 1 · Night') : t('第 1 层起 · 白天', 'From floor 1 · Day') }}</b>
+          <label class="cf-date">{{ t('巴黎日期', 'Paris date') }}
+            <input v-model="date" class="pc-input" type="date" required max="9999-12-31" />
+          </label>
+          <label><input v-model="autoSwitch" type="checkbox" />{{ t('自动替换', 'Auto-switch') }}</label>
+          <TeamSimulationLink v-if="simulation" :request="simulation" />
+          <span v-else role="status" class="cf-error">{{ t('请选择有效日期。', 'Select a valid date.') }}</span>
+        </template>
+        <span v-else role="status" class="cf-error">{{ tf('站点模拟器 v{model} 暂不支持这支队伍的版本或配置，暂不可带队。',
+          'Site simulator v{model} does not yet support this build or team configuration. Team import is unavailable.', { model: candyModelVersion }) }}</span>
+      </div>
+      <details class="cf-details">
+        <summary>{{ t('每趟收益与通过范围', 'Per-run rewards and clear range') }}</summary>
+        <div>{{ tf('每趟平均神奇糖果 {rare} 颗、XL 经验糖 {xl} 颗、特大经验糖 {big} 颗，经验糖合计 {xp} 经验。',
+          'Each run averages {rare} Rare Candy, {xl} XL Exp. Candy and {big} Mega XL Exp. Candy for {xp} XP.',
+          { rare: fmt.format(team.perRun.rare), xl: fmt.format(team.perRun.xl), big: fmt.format(team.perRun.big), xp: fmt.format(team.perRun.xp) }) }}</div>
+        <div>{{ tf('样本最低通过 {min} 层，最高 {max} 层。', 'Clears ranged from {min} to {max} floors.',
+          { min: team.min, max: team.max }) }} · v{{ team.sample.version }} / {{ team.sample.build }}</div>
+      </details>
+    </template>
   </div>
   <details class="cf-details">
     <summary>{{ t('工厂规则与估算依据', 'Factory rules and estimates') }}</summary>
@@ -175,22 +198,14 @@ async function copyTeam() {
       'Every five floors you collect rewards and heal. You get 5 Rare Candy on floors 10, 20 and 30, then 5 more every 20 floors.') }}</div>
     <div>{{ t('通过 48 或 49 层只计至第 45 层的奖励。第 50 层无需战斗，再领 5 颗神奇糖果和 5 颗特大经验糖。',
       'Clearing floor 48 or 49 pays through floor 45. Floor 50 adds 5 Rare Candy and 5 Mega XL Exp. Candy without a battle.') }}</div>
-    <template v-if="source === 'public'">
-      <div>{{ t('模拟使用所选巴黎日期的对手，默认白天、开启自动替换，不禁用招式。调整模拟条件不会改变上方的历史估算。',
-        'The simulation uses opponents for the selected Paris date. It defaults to daytime, auto-switch on and no disabled moves. Changing these settings leaves the historical estimates above unchanged.') }}</div>
-      <div>{{ tf('这支队伍的历史样本通过了 {min} 至 {max} 层。', 'This team cleared {min} to {max} floors in the historical sample.', { min: team.min, max: team.max }) }}</div>
-      <div v-if="sample">{{ tf('按 v{version} 中每场实际通过的层数计算。', 'Based on the floors cleared in each v{version} run.',
-        { version: sample.version }) }} · {{ sample.build }}</div>
-      <div v-else>{{ tf('层数与通过率来自 v{sample}，实收按历史领奖层分布和 v{reward} 规则估算。',
-        'Floors and clear rates come from v{sample}. Candy estimates use the historical reward floors and v{reward} rewards.',
-        { sample: data.sampleVersion, reward: data.rewardVersion }) }} · {{ data.rewardBuild }}</div>
-    </template>
-    <template v-else>
-      <div>{{ t('单打与双打共用同一套组队顺序。开启自动替换时，游戏会按对手调整上场成员。',
-        'Singles and Doubles use the same party order. With auto-switch on, the game picks active Pokémon to match the opponents.') }}</div>
-      <div>{{ t('对手随巴黎日期变化。跨日后请重新核对游戏内的属性主题并生成。',
-        'Opponents change at midnight in Paris. Check the type in the game and generate again after the reset.') }}</div>
-    </template>
+    <div v-if="source === 'public' && team?.historical">{{ t('历史奖励按每趟实际通过的领奖层估算，两趟按单趟均值加倍。',
+      'Historical estimates use the reward floors reached in each run. Two-run estimates double the per-run mean.') }}</div>
+    <div v-if="source === 'public' && team && !team.historical">{{ t('按卡洛斯通关后的对手池，统计离线主题日连续两趟实际领取的糖果。按卡洛斯经验值换算，每颗 XL 经验糖 202,500 经验，每颗特大经验糖 810,000 经验。',
+      'Offline theme days use the post-Kalos opponent pool. Counts come from two consecutive runs. Kalos values are 202,500 XP per XL Exp. Candy and 810,000 XP per Mega XL Exp. Candy.') }}</div>
+    <div>{{ t('单打与双打共用同一套组队顺序。关闭自动替换时，单打首发第 1 只，双打首发前 2 只。开启后，游戏会按对手调整上场成员。',
+      'Singles and Doubles share the same party order. With auto-switch off, lead with slot 1 in Singles and slots 1–2 in Doubles. With it on, the game picks active Pokémon to match the opponents.') }}</div>
+    <div v-if="source === 'box'">{{ t('对手随巴黎日期变化。跨日后请重新核对游戏内的属性主题并生成。',
+      'Opponents change at midnight in Paris. Check the type in the game and generate again after the reset.') }}</div>
   </details>
 </template>
 
@@ -205,21 +220,21 @@ async function copyTeam() {
 .cf-panel :deep(.workspace > .arena) { border-radius: 10px; margin-bottom: 14px; }
 .cf-panel :deep(.workspace > .setup) { padding: 0; border: 0; background: transparent; }
 .cf-head, .cf-title, .cf-reach, .cf-copy { display: flex; align-items: center; gap: 6px; }
-.cf-title::before {
-  content: ''; width: 10px; height: 10px; border-radius: 50%;
-  background: var(--tp-color); box-shadow: inset 0 0 0 1px #0002;
-}
+.cf-pending { padding-block: 18px; }
+.cf-xp { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: -8px 0 16px; }
+.cf-xp span { color: var(--vp-c-text-2); font-size: 13px; }
+.cf-xp strong { color: var(--accent); }
 .cf-wrap :is(button, input):focus-visible, .cf-details summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cf-head { justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .cf-title { font-size: 17px; }
 .cf-setup { display: block; margin-top: 2px; font-weight: 600; }
 .cf-wrap :deep(.ps-avatar-chip .ps-avatar-cap) {
   white-space: pre-line;
-  word-break: keep-all;
+  overflow-wrap: anywhere;
   font-size: 12px;
 }
 .cf-copy { flex: none; justify-content: center; min-height: 40px; }
-.cf-error { margin-bottom: 8px; color: var(--pc-warn); }
+.cf-error { white-space: pre-line; margin-bottom: 8px; color: var(--pc-warn); }
 .cf-reach { flex-wrap: wrap; gap: 5px 20px; padding: 12px 0; }
 .cf-reach span { color: var(--vp-c-text-2); white-space: nowrap; }
 .cf-reach strong { color: var(--vp-c-text-1); margin-left: 3px; }
@@ -234,6 +249,9 @@ async function copyTeam() {
 .cf-details { margin: 0; padding: 0; border-top: 1px solid var(--keyline); font-size: 14px; line-height: 1.6; }
 .cf-details summary { cursor: pointer; color: var(--accent); font-weight: 650; padding-block: 10px; }
 .cf-details div { margin-bottom: 8px; }
+@container candy (max-width: 305px) {
+  .cf-wrap :deep(.ts-lineup) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @container candy (max-width: 660px) {
   .cf-head { align-items: start; gap: 8px; }
   .cf-setup { font-size: 13px; word-break: keep-all; text-wrap: balance; }

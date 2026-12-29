@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { example, nodeSolver } from './box-underground-example.mjs';
+import { route } from './box-underground-path.mjs';
 import { simulate, simulateBatch } from '../docs/.vitepress/theme/utils/winRate.mjs';
 import { battlePlan, validMember } from '../docs/.vitepress/theme/utils/winModes.mjs';
 import { moveOptions, partyIssue } from '../docs/.vitepress/theme/utils/boxTeam/party.mjs';
 import { boxMembers } from '../docs/.vitepress/theme/utils/box.mjs';
 
-test('a defeated loan still counts for native wall timing without changing the battle',()=>{
+test('a defeated loan stops digging like the same owned member in 0.6.351',()=>{
   const team=[[64602,false,'spa'],[598,true,'atk'],[74451,true,'atk']].map(([id,shiny,stat])=>({
     id,shiny,shinyBonus:shiny?20:0,level:100,rank:5,up:{[stat]:25},h:stat==='spa'?'atk':'spa',taste:'',ban:[]
   }));
@@ -15,9 +16,9 @@ test('a defeated loan still counts for native wall timing without changing the b
   const owned=play();
   team[1].source='loan';
   const borrowed=play();
-  assert.deepEqual([owned.aliveAfter[163],borrowed.aliveAfter[163]],[2,3]);
+  assert.deepEqual([owned.aliveAfter[163],borrowed.aliveAfter[163]],[2,2]);
   assert.deepEqual([borrowed.stage,borrowed.underSteps],[365,2325]);
-  assert.deepEqual({...borrowed,aliveAfter:owned.aliveAfter},owned);
+  assert.deepEqual(borrowed,owned);
 });
 import { afterVisit, commitWave, conditions, freshDay } from '../docs/.vitepress/theme/utils/undergroundBoxPage.mjs';
 import { boxTripRequest, dailyTripRequest, pushTripRequest } from '../docs/.vitepress/theme/utils/undergroundSimulation.mjs';
@@ -42,7 +43,7 @@ function compare(q, trip, night, runs, seed) {
   assert.ok(Math.abs(result.depth.mean - trip.meanFloor) < 1e-9);
 }
 
-test('both plans replay the actual verification sample, including forecasts and prior waves across clocks', async t => {
+test('both plans replay verified observations on actual refreshes and prior waves across clocks', async t => {
   const solver = nodeSolver();
   t.after(() => solver.close());
   const q = example(9,2);
@@ -54,10 +55,14 @@ test('both plans replay the actual verification sample, including forecasts and 
   const solve = () => solver.start(json({ ...q, ...conditions(form,q.box) })).result;
   const first = await solve();
   const initial = { night:true, seed:first.seeds.verify };
-  assert.ok(first.easy.trips.some(trip => trip.conditional));
+  assert.equal(first.easy.trips.length,2);
+  assert.ok(first.easy.branches.paths>1);
   for (const plan of [first.income, first.easy]) {
     assert.equal(plan.count, 3);
-    for (const trip of plan.trips) {
+    const observed=route(plan);
+    assert.equal(observed.length,plan.count);
+    assert.ok(observed.every(trip=>!trip.conditional));
+    for (const trip of observed) {
       const request = boxTripRequest(stock,trip,initial);
       compare(request,trip,true,100,23001);
       assert.deepEqual(request.team.map(m=>m.id),trip.order.map(k=>q.box.mons[k.split(':')[1]].id));
@@ -76,12 +81,14 @@ test('both plans replay the actual verification sample, including forecasts and 
   q.seeds = { screen:17001, verify:33001 };
   const next = await solve();
   const replay = { night:false, seed:next.seeds.verify };
-  for (const trip of next.easy.trips) {
+  const resumed=route(next.easy);
+  assert.equal(resumed.filter(t=>t.protected).length,2);
+  for (const trip of resumed) {
     const req = boxTripRequest(stock,trip,replay);
     if (trip.protected) compare(req,trip,true,100,23001);
     else compare(req,trip,false,1000,33001);
   }
-  assert.ok(next.easy.trips.some(t=>!t.protected));
+  assert.equal(resumed.filter(t=>!t.protected).length,1);
   const legacy = { ...sent.trips[0] };
   delete legacy.replay;
   assert.equal(boxTripRequest(stock,legacy,replay),null);
@@ -108,7 +115,10 @@ test('only adopted move changes are sent and the simulator can edit a copy', asy
   compare(req,trip,false,100,23001);
   const member = req.team.find(m=>m.id===73821);
   assert.deepEqual(member.ban,kyogre.ban.filter(k=>k!=='origin-pulse').sort());
-  const rejected = boxTripRequest(stock,{...trip,changes:[]},replay);
+  // An accepted final ban list survives removal of the edit explanation.
+  const saved = boxTripRequest(stock,{...trip,changes:[]},replay);
+  assert.deepEqual(saved.team,req.team);
+  const rejected = boxTripRequest(stock,{...trip,changes:[],bans:undefined},replay);
   assert.deepEqual(rejected.team.find(m=>m.id===73821).ban, kyogre.ban);
   member.ban.length = 0;
   req.team.find(m=>m.id===1).up.atk = 16;

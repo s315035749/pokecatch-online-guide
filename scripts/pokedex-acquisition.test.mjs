@@ -179,23 +179,39 @@ test('任务前后、联盟计数和群战单位不混用', () => {
   for (const id of [636,637]) assert.match(get(id).questSteps.zh, /通关合众联盟后.*首次.*大晴天/);
   assert.match(get(442).questSteps.zh, /16 种.*20%.*108.*夜晚/);
   assert.match(get(490).acquisition.zh, /20 颗.*不计.*70%/);
-  if (['2211e63b0a', '89eb0ac82c'].includes(reference.build)) {
+  const fixedEggColors = ['0.6.342', '0.6.35', '0.6.351'].includes(reference.version);
+  if (reference.build === '2211e63b0a' || fixedEggColors) {
     const routes = g.STORY.CHAPTERS.flatMap((chapter, i) => chapter.steps.flatMap(s => {
+      const first = s.loot?.['egg:490'];
       const gift = s.loot?.['egg:490:shiny'];
-      if (!gift) return [];
+      if (!first && !gift) return [];
+      assert.deepEqual([s.item, first.badge, first.eggs, first.p, !!first.sure, !!first.shiny],
+        [true, 'Maître Sinnoh', 20, 1, false, false]);
       assert.deepEqual([gift.badge, gift.after, gift.eggs, ...gift.team, gift.sure, gift.p, gift.shiny, !!gift.plain],
         ['Maître Sinnoh', 490, 100, 490, true, 1, true, true]);
       return [i + 1];
     }));
     assert.deepEqual([...routes], [59, 60, 66]);
-    if (reference.build === '89eb0ac82c') {
+    if (fixedEggColors) {
+      assert.ok(g.CONFIG.PENSION.SHINY_LOCK.includes(490));
+      assert.equal(g.CONFIG.ITEM_EVENT_CHANCE, 0.7);
       assert.match(get(490).acquisition.zh, /再孵化 100 颗蛋.*上阵.*全是异色.*普通色/s);
       assert.match(get(490).acquisition.en, /100 more Eggs.*active party.*all your Manaphy are Shiny.*regular/s);
+      const { zh, en } = get(490).acquisition;
+      assert.match(zh, /Ch\.59 的 220 号.*Ch\.60 的 223 号.*Ch\.66 的 226 号.*必得第二颗任务蛋/);
+      assert.match(en, /20 new Eggs.*Earlier hatches do not count.*70%.*Route 220, 223 or 226 .*Ch\.59, 60 or 66.*guaranteed second quest Egg/s);
+      assert.match(zh, /第一颗任务蛋固定为普通色.*第二颗通常为异色.*不受异色孵化加成影响/);
+      assert.match(en, /first quest Egg is always regular.*second is Shiny.*boosts affect neither Egg/i);
+      assert.deepEqual(original.find(p => p.id === 490).acquisition, { zh, en });
     } else {
       assert.match(get(490).acquisition.zh, /再孵 100 颗蛋.*入队.*只持有异色.*普通色/);
       assert.match(get(490).acquisition.en, /100 more Eggs.*in your party.*only Shiny Manaphy.*regular/);
     }
-  } else assert.doesNotMatch(get(490).acquisition.zh, /第二颗蛋/);
+  } else {
+    assert.ok(!g.STORY.CHAPTERS.some(ch => ch.steps.some(s => s.loot?.['egg:490:shiny'])));
+    assert.doesNotMatch(get(490).acquisition.zh, /第二颗(?:任务)?蛋/);
+    assert.doesNotMatch(get(490).acquisition.en, /second (?:quest )?Egg/i);
+  }
   assert.match(legend(716).cond, /50 颗.*不计/);
   assert.match(legend(717).cond, /30,000.*也计入/);
   assert.match(legend(718).cond, /无需上阵.*5%.*群战整场只判一次.*100.*终结洞窟.*游走/);
@@ -214,10 +230,11 @@ test('四周异色顺序和 4 个卡带的双重前置不替换普通门槛', ()
     assert.doesNotMatch(legend(id).shinyUnlock.zh, /船票/);
   }
   assert.equal(legend(649).shinyUnlock.requiredStage, 5);
-  if (['9e78ef7b17', 'd26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(reference.build)) {
+  if (['9e78ef7b17', 'd26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb', '2211e63b0a', '89eb0ac82c', '4683d5b759', 'ab134b0fa7'].includes(reference.build)) {
+    assert.equal(g.CONFIG.ELITE.CHROMA.CATCH, 0.01);
     for (const id of [...forms, 649]) {
-      assert.match(legend(id).shinyUnlock.zh, /从第一次胜利起，每胜投 1 球/);
-      assert.match(legend(id).shinyUnlock.en, /Every win, including the first/);
+      assert.match(legend(id).shinyUnlock.zh, /从第一次胜利起，每胜投 1 球，捕获率 1%/);
+      assert.match(legend(id).shinyUnlock.en, /Every win, including the first, gives one throw at 1%/);
       assert.deepEqual(original.find(p => p.id === id).legendInfo.shinyUnlock, legend(id).shinyUnlock);
     }
   }

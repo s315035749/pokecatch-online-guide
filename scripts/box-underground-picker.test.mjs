@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {route} from './box-underground-path.mjs';
 import assert from 'node:assert/strict';
 import {nodeSolver} from './box-underground-example.mjs';
 import {friendsInput} from './box-underground-friends.mjs';
@@ -142,13 +143,14 @@ test('one and two bays fill eight and nine trips with two distinct loans, only t
     for(const m of [...q.box.mons,...q.loans])Object.assign(m,{level:12,rank:0});
     q.target.starts=[1];
     const s=requestContext(q),r=await run(q);
-    assert.equal(r.status,'complete');assert.equal(r.forecast,'conditional-template');
+    assert.equal(r.status,'complete');assert.equal(r.forecast,'refresh-branches');
     assert.equal(r.pool.tripUpperBound,limit);assert.equal(r.pool.shortfall,0);
     for(const plan of [r.income,r.easy]){
-      assert.equal(plan.count,limit);assert.equal(new Set(plan.trips.flatMap(t=>t.order)).size,3*limit);
-      assert.equal(plan.trips.filter(t=>t.loan).length,2);
-      assert.equal(plan.trips.filter(t=>!t.conditional).length,slots);
-      assert.equal(validateDay({...s,target:{...s.target,themes}},plan.trips).status,'ready');
+      const trips=route(plan);
+      assert.equal(plan.count,limit);assert.equal(new Set(trips.flatMap(t=>t.order)).size,3*limit);
+      assert.equal(trips.filter(t=>t.loan).length,2);
+      assert.equal(plan.trips.length,plan.sizes[0]);
+      assert.equal(validateDay({...s,target:{...s.target,themes}},trips).status,'ready');
     }
   }
 });

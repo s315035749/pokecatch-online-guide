@@ -171,7 +171,8 @@ test('show only the selected guest, sprite and color without redundant summaries
   const replay=simulation.boxTripRequest(q.box,trip,{night:false,seed:23001});
   const {request:result}=teamSimulation({version:1,request:replay});
   assert.deepEqual(result.team.map(x=>[x.id,x.shinyBonus]),[[212,0],[72481,10],[445,0]]);
-  assert.ok(result.team.every(x=>!('index' in x||'source' in x||'owner' in x)));
+  assert.deepEqual(result.team.map(x=>x.source),[undefined,'loan',undefined]);
+  assert.ok(result.team.every(x=>!['index','uid','owner','key','loanKey','points','eliteGuest'].some(k=>k in x)));
 });
 
 test('ten independent loans of the same form share one icon and an explicit quantity',async()=>{

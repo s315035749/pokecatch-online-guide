@@ -19,8 +19,9 @@ import SimModes,{choices as modeChoices} from './SimModes.vue';
 import BoxMoveSettings from './BoxMoveSettings.vue';
 import SimMoves from './SimMoves.vue';
 import {isGenesectDrive} from '../utils/challengeForms.mjs';
-import boxRules from '../../data/box-rules.json';
-import {receiveTeam,guideSettings,setTaste,tasteChoice,tastePercent,setTastePercent,tasteText} from '../utils/teamSimulation.mjs';
+import {receiveTeam,guideSettings} from '../utils/teamSimulation.mjs';
+import {chooseTaste,tasteSelection,singleLevels,splitLevels,overTasteCap,
+  displayedBoost,tastePercent,tasteDecrease,tasteText,tasteParts} from '../utils/tasteOptions.mjs';
 import {receiveWorldTeam} from '../utils/worldBossTransfer.mjs';
 import {effectiveSwitch,partyIssue} from '../utils/boxTeam/party.mjs';
 import BlocReport from './BlocReport.vue';
@@ -146,13 +147,19 @@ const grouped=computed(()=>regions.value.map(r=>({key:r.key,items:filtered.value
 const stats=computed(()=>[['atk',t('物攻','Atk')],['spa',t('特攻','SpA')],['def',t('物防','Def')],['spd',t('特防','SpD')],['spe',t('速度','Spe')]]);
 const tint=id=>({'--element':meta.types[index[id].types[0]].color});
 const statName=k=>stats.value.find(x=>x[0]===k)?.[1];
+const flavors=computed(()=>({atk:t('辣','Spicy'),spa:t('涩','Dry'),def:t('酸','Sour'),spd:t('苦','Bitter'),spe:t('甜','Sweet')}));
+const tastes=computed(()=>team.value.map(tasteSelection));
+function changeTaste(i,field,value){
+  team.value[i]=chooseTaste(team.value[i],field,value);
+}
+const blockCount=n=>t(n+' 颗',n===1?'1 block':n+' blocks');
 const loanLabel=m=>m.eliteGuest||m.source==='loan'?t('借入','Loan'):'';
 const bonusLabel=m=>{
   if(!m.shiny)return '';
   if(mode.value==='worldboss')return t('固定 +10%','Fixed +10%');
   return m.shinyBonus===''?'':t('图鉴 +','Dex +')+(m.shinyBonus??0)+'%';
 };
-const reserveLabel=m=>[pokeName(m.id),bonusLabel(m)].filter(Boolean).join(' ');
+const reserveLabel=m=>[pokeName(m.id),bonusLabel(m),tasteText(m,statName)].filter(Boolean).join(' ');
 const statLabel=m=>{
   const taste=mode.value==='worldboss'?'':tasteText(m,statName);
   return [loanLabel(m),pokeName(m.id),'Lv.'+m.level,'R'+m.rank,m.shiny&&'★ '+bonusLabel(m),
@@ -281,12 +288,14 @@ const configError=computed(()=>{
   const party=request.value.team;
   if(needsBox.value)return boxError.value||t('请先导入我的 Box，或切换到手动试队。','Import My Box or switch to a manual team.');
   if(!party.length)return t('请先添加至少 1 只宝可梦。','Add at least one Pokémon.');
+  if(mode.value==='underground'&&party.length<maxTeam.value&&party.some(m=>m.source==='loan'))
+    return t('有借入成员时，请先补齐 3 只宝可梦。','With a loan, fill all 3 Pokémon slots before simulating.');
   if(!party.every(validMember))return t('等级须为 1 至 100，异色加成为 0% 至 20% 的偶数，口味加减属性不能相同。','Use levels 1–100, a shiny bonus of 0–20% in 2% steps, and distinct taste stats.');
   if(!Number.isInteger(seed.value)||seed.value<0||seed.value>2147483647)return t('种子须为 0 至 2147483647 的整数。','Enter a whole seed from 0 to 2147483647.');
   if(['elite','league','chroma','mega'].includes(battleMode.value) && party.filter(m=>index[m.id].legendary||index[m.id].mythical).length>1)return t('精英战最多上场 1 只传说或幻之宝可梦。','Choose at most one Legendary or Mythical.');
   if(!roster.value&&party.filter(m=>isMegaPokemon(m.id)).length>1)return t('最多上场 1 只超级进化宝可梦。','Choose at most one Mega Evolution.');
-  if(party.some(m=>m.tasteEdits&&Object.values(m.tasteEdits).some(v=>!Number.isFinite(v)||v<0||v>targets.tasteCap)))
-    return t('口味加成须在 0% 至 '+targets.tasteCap+'% 之间。','Enter a taste bonus from 0% to '+targets.tasteCap+'%.');
+  if(party.some(overTasteCap))
+    return t('带入口味的两项加成合计超过 '+targets.tasteCap+'%，请核对原值。','Imported taste bonuses exceed the combined '+targets.tasteCap+'% cap. Check the original values.');
   if(guided.value&&partyIssue(request.value.mode,party,request.value.encounter))
     return t('当前队伍有重复成员或不能同时出战的形态。','Check for duplicate members or incompatible forms.');
   if(mode.value==='duel' && (!enemies.value.length||!enemies.value.every(validMember)))return t('请添加对手并检查等级和异色加成。','Add an opponent and check levels and shiny bonuses.');
@@ -312,6 +321,11 @@ function selectTarget(id){
 }
 function changeMode(next){
   if(next===mode.value)return;
+  // A loan belongs to the imported mode. Restore uses the untouched incoming team.
+  for(const m of team.value)if(m.source==='loan'){
+    delete m.source;
+    delete m.eliteGuest;
+  }
   selected.value=0;
   const prev=target.value;mode.value=next;filter.value='';region.value='';chooserOpen.value=false;chooseSlot(-1);
   tier.value=next==='league'?1:0;
@@ -327,6 +341,7 @@ function add(id) {
   if (team.value.some(m=>m.id===id)) return;
   if (editing.value>=0) {
     const next={...team.value[editing.value],id,ban:[]};
+    if(mode.value==='underground'&&next.source==='loan')delete next.source;
     if(!canBeShiny(id)){next.shiny=false;next.shinyBonus=0;}
     team.value[editing.value]=next;
     chooseSlot(-1); return;
@@ -506,7 +521,9 @@ const count=n=>Math.round(n).toLocaleString('en-US');
                 <div v-for="(m,i) in ready" :key="m.id" class="unit" :style="tint(m.id)" :class="{shiny:m.shiny}">
                   <span class="position">{{ i+1 }}</span><span class="rank">{{ m.shiny?'★ ':'' }}R{{ m.rank }}</span>
                   <PokedexSprite :mon-id="m.id" alt=""/><b>{{ pokeName(m.id) }}</b>
-                  <small class="unit-stats"><span>Lv.{{ m.level }}</span><span v-if="m.shiny">{{ bonusLabel(m) }}</span></small>
+                  <small class="unit-stats"><span>Lv.{{ m.level }}</span><span v-if="m.shiny">{{ bonusLabel(m) }}</span>
+                    <span v-for="part in tasteParts(m,statName)" :key="part" class="unit-taste">{{ part }}</span>
+                  </small>
                 </div>
               </div>
               <small v-if="roster.duplicates||roster.low||roster.excluded||roster.uniqueExcluded" class="hint">
@@ -544,7 +561,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
               <b><span v-if="loanLabel(m)" class="loan-mark">{{ loanLabel(m) }}</span>{{ pokeName(m.id) }}</b>
               <small class="unit-stats">
                 <span>Lv.{{ m.level }}</span><span v-if="m.shiny">{{ bonusLabel(m) }}</span>
-                <span v-if="m.taste&&mode!=='worldboss'">{{ statName(m.taste) }} ↑</span>
+                <template v-if="mode!=='worldboss'"><span v-for="part in tasteParts(m,statName)" :key="part" class="unit-taste">{{ part }}</span></template>
               </small>
               <BoxMoveSettings v-if="mode!=='worldboss'&&m.ban?.length" :ban="m.ban"/>
             </button>
@@ -558,27 +575,39 @@ const count=n=>Math.round(n).toLocaleString('en-US');
               <select v-model="m.rank" :aria-label="pokeName(m.id)+t('进阶',' rank')"><option v-for="r in 6" :key="r" :value="r-1">R{{ r-1 }}</option></select>
               <label v-if="canBeShiny(m.id)"><input v-model="m.shiny" type="checkbox" />{{ t('异色','Shiny') }}</label>
               <span v-else>{{ t('仅普通色','Regular color only') }}</span>
-              <select v-if="mode!=='worldboss'" :value="tasteChoice(m)" :aria-label="pokeName(m.id)+t('口味',' taste')" @change="setTaste(m,$event.target.value)">
-                <option v-if="tasteChoice(m)==='points'" value="points">{{ t('带入口味','Imported taste') }}</option>
-                <option value="">{{ t('无口味','No taste') }}</option><option v-for="[k,v] in stats" :key="k" :value="k">{{ v }} ↑</option></select>
+              <select v-if="mode!=='worldboss'" class="taste-first" :value="tastes[i].first" :aria-label="pokeName(m.id)+t('喜欢的口味',' favorite flavor')" @change="changeTaste(i,'first',$event.target.value)">
+                <option value="">{{ t('无口味','No taste') }}</option>
+                <option v-for="[k,v] in stats" :key="k" :value="k" :disabled="k===tastes[i].second||k===tastes[i].hate">{{ flavors[k] }} · {{ v }} ↑</option>
+              </select>
               <div class="actions"><button :disabled="i===0" :aria-label="t('上移','Move up ')+pokeName(m.id)" @click="move(i,-1)">↑</button><button :disabled="i===team.length-1" :aria-label="t('下移','Move down ')+pokeName(m.id)" @click="move(i,1)">↓</button><button :aria-label="t('移除','Remove ')+pokeName(m.id)" @click="remove(i)">×</button></div>
             </div>
-            <div v-if="mode!=='worldboss' && (m.shiny || tasteChoice(m))" class="bonuses">
-              <label v-if="m.shiny">{{ t('异色图鉴加成','Shiny Dex bonus') }} +<input type="number" min="0" :max="targets.dexMax" :step="targets.dexMax/targets.dexSteps" v-model.number="m.shinyBonus" :aria-label="pokeName(m.id)+t('异色图鉴加成',' shiny Dex bonus')"/>%</label>
-              <template v-if="tasteChoice(m)==='points'">
-                <label v-for="(_,k) in m.up" :key="k">{{ statName(k) }} +
-                  <input type="number" min="0" :max="targets.tasteCap" step="0.01" inputmode="decimal"
-                    :value="tastePercent(m,k)" @input="setTastePercent(m,k,$event.target.value)"
-                    :aria-label="pokeName(m.id)+' '+statName(k)+t('口味加成 (%)',' taste bonus (%)')"/>%
+            <div v-if="mode!=='worldboss' && (m.shiny || tastes[i].first || tastes[i].hate)" class="bonuses">
+              <label v-if="m.shiny" class="dex-bonus">{{ t('异色图鉴加成','Shiny Dex bonus') }} +<input type="number" min="0" :max="targets.dexMax" :step="targets.dexMax/targets.dexSteps" v-model.number="m.shinyBonus" :aria-label="pokeName(m.id)+t('异色图鉴加成',' shiny Dex bonus')"/>%</label>
+              <label v-if="tastes[i].first || tastes[i].hate">{{ t('忌口','Dislike') }}
+                <select class="taste-hate" :value="tastes[i].hate" @change="changeTaste(i,'hate',$event.target.value)">
+                  <option v-if="!tastes[i].hate" value="">{{ t('无','None') }}</option>
+                  <option v-for="[k,v] in stats" :key="k" :value="k" :disabled="k===tastes[i].first||k===tastes[i].second">{{ flavors[k] }} · {{ v }} −{{ tasteDecrease(m) }}%</option>
+                </select>
+              </label>
+              <template v-if="tastes[i].first">
+                <label>{{ tastes[i].second?t('转喂前','Before switch'):t('同味','Favorite') }}
+                  <select class="taste-level" :value="tastes[i].level" @change="changeTaste(i,'level',Number($event.target.value))">
+                    <option v-if="tastes[i].level===-1" value="-1" disabled>{{ t('带入原值','Imported') }}{{ tastes[i].second?'':' · +'+tastePercent(m,tastes[i].first)+'%' }}</option>
+                    <option v-for="(points,n) in singleLevels" :key="n" :value="n">{{ blockCount(n) }} · +{{ displayedBoost(points) }}%</option>
+                  </select>
                 </label>
-                <label>{{ t('忌口','Dislike') }}<select v-model="m.h">
-                  <option value="">{{ t('无','None') }}</option>
-                  <option v-for="[k,v] in stats.filter(x=>!Object.hasOwn(m.up,x[0]))" :key="k" :value="k">{{ v }} −{{ boxRules.taste.dislike*100 }}%</option>
+                <label>{{ t('转喂','Switch to') }}<select class="taste-second" :value="tastes[i].second" :disabled="tastes[i].level===-1&&!tastes[i].second" @change="changeTaste(i,'second',$event.target.value)">
+                  <option value="">{{ t('不转喂','None') }}</option>
+                  <option v-for="[k,v] in stats" :key="k" :value="k" :disabled="k===tastes[i].first||k===tastes[i].hate">{{ flavors[k] }} · {{ v }} ↑</option>
                 </select></label>
-              </template>
-              <template v-else-if="m.taste">
-                <label>{{ statName(m.taste) }} +<input type="number" min="0" max="20" step="0.1" v-model.number="m.tastePct" :aria-label="pokeName(m.id)+t('口味加成',' taste boost')"/>%</label>
-                <label><select v-model="m.penalty" :aria-label="pokeName(m.id)+t('降低属性',' reduced stat')"><option v-for="[k,v] in stats.filter(x=>x[0]!==m.taste)" :key="k" :value="k">{{ v }} ↓</option></select> −<input type="number" min="0" max="20" step="0.1" v-model.number="m.penaltyPct" :aria-label="pokeName(m.id)+t('口味减成',' taste penalty')"/>%</label>
+                <label v-if="tastes[i].second" class="split-taste">{{ t('转喂后','After switch') }}
+                  <select class="taste-pair" :value="tastes[i].step" :disabled="tastes[i].level===-1" @change="changeTaste(i,'step',Number($event.target.value))">
+                    <option v-if="tastes[i].step===-1" value="-1">{{ statName(tastes[i].first) }} +{{ tastePercent(m,tastes[i].first) }}% / {{ statName(tastes[i].second) }} +{{ tastePercent(m,tastes[i].second) }}%</option>
+                    <option v-for="([x,y],n) in splitLevels[tastes[i].level]" :key="n" :value="n">{{ blockCount(n+1) }} · {{ statName(tastes[i].first) }} +{{ displayedBoost(x) }}% / {{ statName(tastes[i].second) }} +{{ displayedBoost(y) }}%</option>
+                  </select>
+                </label>
+                <small v-if="tastes[i].level===-1" class="taste-help">{{ t('保留带入原值。先选择同味方块数量，再调整转喂颗数。','Imported values are preserved. Choose a starting block count to edit the switch count.') }}</small>
+                <small v-else class="taste-help">{{ t('转喂时避开忌口。两项加成合计最多 +20%。','Avoid the disliked flavor when switching. Both boosts share a +20% cap.') }}</small>
               </template>
             </div>
             <p v-if="m.eliteGuest" class="hint">{{ t('借员使用全部可用招式，不能单独禁招。','Loaned Pokémon use all available moves. Their moves cannot be disabled.') }}</p>
@@ -596,7 +625,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
           <details class="rules">
             <summary>{{ t('模拟规则与限制','Rules and limitations') }} · v{{ targets.version }}</summary>
             <p>{{ hint }}</p>
-            <p v-if="team.some(m=>tasteChoice(m)==='points')">{{ t('带入的口味加成最多显示两位小数，未修改的属性按原始精度计算。改选单项属性会替换带入的口味。','Imported taste bonuses show up to two decimal places. Unedited stats keep their full precision. Selecting a single stat replaces the imported taste.') }}</p>
+            <p v-if="mode!=='worldboss'">{{ t('口味按游戏显示，计算保留原始精度。转喂列表按连续换喂一种口味计算。','Taste bonuses match the game display and keep full precision for calculations. Switch options use one continuous change of flavor.') }}</p>
             <p v-if="roster">{{ t('同组保留六项能力总和最高的个体。每层和倒下后重选 6 只，优先按能力从高到低选取基准等级上下 10 级以内的成员。人数不足时，超过上限的成员按等级从低到高补位，同级先选能力总和较低的。','Keep the strongest member of each group by total stats. Each floor and after a knockout, pick up to six within 10 levels of the base level, strongest first. Fill empty slots with higher-level reserves, lowest level first, then lower total stats first.') }}</p>
             <p v-if="!useCollection&&mode!=='worldboss'">{{ t('每只异色宝可梦单独填写游戏显示的图鉴加成，范围 0% 至 20%，每档 2%。取消勾选后不计加成。','Enter each shiny Pokémon’s Dex bonus, from 0% to 20% in 2% steps. Unchecking Shiny disables it.') }}</p>
             <p v-if="useCollection">{{ t('按新一轮爬塔计算，自动换人设置、异色图鉴加成、口味和禁用招式来自本机 Box。特殊形态与异常状态可能有偏差。','A new climb uses the switch setting, shiny Dex bonuses, tastes and disabled moves from My Box. Special forms and status effects may differ in game.') }}</p>
@@ -645,6 +674,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
             <small v-if="ready[i].shiny||loanLabel(ready[i])">
               <span v-if="loanLabel(ready[i])" class="loan-mark">{{ loanLabel(ready[i]) }}</span>{{ bonusLabel(ready[i]) }}
             </small>
+            <small v-if="tasteText(ready[i],statName)" class="report-taste">{{ tasteText(ready[i],statName) }}</small>
           </template>
           <template #setup>
             <div v-if="incoming&&!originalResult&&delta!==null" class="comparison">
@@ -694,6 +724,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
               <div>
                 <b><span v-if="loanLabel(m)" class="loan-mark">{{ loanLabel(m) }}</span>{{ pokeName(m.id) }}{{ m.shiny?' ★':'' }}</b>
                 <small v-if="m.shiny">{{ bonusLabel(m) }}</small>
+                <small v-if="tasteText(m,statName)" class="report-taste">{{ tasteText(m,statName) }}</small>
                 <small>{{ t('场均伤害','Avg. damage') }} {{ count(result.damage[i]/result.n) }}</small>
               </div>
               <div class="damage-meter"><i :style="{width:width(result.damage[i]/share)}"></i></div>
@@ -825,16 +856,26 @@ const count=n=>Math.round(n).toLocaleString('en-US');
 .sim .reserveRow {background:var(--vp-c-bg-soft);border-left:3px solid var(--line)}
 .sim .bonuses {gap:8px 15px;background:var(--tint);padding:7px 9px;margin-bottom:8px;border-radius:5px;font-size:13px}
 .sim .bonuses input[type=number] {width:73px}
-.sim .bonuses label {gap:4px}
+.sim .bonuses label {gap:4px;min-width:0;max-width:100%}
+.sim .bonuses select {padding-inline:6px;max-width:100%;font-variant-numeric:tabular-nums}
+.sim .bonuses .split-taste {font-weight:600;color:var(--accent)}
+.sim .bonuses .taste-help {flex-basis:100%;grid-column:1/-1;color:var(--quiet);font-size:12px;line-height:1.5}
+@container (max-width:590px) {
+  .sim .bonuses {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .sim .bonuses label {white-space:normal}
+  .sim .bonuses label:not(.dex-bonus) {flex-direction:column;align-items:stretch}
+  .sim .bonuses :is(.dex-bonus,.split-taste) {grid-column:1/-1}
+  .sim .bonuses select {width:100%;font-size:13px}
+}
+@container (max-width:360px) {
+  .sim .bonuses {grid-template-columns:minmax(0,1fr);padding-inline:3px}
+  .sim .bonuses select {font-size:12px;padding-inline:3px}
+}
 .sim .metrics {margin:10px 0;gap:6px 18px}
 .sim .league-route {margin-top:16px}
 /* The shared dial already shows the League clear rate and counts. */
 .sim .league-route :deep(.overview>div:first-child) {display:none}
 .sim .league-route :deep(.overview) {grid-template-columns:repeat(2,minmax(0,1fr))}
-@container (max-width:590px) {
-  .sim .bonuses {gap:8px}
-  .sim .bonuses label {white-space:normal}
-}
 .sim .stages {display:flex;gap:5px;flex-wrap:wrap;margin:0 0 10px}
 .sim .stages button {flex:1 0 auto;min-height:38px;padding:7px 9px;white-space:nowrap}
 .sim .stages button[aria-pressed=true] {background:var(--ink);border-color:var(--ink);color:white;box-shadow:inset 0 -3px var(--stamp)}
@@ -885,9 +926,12 @@ const count=n=>Math.round(n).toLocaleString('en-US');
 .sim .unit[style]::after {content:"";position:absolute;bottom:0;width:32%;height:3px;border-radius:3px;background:var(--element)}
 .sim .unit img {height:65px;width:76px;margin:0;filter:drop-shadow(0 3px 0 #17385520)}
 .sim .unit b {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sim .unit b:has(.loan-mark) {white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.sim .report-taste {font-variant-numeric:tabular-nums;line-height:1.45}
 .sim .unit small {font-size:12px;color:var(--quiet)}
 .sim .unit .unit-stats {display:flex;justify-content:center;flex-wrap:wrap;gap:0 5px;max-width:100%;line-height:1.35}
 .unit-stats span {white-space:nowrap}
+.unit-stats .unit-taste {flex:1 0 100%;font-size:11px}
 .sim .unit .rank,.position {position:absolute;top:6px;right:7px;font-size:11px;font-weight:750;color:var(--quiet)}
 .sim .shiny .rank {color:var(--pc-warn)}
 .sim .loan-mark {font-size:11px;color:var(--accent);margin-right:4px}
@@ -916,6 +960,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
 @container(max-width:760px){
   .party-deck,.party-deck:has(>:nth-child(7)) {grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
   .sim .unit img {width:58px;height:58px}
+  .sim .unit .loan-mark {display:block;margin-right:0}
   .sim button.unit {min-height:98px;font-size:13px}
   .sim .party-title strong {font-size:15px}
   .sim .guide-baseline {font-size:13px}

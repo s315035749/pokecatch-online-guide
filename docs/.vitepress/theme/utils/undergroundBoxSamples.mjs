@@ -1,17 +1,24 @@
 import {batchQueue,createBlockPool} from './boxTeam/blockPool.mjs';
 import {summarize} from './boxTeam/statistics.mjs';
+import {loanClock} from './boxTeam/request.mjs';
 
 // Each side has one input object shared by all of its seed ranges. Give
 // each worker a formation at a time. When the remaining formations are
 // already running, idle workers help with the longest remaining queue.
 function assignBlocks(tasks){
-  const phases=new Map();
+  const phases=new Map(),formations=new Map();
   for(const task of tasks.values()){
     if(task.batch)continue;
     if(!phases.has(task.phase))phases.set(task.phase,new Map());
     const groups=phases.get(task.phase);
-    if(!groups.has(task.input))groups.set(task.input,{rows:[],next:0});
-    groups.get(task.input).rows.push(task);
+    const input=task.input;
+    if(!formations.has(input)){
+      // Locality only. Keep the actual order, floor and seed on every block.
+      formations.set(input,input.boxClock?JSON.stringify([input.target,input.team.map(m=>JSON.stringify(m)).sort()]):input);
+    }
+    const key=formations.get(input);
+    if(!groups.has(key))groups.set(key,{rows:[],next:0,key});
+    groups.get(key).rows.push(task);
   }
   const bySlot=new WeakMap();
   return (slot,phase)=>{
@@ -25,7 +32,7 @@ function assignBlocks(tasks){
       bySlot.set(slot,group);
     }
     const task=group.rows[group.next++];
-    if(group.next===group.rows.length)groups.delete(task.input);
+    if(group.next===group.rows.length)groups.delete(group.key);
     return task;
   };
 }
@@ -44,15 +51,21 @@ export function createUndergroundSamples(workerFactory,{admitted=false}={}){
   const screen=new Map(),verify=new Map();
   // Later objectives can revisit a formation after the block LRU has turned
   // over. Store the longest total plus the exact standard-grade prefix.
-  // No individual battles, rankings, loan multipliers or payouts live here.
+  // Timed panels retain paired durations and floors, never moves or payouts.
   // A later objective can screen thousands of teams before reusing a
   // 10,000-run finalist. Reserve space for those without raising the cap.
-  const shortTotals=new Map(),longTotals=new Map();
+  const shortTotals=new Map(),longTotals=new Map(),quickTotals=new Map();
   function prepare(input,parts){
     const samples=panel(input,parts[0]);
     const key=samples.key;
-    const summaries=parts[0].runs===10?shortTotals:longTotals;
+    // A quick continuation may revisit a whole opening after both block
+    // LRUs have rotated. Keep only the single, complete timed observation
+    // blocks in this separate bounded store. Never slice a longer panel.
+    const quick=admitted&&input.boxClock&&parts.length===1;
+    const summaries=quick?quickTotals:parts[0].runs===10?shortTotals:longTotals;
+    const longer=parts[0].runs===10?shortTotals:longTotals;
     const saved=summaries.get(key);
+    if(!saved&&quick&&longer.has(key))samples.restore(longer.get(key).prefix);
     if(saved){
       summaries.delete(key);summaries.set(key,saved);
       if(saved.length===parts.length){
@@ -76,12 +89,16 @@ export function createUndergroundSamples(workerFactory,{admitted=false}={}){
     if(stats)return stats;
     const blocks=tasks.map(t=>t.batch);
     const result=summarize(input,blocks);
+    if(input.boxClock&&blocks.every(b=>b.clock)){
+      result.clock=blocks.flatMap(b=>b.clock);
+      result.minutes=blocks.reduce((s,b)=>s+b.totalDurationMs,0)/result.n/60000;
+    }
     for(let i=samples.size();i<blocks.length;i++)samples.append(blocks[i]);
-    if(blocks.length>1&&!input.perSeed&&!(summaries.get(key)?.length>=blocks.length)){
-      const limit=summaries===longTotals?512:5632;
+    if((blocks.length>1||summaries===quickTotals)&&!input.perSeed&&!(summaries.get(key)?.length>=blocks.length)){
+      const limit=summaries===quickTotals?8192:summaries===longTotals?512:5632;
       summaries.delete(key);
       if(summaries.size>=limit)summaries.delete(summaries.keys().next().value);
-      summaries.set(key,{total:JSON.stringify(result),length:blocks.length,prefix:samples.prefix()});
+      summaries.set(key,{total:JSON.stringify(result),length:blocks.length,prefix:summaries===quickTotals?[]:samples.prefix()});
     }
     return result;
   }
@@ -89,9 +106,15 @@ export function createUndergroundSamples(workerFactory,{admitted=false}={}){
   function panel(input,first){
     const early=first.runs===10;
     const store=early?screen:verify,limit=early?2304:128;
-    // Per-seed timing traces read the loan's sandbox slot even after a KO.
-    const battle=admitted&&!input.perSeed?{...input,team:input.team.map(combatMember)}:input;
-    const key=JSON.stringify([battle,first.seed,first.runs]);
+    // Keep the guest position in the timed panel and version its paired
+    // samples and totals together. Untimed histograms are unchanged.
+    const battle=admitted&&!input.perSeed?{...input,team:input.team.map(m=>{
+      const state=combatMember(m);
+      if(input.boxClock&&m.source==='loan')state.source='loan';
+      return state;
+    })}:input;
+    const guestClock=(input.boxClock||input.underTiming)&&input.team.some(m=>m.source==='loan');
+    const key=(guestClock?loanClock+'/':'')+JSON.stringify([battle,first.seed,first.runs]);
     const blocks=store.get(key)??[];
     store.delete(key);
     if(store.size>=limit)store.delete(store.keys().next().value);
@@ -145,6 +168,6 @@ export function createUndergroundSamples(workerFactory,{admitted=false}={}){
     const plans=rows.map(({team,screen,verify})=>({proposed:team.changes,screen:both(screen),...both(verify)}));
     return {...result,plans};
   }
-  function clear(){pool.clear();screen.clear();verify.clear();shortTotals.clear();longTotals.clear();}
+  function clear(){pool.clear();screen.clear();verify.clear();shortTotals.clear();longTotals.clear();quickTotals.clear();}
   return {panel,scan,finalists,clear,release:pool.release,dispose:pool.dispose};
 }

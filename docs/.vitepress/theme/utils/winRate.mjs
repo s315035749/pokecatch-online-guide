@@ -4,7 +4,7 @@ import {climbReport} from './winClimbReport.mjs';
 import {routeReport} from './winRouteReport.mjs';
 import {blocReport} from './winBlocReport.mjs';
 import {unit,prepareGroups,climbGroups,fight} from './winCombat.mjs';
-import {randomStream,floorLimit} from './winFloors.mjs';
+import {randomStream,floorLimit,undergroundClock} from './winFloors.mjs';
 import {timedBattle} from './winTimed.mjs';
 import db from '../../data/win-rules.json' with {type:'json'};
 import targets from '../../data/win-targets.json' with {type:'json'};
@@ -125,7 +125,7 @@ export function captureRates(rate,catchRate){
 // matchup table for the same Underground formation across adjacent blocks.
 export function simulateBatch(input,onProgress,formation){
   const {mode,runs,seed}=input;
-  if(input.underTiming&&(mode!=='underground'||!input.perSeed||!db.battle))throw new RangeError('Underground timing requires per-seed dispatch rules');
+  if(input.underTiming&&(mode!=='underground'||input.perSeed!==true||!db.battle))throw new RangeError('Underground timing requires per-seed dispatch rules');
   if(mode==='underground'&&input.team?.length!==modeLimit(mode))throw new RangeError('Invalid party');
   if(!boxModes.includes(mode)||!Number.isInteger(runs)||runs<1||runs>100||
     !Number.isInteger(seed)||seed<1||seed+runs-1>2147483647)throw new RangeError('Invalid sample');
@@ -136,6 +136,7 @@ export function simulateBatch(input,onProgress,formation){
   // Opt in for paired evaluation. Keep normal batches and the legacy
   // tie-rule outcome vector unchanged. Seeds are absolute, not block IDs.
   if(input.perSeed===true)batch.trials=[];
+  if(input.underTiming)batch.totalDurationMs=0;
   // Speed-tie replays only need outcomes. Rank actual teams on complete
   // victories, separately from all-attempt turns and capture timing.
   if(mode==='elite'&&!input.tieRule){
@@ -174,7 +175,8 @@ export function simulateBatch(input,onProgress,formation){
       // chapterEnd takes a final step after the last guard. The recorded
       // timestamp for the full clear belongs to the guard victory itself.
       ...input.underTiming&&{underSteps:result.underSteps+Number(value===floorLimit('underground')),
-        aliveAfter:result.aliveAfter,lastClearSteps:result.lastClearSteps}});
+        aliveAfter:result.aliveAfter,clearSteps:result.clearSteps,lastClearSteps:result.lastClearSteps}});
+    if(input.underTiming)batch.totalDurationMs+=undergroundClock(input.fromFloor,batch.trials.at(-1)).ms;
     // Keep trial indices and RNG streams intact even on long climbs. The
     // final trial is credited by the complete batch message only.
     if(onProgress&&j+1<runs&&(j+1)%5===0)onProgress(j+1);
@@ -189,6 +191,8 @@ export function simulate(input,progress=()=>{}){
   const climb=model.floors?climbGroups(model):null;
   Object.assign(model,prepareGroups(model));
   const floors=climb&&input.toFloor===undefined?new Uint16Array(runs):null;
+  const timedUnderground=floors&&input.mode==='underground'&&input.underTiming;
+  let totalDurationMs=0;
   const stats={levelStops:0,ready:model.tower?team.map(()=>0):undefined,failures:{},guardLosses:{},total:0,turns:0,timeouts:0,wins:0,
     ...(model.tower?{exits:0,bossExits:0}:{}),...partyTotals(model.allies.length),stops:model.foes.map(()=>0)};
   // Group trials by route. Keep only one extra route in memory on long climbs.
@@ -227,6 +231,7 @@ export function simulate(input,progress=()=>{}){
         stats.bossExits+=result.bossExits;
       }
       if(floors)floors[j]=input.fromFloor-1+result.stage;
+      if(timedUnderground)totalDurationMs+=undergroundClock(input.fromFloor,{...result,stage:floors[j]},team.length).ms;
       stats.turns+=result.turns;
       recordSteps(stats,result);
       const total=recordParty(stats,result);
@@ -249,6 +254,7 @@ export function simulate(input,progress=()=>{}){
   const underground=input.mode==='underground'?report:undefined;
   const scheduled=report&&!underground?report:undefined;
   return {...stats,n,rate,exits,depth,underground,scheduled,route:route?.result(),bloc:bloc?.result(n),
+    ...timedUnderground&&{totalDurationMs,avgDurationMs:totalDurationMs/n},
     ...(stats.steps!==undefined&&{avgSteps:stats.steps/n}),
     avgDamage:stats.total/n,avgStage:stats.stage/n,avgCleared:stats.cleared/n,
     ...(challenge&&{avgFainted:averageFainted(stats.alive,n),winTurns,avgWinTurns:stats.wins?winTurns/stats.wins:null}),

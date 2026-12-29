@@ -15,7 +15,10 @@ function offer(m){
 // Rank legal templates once per request. Joint packing uses a template
 // as a reusable option. Only dispatchDetails allocates physical sources.
 export function withGuests(scope,initial,context,templates,quality){
-  const all=requestContext({mode:'underground',context,night:scope.night,target:scope.target,
+  // The target validator checks the visible bays. Its daily trip cap can
+  // be smaller than the set of themes eligible for future screens.
+  const target={...scope.target,themes:initial.bays.map(b=>b.theme)};
+  const all=requestContext({mode:'underground',context,night:scope.night,target,
     loans:templates.map(offer)},scope.stock);
   if(all.status!=='ready')return all;
   const owners=all.stock.members.filter(m=>!all.byKey.get(m.key)&&!initial.used.has(m.key));
@@ -24,12 +27,13 @@ export function withGuests(scope,initial,context,templates,quality){
     ?initial.bays.map(b=>b.theme):scope.target.themes;
   const limit=Math.min(Math.floor(owners.length/2),scope.target.maxTrips-initial.trips.length);
   const {ranked,picks}=shortlistLoans(owners,guests,[],topics,quality,limit>1);
-  return {status:'ready',pool:picks.length?{...all,loans:picks.map(p=>p.m)}:scope,
+  return {status:'ready',pool:picks.length?{...all,target:scope.target,loans:picks.map(p=>p.m)}:scope,
     search:{pool:templates.length,ranked,shortlisted:picks.length}};
 }
 
 export function loanUsage(tier,search,income,easy){
   const a=sourceDemand(income?.trips??[]),b=sourceDemand(easy?.trips??[]);
   return {tier,bonus:tierBonus[tier],assumedFriends,search,income:a,easy:b,
-    status:a.used||b.used?'recommended':'no-improvement'};
+    ...income.branches&&{expected:{income:income.expectedLoans,easy:easy.expectedLoans},scope:'opening'},
+    status:a.used||b.used||income.expectedLoans||easy.expectedLoans?'recommended':'no-improvement'};
 }

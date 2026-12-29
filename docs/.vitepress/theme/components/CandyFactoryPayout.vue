@@ -6,19 +6,22 @@ const props = defineProps<{
   floors: number;
   runs: number;
   historical?: boolean;
+  days?: number;
 }>();
 
 const { t, tf } = useLocale();
-const amount = new Intl.NumberFormat('en-US', { maximumFractionDigits: props.historical ? 2 : 4 });
+const amount = new Intl.NumberFormat('en-US', { maximumFractionDigits: props.historical || props.days ? 2 : 4 });
 const average = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 </script>
 
 <template>
   <div class="factory-yield">
     <div class="heading">
-      <b>{{ t('每趟预计实收', 'Expected per run') }}</b>
+      <b>{{ historical ? t('每日两趟估算', 'Two-run daily estimate') : days
+        ? t('每日两趟平均实收', 'Daily average over two runs') : t('每趟预计实收', 'Expected per run') }}</b>
       <span>{{ historical
-        ? tf('历史估算 · {n} 场', 'Historical estimate · {n} runs', { n: amount.format(runs) })
+        ? tf('历史样本 · {n} 趟', 'Historical sample · {n} runs', { n: amount.format(runs) })
+        : days ? tf('{days} 天 · {n} 趟', '{days} days · {n} runs', { days, n: runs })
         : tf('模拟 {n} 场', '{n} simulated runs', { n: amount.format(runs) }) }}</span>
       <slot />
     </div>
@@ -36,7 +39,7 @@ const average = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
         <dd><strong data-reward="big">{{ amount.format(candy.big) }}</strong>{{ t('颗', '') }}</dd>
       </div>
       <div>
-        <dt>{{ t('平均通过', 'Average clear') }}</dt>
+        <dt>{{ days || historical ? t('每趟平均通过', 'Floors per run') : t('平均通过', 'Average clear') }}</dt>
         <dd><strong>{{ average.format(floors) }}</strong>{{ t('层', 'floors') }}</dd>
       </div>
     </dl>

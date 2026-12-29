@@ -3,11 +3,13 @@ import test from 'node:test';
 import {example} from './box-underground-example.mjs';
 import {createUndergroundSolver} from '../docs/.vitepress/theme/utils/undergroundBoxSolver.mjs';
 import {shortlistRosters,waveFrontier} from '../docs/.vitepress/theme/utils/undergroundBoxRosters.mjs';
-import {waveContext,planWaves,balancedRoster} from '../docs/.vitepress/theme/utils/undergroundBoxDay.mjs';
+import {waveContext as context,planWaves,balancedRoster,themes} from '../docs/.vitepress/theme/utils/undergroundBoxDay.mjs';
 import {loanPool} from '../docs/.vitepress/theme/utils/undergroundLoanPool.mjs';
 import {tripMembers} from '../docs/.vitepress/theme/utils/undergroundBoxPage.mjs';
 import {lootModel,geodeValue} from '../docs/.vitepress/theme/utils/undergroundBoxLoot.mjs';
 
+// Archived deterministic six-cave wave frontiers, independent of live refresh policies.
+const waveContext=initial=>context(initial,themes.slice(0,6));
 const opening=['volcanic','ancient','galleries','crystal'];
 const initial={bays:opening.map(theme=>({theme})),now:0,trips:[],used:new Set(),eq:0,wave:0};
 const modes=['income','easy'];
@@ -96,7 +98,7 @@ test('retain a middle trade-off, not only extremes, and exclude dominated starts
   assert(!finalists.includes(dominated));
   assert(finalists.includes(middle)&&finalists.includes(fastest));
   for(const [window,eq,from] of [[1400,69900,75],[1440,69970,50],[1500,70000,1]]){
-    const day=planWaves(initial,group(finalists),{limit:10,width:32,window});
+    const day=planWaves(initial,group(finalists),{waves,limit:10,width:32,window});
     assert.equal(day.eq,eq);assert.equal(day.minutes,window);
     const selected=day.trips.find(t=>t.order.includes('a0'));
     assert.equal(selected.fromFloor,from);
@@ -104,23 +106,24 @@ test('retain a middle trade-off, not only extremes, and exclude dominated starts
   }
 });
 
-test('a real solver window needs the faster verified start and a guaranteed second wave',async t=>{
+test('a short window selects the faster starting floor for the visible three-guest wave',async t=>{
   const q=stock(6);
-  q.windowMinutes=315;
+  q.windowMinutes=155;
   const {run,seen}=fixture(t,(theme,pair,id,start)=>{
     if(!id)return;
     if(theme==='volcanic'&&pair==='0,2')return 200;
     if(theme==='ancient'&&pair==='1,5'&&start===1)return 100;
-    if(theme==='dark'&&pair==='3,4'&&start===1)return 190;
+    if(theme==='galleries'&&pair==='3,4'&&start===1)return 190;
   },[149]);
   const r=await run(q),value=lootModel();
   assert.deepEqual(r.income.trips.map(t=>[t.theme,t.fromFloor,t.meanFloor]),
-    [['volcanic',75,200],['ancient',1,100],['dark',1,190]]);
-  assert.equal(r.income.trips[2].start,r.income.trips[0].claim);
-  assert.equal(r.income.visits,2);
+    [['volcanic',75,200],['ancient',1,100],['galleries',1,190]]);
+  assert.equal(r.income.trips[2].start,0);
+  assert.equal(r.income.visits,1);
   assert.equal(r.easy.visits,1);
   assert(r.easy.trips.every(t=>opening.includes(t.theme)));
-  assert(r.income.eq>r.easy.eq);
+  assert.equal(r.income.today.scheduled.count,3);
+  assert.equal(r.income.eq,r.easy.eq);
   for(const mode of modes){
     const plan=r[mode];
     assert.equal(plan.count,3);
@@ -205,7 +208,7 @@ test('a different owner pair or a different real lender is not dominated',()=>{
 });
 
 test('the time-balanced reserve is optional and still needs legal owners and lender credits',()=>{
-  const waves=waveContext(initial),options={limit:10,window:720,width:32};
+  const waves=waveContext(initial),options={waves,limit:10,window:720,width:32};
   const visible=[...opening,'dark','flooded',...opening];
   const rows=ten().map((t,i)=>({...t,theme:visible[i]}));
   const fast=rows.map(t=>({...t,eq:6000,minutes:240}));

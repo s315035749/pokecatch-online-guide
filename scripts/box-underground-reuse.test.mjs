@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createUndergroundSamples} from '../docs/.vitepress/theme/utils/undergroundBoxSamples.mjs';
 import {createUndergroundSolver} from '../docs/.vitepress/theme/utils/undergroundBoxSolver.mjs';
 import {ranges} from '../docs/.vitepress/theme/utils/boxTeam/statistics.mjs';
-import {requestContext,orderedTeam} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
+import {requestContext,orderedTeam,loanClock} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import {simulateBatch} from '../docs/.vitepress/theme/utils/winRate.mjs';
 import {example} from './box-underground-example.mjs';
 
@@ -44,9 +44,16 @@ test('admitted duplicate bodies share only identical battle panels while roster 
   const raw=real({...c,seed:13001,runs:100});
   assert.deepEqual(raw.counts,r.stats[0].counts);
   assert.equal(posted.length,3);
-  // The native clock reads the loan's sandbox slot. Such detailed
-  // traces must never share a panel with an owned member.
+  // Detailed traces retain the original role even though the current
+  // clock now treats equal HP identically for both roles.
   const traces=[a,c].map(q=>({...q,underTiming:true,perSeed:true}));
+  for(const part of [prefix[0],{seed:23001,runs:100}]){
+    const key=q=>samples.panel(q,part).key;
+    assert.equal(key(a),key(c));
+    assert.ok(!key({...a,boxClock:true}).startsWith(loanClock+'/'));
+    assert.ok(key({...c,boxClock:true}).startsWith(loanClock+'/'));
+    assert.ok(key(traces[1]).startsWith(loanClock+'/'));
+  }
   assert.equal((await samples.scan(1,traces,prefix.slice(0,1),()=>{})).computed,20);
   samples.clear();
   assert.equal((await samples.scan(2,[c],prefix,()=>{})).computed,100);

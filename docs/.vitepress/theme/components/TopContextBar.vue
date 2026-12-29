@@ -4,8 +4,6 @@ import { useRoute } from 'vitepress';
 import chaptersData from '../../data/chapters.json';
 import { useLocale } from '../utils/i18n';
 import {
-  candyTier,
-  candySource,
   casinoTab,
   challengeRegion,
   DEX_REGIONS,
@@ -60,7 +58,6 @@ const pageKind = computed(() => {
   const p = path.value;
   if (p.endsWith('/guide/progression-teams')) return 'progression';
   if (p.endsWith('/guide/farming')) return 'farming';
-  if (p.endsWith('/guide/candy-factory')) return 'candy';
   if (p.endsWith('/guide/legendary-challenges')) return 'challenges';
   if (p.endsWith('/guide/underground')) return 'underground';
   if (
@@ -105,7 +102,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    v-if="pageKind !== 'other' && (pageKind !== 'underground' || undergroundGuideMode !== 'push') && (pageKind !== 'candy' || candySource === 'public')"
+    v-if="pageKind !== 'other' && (pageKind !== 'underground' || undergroundGuideMode !== 'push')"
     class="top-ctx-bar"
     :style="{ top: stickyTop }"
     :aria-label="t('当前页面快捷切换', 'Page Quick Controls')"
@@ -174,20 +171,6 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </template>
-
-    <template v-else-if="pageKind === 'candy'">
-      <div class="ctx-group" role="group" :aria-label="t('糖果工厂练度', 'Candy Factory build')">
-        <button type="button" class="ctx-btn" :class="{ active: candyTier === 'r0' }"
-          :aria-pressed="candyTier === 'r0'" @click="candyTier = 'r0'">
-          {{ t('裸 R0', 'Bare R0') }}
-        </button>
-        <button type="button" class="ctx-btn" :class="{ active: candyTier === 'r5' }"
-          :aria-pressed="candyTier === 'r5'" @click="candyTier = 'r5'">
-          {{ t('后期顶配', 'Endgame') }}
-        </button>
-      </div>
-    </template>
-
 
     <!-- 精英挑战页按地区筛选 -->
     <template v-else-if="pageKind === 'challenges'">

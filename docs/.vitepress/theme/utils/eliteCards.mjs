@@ -1,8 +1,11 @@
 import {stageId,simulation,qualified} from './eliteCore.mjs';
 import {sameBuild} from './winModes.mjs';
 import targets from '../../data/win-targets.json' with {type:'json'};
+import {trainingList} from './eliteTraining.mjs';
 
 export function replayAvailable(data,gameVersion,build){
+  // A measured seed is not a calibrated replay seed. Never inherit the base table's permission.
+  if(build.training || (build.measured && build.measured!==data.game && build.measured!==data.simulator?.version))return false;
   if(!data.strict&&data.game===gameVersion)return true;
   const sim=data.simulator;
   return data.game==='0.6.341' && data.build==='2211e63b0a' && sameBuild &&
@@ -22,12 +25,23 @@ export function cardsFor(data,target,profile,replay,filter='all') {
   const paths=data.friendPaths?.[profile]??data.friendPaths?.small??{};
   const build=id=>({...data.teams[id],id,requirements:data.requirements?.[id],request:simulation(data,target,id)});
   const friends=new Map();
+  const history=new Map();
   const groups=[];
   for(const ids of lists) {
     const layer=data.teams[ids[0]].layer;
     if(filter==='starter'&&layer!==0 || filter==='plus'&&layer>1 || filter==='pool'&&layer>2)continue;
     const primary=ids.filter(eligible).map(build);
     const other=(paths[ids[0]]??[]).filter(eligible).map(build);
+    const updated=profile==='small'&&data.training?.groups[ids[0]];
+    if(updated && updated.stage===key && updated.builds.length && updated.builds.every(b=>qualified(target,b))){
+      const current=updated.builds.map((b,i)=>({
+        ...b,id:i===0?ids[0]:ids[0]+'-'+i,layer,training:true,measured:data.training.version,
+        request:{team:b.team.map(index=>data.members[index])}
+      }));
+      history.set(ids[0],trainingList(primary,other).map(b=>({...b,id:'old-'+b.id})));
+      groups.push(current);
+      continue;
+    }
     if(primary.length && other.length) friends.set(primary[0].id,other);
     if(primary.length || other.length) groups.push(primary.length?primary:other);
   }
@@ -35,7 +49,7 @@ export function cardsFor(data,target,profile,replay,filter='all') {
     // Stable source order breaks ties, including builds with no new pool ranking.
     groups.sort(([a],[b])=>a.layer-b.layer || (a.priority??Infinity)-(b.priority??Infinity));
   }
-  return {hasRepeat,groups,friends};
+  return {hasRepeat,groups,friends,history};
 }
 
 // Compare distinct rosters. The chosen build travels with the shortcut.
@@ -45,6 +59,7 @@ export function alternatives({groups,friends}){
   let best=first,index=0;
   for(const [i,group] of groups.entries()){
     for(const b of [...group,...friends.get(group[0].id)??[]]){
+      if(!!b.training!==!!first.training)continue;
       if(b.wins*best.n>best.wins*b.n){
         best=b;
         index=i;
@@ -79,7 +94,12 @@ export function reviewedTable(table,gameVersion) {
     if(Object.values(table.plans).some(plan=>Object.keys(plan).some(key=>blocked.has(key)&&plan[key].length))) return;
   } else {
     if(table.build!=='2211e63b0a' || table.game!=='0.6.341') return;
-    if(table.game!==gameVersion && !table.localPreview && table.simulator?.version!==gameVersion) return;
+    // 0.6.351 changed loan lookup. Show the reviewed 0.6.35 measurements
+    // with their original labels, leaving replayAvailable tied to the model.
+    const historyOnly=gameVersion==='0.6.351' && table.strict &&
+      table.training?.version==='0.6.35' && table.training.build==='4683d5b759' &&
+      table.training.sha256==='443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682';
+    if(table.game!==gameVersion && !table.localPreview && table.simulator?.version!==gameVersion && !historyOnly) return;
   }
   return table;
 }

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {route} from './box-underground-path.mjs';
 import assert from 'node:assert/strict';
 import {nodeSolver} from './box-underground-example.mjs';
 import {friendsInput} from './box-underground-friends.mjs';
@@ -90,35 +91,42 @@ test('own default, no offers and all unavailable preserve decisions. Guest move 
 test('one and two bays replan after pickup without reassigning borrowed or owned members',async t=>{
   const run=solverFor(t);
   for(const slots of [1,2]){
-    const q=friendsInput(7,slots),r=await run(q);assert.equal(r.forecast,'conditional-template');
+    const q=friendsInput(7,slots);q.target.starts=[1];
+    const r=await run(q);assert.equal(r.forecast,'refresh-branches');
     const prefix=commitWave(r.easy,q.target.themes,q.revision,0),first=prefix.trips[0];
     const resume=afterVisit(prefix,[first.slot],Math.ceil(first.end));q.target.themes[first.slot]='ancient';
     const next=await run({...q,resume,loans:[]});
     for(const p of [next.income,next.easy]){
       assert.deepEqual(p.trips.slice(0,prefix.trips.length).map(t=>t.order),prefix.trips.map(t=>t.order));
-      assert.equal(new Set(p.trips.flatMap(t=>t.order)).size,p.count*3);
-      assert.equal(p.trips.filter(t=>!t.protected&&t.loan).length,0);
+      assert.equal(new Set(route(p).flatMap(t=>t.order)).size,(p.dayCount??p.count)*3);
+      assert.equal(route(p).filter(t=>!t.protected&&t.loan).length,0);
     }
   }
 });
-test('three and four bays use guaranteed waves up to the daily limit with two available loans',async t=>{
+test('three and four bays use observed waves up to the daily limit with two available loans',async t=>{
   const run=solverFor(t);
-  const solo=await run({...friendsInput(28,4),loans:[]});
+  function input(slots){
+    const q=friendsInput(28,slots);q.target.starts=[1];
+    for(const m of [...q.box.mons,...q.loans])Object.assign(m,{level:27,rank:0});
+    return q;
+  }
+  const solo=await run({...input(4),loans:[]});
   assert.equal(solo.income.count,9);assert.equal(solo.easy.count,9);
   assert.equal(solo.reason,'INSUFFICIENT_STOCK');
   for(const slots of [3,4]){
-    const q=friendsInput(28,slots),r=await run(q);
-    assert.equal(r.forecast,'fixed-waves');assert.equal(r.status,'complete');
+    const q=input(slots),r=await run(q);
+    assert.equal(r.forecast,'refresh-branches');assert.equal(r.status,'complete');
     for(const p of [r.income,r.easy]){
-      assert.equal(checkDay(scopeOf(q).s,p.trips),null);assert.equal(p.count,10);assert(!p.conditional);
-      assert.equal(p.trips.filter(t=>t.loan).length,2);assert.equal(p.waves.length,p.visits);
-      assert.equal(p.returns.at(-1),p.minutes);assert(p.trips.every(t=>t.cleared===t.meanFloor-t.fromFloor+1));
+      const trips=route(p);
+      assert.equal(checkDay(scopeOf(q).s,trips),null);assert.equal(p.count,10);assert(!p.conditional);
+      assert.equal(trips.filter(t=>t.loan).length,2);assert.equal(p.sizes.length,p.visits);
+      assert.equal(p.returns.at(-1),p.minutes);assert(trips.every(t=>t.cleared===t.meanFloor-t.fromFloor+1));
     }
     assert(r.easy.visits<=r.income.visits);
     const sent=commitWave(r.easy,q.target.themes,q.revision,0);
     const resume=afterVisit(sent,sent.trips.map(t=>t.slot),Math.ceil(sent.trips[0].claim));
     const next=await run({...q,resume,target:{themes:themes.slice(-slots)}});
-    assert.equal(next.easy.count,10);
+    assert.equal(next.easy.dayCount,10);
     const current=commitWave(next.easy,themes.slice(-slots),q.revision,resume.now,resume);
     assert(current.trips.length>sent.trips.length);
   }
@@ -214,7 +222,7 @@ test('closing or changing offers preserves the sent copy and never reuses it on 
   const loans=q.loans.slice(0,2).map(m=>({...m,points:1,away:m.key===first.loan.key}));
   const next=await run({...q,resume,loans});
   for(const plan of [next.income,next.easy]){
-    assert.equal(plan.count,2);assert.deepEqual(plan.trips[0].loan,first.loan);
+    assert.equal(plan.dayCount,2);assert.deepEqual(plan.trips[0].loan,first.loan);
     assert.equal(plan.trips[1].loan.points,1);assert.notEqual(plan.trips[1].loan.key,first.loan.key);
     assert.equal(new Set(plan.trips.flatMap(t=>t.order)).size,6);
   }

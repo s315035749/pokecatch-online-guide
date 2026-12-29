@@ -21,6 +21,7 @@ const props=defineProps({
   previewTarget:Object,
   dispatchPlan:String,
   undergroundFocus:String,
+  undergroundRequest:Function,
   context:{type:Object,default:()=>({})},
   night:{type:Boolean,default:undefined}
 });
@@ -47,12 +48,13 @@ const levels=[
   ['standard','标准','Standard',1000],
   ['deep','深度','Deep',10000]
 ];
-const request=computed(()=>props.source==='box'&&box.value?{
+const baseRequest=computed(()=>props.source==='box'&&box.value?{
   mode:props.mode,target:props.target,context:props.context,night:props.night,
   ...(props.mode==='underground'&&props.context?.goal?.candy&&props.context.goal.stones.length
     ?{undergroundFocus:props.undergroundFocus??'balanced'}:{}),
   box:box.value,revision:revision.value,quality:quality.value
 }:null);
+const request=computed(()=>props.undergroundRequest&&baseRequest.value?props.undergroundRequest(baseRequest.value):baseRequest.value);
 const {report,steps,progress,restored,workerLimit,generate,cancel}=useBoxRecommendations(request,undefined,props.mode);
 const hasResult=computed(()=>(props.mode!=='underground'||!progress.value)&&['complete','partial'].includes(report.value?.status));
 const arenaTarget=computed(()=>props.target??props.previewTarget);
@@ -105,6 +107,7 @@ const notice=computed(()=>{
   const r=report.value;
   if(!r||r.status==='complete')return '';
   if(props.mode==='underground'){
+    if(r.reason==='DAY_EXPIRED')return t('累计用时已达 24 小时，不能继续派遣。','The 24-hour dispatch limit has been reached.');
     if(r.reason==='NO_BORROW_GAIN')return t('本次借位方案预计没有收益，请尝试降低起层。','The suggested loans yielded no rewards. Try a lower starting floor.');
     if(r.reason==='WAIT_FOR_WAVE_OR_CAVES')return t('整波收齐后，补全当前洞窟再续排。','Collect the whole wave and enter all visible caves before replanning.');
     if(r.reason==='NO_LEGAL_TEAM')return t('可用成员无法组成合法的三人队。请核对同队限制，补充可搭配的成员后重新导入。','No legal trio can be formed. Check team restrictions, add compatible members and reimport.');
@@ -163,7 +166,7 @@ const notice=computed(()=>{
           :mode="mode" :target="arenaTarget" :night="night" :box="box" :dispatch-plan="dispatchPlan"
           :report="hasResult ? report : null" :team-index="teamIndex" />
         <div class="setup">
-          <slot name="settings" :box="box" :revision="revision" :running="!!progress" />
+          <slot name="settings" :box="box" :revision="revision" :running="!!progress" :input="baseRequest" :invalid="request?.invalid" />
           <details v-if="mode==='underground'||mode==='elite'" class="worker-options" :open="workersOpen" @toggle="workersOpen=$event.target.open">
             <summary>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -190,7 +193,7 @@ const notice=computed(()=>{
                 <small>{{ t(n.toLocaleString('en-US')+' 场',n.toLocaleString('en-US')+' trials') }}</small>
               </label>
             </div>
-            <button type="button" class="run" :disabled="!progress&&!target" @click="progress?cancel():generate(workerLimit)">
+            <button type="button" class="run" :disabled="!progress&&!request?.target" @click="progress?cancel():generate(workerLimit)">
               <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" fill="currentColor"><path :d="progress?'M4 4h12v12H4z':'M5 2l13 8-13 8z'"/></svg>
               {{ progress?t('取消计算','Cancel'):hasResult?t('重新计算','Recalculate'):t('生成推荐','Generate teams') }}
             </button>
@@ -217,7 +220,7 @@ const notice=computed(()=>{
           <BoxTieNotice v-if="report.tieImpact && teamIndex===0" :impact="report.tieImpact" :box="box" />
           <BoxDayCareNotice v-if="mainPlan" :box="box" :order="mainPlan.order" />
           <TeamSimulationLink v-if="simulation" :request="simulation" class="simulate-plan" />
-          <slot name="result" :report="report" :box="box" :revision="revision" :simulation="simulation" :team-index="teamIndex" />
+          <slot name="result" :report="report" :box="box" :revision="revision" :simulation="simulation" :team-index="teamIndex" :input="request" />
         </div>
       </template>
     </div>

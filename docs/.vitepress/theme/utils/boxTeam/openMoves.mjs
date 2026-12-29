@@ -70,6 +70,11 @@ export function recommendationReport(request,result){
   }
   for(const plan of report.plans??report.finalists??[])resolve(plan);
   for(const plan of report.tieImpact?.plans??[])resolve(plan);
-  for(const key of ['income','easy'])for(const trip of report[key]?.trips??[])resolve(trip);
+  for(const plan of new Set([report.income,report.easy])){
+    for(const trip of plan?.trips??[])resolve(trip);
+    const branches=plan?.branches;
+    if(branches)for(const nodes of branches.byWave??[branches.nodes])
+      for(const node of Object.values(nodes))for(const trip of node.trips)resolve(trip);
+  }
   return result;
 }

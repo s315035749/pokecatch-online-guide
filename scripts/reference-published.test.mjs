@@ -21,7 +21,8 @@ const snapshots = new Map([
   ['0.6.311/3d4b31f6fd', { total: 909, skyEvery: 50, extendedPity: true }],
   ['0.6.313/9e78ef7b17', { total: 909, skyEvery: 50, extendedPity: true }],
   ['0.6.341/2211e63b0a', { total: 910, skyEvery: 50, extendedPity: true }],
-  ['0.6.342/89eb0ac82c', { total: 910, skyEvery: 50, extendedPity: true }],
+  ['0.6.342/89eb0ac82c', { total: 910, skyEvery: 50, extendedPity: true, holidayMoves: 14 }],
+  ['0.6.351/ab134b0fa7', { total: 910, skyEvery: 50, extendedPity: true, holidayMoves: 14 }],
   ['0.6.332/e2057e16bb', { total: 910, skyEvery: 50, extendedPity: true }],
   ['0.6.331/3590dc75ba', { total: 910, skyEvery: 50, extendedPity: true }],
   ['0.6.33/85caf67db8', { total: 910, skyEvery: 50, extendedPity: true }],
@@ -45,6 +46,12 @@ test('Published Pokédex and both grid layouts match the reference build', () =>
   const ids = new Set(dex.keys());
   const holiday = snapshot.total === 910;
   if (holiday) assert.ok(ids.delete(90125));
+  if (snapshot.holidayMoves) {
+    const pikachu = dex.get(90125);
+    assert.equal(pikachu.num, 25);
+    assert.deepEqual(pikachu.types, ['electric', 'ice']);
+    assert.equal(pikachu.learnset.length, snapshot.holidayMoves);
+  }
   ids.delete(90025);
   ids.delete(90225);
   for (const key of ['lockedIds', 'unlockedIds']) {

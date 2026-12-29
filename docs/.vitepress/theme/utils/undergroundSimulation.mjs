@@ -9,8 +9,9 @@ export function boxTripRequest(stock, trip, replay) {
   // A carried trip may have been verified before the clock or the search tier changed.
   const sample = trip.protected ? trip.replay : replay;
   if (!sample) return null;
-  const team = tripMembers(stock, trip).map(({ id, level, rank, shiny, shinyBonus, up, h, ban }) =>
-    ({ id, level, rank, shiny, shinyBonus, taste: '', up: { ...up }, h, ban: [...ban] }));
+  const team = tripMembers(stock, trip).map(({ id, level, rank, shiny, shinyBonus, up, h, ban, source }) =>
+    ({ id, level, rank, shiny, shinyBonus, taste: '', up: { ...up }, h, ban: [...ban],
+      ...(source==='loan'?{source}:{}) }));
   return singleTrip(trip.theme, trip.fromFloor, team, sample.night, trip.trials, sample.seed);
 }
 

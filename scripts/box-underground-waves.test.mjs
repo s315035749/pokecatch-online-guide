@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {example,nodeSolver} from './box-underground-example.mjs';
-import {themes,planWaves,waveContext} from '../docs/.vitepress/theme/utils/undergroundBoxDay.mjs';
+import {themes as current,planWaves,waveContext} from '../docs/.vitepress/theme/utils/undergroundBoxDay.mjs';
 import {shortlistRosters} from '../docs/.vitepress/theme/utils/undergroundBoxRosters.mjs';
 import {restoreDispatch,waveGroups,conditions,freshDay} from '../docs/.vitepress/theme/utils/undergroundBoxPage.mjs';
 import daily from '../docs/.vitepress/data/underground-daily-batches.json' with {type:'json'};
 
+import {route} from './box-underground-path.mjs';
+
+// The archived public routes used the first six themes only.
+const themes=current.slice(0,6);
 function subsets(pool,n){
   if(!n)return [[]];
   return pool.flatMap((k,i)=>subsets(pool.slice(i+1),n-1).map(rest=>[k,...rest]));
@@ -57,7 +61,7 @@ function checkPlan(opening,plan){
   verify(opening,groups.map(g=>g.trips.map(t=>t.theme)));
 }
 
-test('Box schedules cover every three- and four-bay opening under every whole-wave refresh',()=>{
+test('archived six-cave schedules cover every three- and four-bay opening',()=>{
   const rows=new Map(themes.map((theme,i)=>[theme,Array.from({length:10},(_,j)=>({
     theme,order:[0,1,2].map(k=>String(3*j+k)),packed:true,eq:100-(i+j)%7,
     minutes:15+2*i+j,shards:10,geodeEq:20,geodes:[0,0,0,0,0]
@@ -65,7 +69,7 @@ test('Box schedules cover every three- and four-bay opening under every whole-wa
   for(const slots of [3,4])for(const opening of subsets(themes,slots)){
     const initial={bays:opening.map(theme=>({theme})),now:0,trips:[],used:new Set(),eq:0,wave:0};
     for(const easy of [false,true]){
-      const plan=planWaves(initial,rows,{limit:10,width:12,window:1440,easy});
+      const plan=planWaves(initial,rows,{waves:waveContext(initial,themes),limit:10,width:12,window:1440,easy});
       assert.equal(plan.count,10);
       if(easy)assert.equal(plan.visits,slots===4?3:4);
       checkPlan(opening,plan);
@@ -122,7 +126,7 @@ test('reuse a profitable cave only after it is guaranteed, or finish in fewer vi
   const opening=themes.slice(0,4),[a,b,c]=opening,d=themes[4],e=themes[5];
   const map=new Map([[a,[row(a,'abc',100),row(a,'def',99)]],[b,[row(b,'ghi',80)]],
     [c,[row(c,'jkl',5)]],[d,[row(d,'mno',70)]],[e,[row(e,'pqr',60)]]]);
-  const options={limit:5,window:100,width:32};
+  const options={waves:waveContext(fresh(opening),themes),limit:5,window:100,width:32};
   const income=planWaves(fresh(opening),map,options);
   assert.equal(income.eq,409);
   assert.equal(income.visits,3);
@@ -139,12 +143,16 @@ test('opening from the screenshot produces a full verified day and preserves an 
   const form={...freshDay(q.box),simulation:true,returned:true,themes:opening};
   const input={...q,...conditions(form,q.box)};
   const report=await solver.start(input).result;
-  assert.equal(report.forecast,'fixed-waves');
+  assert.equal(report.forecast,'refresh-branches');
+  assert.deepEqual(report.easy.sizes,[4,4,2]);
+  assert.equal(report.easy.branches.paths,4900);
   for(const plan of [report.income,report.easy]){
     assert.equal(plan.count,10);
-    checkPlan(opening,plan);
+    assert.equal(new Set(route(plan).flatMap(t=>t.order)).size,30);
+    assert.equal(plan.trips.length,plan.sizes[0]);
+    assert(plan.trips.every(t=>t.slot===opening.indexOf(t.theme)&&t.clock.length===100));
   }
-  assert.ok(report.income.eq>=report.easy.eq);
+  assert.ok(report.income.today.scheduled.eq>=report.easy.today.scheduled.eq-1e-8);
   assert.ok(report.easy.visits<=report.income.visits);
   const {revision}=q;
   const trip={...report.easy.trips.find(t=>t.wave===0&&t.slot===2),wave:0,slot:2,theme:'galleries',
@@ -154,12 +162,16 @@ test('opening from the screenshot produces a full verified day and preserves an 
   assert.equal(restored.pending,undefined);
   assert.equal(saved.form.resume,null);
   const resumed=await solver.start({...q,...conditions(restored.form,q.box)}).result;
-  assert.equal(resumed.forecast,'fixed-waves');
+  assert.equal(resumed.forecast,'refresh-branches');
   for(const plan of [resumed.income,resumed.easy]){
     assert.equal(plan.count,10);
     assert.deepEqual(plan.trips[0].order,trip.order);
-    assert.equal(plan.trips[1].start,178);
-    assert.equal(new Set(plan.trips.flatMap(t=>t.order)).size,30);
-    verify(opening,[['galleries'],...waveGroups(plan).map(g=>g.trips.map(t=>t.theme))]);
+    assert.equal(plan.trips.length,1);
+    assert.equal(plan.sizes[0],1);
+    for(let i=0;i<8;i++){
+      const trips=route(plan,i);
+      assert.equal(trips[1].start,178);
+      assert.equal(new Set(trips.flatMap(t=>t.order)).size,30);
+    }
   }
 });

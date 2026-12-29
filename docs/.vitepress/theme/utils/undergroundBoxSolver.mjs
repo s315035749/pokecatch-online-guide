@@ -1,4 +1,5 @@
 import {boxKey,parseBox} from './box.mjs';
+import {solveBranches} from './undergroundBoxPolicy.mjs';
 import {version,requestContext,borrowKey,reportAlgorithm} from './boxTeam/request.mjs';
 import {normalizeGoal,defaultGoal,optimizeGoals,goalModel} from './undergroundBoxGoals.mjs';
 import {startSteps,advanceSteps,endSteps} from './undergroundBoxSteps.mjs';
@@ -33,7 +34,7 @@ const candidate=({theme,fromFloor,order,changes=[]})=>({theme,fromFloor,order,ch
 const fail=(status,reason,more)=>({status,reason,...more});
 const cancelled=()=>fail('cancelled','CANCELLED');
 const record=(m,k,x,capacity)=>{
-  if(m.size>=capacity)m.delete(m.keys().next().value);
+  while(m.size>=capacity)m.delete(m.keys().next().value);
   m.set(k,x);
 };
 function validBudget(q,seeds,window,gain){
@@ -107,14 +108,14 @@ function otherStarts(starts,from,quality){
 
 export function createUndergroundSolver({workerFactory,events=globalThis.window,loanPool=defaultLoanPool}={}){
   const samples=createUndergroundSamples(workerFactory,{admitted:true});
-  let active,snapshot,previous,disposed=false,serial=0;
+  let active,snapshot,previous,panels,disposed=false,serial=0;
   const reports=new Map();
   function cancel(){
     if(active){active.cancelled=true;active=null;}
     samples.release();
   }
   function clear(){
-    cancel();samples.clear();reports.clear();snapshot=previous=undefined;
+    cancel();samples.clear();reports.clear();snapshot=previous=panels=undefined;
   }
   const storage=e=>{if(e.key===boxKey||e.key===null)clear();};
   events?.addEventListener('storage',storage);
@@ -127,9 +128,17 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
     events?.removeEventListener('pagehide',cancel);
   }
   function start(input,progress=()=>{}){
+    return launch(input,progress,false);
+  }
+  // Only warm combat observations for a confirmed dispatch. Never save a
+  // report or select future bays until the next real screen is supplied.
+  function prepare(input,progress=()=>{}){
+    return launch(input,progress,true);
+  }
+  function launch(input,progress,preparing){
     if(disposed)throw Error('Solver disposed');
     cancel();
-    const job=active={id:++serial,cancelled:false};
+    const job=active={id:++serial,cancelled:false,preparing};
     const result=run(structuredClone(input),progress,job).then(r=>job.cancelled?cancelled():r)
       .finally(()=>{if(active===job){active=null;samples.release();}});
     return {jobId:job.id,result,cancel:()=>{if(active===job)cancel();}};
@@ -142,6 +151,9 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
       delete input.context.borrowTier;
     }
     const expires=input.context?.undergroundExpires;
+    const dynamic=input.dynamic;
+    if(job.preparing&&(!dynamic?.pending||!input.resume?.trips?.length))return fail('invalid','MISSING_DISPATCH');
+    if(dynamic?.pending&&!job.preparing)return fail('pending','WAIT_FOR_WAVE_OR_CAVES');
     const leftToday=()=>Math.max(0,(expires-Date.now())/60000);
     if(expires!==undefined&&(!Number.isSafeInteger(expires)||leftToday()>1500))
       return fail('invalid','INVALID_WINDOW');
@@ -151,7 +163,7 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
     // A fall-back Sunday has up to 25 real hours before the next reset.
     const windowMinutes=input.windowMinutes??(expires!==undefined&&
       (resume?.now??0)+leftToday()>1440?1500:1440);
-    if(!input.box){samples.clear();reports.clear();snapshot=previous=undefined;return fail('error','NO_BOX');}
+    if(!input.box){samples.clear();reports.clear();snapshot=previous=panels=undefined;return fail('error','NO_BOX');}
     const cap=input.budget?.maxCandidates;
     if(!validBudget(quality,seeds,windowMinutes,minGain)||!Number.isSafeInteger(themeSeed)||
       (cap!==undefined&&(!Number.isSafeInteger(cap)||cap<0)))
@@ -172,6 +184,16 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
       scope={...scope,target:{...scope.target,themes}};
       day=loanContext(scope,input.context);
       initial=initialState(scope,visible,themeSeed,resume);
+      if(dynamic){
+        if(!['income','easy'].includes(dynamic.mode)||input.loans!==undefined||
+          scope.target.slots!==4||visible.length!==4||!Array.isArray(dynamic.busy??[]))
+          return fail('invalid','INVALID_DYNAMIC_REQUEST');
+        if(initial.trips.some(t=>t.claim>initial.now))return fail('pending','WAIT_FOR_WAVE_OR_CAVES');
+        for(const key of dynamic.busy??[]){
+          if(!scope.stock.byKey.has(key))return fail('invalid','UNKNOWN_BUSY');
+          initial.used.add(key);
+        }
+      }
     }catch(error){
       if(error instanceof RangeError)return fail('invalid',error.message==='Invalid Box file'?'INVALID_BOX':error.message);
       throw error;
@@ -180,20 +202,24 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
     const focus=goal.candy&&goal.stones.length?(input.undergroundFocus??'balanced'):'balanced';
     if(!['balanced','candy','stones'].includes(focus))return fail('invalid','INVALID_GOAL');
     const stamp=JSON.stringify([rules,revision,box,scope.loans,day]);
-    if(stamp!==snapshot){samples.clear();reports.clear();snapshot=stamp;previous=undefined;}
+    if(stamp!==snapshot){samples.clear();reports.clear();snapshot=stamp;previous=panels=undefined;}
     // The calendar date belongs in the persisted request. Within that day
     // a fresh explicit start must compare against the actual remaining time.
-    const clock=expires===undefined?null:{now:initial.now,left:leftToday,model:goalModel(goal,profile)};
-    const baseKey=JSON.stringify([quality,seeds,themeSeed,input.target,input.context,input.night,profile,minGain,windowMinutes,resume,cap,goal,focus,clock&&Math.floor(Date.now()/1000)]);
+    const clock=expires===undefined?(dynamic?{now:initial.now,left:()=>windowMinutes-initial.now}:null):
+      {now:initial.now,left:leftToday,model:goalModel(goal,profile)};
+    const settings=[quality,seeds,themeSeed,input.target,input.context,input.night,profile,minGain,windowMinutes,resume,cap,goal];
+    const baseKey=JSON.stringify([...settings,focus,dynamic]);
+    if(clock&&!clock.left())return fail('invalid','DAY_EXPIRED');
     const cached=key=>{
       const saved=structuredClone(reports.get(key).report);
       return {...saved,cached:true,computed:0,reused:saved.computed+saved.reused};
     };
-    if(tier===undefined&&reports.has(baseKey))return cached(baseKey);
+    const frozen=expires===undefined&&!job.preparing;
+    if(frozen&&tier===undefined&&reports.has(baseKey))return cached(baseKey);
     const templates=tier===undefined?null:loanPool();
     if(job.cancelled)return cancelled();
     const tierKey=templates&&JSON.stringify([borrowKey,rules,tier,baseKey,templates]);
-    if(tierKey&&reports.has(tierKey))return cached(tierKey);
+    if(frozen&&tierKey&&reports.has(tierKey))return cached(tierKey);
     // Box keys are local to this exact import. Never carry a position
     // across imports, even if the species and colour happen to match.
     const signature=JSON.stringify([themeSeed,input.target,input.context,input.night,profile,minGain,
@@ -224,14 +250,35 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
       return schedule({input,progress,job,scope,initial,day,box,revision,quality,seeds,
         minGain,windowMinutes,themeSeed,profile,cap,hypothesis,policy,prior,saved,priority,clock});
     }
-    const result=defaultGoal(goal)?await search():await optimizeGoals(goal,profile,search,job,{focus,clock,maxTrips:scope.target.maxTrips});
+    for(const key of dynamic?.busy??[])scope.byKey.set(key,'BUSY');
+    const branchMode=themes.length===12&&(!initial.trips.length||
+      dispatchPool(scope,initial,day,!!hypothesis).pool.tripUpperBound>initial.trips.length);
+    if(dynamic&&!branchMode)return fail('partial','NO_LEGAL_TEAM');
+    if(branchMode&&input.target.themes.length!==initial.bays.length)return fail('pending','WAIT_FOR_WAVE_OR_CAVES');
+    // Keep one set of verified formations separate from finished plans.
+    // A changed remaining window can nominate a different timely start.
+    const panelKey=branchMode&&(dynamic||goal.candy&&goal.stones.length)?JSON.stringify([...settings,tier,templates,dynamic?(dynamic.busy??[]):null]):null;
+    let completed;
+    const result=branchMode?await solveBranches({input,scope,initial,day,quality,hypothesis,goal,profile,seeds,
+      panels:!job.preparing&&panels?.key===panelKey?panels.data:null,
+      retain:data=>{completed=data;},
+      revision,focus,minGain,clock,windowMinutes,samples,emit,job,parts:screenRanges(quality,seeds),
+      checkedRow,cap,rules,themeSeed}):defaultGoal(goal)?await search():
+      await optimizeGoals(goal,profile,search,job,{focus,clock,maxTrips:scope.target.maxTrips});
     if(!job.cancelled&&result.income)emit({phase:'finalize',jobId:job.id});
     if(job.cancelled)return cancelled();
+    if(clock&&!clock.left())return fail('invalid','DAY_EXPIRED');
     if(result.income){
-      if(loanSearch)result.borrow=loanUsage(tier,loanSearch,result.income,result.easy);
+      if(panelKey)panels={key:panelKey,data:completed};
+      if(loanSearch){
+        const opening=result.dynamic?.mode==='income'?
+          {...result.dynamic,trips:[...initial.trips,...result.dynamic.trips]}:result.income;
+        result.borrow=loanUsage(tier,loanSearch,opening,result.easy);
+      }
       // Retain the two final itineraries and their floor distributions.
       // Margins and whole-day price breakdowns are ranking inputs only.
       for(const plan of new Set([result.income,result.easy])){
+        if(plan.branches)continue;
         if(plan.goalTotals){
           const {scores,candy,excluded}=plan.goalTotals;
           plan.goalTotals=plan.today?{excluded}:{scores,candy,excluded};
@@ -243,9 +290,10 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
       }
       result.focus=focus;
       if(saved.size)previous={signature,rows:saved};
-      const report=structuredClone(result);
-      report.undergroundSteps=endSteps(ledger,'done');
-      record(reports,tierKey??baseKey,{report},8);
+      result.undergroundSteps=endSteps(ledger,'done');
+      // Real deadlines keep the battle cache, never a finished plan priced
+      // before a potentially long search. A frozen simulation can hit both.
+      if(frozen)record(reports,tierKey??baseKey,{report:structuredClone(result)},dynamic?2:8);
     }
     return result;
   }
@@ -990,5 +1038,5 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
     }
     return output;
   }
-  return {start,cancel,clear,dispose};
+  return {start,prepare,cancel,clear,dispose};
 }

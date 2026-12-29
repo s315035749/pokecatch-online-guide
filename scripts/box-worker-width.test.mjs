@@ -125,7 +125,12 @@ test('same ranked plans with loans and full replay samples across widths and rev
       assert.equal(r.borrow[mode].used,1);assert(trip.loan&&trip.order.some(k=>k.startsWith('loan:')));
       assert.equal(Object.values(trip.terminal).reduce((a,b)=>a+b),100);
     }
-    first??=r;assert.deepEqual(r,first);workerFactory.limit=2;
+    // The observed worker peak is expected to change. Check it explicitly,
+    // then compare every other field, including the complete timing samples.
+    const {peak,...coverage}=r.coverage;
+    assert.equal(peak,limit);
+    const ranked={...r,coverage};
+    first??=ranked;assert.deepEqual(ranked,first);workerFactory.limit=2;
     const warm=await solver.start(q).result;assert.ok(warm.cached);assert.equal(warm.computed,0);
     assert.deepEqual(warm.income,r.income);assert.deepEqual(warm.easy,r.easy);
   }

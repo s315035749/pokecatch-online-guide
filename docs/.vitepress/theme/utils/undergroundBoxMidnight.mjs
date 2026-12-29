@@ -22,8 +22,16 @@ function ranks(n,k){
   return order;
 }
 
-function marginal(t,n,i){
+export function marginal(t,n,i){
   const slots=ranks(n,i),floors=new Uint16Array(n),lengths=new Float64Array(n);
+  if(t.clock){
+    for(let j=0;j<n;j++){
+      const obs=t.clock[Math.floor(j*t.clock.length/n)],at=slots[j];
+      floors[at]=obs%1024;
+      lengths[at]=Math.floor(obs/1024)/60000;
+    }
+    return {floors,lengths};
+  }
   let count=0,j=0;
   for(const [f,k] of Object.entries(t.terminal)){
     count+=k;
@@ -97,6 +105,7 @@ export function projectVisits(plan,now,remaining){
 // A time-limited nomination only. Compare its verified plan again with
 // the unmodified full-payout nominations before returning anything.
 export function deadlineWeight(t,allowance){
+  if(t.clock)return t.clock.reduce((n,v)=>n+Number(Math.floor(v/1024)<allowance*60000),0)/t.clock.length;
   if(!t.terminal)return Number(t.minutes<allowance);
   let onTime=0;
   for(const [f,k] of Object.entries(t.terminal))

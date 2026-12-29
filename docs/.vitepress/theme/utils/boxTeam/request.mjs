@@ -13,8 +13,11 @@ import {beingOf,boxModes,editMoves,effectiveSwitch,partyIssue} from './party.mjs
 export const version='box-team-8-combat/'+db.sha256+'/'+db.version+'/'+db.build;
 // Bump only the affected persisted results when selection or scoring changes.
 // All three earnings stores use the Elite solver and its winning-turn ranking.
-const algorithms={underground:'under-11-pairs-1',bloc:'bloc-2',candy:'candy-1',elite:'elite-win-turns-1'};
-export const borrowKey='borrow-friends-30-goals-1';
+const algorithms={underground:'under-12-dynamic-3',bloc:'bloc-2',candy:'candy-1',elite:'elite-win-turns-1'};
+// Only timed guest results changed. Keep owned plans and recorded dispatches.
+export const loanClock='loan-hp-0351';
+export const borrowKey='borrow-friends-30-branches-3/'+loanClock;
+export const manualBorrowKey='borrow-multi-2/'+loanClock;
 export const reportAlgorithm=mode=>algorithms[mode.startsWith('elite-earnings')?'elite':mode];
 export const tripLimit=slots=>[0,8,9,10,10][slots];
 export function inventory(revision,input){
@@ -41,7 +44,7 @@ function targetIssue(mode,t,ug,simulation){
       const fits=Number.isInteger(slots)&&slots>0&&slots<=4&&maxTrips===(ug?.maxTrips??tripLimit(slots))&&
         (!ug||slots===ug.slots)&&Array.isArray(starts)&&starts.length&&
         starts.every(f=>(ug?.starts??data.underground.starts).includes(f))&&
-        Array.isArray(themes)&&themes.length>0&&themes.length<=maxTrips&&
+        Array.isArray(themes)&&themes.length>0&&themes.length<=data.underground.themes.length&&
         themes.every(id=>available.underground.some(row=>row.id===id));
       return fits?null:'INVALID_TARGET';
     }

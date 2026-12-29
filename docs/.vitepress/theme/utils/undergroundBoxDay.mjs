@@ -114,35 +114,36 @@ const all=(1<<themes.length)-1;
 const bit=theme=>1<<themes.indexOf(theme);
 const mask=keys=>keys.reduce((m,k)=>m|bit(k),0);
 const size=Array.from({length:all+1},(_,m)=>m.toString(2).split('1').length-1);
-function guaranteedAfter(known,sent,slots){
-  // The first (6 - slots) distinct rolls exhaust all absent themes.
+function guaranteedAfter(known,sent,slots,universe){
+  // The first (cave count - slots) distinct rolls exhaust all absent themes.
   // Until then only idle caves are guaranteed to remain visible.
-  return size[sent]>=themes.length-slots ? all^sent : known&~sent;
+  return size[sent]>=size[universe]-slots ? universe^sent : known&~sent;
 }
 
-// Six four-bit counters encode cave multiplicities, at most ten trips in
-// total. The table describes feasible demand without choosing any Pokemon.
+// Twelve four-bit counters fit in an exact Number, not a JS bitwise word.
+// The table describes feasible demand without choosing any Pokemon.
 const counts=Array.from({length:all+1},(_,m)=>themes.reduce((v,k,i)=>v+((m&bit(k))?16**i:0),0));
-export function waveContext(initial){
+export function waveContext(initial,caves=themes){
+  const universe=mask(caves);
   const slots=initial.bays.length,opening=initial.bays.map(b=>b.theme);
   const first={...initial,known:mask(opening)};
   // A saved opening must not leak its hypothetical projectedNext.
   const active=first.trips.filter(t=>t.claim>first.now);
   first.visible=!active.length;
   if(active.length){
-    first.known=guaranteedAfter(first.known,mask(active.map(t=>t.theme)),slots);
+    first.known=guaranteedAfter(first.known,mask(active.map(t=>t.theme)),slots,universe);
     first.now=Math.max(...active.map(t=>t.end));
     first.trips=first.trips.map(t=>t.claim>initial.now?{...t,claim:first.now}:t);
   }
   const memo=new Map(),empty=new Map([[0,0]]);
   function layouts(known,left){
     if(!left)return empty;
-    const id=left*64+known;
+    const id=left*(all+1)+known;
     if(memo.has(id))return memo.get(id);
     const result=new Map();
     for(let sent=known;sent;sent=(sent-1)&known){
       if(size[sent]>left)continue;
-      const next=guaranteedAfter(known,sent,slots);
+      const next=guaranteedAfter(known,sent,slots,universe);
       for(const [tail,visits] of layouts(next,left-size[sent])){
         const code=counts[sent]+tail;
         if((result.get(code)??Infinity)>visits+1)result.set(code,visits+1);
@@ -157,7 +158,7 @@ export function waveContext(initial){
     for(const [i,k] of themes.entries()){
       caps[k]=quickCaps[k]=0;
       for(const [code,v] of table){
-        const count=code>>(4*i)&15;
+        const count=Math.floor(code/16**i)%16;
         caps[k]=Math.max(caps[k],count);
         if(v===minimum)quickCaps[k]=Math.max(quickCaps[k],count);
       }
@@ -165,7 +166,7 @@ export function waveContext(initial){
     const visits=team=>table.get(sum(team,t=>counts[bit(t.theme)]));
     return {caps,quickCaps,visits,minimum,slots};
   }
-  return {first,opening,slots,profiles,layouts};
+  return {first,opening,slots,profiles,layouts,universe};
 }
 
 // Revisit a verified roster without changing any team. Move an entire
@@ -186,7 +187,7 @@ export function earlierWaves(ctx,plan){
       const visible=wave===first.wave&&first.visible;
       for(const [slot,t] of batch.entries())trips.push({...t,wave,start:now,
         slot:visible?opening.indexOf(t.theme):slot,end:now+t.minutes,claim});
-      known=guaranteedAfter(known,sent,slots);
+      known=guaranteedAfter(known,sent,slots,ctx.universe);
       now=claim;wave++;
     }
     if(trips.length===plan.count)proposals.push(finish({trips,now,eq:plan.eq}));
@@ -206,8 +207,8 @@ function arrange(ctx,roster,window,visits,maxVisits){
   for(let i=0;i<visits;i++)lower+=times[Math.min(i*slots,times.length-1)];
   if(first.now+lower>window+1e-8)return;
   const n=roster.length,full=(1<<n)-1,flags=roster.map(t=>bit(t.theme));
-  const demand=new Int32Array(full+1),length=new Uint8Array(full+1);
-  const byCave=new Uint8Array(full+1),duration=new Float64Array(full+1);
+  const demand=new Float64Array(full+1),length=new Uint8Array(full+1);
+  const byCave=new Uint16Array(full+1),duration=new Float64Array(full+1);
   for(let m=1;m<=full;m++){
     const prev=m&(m-1),i=31-Math.clz32(m^prev);
     demand[m]=demand[prev]+counts[flags[i]];
@@ -219,13 +220,13 @@ function arrange(ctx,roster,window,visits,maxVisits){
   function fastest(left,known,steps){
     if(!left)return {time:0,head:0};
     if((layouts(known,length[left]).get(demand[left])??Infinity)>steps)return null;
-    const id=(steps*64+known)*1024+left;
+    const id=(steps*(all+1)+known)*(full+1)+left;
     if(memo.has(id))return memo.get(id);
     let best=null;
     for(let m=left;m;m=(m-1)&left){
       const sent=byCave[m];
       if(sent&~known||size[sent]!==length[m])continue;
-      const next=fastest(left^m,guaranteedAfter(known,sent,slots),steps-1);
+      const next=fastest(left^m,guaranteedAfter(known,sent,slots,ctx.universe),steps-1);
       if(next&&(!best||duration[m]+next.time<best.time))
         best={head:m,next,time:duration[m]+next.time};
     }

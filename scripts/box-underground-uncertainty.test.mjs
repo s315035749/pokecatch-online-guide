@@ -44,21 +44,22 @@ test('quick rechecks both partner assignments before locking the four-owner day'
   assert.equal(result.status,'partial');
   assert.equal(result.missingTrips,8);
   const own=await solver.start({...q,context:{...q.context,borrowTier:undefined}}).result;
-  assert(result.coverage.contestedPairs>0&&result.coverage.contestedPairs<=8);
+  assert.equal(result.coverage.packs.filter(n=>n===2).length,3);
+  assert(result.coverage.guestFinalists>=6*4);
   for(const mode of ['income','easy']){
     const plan=result[mode];
     assert.equal(plan.visits,1);
     assert.equal(plan.count,2);
     assert.equal(own[mode].count,1);
     assert.equal(new Set(plan.trips.flatMap(t=>t.order)).size,6);
-    assert.deepEqual(plan.trips.map(t=>[t.theme,t.fromFloor,t.experienceKeys]),
-      [['galleries',1,['12:3','12:2']],['crystal',1,['12:1','12:0']]]);
+    assert.deepEqual(plan.trips.flatMap(t=>t.experienceKeys).sort(),['12:0','12:1','12:2','12:3']);
+    assert(plan.trips.every(t=>q.target.themes.includes(t.theme)&&t.clock.length===100));
     assert(plan.trips.every(t=>t.loan&&t.trials===100&&t.fb===.15));
   }
   assert.equal((await solver.start(q).result).computed,0);
 });
 
-test('standard and deep spend the full verification budget only on competitive lower-grade teams',async t=>{
+test('standard and deep verify all reachable caves before assigning the visible wave',async t=>{
   for(const quality of ['standard','deep']){
     const q=example(6,4);
     q.context.simulation=true;q.box.underground.best=1;
@@ -78,8 +79,8 @@ test('standard and deep spend the full verification budget only on competitive l
     })});
     t.after(()=>solver.dispose());
     const result=await solver.start(q).result;
-    assert(result.coverage.prefixVerified>result.coverage.challengeVerified);
-    assert.equal(blocks.length,quality==='standard'?1:10);
+    assert.equal(result.coverage.finalists,20*4);
+    assert.equal(blocks.length,quality==='standard'?10:100);
     assert(result.income.trips.every(t=>t.trials===(quality==='standard'?1000:10000)));
     assert.deepEqual(result.income.trips.map(t=>t.theme).sort(),['ancient','volcanic']);
   }

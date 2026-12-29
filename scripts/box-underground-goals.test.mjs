@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {route} from './box-underground-path.mjs';
 import assert from 'node:assert/strict';
 import {example} from './box-underground-example.mjs';
 import {chooseGoal,normalizeGoal,goalModel} from '../docs/.vitepress/theme/utils/undergroundBoxGoals.mjs';
@@ -69,7 +70,8 @@ test('one selected focus runs its real nominations once, caches only the two fin
     const input={...q,undergroundFocus:focus},events=[];
     const r=await run(input,e=>events.push(e));
     assert(!r.cached);assert.equal(r.status,'complete');assert.equal(r.borrow.assumedFriends,30);
-    assert.deepEqual(events.filter(e=>e.phase==='profile').map(e=>e.axis.name),axes);
+    assert.deepEqual(events.filter(e=>e.phase==='profile').map(e=>e.axis.name),axes.slice(0,1));
+    assert.deepEqual([...new Set(events.filter(e=>e.phase==='plan').map(e=>e.axis.name))],axes);
     assert.deepEqual(r.passes.map(p=>p.name),axes);
     assert.equal(events.filter(e=>e.phase==='borrow').length,1);
     assert.equal(events.at(-1).phase,'finalize');
@@ -77,9 +79,10 @@ test('one selected focus runs its real nominations once, caches only the two fin
     assert(!('preferences' in r));assert(!('fallback' in r.borrow));
     for(const plan of [r.income,r.easy]){
       assert.equal(plan.count,10);
-      assert.equal(new Set(plan.trips.flatMap(t=>t.order)).size,30);
-      assert.equal(new Set(plan.trips.map(t=>t.loan.owner)).size,10);
-      assert(plan.trips.every(t=>t.bans.length===3&&t.trials===100&&t.fb===.03));
+      const trips=route(plan);
+      assert.equal(new Set(trips.flatMap(t=>t.order)).size,30);
+      assert.equal(new Set(trips.map(t=>t.loan.owner)).size,10);
+      assert(trips.every(t=>t.bans.length===3&&t.trials===100&&t.fb===.03));
       assert(plan.goalTotals.candy>0);assert.equal(plan.goalTotals.scores.length,2);
     }
     const cached=await run(input,()=>assert.fail('cache hit should not restart search'));
@@ -88,7 +91,7 @@ test('one selected focus runs its real nominations once, caches only the two fin
     const resume=commitWave(r.income,q.target.themes,q.revision,0);
     const next=await run({...input,resume});
     assert.deepEqual(next.income.trips.slice(0,resume.trips.length).map(x=>x.order),resume.trips.map(x=>x.order));
-    assert.equal(new Set(next.income.trips.flatMap(t=>t.order)).size,30);
+    assert.equal(new Set(route(next.income).flatMap(t=>t.order)).size,30);
     assert.equal(next.borrow.income.held,resume.trips.length);
     assert.deepEqual(next.passes.map(p=>p.name),axes);
   }
@@ -140,8 +143,8 @@ test('loan tiers, open moves, frozen prefix and all search depths survive goal c
   for(const [tier,rate] of [0,.03,.06,.10,.15].entries()){
     const query=select(q,candy);query.context.borrowTier=tier;
     const r=await run(query);assert(!r.cached);assert(r.income.goalTotals.candy>base.income.goalTotals.candy);
-    assert(r.borrow.income.used>=2);assert.equal(r.borrow.assumedFriends,30);
-    const trips=r.income.trips;assert.equal(new Set(trips.flatMap(x=>x.order)).size,3*trips.length);
+    assert(r.borrow.expected.income>=2);assert.equal(r.borrow.assumedFriends,30);
+    const trips=route(r.income);assert.equal(new Set(trips.flatMap(x=>x.order)).size,3*trips.length);
     for(const trip of trips){
       assert.equal(trip.fb,rate);assert.equal(trip.order.filter(k=>k.startsWith('loan:')).length,1);
       assert.equal(trip.trials,100);assert.equal(trip.terminal[240],100);
@@ -198,5 +201,7 @@ test('actual solver progress closes each nomination and preserves skipped normal
   assert.deepEqual(r.passes.map(p=>p.name),['candy','stone-4','stone-3']);
   const done=endSteps(state,'done');
   assert.equal(done.loans,'done');assert.equal(done.final,'done');
-  for(const row of done.rows)assert.deepEqual(row.steps,Array(3).fill(row.name==='mixed'?'skipped':'done'));
+  assert.deepEqual(done.rows.map(r=>r.steps),[
+    ['done','done','done'],['skipped','skipped','done'],['skipped','skipped','done'],Array(3).fill('skipped')
+  ]);
 });

@@ -1,18 +1,19 @@
+import {lastPair} from './undergroundPublicTail.mjs';
 import { evaluate, evaluateGoal } from './undergroundGoals.mjs';
-export const caves = ['flooded','volcanic','crystal','dark','ancient','galleries'];
+import {screenKey,themeKeys} from './undergroundBranches.mjs';
+import {solvePublic} from './undergroundPublicPolicy.mjs';
+export const caves=themeKeys;
 export const storageKey = 'pokecatch-guide:underground:public-day:v1';
 
-// After two claims both formerly absent caves must have appeared, in either order.
-export function visibleAt(plan,wave) {
-  if (!wave) return Array.from(plan.screen,i=>caves[Number(i)]);
-  const spent = plan.trips.slice(wave*2-2,wave*2).map(t=>t.theme);
-  return caves.filter(c=>!spent.includes(c));
+// Only a previously observed path can identify the later visible themes.
+export function visibleAt(plan,wave,refreshes=[]) {
+  return wave===0?plan.branches.opening:refreshes[wave-1];
 }
 
 export function tripRequest(members,trip) {
-  const team = trip.ids.map(code=>{
+  const team = trip.ids.map((code,i)=>{
     const {up,h} = members[code];
-    return {id:Math.abs(code),shiny:code>0,level:100,rank:5,shinyBonus:code>0?20:0,up,h,taste:'',ban:[]};
+    return {id:Math.abs(code),shiny:code>0,level:100,rank:5,shinyBonus:code>0?20:0,up,h,taste:'',ban:[],...(i===trip.guest?{source:'loan'}:{})};
   });
   return {mode:'underground',target:trip.theme,fromFloor:trip.fromFloor,team,
     night:false,autoSwitch:true,runs:1000,seed:23001};
@@ -26,14 +27,17 @@ export function clock(now = Date.now()) {
 }
 
 export function timing(waves,first=0,minute=480,now=minute) {
-  let start=minute;
+  // Keep the dispatch clock in milliseconds. Adding fractional minutes can
+  // turn a return at midnight into 1439.9999999999998.
+  let start=Math.round(minute*60000);
+  const current=Math.round(now*60000);
   const times=waves.map((duration,i)=>{
     if (i<first) return null;
-    const at=start;
-    start=Math.max(start+duration,now);
-    return {at,end:start};
+    const at=start/60000;
+    start=Math.max(start+Math.round(duration*60000),current);
+    return {at,end:start/60000};
   });
-  return {times,lateStart:times[4]?.at>=1200,overnight:start>=1440};
+  return {times,lateStart:times.at(-1)?.at>=1200,overnight:start>=1440*60000};
 }
 
 export const goalFromMask = m => ({
@@ -43,52 +47,57 @@ export function maskFor({stones,candy}) {
   return stones.reduce((bits,i)=>bits | (1<<i),candy?32:0);
 }
 
-export function scheduleId(mask,side,arm,screen) {
-  return [mask===31?'growth':'g'+mask+'-'+side,arm,screen].join('/');
+export function scheduleId(mask,side,arm,screen,minute=480) {
+  // The column revision is unchanged, but dispatch decisions have changed.
+  // Never replay an observed refresh prefix against a different policy.
+  const token=mask===31?'growth':'g'+mask+'-'+side;
+  const tiers=goalFromMask(mask).stones.length;
+  const joint=canonical(screen)?.split(',').length===4&&[16,48,56].includes(mask);
+  const revision=joint?(arm==='A'?'p7:':'p6:'):mask>32&&side===1&&tiers>=2&&tiers<5?'p3:':'p2:';
+  return [canonical(screen)?revision+token:token,arm,screen].join('/')+(minute===480?'':'@'+minute);
 }
 
-export function routes(data,mask,arm,screen) {
-  const entry=data.choices[arm+'/'+screen]?.[mask-1];
-  if (entry===undefined) return [];
-  return Array.isArray(entry)?entry:[entry];
+function canonical(screen){
+  if(Array.isArray(screen))return screen.length>0&&screen.length<=4?screenKey(screen):null;
+  if(typeof screen!=='string')return null;
+  const nums=screen.split(',').map(Number);
+  return nums.length<=4 && nums.join()===screen && nums.every((n,i)=>caves[n]&&(!i||n>nums[i-1]))?screen:null;
 }
-
-function decode(data,id) {
-  if (typeof id!=='string') return null;
-  const [token,arm,screen]=id.split('/');
+export function routes(data,mask,arm,screen){
+  if(!Number.isInteger(mask)||mask<1||mask>63||!['A','C'].includes(arm)||!canonical(screen))return [];
+  return mask>32?[0,1,2]:[0];
+}
+export function selection(data,id){
+  if(typeof id!=='string')return null;
+  const [route,when]=id.split('@');
+  const minute=when===undefined?480:Number(when);
+  if(!(minute>=0 && minute<=1440))return null;
+  const [versioned,arm,screen]=route.split('/');
+  const token=versioned.replace(/^p[2367]:/,'');
   const [,m,s]=/^g(\d+)-([012])$/.exec(token)??[];
   const mask=token==='growth'?31:Number(m),side=Number(s??0);
-  if (scheduleId(mask,side,arm,screen)!==id || routes(data,mask,arm,screen)[side]==null) return null;
-  return {goal:goalFromMask(mask),arm,screen,side};
+  if(scheduleId(mask,side,arm,screen,minute)!==id || routes(data,mask,arm,screen)[side]==null)return null;
+  return {goal:goalFromMask(mask),arm,screen,side,...(minute===480?{}:{minute})};
 }
-export const selection=decode;
-
-// A route only stores column references and synchronous wave times. Its paid
-// vector is present exactly when at least one retained sample crossed midnight.
-export function publicDay(data,mask,arm,screen,side=0) {
-  const index=routes(data,mask,arm,screen)[side];
-  if (index==null) return;
-  const id=scheduleId(mask,side,arm,screen);
-  if (index===-1) {
-    const row=data.days[id];
-    return {...row,id,runs:data.runs,paid:row};
-  }
-  const {ids,waves,late,lateStart,paid}=data.routes[index];
-  const trips=ids.map(k=>data.columns[k]);
-  const total=fn=>trips.reduce((n,t)=>n+fn(t),0);
-  const all={shards:total(t=>t.shards),candy:total(t=>t.candy),
-    geodes:data.weights.growth.map((_,i)=>total(t=>t.geodes[i]))};
-  const {eq,geodeEq}=evaluate(all);
-  const loanMinutes=trips.reduce((n,t,i)=>n+(t.guest===null?0:waves[i>>1]),0);
-  const ownMinutes=6*waves.reduce((a,b)=>a+b,0)-loanMinutes;
-  return {...all,id,screen,eq,geodeEq,ownMinutes,loanMinutes,loans:total(t=>Number(t.guest!==null)),
-    runs:data.held,trips:ids,waves,late,lateStart,
-    paid:paid?{shards:paid[0],geodes:paid.slice(1,6),candy:paid[6]}:all};
+export function publicDay(data,mask,arm,screen,side=0,minute=480){
+  const key=canonical(screen);
+  if(routes(data,mask,arm,key)[side]==null || !Number.isFinite(minute) || minute<0 || minute>1440)return;
+  const opening=key.split(',').map(n=>caves[n]);
+  const row=solvePublic(data,opening,goalFromMask(mask),arm,side,minute);
+  if(!row)return;
+  const id=scheduleId(mask,side,arm,key,minute);
+  return {...row,id,screen:key,easy:{...row.easy,id,screen:key}};
 }
-export function tripOf(data,k) {
-  if (typeof k==='string') return data.trips[k];
+// A public guest is a template. Bind it to a separate hypothetical friend
+// by dispatch position (zero-based), never by species or by column index.
+export function tripOf(data,k,ordinal){
   const trip=data.columns[k];
   const {eq,geodeEq}=evaluate(trip);
+  if(trip.guest!==null && ordinal!==undefined){
+    if(!Number.isInteger(ordinal)||ordinal<0||ordinal>=10)throw RangeError('INVALID_DISPATCH_INDEX');
+    const owner='friend-'+(ordinal+1);
+    return {...trip,eq,geodeEq,loan:{owner,uid:'guest:'+owner,points:80,template:trip.ids[trip.guest]}};
+  }
   return {...trip,eq,geodeEq};
 }
 
@@ -105,9 +114,27 @@ export function restore(data,stored,day) {
   if (!stored) return null;
   if (stored.day!==day) return 'expired';
   const {id,wave,revision,mismatch,sent}=stored;
-  const legacy=revision===data.legacyRevision && Object.hasOwn(data.days,id);
-  if ((!legacy && revision!==data.revision) || !decode(data,id) || !Number.isInteger(wave) || wave<0 || wave>5 ||
-      (sent!==null && (!Number.isFinite(sent) || sent<0 || sent>=1440 || wave===5)))
-    return 'mismatch';
-  return {id,wave,day,revision:data.revision,sent,mismatch:!!mismatch};
+  const selected=selection(data,id);
+  const hasTail=stored.tailMinute!==undefined;
+  if(hasTail && (!selected || stored.easy || !/^p[67]:g16-0\//.test(id) || wave<3 ||
+      !Number.isFinite(stored.tailMinute) || stored.tailMinute<(selected.minute??480) || stored.tailMinute>=1440))return 'mismatch';
+  if(revision!==data.revision || !selected || !Number.isInteger(wave) || wave<0 ||
+      wave>(hasTail?5:[0,8,5,4,4][selected.screen.split(',').length]) ||
+      sent!==null || !Array.isArray(stored.refreshes) || typeof stored.done!=='boolean' ||
+      wave!==stored.refreshes.length+Number(stored.done))return 'mismatch';
+  return {id,wave,day,revision,sent,mismatch:!!mismatch,easy:stored.easy===true,
+    refreshes:stored.refreshes,done:stored.done,...(hasTail?{tailMinute:stored.tailMinute}:{})};
+}
+
+// Supply the actual collection minute once. Replay uses that saved minute,
+// even when reopening the page later. No default change to the four-wave day.
+export function publicTail(data,record,day,minute){
+  const state=restore(data,record,day);
+  if(!state||typeof state==='string'||state.easy||state.mismatch||!/^p[67]:g16-0\//.test(state.id))return null;
+  if(state.tailMinute===undefined&&(state.wave!==3||state.done))return null;
+  const saved=selection(data,state.id);
+  const plan=publicDay(data,16,saved.arm,saved.screen,0,saved.minute??480);
+  const at=state.tailMinute??minute;
+  const patch=lastPair(data,plan,record.bays,state,at,saved.arm);
+  return patch?{...patch,record:{...state,bays:record.bays,tailMinute:at}}:null;
 }

@@ -25,7 +25,7 @@ function rate(m){
       return attack*Math.sqrt(a.max*(s.def+s.spd)/(1+factor(t,a.types)))*(1+s.spe/600);
     }));
   }
-  return {m,scores,mean:sum(Object.values(scores))/6};
+  return {m,scores,mean:sum(Object.values(scores))/available.underground.length};
 }
 function fill(sorted,taken,first){
   const party=first?[first]:[];
@@ -113,6 +113,48 @@ function pack(ranked,limit){
     for(const m of p)left.delete(m);
   }
   return out;
+}
+
+// A legal greedy prefix can strand incompatible owners. Reopen up to two
+// reservations, trying the last one first. Every accepted exchange adds a
+// whole team. The bounded reserve is a search limit, not a proof of shortage.
+function recoverOwners(owners,packed,limit){
+  if(packed.length>=limit||owners.length<3*(packed.length+1))return packed;
+  const taken=new Set(packed.flat()),idle=owners.map(e=>e.m).filter(m=>!taken.has(m));
+  const teams=packed.slice();
+  // Enumerate each unordered partition of these six or nine owners once.
+  function split(list){
+    if(list.length===3)return legal(list)?[list]:null;
+    for(let i=1;i<list.length;i++)for(let j=i+1;j<list.length;j++){
+      const first=[list[0],list[i],list[j]];
+      if(!legal(first))continue;
+      const rest=split(list.filter((_,k)=>k&&k!==i&&k!==j));
+      if(rest)return [first,...rest];
+    }
+  }
+  while(teams.length<limit&&idle.length>=3){
+    // Keep distinct conflict classes represented even in duplicate-heavy boxes.
+    const spare=[...Map.groupBy(idle,beingOf).values()].slice(0,6);
+    const pool=[0,1,2].flatMap(i=>spare.map(g=>g[i]).filter(Boolean)).slice(0,6);
+    const sets=[[]];
+    for(let i=teams.length-1;i>=0;i--)sets.push([i]);
+    for(let i=teams.length-1;i>=0;i--)for(let j=i-1;j>=0;j--)sets.push([j,i]);
+    let improved=false;
+    search:for(const slots of sets){
+      const prefix=slots.flatMap(i=>teams[i]);
+      for(let i=0;i<pool.length;i++)for(let j=i+1;j<pool.length;j++)for(let k=j+1;k<pool.length;k++){
+        const extra=[pool[i],pool[j],pool[k]],parts=split([...prefix,...extra]);
+        if(!parts)continue;
+        slots.forEach((s,n)=>teams[s]=parts[n]);
+        teams.push(parts.at(-1));
+        for(const m of extra)idle.splice(idle.indexOf(m),1);
+        improved=true;
+        break search;
+      }
+    }
+    if(!improved)break;
+  }
+  return teams;
 }
 
 // Reserve compatible owner pairs before spending three owners on one
@@ -389,4 +431,152 @@ export function moveTrials(team,limit){
   // Prefer inaccurate moves for a disable trial; editMoves checks legality.
   disable.sort((a,b)=>(db.moves[a.disable[0]].accuracy??1)-(db.moves[b.disable[0]].accuracy??1));
   return [...restore.slice(0,limit),...disable.slice(0,limit)];
+}
+
+// A reservation is an exclusive set of physical owners for one trip. A guest
+// can replace a third owner, but cannot free that owner for another branch
+// of the same day. Every displayed theme gets its own formation pilots.
+// Duplicate-heavy inventories can fill all seats before the strongest
+// individuals ever get a pilot. Deal one additional slate in strength order,
+// reserving a compatible pair everywhere before spending the third owners.
+function spreadOwners(owners,guests,count){
+  const left=owners.map(x=>x.m),parties=Array.from({length:count},()=>[]);
+  for(let pass=0;pass<3;pass++)for(let i=0;i<count;i++){
+    const party=parties[pass===1?count-1-i:i];
+    const j=left.findIndex(m=>legal([...party,m]));
+    if(j>=0)party.push(...left.splice(j,1));
+    else if(pass<2)return;
+    else {
+      const guest=guests.find(({m})=>legal([...party,m]));
+      if(!guest)return;
+      party.push(guest.m);
+    }
+  }
+  return parties;
+}
+
+export function branchPacks(members,limit,opening,starts,quality,templates,offers=[],expand=false){
+  const ranked=members.map(rate).sort((a,b)=>b.mean-a.mean);
+  const owners=ranked.filter(t=>t.m.source!=='loan'),guests=ranked.filter(t=>t.m.source==='loan');
+  const scores=new Map(ranked.map(t=>[t.m,t.scores]));
+  // Retain same-form upgrades beyond the global guest shortlist. Only
+  // the displaced owner's seat may use that additional nomination.
+  const upgrades=Map.groupBy(offers,m=>m.id);
+  const owned=pack(owners,limit);
+  const packs=[],spares=new Map();
+  const repaired=recoverOwners(owners,owned,limit);
+  if(repaired.length)packs.push(repaired);
+  if(guests.length&&(owned.length<limit||!templates)){
+    const parties=templates?packTemplates(owners.map(t=>t.m),guests.map(t=>t.m),limit,true):pack(ranked,limit);
+    // At 21..29 owners the pair packing can leave spare copies idle.
+    // Reserve each for one compatible pair to allow a mixed ten-trip day.
+    if(templates&&parties.length>owned.length){
+      const taken=new Set(parties.flat());
+      const idle=owners.map(t=>t.m).filter(m=>!taken.has(m));
+      for(const party of parties){
+        if(!idle.length)break;
+        const pair=party.filter(m=>m.source!=='loan');
+        const i=idle.findIndex(m=>legal([...pair,m]));
+        if(i>=0)spares.set(party,idle.splice(i,1)[0]);
+      }
+    }
+    if(parties.length>owned.length||(!templates&&parties.some(p=>p.some(m=>m.source==='loan'))))packs.push(parties);
+  }
+  // A tiny pool admits all compatible trios, including a reserve that
+  // avoids a long climb near reset. Keep alternative partitions separate.
+  if(owners.length<=5||owners.length===6&&opening.length>=3){
+    const roster=owners.map(t=>t.m);
+    const partitions=new Set(packs.map(p=>JSON.stringify(p.map(team=>keys(team).sort()).sort())));
+    function add(p){
+      const id=JSON.stringify(p.map(team=>keys(team).sort()).sort());
+      if(!partitions.has(id)){packs.push(p);partitions.add(id);}
+    }
+    for(let i=0;i<roster.length;i++)for(let j=i+1;j<roster.length;j++){
+      const pair=[roster[i],roster[j]];
+      if(!legal(pair))continue;
+      const other=roster.filter(m=>!pair.includes(m));
+      for(const m of other)if(legal([...pair,m])){
+        const rest=other.filter(x=>x!==m);
+        if(limit>=2&&rest.length===3&&legal(rest))add([[...pair,m],rest]);
+        else if(rest.length<3||!owned.length)add([[...pair,m]]);
+      }
+      if(!guests.length||!templates)continue;
+      const guest=guests.find(x=>legal([...pair,x.m]));
+      if(!guest)continue;
+      const a=[...pair,guest.m];
+      if(limit>1&&other.length===3&&legal(other))add([a,other]);
+      if(limit>=3&&other.length===4){
+        for(const m of other.slice(1)){
+          const b=[other[0],m],c=other.filter(x=>!b.includes(x));
+          const gb=guests.find(x=>legal([...b,x.m])),gc=guests.find(x=>legal([...c,x.m]));
+          if(gb&&gc)add([a,[...b,gb.m],[...c,gc.m]]);
+        }
+      }
+      if(limit>1&&other.length===2){
+        const second=guests.find(x=>legal([...other,x.m]));
+        if(second)add([a,[...other,second.m]]);
+      }
+    }
+  }
+  let spread;
+  if(expand&&owners.length>6&&limit>1&&owners.length>repaired.length*3){
+    const extra=spreadOwners(owners,templates?guests:[],limit);
+    // Compare complete partitions only. Equal training in two seats never
+    // removes an individual or changes the UID constraints within a slate.
+    const signature=p=>JSON.stringify(p.map(team=>team.map(({key,...m})=>JSON.stringify(m)).sort()).sort());
+    if(extra&&!packs.some(p=>signature(p)===signature(extra))){
+      spread=extra;
+      packs.push(extra);
+    }
+  }
+  const levels=[...new Set(starts)].sort((a,b)=>a-b);
+  const config=searchLimits[quality];
+  return packs.map(parties=>{
+    const compact=parties===spread;
+    const topics=parties.length<=opening.length?opening:available.underground.map(t=>t.id);
+    return parties.map(party=>{
+      const own=party.filter(m=>m.source!=='loan'),fixed=party.find(m=>m.source==='loan');
+      const rows=[];
+      for(const theme of topics){
+        const sort=(a,b)=>scores.get(b)[theme]-scores.get(a)[theme];
+        const add=team=>{
+          const ordered=[...team].sort(sort);
+          for(const fromFloor of levels)rows.push({theme,fromFloor,order:keys(ordered),...compact&&{spread:true}});
+          if(compact)return;
+          for(const perm of orders.slice(1,config.variants))
+            rows.push({theme,fromFloor:levels[0],order:keys(perm.map(i=>ordered[i]))});
+        };
+        if(!fixed)add(own);
+        else if(spares.has(party))add([...own,spares.get(party)]);
+        if(!templates){
+          if(fixed)add(party);
+          continue;
+        }
+        const pairs=own.length===2?[own]:own.map(m=>own.filter(x=>x!==m));
+        if(!compact&&own.length===3)for(const member of own){
+          for(const guest of upgrades.get(member.id)??[]){
+            if(guest.rank<=member.rank&&guest.level<=member.level&&(!guest.shiny||member.shiny))continue;
+            const team=own.map(m=>m===member?guest:m);
+            if(!legal(team))continue;
+            if(!scores.has(guest))scores.set(guest,rate(guest).scores);
+            add(team);
+          }
+        }
+        const choices=[];
+        for(const {m} of guests)for(const pair of pairs){
+          const team=[m,...pair];
+          if(legal(team))choices.push(team);
+        }
+        const strength=team=>sum(team.map(m=>scores.get(m)[theme]));
+        choices.sort((a,b)=>strength(b)-strength(a));
+        const seen=new Set();
+        for(const team of choices){
+          if(seen.has(team[0]))continue;
+          add(team);seen.add(team[0]);
+          if(compact||seen.size>=(owners.length<=5?guests.length:config.edits))break;
+        }
+      }
+      return rows;
+    });
+  });
 }

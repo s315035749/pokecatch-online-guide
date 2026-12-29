@@ -728,7 +728,7 @@ export function fight(model,rand,groups=model.groups,observe){
   if(db.battle&&!model.condition.tieRule)model.turnTrial??={native:true};
   const road=model.mode==='underground'&&db.battle?[...side]:null;
   const dispatch=road&&[...side];
-  const under=road&&model.condition.underTiming?{underSteps:0,aliveAfter:[],lastClearSteps:0}:null;
+  const under=road&&model.condition.underTiming?{underSteps:0,aliveAfter:[],clearSteps:[],lastClearSteps:0}:null;
   const rotate=model.tower&&rotation(model,side);
   let exits=0,bossExits=0;
   let turns=0,stage=0,cleared=0,failure,stop,guardId,levelStop;
@@ -796,10 +796,11 @@ export function fight(model,rand,groups=model.groups,observe){
       if(group.end&&!result.loss){
         if(group.campAfter)under.underSteps++;
         under.lastClearSteps=under.underSteps;
+        under.clearSteps.push(under.underSteps);
+        // Since 0.6.351 the sandbox resolves borrowed allies too. The next
+        // wall uses everyone's rounded HP after any camp on this floor.
         under.aliveAfter.push(group.campAfter?side.length:
-          // The native wall clock reads the loan's untouched sandbox slot.
-          // Only this count differs. Combat still uses the actual remaining HP.
-          side.reduce((n,m)=>n+Number(model.condition.team[m.index].source==='loan'||Math.round(m.hp/m.mon.max*100)>0),0));
+          side.reduce((n,m)=>n+Number(Math.round(m.hp/m.mon.max*100)>0),0));
       }
     }
     // The endgame badge enables a coin check after a trainer victory,

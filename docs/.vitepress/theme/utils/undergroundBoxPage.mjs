@@ -26,7 +26,7 @@ export function conditions(form,box){
   const mismatch=!!box.underground&&slots!==box.underground.extra+1;
   const ready=slots&&levels.length&&link&&(form.simulation||form.unlocked)&&!duplicate&&!mismatch&&visible.every(v=>known.has(v));
   const context={...(form.simulation?{simulation:true}:{unlocked:form.unlocked}),snapshot:'new-day',returnedBeforeStart:form.returned,
-    ...(slots>=3?{undergroundPlan:'fixed-waves-v4'}:{}),
+    undergroundPlan:'refresh-branches',undergroundPacking:'owner-exchange-1',
     ...(!imported&&link?{linkTo:link==='sinnoh'?'sinnoh':null}:{}),
     ...(form.released?{factoryRunning:false}:{}),...(resume?{undergroundResume:resume}:{})};
   // Like the solver's hypothetical guest, assume the Leagues are cleared.
@@ -109,7 +109,7 @@ export function commitWave(plan,visible,revision,now,previous,replay){
   // different bay was collected late. Only the player confirms prior returns.
   const kept=previous?.trips??parts.protected;
   // Only new departures use the current verification clock and seed.
-  const trips=[...kept,...parts.current.map(t=>({...t,protected:true,replay}))];
+  const trips=[...kept,...parts.current.map(({clock,...t})=>({...t,protected:true,replay}))];
   return {revision,now,trips};
 }
 

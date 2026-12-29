@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {trainingOptions} from '../docs/.vitepress/theme/utils/eliteTraining.mjs';
+import {trainingOptions,trainingChanges} from '../docs/.vitepress/theme/utils/eliteTraining.mjs';
 
 const regions={435:'sinnoh',589:'unova',55501:'unova',289:'hoenn',376:'hoenn',462:'sinnoh'};
 const make=(id,owned,loan,rank=5)=>({id,request:{team:[435,589,55501,289,376,462].map((id,i)=>({
@@ -10,6 +10,32 @@ const make=(id,owned,loan,rank=5)=>({id,request:{team:[435,589,55501,289,376,462
 for(const en of [false,true]){
   const t=(zh,eng)=>en?eng:zh,locale={t,pokeName:String,regionName:String};
   const render=(list,other)=>trainingOptions(list,other,locale,regions);
+  test('compare the selected build to its own baseline without changing either team '+en,()=>{
+    const base=make(0,0,20).request.team;
+    Object.assign(base[5],{rank:0,taste:'',up:{},h:''});
+    const fed=structuredClone(base);
+    Object.assign(fed[5],{taste:'spa',up:{spa:25},h:'atk'});
+    const compare=team=>trainingChanges(base,team,locale,String);
+    const delta=compare(fed);
+    assert.deepEqual(delta.fields,[[],[],[],[],[],['taste']]);
+    assert.deepEqual(delta.groups,[{names:'6 462',changes:[t('口味 未开 → 特攻 +20% / 物攻 −20%','Taste Off → SpA +20% / Atk −20%')]}]);
+    const high=structuredClone(fed);
+    high[5].rank=3;high[1].rank=3;
+    high[1].shinyBonus=6;high[4].shinyBonus=6;high[0].shinyBonus=8;
+    const changes=compare(high);
+    assert.deepEqual(changes.fields,[['dex'],['rank','dex'],[],[],['dex'],['rank','taste']]);
+    assert.deepEqual(changes.groups.find(g=>g.names==='6 462').changes,[t('进阶','Rank')+' R0 → R3',...delta.groups[0].changes]);
+    assert.deepEqual(changes.groups.find(g=>g.names===t('2 589、5 376','2 589, 5 376')).changes,[t('图鉴','Dex')+' +0% → +6%']);
+    assert.deepEqual(compare(base).groups,[]);
+    assert.deepEqual(compare(fed),delta);
+  });
+  test('order changes do not transfer the previous occupant’s training '+en,()=>{
+    const base=make(0,10,20,1).request.team;
+    const current=structuredClone(base);current.reverse();current[0].ban=['test'];
+    const {fields}=trainingChanges(base,current,locale,String);
+    assert.deepEqual(fields[0],['position','ban']);
+    assert.deepEqual(fields.slice(1),Array(5).fill(['position']));
+  });
   test('the team header keeps shared training but leaves Dex on members '+en,()=>{
     const {fixed,rows}=render([make(0,20,20)]);
     assert.deepEqual(fixed,['Lv.100','R5']);

@@ -1,7 +1,7 @@
 import {computed,onBeforeUnmount,onDeactivated,onMounted,shallowRef,toValue,watch} from 'vue';
 import {boxKey} from '../box.mjs';
 import {findReport,keepReport,storedReport} from './session.js';
-import {reportAlgorithm,borrowKey} from './request.mjs';
+import {reportAlgorithm,borrowKey,manualBorrowKey} from './request.mjs';
 import {startSteps,advanceSteps,endSteps} from '../undergroundBoxSteps.mjs';
 import {guestVersion} from '../eliteBoxGuest.mjs';
 
@@ -135,9 +135,9 @@ export function useBoxRecommendations(request,load=loadWorker,mode){
     // Older elite reports were shortlisted by total damage and lack win-only rounds.
     const identity=mode==='elite'?[revision,settings,reportAlgorithm(mode),guestVersion]:[revision,settings];
     if(mode==='underground'){
-      identity.push('ug-selected-f39');
+      identity.push(reportAlgorithm(mode));
       if(settings.context?.borrowTier!==undefined)identity.push(borrowKey);
-      else if(settings.loans!==undefined&&settings.context?.useLoans!==false)identity.push('borrow-multi-2');
+      else if(settings.loans!==undefined&&settings.context?.useLoans!==false)identity.push(manualBorrowKey);
     }
     return {mode,revision,key:JSON.stringify(identity),ready:!!settings.target};
   });

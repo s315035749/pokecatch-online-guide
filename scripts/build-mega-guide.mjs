@@ -612,12 +612,18 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
   const legendRaidIds = [...g.MegaRaid.BOSSES];
   // BOSSES is a directory. Neither its order nor local preview dates identify a live boss.
 
-  const calcLegendHp = (foeId, rank, shiny) => {
-    const z = g.LegendZones.get(foeId);
-    const baseHp = g.Game.DEX[foeId].stats.hp;
-    const mult = (1.15 ** rank) * (shiny ? 1.1 : 1);
-    const statHp = Math.floor((2 * baseHp + 110) * mult);
-    return Math.floor(statHp * 2.5 * 4.5 * z.hp);
+  // A Mega battle uses full party slots even with a single ally. Game.maxHp
+  // needs the zone context to avoid applying the overworld HP boost.
+  const { TEAM_SIZE, ENEMY_HP_PER_ALLY, MAX_LEVEL } = g.CONFIG;
+  const slotMultiplier = 1 + ENEMY_HP_PER_ALLY * (TEAM_SIZE - 1);
+  const hpState = g.Game.freshState();
+  const calcLegendHp = (id, tier, shiny) => {
+    hpState.adv = { zone: { id, elite: tier, ...(shiny ? { chroma: 2 } : {}) } };
+    return g.Game.sandbox(hpState, () => {
+      const knobs = g.LegendZones.eliteKnobs(id, id, tier, shiny);
+      return g.Game.maxHp({ id, level: MAX_LEVEL, rank: tier, elite: tier, foe: true, shiny,
+        hpMult: slotMultiplier * knobs.hp });
+    });
   };
 
   const legendRaids = legendRaidIds.map((foeId) => {

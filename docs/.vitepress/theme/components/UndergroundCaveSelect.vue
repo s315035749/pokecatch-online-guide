@@ -6,7 +6,7 @@ import { caveNames, caveTypes } from '../utils/undergroundThemes.mjs';
 import UndergroundTypes from './UndergroundTypes.vue';
 
 const value = defineModel();
-const props = defineProps({ bay:Number, label:String, disabled:Boolean, opening:Array });
+const props = defineProps({ bay:Number, label:String, disabled:Boolean, opening:Array, choices:Array });
 const { t, typeName } = useLocale();
 const { trUgTheme } = useDomainI18n();
 const themes = Object.entries(caveTypes).map(([key,types]) => ({key, types, shortZh:caveNames[key]}));
@@ -15,7 +15,8 @@ const placeholder = props.opening ? t('选择洞窟', 'Select cave') : t('选当
 const clear = t('清空此坑', 'Clear bay');
 const selected = computed(() => themes.find(row => row.key === value.value));
 const available = computed(() => props.opening
-  ? themes.filter(row => row === selected.value || !props.opening.includes(row.key))
+  ? themes.filter(row => row === selected.value ||
+      (!props.opening.includes(row.key) && (!props.choices || props.choices.includes(row.key))))
   : themes);
 const canClear = computed(() => !!(props.opening && selected.value));
 const options = computed(() => canClear.value ? [...available.value,{key:''}] : available.value);

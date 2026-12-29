@@ -10,7 +10,7 @@ import {teamSimulation} from '../docs/.vitepress/theme/utils/teamSimulation.mjs'
 import {prepare,simulate,simulateBatch} from '../docs/.vitepress/theme/utils/winRate.mjs';
 import {receipts} from '../docs/.vitepress/theme/utils/candyBoxRewards.mjs';
 import {openingSlots,profileRows,proposals,variants} from '../docs/.vitepress/theme/utils/candyBoxSearch.mjs';
-import guide from '../docs/.vitepress/data/candy-guide.json' with {type:'json'};
+import guide from '../docs/.vitepress/data/candy-guide-f43.json' with {type:'json'};
 import db from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
 import rules from '../docs/.vitepress/data/box-rules.json' with {type:'json'};
 
@@ -88,10 +88,25 @@ test('all sizes, color pairs, alternate forms and Mega/Primal exclusion',()=>{
   assert.equal(pair(5,10).status,'ready');
 });
 
-test('a Box without either public team still returns a legal ordered squad and both openings',async t=>{
+test('factory entry preserves real low levels and rank zero for Box and manual requests',()=>{
+  const q=example('2027-02-17',false);
+  const initial=structuredClone(q);
+  const scope=requestContext(q);
+  const order=scope.stock.members.slice(0,6).map(m=>m.key);
+  const request=boxSimulation(q,{order,selected:{first:23001,n:100}});
+  assert.deepEqual(request.team.map(m=>[m.id,m.level,m.rank,m.shiny]),
+    q.box.mons.slice(0,6).map(m=>[m.id,m.level,0,false]));
+  assert.equal(request.autoSwitch,false);
+  assert.deepEqual(teamSimulation({version:1,request}).request.team,request.team);
+  const manual={...request,team:[{id:248,level:12,rank:0,shiny:false,shinyBonus:0,taste:'',ban:[]}]};
+  assert.deepEqual(teamSimulation({version:1,request:manual}).request.team,manual.team);
+  assert.deepEqual(q,initial);
+});
+
+test('a Box without the public team still returns a legal ordered squad and both openings',async t=>{
   const q=example('2027-02-17',false),s=runner(t);
-  const {r0,r5}=guide.types.find(x=>x.type==='water');
-  assert([r0,r5].every(t=>t.ids.some(id=>!q.box.mons.some(m=>m.id===id))));
+  const {r5}=guide.types.find(x=>x.type==='water');
+  assert(r5.ids.some(id=>!q.box.mons.some(m=>m.id===id)));
   const {recommendation:p,work}=await s.start(q).result;
   assert.equal(p.order.length,6);
   assert.equal(orderedTeam(requestContext(q),p).status,'ready');

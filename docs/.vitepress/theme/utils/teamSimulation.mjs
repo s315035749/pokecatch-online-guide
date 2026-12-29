@@ -6,6 +6,7 @@ import {tasteBoost} from './winStats.mjs';
 import targets from '../../data/win-targets.json' with {type:'json'};
 import rules from '../../data/box-rules.json' with {type:'json'};
 import db from '../../data/win-rules.json' with {type:'json'};
+import dex from '../../data/pokemon-index.json' with {type:'json'};
 
 export const teamSimulationKey='pokecatch-guide:team-sim:v1';
 function requireValid(ok){
@@ -65,7 +66,12 @@ export function teamSimulation(payload){
     Array.isArray(team)&&team.length>0&&team.length<=modeLimit(mode)&&!q.box&&!q.mons);
   const request={mode,target,night,autoSwitch,runs,seed,team:team.map(m=>{
     const selected=combatant(m);
-    // Loan identity must survive the edit and replay boundary without forwarding any inventory keys.
+    // Underground keeps the borrower's battle settings and only the slot's role.
+    // partyIssue checks the original keys, loan count and team conflicts below.
+    if(mode==='underground'&&m.source==='loan'){
+      requireValid(!dex[m.id].legendary&&!dex[m.id].mythical);
+      selected.source='loan';
+    }
     return mode==='elite'&&m.eliteGuest===true&&m.source==='loan'
       ?{...selected,eliteGuest:true,source:'loan'}:selected;
   })};

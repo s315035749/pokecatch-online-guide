@@ -36,8 +36,9 @@ function setup(t,loading){
   return {mount,jobs,q};
 }
 
-test('all six cave labels follow the current simulator including Fairy and Togekiss',()=>{
+test('all twelve cave labels follow the current simulator including Fairy and Togekiss',()=>{
   assert.deepEqual(Object.keys(caveNames),Object.keys(caveTypes));
+  assert.equal(Object.keys(caveNames).length,12);
   assert.deepEqual(caveTypes.ancient,['dragon','fighting','fairy']);
   const cave=targets.underground.themes.find(t=>t.key==='ancient');
   assert.equal(cave.wild.length,53);assert.equal(cave.guard.length,6);assert.ok(cave.guard.includes(468));

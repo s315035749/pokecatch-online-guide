@@ -1,40 +1,42 @@
 <script setup>
 import { useLocale } from '../utils/i18n';
 import { tasteText } from '../utils/teamSimulation.mjs';
+import { trainingStat } from '../utils/eliteTraining.mjs';
 import { moveName } from './BoxMoveSettings.vue';
 import { shinySpriteUrl, pokemonSpriteUrl } from '../utils/sprite';
 import { openQuickDex } from '../utils/quickDex';
 import rules from '../../data/win-rules.json';
 
-defineProps({ team:Array, shield:Boolean, lead:Number, leads:Array, compact:Boolean });
+const props=defineProps({ team:Array, shield:Boolean, lead:Number, leads:Array, compact:Boolean, changes:Array });
 const { t, pokeName, typeName } = useLocale();
-const names = {atk:['物攻','Atk'],spa:['特攻','SpA'],def:['物防','Def'],spd:['特防','SpD'],spe:['速度','Spe']};
-function stat(key) { return t(...names[key]); }
+const stat=key=>trainingStat(key,t);
+const mark=(i,key)=>props.changes?.[i].includes(key)?'el-changed':undefined;
 </script>
 
 <template>
   <ol class="el-list" :class="{'el-compact':compact}">
     <li v-for="(m,i) in team" :key="i" class="el-member" :class="{loan:m.eliteGuest}">
       <div :class="compact?'el-flags':'el-default-flags'">
-        <span class="el-position">{{ i+1 }}</span>
+        <span class="el-position" :class="mark(i,'position')">{{ i+1 }}</span>
         <b v-if="leads?.includes(i)" class="el-lead">{{ t('先发','Lead') }} {{ leads.flatMap((n,j)=>n===i?[j+1]:[]).join('·') }}</b>
         <b v-else-if="!leads && lead===i" class="el-lead">{{ t('先发','Lead') }}</b>
-        <b v-if="m.eliteGuest" class="el-donor">{{ t('借入','Loan') }}</b>
+        <b v-if="m.eliteGuest" class="el-donor" :class="mark(i,'role')">{{ t('借入','Loan') }}</b>
       </div>
       <button type="button" class="el-profile" @click="openQuickDex(m.id)">
         <img :src="m.shiny ? shinySpriteUrl(m.id) : pokemonSpriteUrl(m.id)" alt="" />
         <strong>{{ pokeName(m.id) }}<span v-if="m.shiny" class="el-star" :aria-label="t('异色','Shiny')"> ✦</span></strong>
       </button>
-      <div v-if="!compact" class="el-level">Lv.{{ m.level }} · {{ t('进阶','Rank') }} {{ m.rank }}</div>
-      <div v-if="!m.shiny" class="el-regular">{{ t('普通色','Regular') }}</div>
+      <div v-if="compact" class="el-level"><span :class="mark(i,'level')">Lv.{{ m.level }}</span> · <b :class="mark(i,'rank')">R{{ m.rank }}</b></div>
+      <div v-else class="el-level">Lv.{{ m.level }} · {{ t('进阶','Rank') }} {{ m.rank }}</div>
+      <div v-if="!m.shiny" class="el-regular" :class="mark(i,'dex')">{{ t('普通色','Regular') }}</div>
       <div v-else-if="shield" class="el-shield">{{ t('异色固定','Fixed shiny bonus') }} <span>+{{ rules.shinyFoe * 100 }}%</span></div>
-      <div v-else class="el-dex">{{ t('异色图鉴','Shiny Dex') }} <span>+{{ m.shinyBonus }}%</span></div>
-      <div v-if="!shield && (m.taste || m.up)" class="el-flavor">
+      <div v-else class="el-dex">{{ t('异色图鉴','Shiny Dex') }} <span :class="mark(i,'dex')">+{{ m.shinyBonus }}%</span></div>
+      <div v-if="!shield && (m.taste || (m.up && (!compact || m.h || Object.keys(m.up).length)))" class="el-flavor" :class="mark(i,'taste')">
         <small>{{ t('口味','Taste') }}</small>
         <span v-for="part in tasteText(m,stat).split(' / ')" :key="part">{{ part }}</span>
       </div>
-      <div v-else-if="!shield">{{ t('无口味','No flavor') }}</div>
-      <b v-if="!shield && m.ban?.length" class="el-ban">{{ t('禁用','Disable') }} {{ m.ban.map(k=>moveName(k,t,typeName)).join(' / ') }}</b>
+      <div v-else-if="!shield" :class="mark(i,'taste')">{{ compact?t('口味未开','Taste off'):t('无口味','No flavor') }}</div>
+      <b v-if="!shield && m.ban?.length" class="el-ban" :class="mark(i,'ban')">{{ t('禁用','Disable') }} {{ m.ban.map(k=>moveName(k,t,typeName)).join(' / ') }}</b>
     </li>
   </ol>
 </template>
@@ -90,11 +92,18 @@ function stat(key) { return t(...names[key]); }
 }
 .el-compact .el-profile strong {min-height:0;text-wrap:balance;max-width:100%}
 .el-compact .el-star {white-space:nowrap}
-.el-compact .el-dex,.el-compact .el-regular {width:100%;padding-top:5px;border-top:1px solid var(--line)}
+.el-compact .el-level {width:100%;padding-top:5px;border-top:1px solid var(--line);color:var(--ink)}
+.el-compact .el-level b {white-space:nowrap}
 .el-dex span,.el-shield span {white-space:nowrap;font-weight:600}
 .el-compact .el-flavor {margin-top:3px;gap:0 4px}
 .el-compact .el-flavor span:first-of-type {color:var(--blue);font-weight:600}
 .el-compact .el-ban {margin-top:4px}
+.el-compact .el-changed {
+  font-weight:700;outline:1.5px solid var(--blue);outline-offset:1px;border-radius:4px;
+  background:color-mix(in srgb,var(--blue) 10%,var(--vp-c-bg));color:var(--ink);
+}
+.el-compact .el-level .el-changed,.el-compact .el-dex .el-changed{padding:0 2px}
+.el-compact .el-flavor.el-changed{margin-top:5px}
 @container(max-width:520px){
   .el-compact {gap:5px}
   .el-compact .el-member {padding:4px 3px 7px;font-size:11px}

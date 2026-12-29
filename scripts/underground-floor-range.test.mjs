@@ -102,7 +102,8 @@ test('use three highest local peaks, merging tied plateaus and arranging labels 
 
 test('published distributions reproduce the mean and sample size of every trip',()=>{
   assert.equal(ranges.revision,data.revision);
-  const all={...data.columns,...data.trips};
+  // The six-cave core ledger carries identities only, not current measurements.
+  const all=data.columns;
   assert.deepEqual(Object.keys(ranges.byTrip).sort(),Object.keys(all).sort());
   for (const [k,t] of Object.entries(all)) {
     const series=ranges.byTrip[k];
@@ -123,7 +124,7 @@ test('published distributions reproduce the mean and sample size of every trip',
     assert.ok(!points.includes('NaN'));
     assert.ok(peaks.length>0 && peaks.length<=3);
     for (const p of peaks) assert.equal(p.share,(counts[p.floor-min]*100/n).toFixed(2)+'%');
-    assert.equal(n,Object.hasOwn(data.trips,k)?data.runs:data.held,k);
+    assert.equal(n,data.held,k);
     assert.ok(counts[0] && counts.at(-1) && counts.every(v=>Number.isInteger(v)&&v>=0),k);
     assert.ok(t.fromFloor<=min && min<=low && low<=high && high<=max,k);
   }
