@@ -14,11 +14,15 @@ const save={
 const compact=pickBox(save);
 
 test('only the game bookmark records its own release, independently of pc-box-1',async()=>{
-  assert.equal(bookmarkVersion,'1.0.0');
+  assert.equal(bookmarkVersion,'1.1.0');
   const code=decodeURIComponent(bookmark.slice('javascript:'.length));
-  const alerts=[];
-  runInNewContext(code,{location:{origin:'https://example.org'},alert:s=>alerts.push(s)});
-  assert.equal(alerts.length,1);
+  let inline;
+  runInNewContext(code,{location:{origin:'https://example.org'},alert:assert.fail,confirm:assert.fail,
+    localStorage:{getItem:assert.fail},setTimeout(){},
+    document:{body:{append:el=>{inline=el;}},createElement:tag=>{
+      assert.equal(tag,'p');return {style:{},setAttribute(){}};
+    }}});
+  assert.match(inline.textContent,/Open the main game tab/);
   let blob,download;
   runInNewContext(code,{
     location:{origin:'https://pokecatch-online.app'},Blob,setTimeout(){},

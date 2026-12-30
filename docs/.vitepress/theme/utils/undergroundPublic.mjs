@@ -1,7 +1,7 @@
 import {lastPair} from './undergroundPublicTail.mjs';
 import { evaluate, evaluateGoal } from './undergroundGoals.mjs';
 import {screenKey,themeKeys} from './undergroundBranches.mjs';
-import {solvePublic} from './undergroundPublicPolicy.mjs';
+import {solvePublic,usesJointPool} from './undergroundPublicPolicy.mjs';
 export const caves=themeKeys;
 export const storageKey = 'pokecatch-guide:underground:public-day:v1';
 
@@ -51,9 +51,10 @@ export function scheduleId(mask,side,arm,screen,minute=480) {
   // The column revision is unchanged, but dispatch decisions have changed.
   // Never replay an observed refresh prefix against a different policy.
   const token=mask===31?'growth':'g'+mask+'-'+side;
-  const tiers=goalFromMask(mask).stones.length;
-  const joint=canonical(screen)?.split(',').length===4&&[16,48,56].includes(mask);
-  const revision=joint?(arm==='A'?'p7:':'p6:'):mask>32&&side===1&&tiers>=2&&tiers<5?'p3:':'p2:';
+  const goal=goalFromMask(mask),tiers=goal.stones.length;
+  const joint=usesJointPool(canonical(screen)?.split(',').length,goal);
+  const dual=joint&&minute===0&&(mask===24||mask===56&&side===1);
+  const revision=minute===0&&mask===56&&side===1?'p9:':dual?'p8:':joint?(arm==='A'?'p7:':'p6:'):mask>32&&side===1&&tiers>=2&&tiers<5?'p3:':'p2:';
   return [canonical(screen)?revision+token:token,arm,screen].join('/')+(minute===480?'':'@'+minute);
 }
 
@@ -73,7 +74,7 @@ export function selection(data,id){
   const minute=when===undefined?480:Number(when);
   if(!(minute>=0 && minute<=1440))return null;
   const [versioned,arm,screen]=route.split('/');
-  const token=versioned.replace(/^p[2367]:/,'');
+  const token=versioned.replace(/^p[236789]:/,'');
   const [,m,s]=/^g(\d+)-([012])$/.exec(token)??[];
   const mask=token==='growth'?31:Number(m),side=Number(s??0);
   if(scheduleId(mask,side,arm,screen,minute)!==id || routes(data,mask,arm,screen)[side]==null)return null;

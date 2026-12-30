@@ -34,11 +34,38 @@ export function fullWindow(groups,waves){
   return (longest*waves+1)/60000;
 }
 
-export function projectBranches(plan,remaining,endpoint,graph,allPaid=false){
+// Scope this index to one search. Identical panels can come from distinct
+// owners. Share their duration sums only, never a payout, action or UID.
+export function projectionBook(){
+  const ids=new Map(),first=new Map(),durations=new Map();
+  function id(clock){
+    if(ids.has(clock))return ids.get(clock);
+    const head=clock[0];
+    if(!first.has(head))first.set(head,[]);
+    const bucket=first.get(head);
+    // A first observation just selects a bucket. A later seed can differ.
+    outer:for(const other of bucket){
+      if(clock.length!==other.length)continue;
+      for(let i=1;i<clock.length;i++)if(clock[i]!==other[i])continue outer;
+      ids.set(clock,ids.get(other));
+      return ids.get(clock);
+    }
+    bucket.push(clock);
+    ids.set(clock,ids.size);
+    return ids.get(clock);
+  }
+  return {id,durations};
+}
+
+export function projectBranches(plan,remaining,endpoint,graph,allPaid=false,book){
   const {nodes,byWave}=plan.branches;
-  const rows=(state,wave)=>(byWave?byWave[wave][screenKey(state.screen)]:nodes[state.key]).trips;
+  // Ranking already has the exact decisions in graph layer order. A
+  // restored plan instead resolves them by the persisted screen keys.
+  const direct=graph?.decisions;
+  const rows=direct?(_,wave,i)=>direct[wave][i]:
+    (state,wave)=>(byWave?byWave[wave][screenKey(state.screen)]:nodes[state.key]).trips;
   graph??=branchGraph(plan.branches.opening,plan.count,rows,!!byWave);
-  const first=nodes[''].trips[0];
+  const first=rows(graph.layers[0][0],0,0)[0];
   const n=first.protected?plan.panelSize:first.trials;
   const now=plan.now??0,deadlineMs=Math.round(remaining*60000);
   let estimated=false,excluded=0;
@@ -51,15 +78,28 @@ export function projectBranches(plan,remaining,endpoint,graph,allPaid=false){
     const paths=layer.reduce((sum,state)=>sum+state.ways,0);
     const next=[];
     for(const [i,state] of layer.entries()){
-      const trips=rows(state,wave);
+      const trips=rows(state,wave,i);
       const weight=state.ways/paths;
-      const columns=trips.map((t,j)=>{
+      // Each position has a different permutation of the paired seeds.
+      // Preserve both position and absolute trip ordinal across layouts.
+      const clocks=allPaid&&book&&trips.every(t=>t.clock&&!t.protected)?trips.map(t=>book.id(t.clock)):null;
+      const memo=clocks?book.durations:durations;
+      const waveKey=clocks?n+':'+offset+':'+clocks.join('/'):null;
+      let duration=clocks?memo.get(waveKey):undefined;
+      const columns=[];
+      for(const [j,t] of trips.entries()){
         const k=offset+j;
         const key=t.clock??t.terminal??t;
         if(!t.clock)estimated=true;
         if(!t.terminal)excluded+=weight;
-        if(!samples.has(key))samples.set(key,[]);
-        const list=samples.get(key);
+        if(!stats.has(key))stats.set(key,{trip:t,count:0,paid:allPaid?null:new Float64Array(1001)});
+        const row=stats.get(key);
+        row.count+=weight;
+        if(t.loan)borrowed+=weight;
+        if(duration!==undefined)continue;
+        const columnKey=clocks?clocks[j]:key;
+        if(!samples.has(columnKey))samples.set(columnKey,[]);
+        const list=samples.get(columnKey);
         if(!list[k]){
           const sample=t.terminal?marginal(t,n,k):{lengths:new Float64Array(n).fill(t.end-t.start),floors:new Uint16Array(n)};
           if(t.protected)for(let j=0;j<n;j++)
@@ -67,25 +107,23 @@ export function projectBranches(plan,remaining,endpoint,graph,allPaid=false){
           list[k]={...sample,id:columnId++};
         }
         const sample=list[k];
-        if(!stats.has(key))stats.set(key,{trip:t,count:0,paid:allPaid?null:new Float64Array(1001)});
-        const row=stats.get(key);
-        row.count+=weight;
-        if(t.loan)borrowed+=weight;
-        return {...sample,paid:row.paid};
-      });
+        columns.push({...sample,paid:row.paid});
+      }
       if(allPaid){
         // A repeated ordered set of columns has the same wave duration.
         // Keep the original max per observation and summation order.
-        const key=columns.map(c=>c.id).join('/');
-        let duration=durations.get(key);
+        const key=waveKey??columns.map(c=>c.id).join('/');
+        if(!clocks)duration=memo.get(key);
         if(duration===undefined){
           duration=0;
-          for(let j=0;j<n;j++){
-            let delta=0;
-            for(let k=0;k<columns.length;k++)delta=Math.max(delta,columns[k].lengths[j]);
-            duration+=delta;
-          }
-          durations.set(key,duration);
+          const [a,b,c,d]=columns.map(row=>row.lengths);
+          // At most four bays. Hoist the column loads outside the hot
+          // loop but keep each addition in its original sample order.
+          if(d)for(let j=0;j<n;j++)duration+=Math.max(0,a[j],b[j],c[j],d[j]);
+          else if(c)for(let j=0;j<n;j++)duration+=Math.max(0,a[j],b[j],c[j]);
+          else if(b)for(let j=0;j<n;j++)duration+=Math.max(0,a[j],b[j]);
+          else for(let j=0;j<n;j++)duration+=Math.max(0,a[j]);
+          memo.set(key,duration);
         }
         minutes+=duration/n*weight;
         if(last)complete+=n*weight;
@@ -93,7 +131,8 @@ export function projectBranches(plan,remaining,endpoint,graph,allPaid=false){
       }
       const start=arrivals(state,previous,n,(i*7919+wave*2437)%n);
       const times=last?null:new Float64Array(n);
-      let duration=0,finished=0;
+      duration=0;
+      let finished=0;
       for(let j=0;j<n;j++){
         let delta=0;
         for(let k=0;k<columns.length;k++)delta=Math.max(delta,columns[k].lengths[j]);
@@ -146,5 +185,5 @@ export function projectBranches(plan,remaining,endpoint,graph,allPaid=false){
   const full=total(true);
   const scheduled=allPaid||complete>=n-1e-7?full:total(false);
   return {now,remaining,minutes,returns,n,complete,scheduled,full,borrowed,total:plan.count,estimated,
-    timing:byWave&&graph.layers.length>2?'stratified-history':'prefix'};
+    timing:graph.compact&&graph.layers.length>2?'stratified-history':'prefix'};
 }

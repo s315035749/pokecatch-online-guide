@@ -8,7 +8,7 @@ import * as renderer from 'vue/server-renderer';
 import table from '../docs/.vitepress/data/elite-cards.json' with {type:'json'};
 import world from '../docs/.vitepress/data/world-teams.json' with {type:'json'};
 import rules from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
-import * as simulation from '../docs/.vitepress/theme/utils/teamSimulation.mjs';
+import {trainingComponents} from './training-components.mjs';
 import {cardsFor,reviewedTable,replayAvailable} from '../docs/.vitepress/theme/utils/eliteCards.mjs';
 import * as training from '../docs/.vitepress/theme/utils/eliteTraining.mjs';
 import {stageTarget} from './import-elite-training.mjs';
@@ -21,17 +21,15 @@ const {content}=compileScript(descriptor,{id:'member-dex',inlineTemplate:true,te
 const compile=new Function('module','require',transformSync(content,{format:'cjs'}).code);
 
 function lineup(t){
-  const imports={vue,'vue/server-renderer':renderer,'../utils/i18n':{useLocale:()=>({t,pokeName:String})},
-    '../utils/teamSimulation.mjs':simulation,'../utils/eliteTraining.mjs':training,'../../data/win-rules.json':rules,
-    '../utils/sprite':{shinySpriteUrl:String,pokemonSpriteUrl:String},'../utils/quickDex':{},
-    './BoxMoveSettings.vue':{moveName:String}};
+  const imports=trainingComponents({t,pokeName:String},{'../../data/win-rules.json':rules,
+    '../utils/sprite':{shinySpriteUrl:String,pokemonSpriteUrl:String},'../utils/quickDex':{}});
   const mod={exports:{}};
   compile(mod,key=>imports[key]);
   return async(team,props={compact:true})=>{
     const html=await renderer.renderToString(vue.h(mod.exports.default,{team,...props}));
     const slots=html.match(/<li\b.*?<\/li>/gs);
     assert.equal(slots.length,team.length);
-    return slots.map(s=>s.replace(/<[^>]*>/g,''));
+    return slots;
   };
 }
 
@@ -46,13 +44,13 @@ for(const lang of ['zh','en']){
     Object.assign(team[1],{taste:'atk',up:{atk:9.0377},h:'spa'});
     const slots=await render(team);
     for(const [rank,text] of slots.entries()){
-      assert(text.includes('Lv.'+(50+rank)+' · R'+rank),text);
+      assert(text.includes('Lv.'+(50+rank)+'<') && text.includes('>R'+rank+'<'),text);
       assert(text.includes(dex+' +'+rank*2+'%'),text);
     }
     assert(slots[0].includes(t('口味未开','Taste off')));
     assert(slots[0].includes(t('禁用','Disable')+' fixture-move'));
-    assert(slots[1].includes(t('物攻','Atk')+' +10%'));
-    assert(slots[1].includes(t('特攻','SpA')+' −20%'));
+    assert(slots[1].includes(t('物攻','Attack')+' +10%'));
+    assert(slots[1].includes(t('特攻','Sp. Atk')+' −20%'));
   });
   test('measured builds use their own slot values and loan identities '+lang,async()=>{
     for(const [id,expected] of [[73831,[[841,20,20]]],[150,[[879,6,8],[971,6,20]]]]){
@@ -67,8 +65,8 @@ for(const lang of ['zh','en']){
         const slots=await render(team);
         for(const [j,m] of team.entries()){
           assert.ok(slots[j].includes(dex+' +'+(m.eliteGuest?guest:own)+'%'));
-          assert.equal(slots[j].includes(loan),!!m.eliteGuest);
-          assert.ok(slots[j].includes(t('口味','Taste')));
+          assert.equal(slots[j].includes('aria-label="'+loan+'"'),!!m.eliteGuest);
+          assert.ok(slots[j].includes('data-stat=') || slots[j].includes(t('口味未开','Taste off')));
         }
       }
     }
@@ -82,8 +80,11 @@ for(const lang of ['zh','en']){
     assert.ok(normal.includes(t('普通色','Regular')));
     assert.doesNotMatch(normal,/图鉴|Dex|20%/);
     const [shield,regular]=await render([{...base,shinyBonus:6},plain],{shield:true});
-    assert.ok(shield.includes('10%'));
-    assert.doesNotMatch(shield,/图鉴|Dex|6%|口味|Taste/);
+    const source=t('异色固定','Fixed shiny bonus')+' +10%';
+    assert.ok(shield.includes('title="'+source+'" aria-label="'+source+'"'));
+    assert.match(shield,/shiny\.svg[^>]*>\(\+10%\)/);
+    assert.doesNotMatch(shield.replace(/<[^>]*>/g,''),/固定|Fixed/);
+    assert.doesNotMatch(shield,/图鉴|Dex|6%|口味|Taste|data-stat=/);
     assert.doesNotMatch(regular,/%|图鉴|Dex/);
     for(const {team} of world.capture){
       const slots=await render(team,{});

@@ -40,7 +40,8 @@ export function refreshes(state,trips){
 export function validate(state){
   const {request:q,history,minute,busy}=state
   const end=q.windowMinutes??1440
-  if(!Number.isFinite(minute)||minute<0||minute>=end||q.context.undergroundExpires<=Date.now())fail('DAY_EXPIRED')
+  const expires=q.context.undergroundExpires
+  if(!Number.isFinite(minute)||minute<0||minute>=end||(expires!==undefined&&expires<=Date.now()))fail('DAY_EXPIRED')
   if(!['income','easy'].includes(state.mode))fail('UNKNOWN_MODE')
   const scope=requestContext({...openRequest(q),context:{...q.context,borrowTier:undefined}})
   if(scope.status!=='ready')fail(scope.reason??'INVALID_CONTEXT')

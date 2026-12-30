@@ -98,7 +98,7 @@ const dexNum = computed(() => info.value?.num ?? props.id);
 const mappedFormSpriteId = computed(() => pokemonSpriteId(props.id, dexNum.value));
 const spriteCandidates = computed(() => {
   const urls = [pokemonSpriteUrl(mappedFormSpriteId.value)];
-  if (props.shiny && ((props.id >= 1 && props.id <= 721) || isMegaPokemon(props.id))) {
+  if (props.shiny && (props.variant === 'card' || (props.id >= 1 && props.id <= 721) || isMegaPokemon(props.id))) {
     urls.unshift(shinySpriteUrl(props.id));
   }
   if (mappedFormSpriteId.value !== dexNum.value) urls.push(pokemonSpriteUrl(dexNum.value));
@@ -138,11 +138,13 @@ function onDexClick() {
     :class="{ highlight }"
     :style="{ '--ps-accent': primaryColor }"
   >
-    <div v-if="badgeText || slotNo" class="ps-card-top">
+    <div v-if="badgeText || slotNo || $slots['card-badge']" class="ps-card-top">
       <span v-if="slotNo" class="ps-slot-no">{{ slotNo }}</span>
-      <span v-if="badgeText" class="ps-corner-badge" :class="`tone-${badgeTone}`">
-        {{ badgeText }}
-      </span>
+      <slot name="card-badge">
+        <span v-if="badgeText" class="ps-corner-badge" :class="`tone-${badgeTone}`">
+          {{ badgeText }}
+        </span>
+      </slot>
     </div>
 
     <button
@@ -188,7 +190,7 @@ function onDexClick() {
 
     <div class="ps-name" :title="displayName">
       <span class="ps-avatar-name-text">{{ displayName }}</span>
-      <ShinyIcon v-if="shiny" />
+      <slot v-if="shiny" name="card-shiny"><ShinyIcon /></slot>
     </div>
 
     <div class="ps-types">
@@ -219,7 +221,9 @@ function onDexClick() {
       {{ t('免设伙伴', 'Skip Buddy') }}
     </div>
 
-    <div v-if="subText" class="ps-sub" :title="subText">{{ subText }}</div>
+    <slot name="card-training">
+      <div v-if="subText" class="ps-sub" :title="subText">{{ subText }}</div>
+    </slot>
   </div>
 
   <!-- 无边框内联模式（用于已在卡片/行容器内的场景，避免框中套框） -->

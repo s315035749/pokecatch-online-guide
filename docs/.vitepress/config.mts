@@ -187,6 +187,7 @@ export default defineConfig({
             items: [
               { text: '养成路线', link: '/guide/growth-route' },
               { text: '核心养成', link: '/guide/core-growth' },
+              { text: '爬塔养成', link: '/guide/tower-priority' },
               { text: '交换异色', link: '/guide/shiny-trade' }
               // 暂隐藏待校准栏目：异色推荐 / 口味优先 / 进阶优先 / 属性强度
               // { text: '异色推荐', link: '/guide/shiny-priority' },
@@ -265,6 +266,7 @@ export default defineConfig({
             items: [
               { text: 'Growth Route', link: '/en/guide/growth-route' },
               { text: 'Core Training', link: '/en/guide/core-growth' },
+              { text: 'Tower Training', link: '/en/guide/tower-priority' },
               { text: 'Shiny Trades', link: '/en/guide/shiny-trade' }
               // Temporarily hidden pending calibration: Shiny Priority / Taste Priority / Rank Priority / Type Tier List
               // { text: 'Shiny Priority', link: '/en/guide/shiny-priority' },

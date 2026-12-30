@@ -9,7 +9,7 @@ const props = defineProps<{
   terminal?: Record<number, number>; distribution?: { min: number; counts: number[] };
 }>();
 const { t, tf, isEn } = useLocale();
-const expanded = ref(false);
+const expanded = ref(true);
 const stats = computed(() => {
   const series = props.distribution ?? floorSeries(props.terminal);
   return reachedStats(props.start, series);

@@ -68,14 +68,17 @@ test('loan demand follows the chosen dynamic dispatch and retains actual previou
   }
 });
 
-test('spare-owner pilots are shared across focuses but never leak into a busy or unexpanded request',async t=>{
+test('mixed pilots are shared by balance and candy, isolated from stones, busy owners and unexpanded requests',async t=>{
   const q=fixture(30);
   q.box.mons.push(...Array.from({length:30},(_,i)=>({...q.box.mons[i%5],level:10,rank:0,h:'',up:{}})));
   q.context.goal={stones:[3,4],candy:true};
   const solver=createRecommendationSolver('underground',{workerFactory:timed()});
   t.after(()=>solver.dispose());
   const state=begin(q),req=command(state);
-  const expanded=await solver.start({...req,undergroundFocus:'stones'}).result;
+  const stones=await solver.start({...req,undergroundFocus:'stones'}).result;
+  const expanded=await solver.start({...req,undergroundFocus:'balanced'}).result;
+  assert(!expanded.coverage.panelsReused);
+  assert.notDeepEqual(stones.passes.map(p=>p.name),expanded.passes.map(p=>p.name));
   assert.equal(expanded.coverage.spreadSeats,10);
   assert.deepEqual(expanded.coverage.packs,[10,10]);
   const other=await solver.start({...req,undergroundFocus:'candy'}).result;
@@ -257,6 +260,33 @@ test('confirmed departures only warm combat blocks, actual cave order and collec
   assert.throws(()=>validate(revise(changed,{minute:1440})),/DAY_EXPIRED/);
   const justBefore=await session.recommend(revise(delayed.state,{minute:1439-1/60000}));
   assert(Math.abs(justBefore.collectible.count-4)<1e-8);
+});
+
+test('a queued cancellation during scheduling leaves no partial plan in the result cache',async t=>{
+  const solver=createRecommendationSolver('underground',{workerFactory:timed()});
+  const {port1,port2}=new MessageChannel();
+  t.after(()=>{port1.close();port2.close();solver.dispose();});
+  const request=command(begin(fixture(18)));
+  let posted=false,finalized=false;
+  const job=solver.start(request,event=>{
+    if(event.phase==='plan'&&!posted){
+      posted=true;
+      port2.postMessage('cancel');
+    }
+    if(event.phase==='finalize')finalized=true;
+  });
+  port1.onmessage=()=>job.cancel();
+  const result=await job.result;
+  assert.equal(posted,true);
+  assert.equal(result.status,'cancelled');
+  assert.equal(finalized,false);
+  const next=await solver.start(request).result;
+  assert.equal(next.cached,false);
+  assert.ok(next.dynamic&&next.easy);
+  const hit=await solver.start(request).result;
+  assert.equal(hit.cached,true);
+  assert.deepEqual(hit.dynamic,next.dynamic);
+  assert.deepEqual(hit.easy,next.easy);
 });
 
 test('expiry during calculation, cancellation, and storage changes cannot publish incomplete or stale results',async t=>{

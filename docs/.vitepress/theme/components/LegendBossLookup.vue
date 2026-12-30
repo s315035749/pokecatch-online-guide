@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import lookupData from '../../data/legends-lookup.json';
 import PokemonSlot from './PokemonSlot.vue';
+import TrainingLevel from './TrainingLevel.vue';
 import TeamAvatarStrip from './TeamAvatarStrip.vue';
 import { useLocale } from '../utils/i18n';
 
@@ -257,7 +258,9 @@ async function copyTeam(key: string, ids: number[], namesZh: string[]) {
                 :name="bossTop1.namesZh[idx]"
                 :slot-no="idx + 1"
                 variant="card"
-              />
+              >
+                <template #card-training><TrainingLevel :level="100" /></template>
+              </PokemonSlot>
             </div>
 
             <!-- #2~#10 折叠展示（单行头像串） -->
@@ -300,7 +303,9 @@ async function copyTeam(key: string, ids: number[], namesZh: string[]) {
               :name="roamTeam.namesZh[idx]"
               :slot-no="idx + 1"
               variant="card"
-            />
+            >
+              <template #card-training><TrainingLevel :level="100" /></template>
+            </PokemonSlot>
           </div>
           <details class="pc-details">
             <summary>{{ t('查看其余游走通刷阵容与 0 传说平民方案', 'View more roamer sweep teams & 0-legendary budget options') }}</summary>

@@ -123,6 +123,6 @@ test('all bay counts use the refresh policy cache discriminator',()=>{
     const {box,target}=example(20,n);
     const view=conditions({...freshDay(box),simulation:true,themes:target.themes},box);
     assert.equal(view.context.undergroundPlan,'refresh-branches');
-    assert.equal(view.context.undergroundPacking,'owner-exchange-1');
+    assert.equal(view.context.undergroundPacking,n===4?'prefix-regroup-3':'owner-exchange-2');
   }
 });

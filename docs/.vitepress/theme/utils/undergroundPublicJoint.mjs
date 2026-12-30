@@ -119,18 +119,26 @@ function deals(ranks,visible,n,left,prior,cap,nextCount,width,discount){
         const blocks=row.blocks|c.blocks
         if(pop(blocks)>cap-left+j+1)continue
         const used=merge(row.used,c.bits),mask=row.mask|bit,value=row.value+c.v
-        const id=mask+'/'+used.join('/')
-        if(!(seen.get(id)>=value)){
-          seen.set(id,value)
+        // Avoid constructing a string and sorting discarded actions on
+        // each expansion. Preserve the old improving-repeat semantics.
+        const group=seen.get(mask)
+        const match=group?.find(d=>d.used[0]===used[0]&&d.used[1]===used[1]&&d.used[2]===used[2])
+        if(!match||match.value<value){
+          if(match)match.value=value
+          else if(group)group.push({used,value})
+          else seen.set(mask,[{used,value}])
           const cost=row.cost+c.cost
           const estimate=value-discount*cost+ids.reduce((sum,k)=>sum+((mask&(1<<k))?0:lists[k][0].v),0)*(n-j-1)/Math.max(1,ids.length-j-1)
-          pool.push({used,blocks,mask,value,cost,estimate,picks:[...row.picks,c]})
+          if(pool.length<width||estimate>pool[width-1].estimate){
+            let at=Math.min(width-1,pool.length)
+            while(at&&pool[at-1].estimate<estimate){pool[at]=pool[at-1];at--}
+            pool[at]={used,blocks,mask,value,cost,estimate,picks:[...row.picks,c]}
+          }
         }
         if(++depth===6)break
       }
     }
-    pool.sort((a,b)=>b.estimate-a.estimate)
-    beam=pool.slice(0,width)
+    beam=pool
   }
   for(const row of beam)row.estimate=row.value+future(row)*(1-discount*.68)-discount*row.cost
   return beam.sort((a,b)=>b.estimate-a.estimate)

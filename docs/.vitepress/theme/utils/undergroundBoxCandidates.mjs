@@ -15,18 +15,19 @@ const orders=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
 const sum=a=>a.reduce((x,y)=>x+y,0);
 
 // Only cheap shortlisting uses damage proxies. No precomputed guide teams.
-function rate(m){
+export function rateLoan(m,caves){
   const a=unit(m,0,db.hpBoost),s=a.stats;
   const scores={};
-  for(const {id,types} of available.underground){
+  for(const {id,types} of caves){
     scores[id]=sum(types.map(t=>{
       const attack=Math.max(1,...a.moves.map(v=>(v.power||0)*(v.accuracy??1)*
         (v.cat==='phys'?s.atk:s.spa)*factor(v.type,[t])*(a.types.includes(v.type)?1.5:1)));
       return attack*Math.sqrt(a.max*(s.def+s.spd)/(1+factor(t,a.types)))*(1+s.spe/600);
     }));
   }
-  return {m,scores,mean:sum(Object.values(scores))/available.underground.length};
+  return {m,scores,mean:sum(Object.values(scores))/caves.length};
 }
+const rate=m=>rateLoan(m,available.underground);
 function fill(sorted,taken,first){
   const party=first?[first]:[];
   for(const m of sorted){
@@ -439,11 +440,11 @@ export function moveTrials(team,limit){
 // Duplicate-heavy inventories can fill all seats before the strongest
 // individuals ever get a pilot. Deal one additional slate in strength order,
 // reserving a compatible pair everywhere before spending the third owners.
-function spreadOwners(owners,guests,count){
+function spreadOwners(owners,guests,count,pairsOnly=false){
   const left=owners.map(x=>x.m),parties=Array.from({length:count},()=>[]);
   for(let pass=0;pass<3;pass++)for(let i=0;i<count;i++){
     const party=parties[pass===1?count-1-i:i];
-    const j=left.findIndex(m=>legal([...party,m]));
+    const j=pairsOnly&&pass===2?-1:left.findIndex(m=>legal([...party,m]));
     if(j>=0)party.push(...left.splice(j,1));
     else if(pass<2)return;
     else {
@@ -455,7 +456,17 @@ function spreadOwners(owners,guests,count){
   return parties;
 }
 
-export function branchPacks(members,limit,opening,starts,quality,templates,offers=[],expand=false){
+// Preselect all remaining owned teams without rolling any battles. Keep
+// scores for matching this screen while reserving generalists for later.
+export function ownedSlate(members,limit,guests=[]){
+  const ranked=members.map(rate).sort((a,b)=>b.mean-a.mean);
+  const offers=guests.map(rate).sort((a,b)=>b.mean-a.mean);
+  const full=spreadOwners(ranked,offers,limit);
+  return {teams:full??recoverOwners(ranked,pack(ranked,limit),limit),
+    ratings:new Map([...ranked,...offers].map(r=>[r.m,r]))};
+}
+
+export function branchPacks(members,limit,opening,starts,quality,templates,offers=[],expand=false,variant){
   const ranked=members.map(rate).sort((a,b)=>b.mean-a.mean);
   const owners=ranked.filter(t=>t.m.source!=='loan'),guests=ranked.filter(t=>t.m.source==='loan');
   const scores=new Map(ranked.map(t=>[t.m,t.scores]));
@@ -528,6 +539,20 @@ export function branchPacks(members,limit,opening,starts,quality,templates,offer
       spread=extra;
       packs.push(extra);
     }
+  }
+  // The ordinary reservation may spend a third owner, then retain only
+  // the top guest + two of those three. Also pilot the original pair:
+  // an unused reserve must not silently displace either intended partner.
+  // An extra slate never enters the original search or changes its scales.
+  if(variant){
+    const paired=templates&&owners.length>2*limit&&spreadOwners(owners,guests,limit,true);
+    const retained=variant==='remainder'?packs.filter(p=>p.length===limit&&
+      (p!==spread||!paired)):[];
+    if(paired){
+      spread=paired;
+      retained.push(paired);
+    }
+    packs.splice(0,packs.length,...retained);
   }
   const levels=[...new Set(starts)].sort((a,b)=>a-b);
   const config=searchLimits[quality];

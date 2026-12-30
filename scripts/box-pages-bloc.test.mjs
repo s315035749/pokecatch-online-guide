@@ -58,16 +58,19 @@ test('public cards separate each shiny Dex bonus from taste, including before se
     for (const [tierKey, publicFlavor] of [['r5', ''], ['r5', 'def'], ['r0', 'all']]) {
       const html = await renderToString(createSSRApp(Public).provide('lang', { value: lang })
         .provide('choices', { selectedBossId: boss.bossId, tierKey, publicFlavor }));
-      const captions = [...html.matchAll(/class="ps-avatar-cap"[^>]*>([^<]+)</g)].map(m => m[1]);
+      const cards = html.split('class="bb-team-10"')[1].split('role="listitem"').slice(1);
       const { team } = blocPublicRequest(boss, tierKey, publicFlavor || 'all');
       assert.equal(html.includes('class="team-sim-link"'), !!publicFlavor);
       assert.doesNotMatch(html, /class="bb-build"[^>]*>[^<]*(图鉴|Dex)/);
-      assert.equal(captions.length, team.filter(m => m.shiny).length);
-      for (const [i, caption] of captions.entries()) {
-        const [dex, taste] = caption.split('\n');
-        assert.equal(dex, (lang === 'en-US' ? 'Shiny Dex +' : '异色图鉴 +') + team[i].shinyBonus + '%');
-        assert.ok(taste.includes('+' + team[i].tastePct + '%'));
-        assert.ok(taste.includes(lang === 'en-US' ? 'Dislikes' : '忌'));
+      assert.equal(cards.length, team.length);
+      for (const [i, card] of cards.entries()) {
+        const m = team[i];
+        assert.ok(card.includes('>R' + m.rank + '<') && card.includes('Lv.' + m.level));
+        assert.equal(card.includes('training-dex'),m.shiny);
+        if (!m.shiny) continue;
+        assert.ok(card.includes((lang === 'en-US' ? 'Shiny Dex +' : '异色图鉴 +') + m.shinyBonus + '%'));
+        assert.deepEqual([...card.matchAll(/data-stat="(\w+)"/g)].map(x=>x[1]),[m.taste,m.penalty]);
+        assert.ok(card.includes('+' + m.tastePct + '%') && card.includes('−' + m.penaltyPct + '%'));
       }
     }
   }
@@ -115,7 +118,7 @@ test('render both real reward distributions and ordered teams in both languages'
     assert.equal(team.length, 10);
     for (const locale of ['zh-CN', 'en-US']) {
       const html = await render(Result, { report }, locale);
-      assert.equal(html.match(/class="ps-avatar-idx"/g).length, 10);
+      assert.equal(html.match(/class="ps-slot-no"/g).length, 10);
       assert.equal(html.match(/data-flavor="/g).length, 5);
       assert.ok(html.includes(String(selected.blocks)) && html.includes(String(selected.rainbow)));
       assert.ok(html.includes(Number((100 * selected.reach[8]).toFixed(2)) + '%'));
@@ -145,10 +148,10 @@ test('a short roster keeps its actual level, rank, color and taste', async () =>
   const html = await render(Result, { report }, 'en-US');
   assert.ok(report.recommended.team.length <= 2);
   assert.match(html, /under ten/);
-  assert.match(html, /Lv.71 · R2/);
-  assert.match(html, /Shiny · Dex/);
-  assert.ok(html.includes('Spicy +17.39% / Dry −20%'));
-  assert.ok((await render(Result, { report })).includes('辣 +17.39% / 涩 −20%'));
+  assert.match(html, />R2<.*?Lv\.71/s);
+  assert.match(html, /Shiny Dex/);
+  assert.match(html, /\+17\.39% Spicy.*?−20% Dry/s);
+  assert.match(await render(Result, { report }), /\+17\.39% 辣.*?−20% 涩/s);
   assert.equal(report.recommended.team.find(m => m.level === 71).up.atk, 19);
   assert.doesNotMatch(html, /slots 4–10/);
 });
@@ -178,10 +181,10 @@ test('Box taste uses the simulator percentages for full and split boosts in both
   const report = await solve(q);
   const en = await render(Result, { report }, 'en-US');
   const zh = await render(Result, { report });
-  assert.ok(en.includes('Spicy +20% / Dry −20%'));
-  assert.ok(zh.includes('辣 +20% / 涩 −20%'));
-  assert.ok(en.includes('Dry +13% / Sour +3.67% / Sweet −20%'));
-  assert.ok(zh.includes('涩 +13% / 酸 +3.67% / 甜 −20%'));
+  assert.match(en,/\+20% Spicy.*?−20% Dry/s);
+  assert.match(zh,/\+20% 辣.*?−20% 涩/s);
+  assert.match(en,/\+13% Dry.*?\+3\.67% Sour.*?−20% Sweet/s);
+  assert.match(zh,/\+13% 涩.*?\+3\.67% 酸.*?−20% 甜/s);
 });
 
 test('show accepted edits with real paired gains only', async () => {

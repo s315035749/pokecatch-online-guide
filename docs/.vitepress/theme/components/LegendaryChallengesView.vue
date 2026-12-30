@@ -657,7 +657,7 @@ function jumpToBaseBoss(baseId: number) {
               {{ t('卡洛斯联盟通关后开放，按 7.5% 概率在对应天气时段轮换', 'Unlocks after the Kalos League with a 7.5% rotation chance in matching weather slots') }} ·
               <strong>{{ t('传说与幻兽数量不限', 'No Legendary or Mythical limit') }}</strong> ·
               {{ t('最多 1 只 Mega · 跨区通池 #1–#721（含 Mega）',
-                'Max 1 Mega · Recommended teams use non-Shiny Legendary and Mythical Pokémon · Cross-region pool #1–#721 (including Mega forms)') }}
+                'Max 1 Mega · Cross-region pool #1–#721 (including Mega forms)') }}
             </p>
             <p>
               <strong>{{ t('阶级光环（AURA = 1）', 'Rank Aura (AURA = 1)') }}</strong>

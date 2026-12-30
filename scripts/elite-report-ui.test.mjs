@@ -21,7 +21,7 @@ before(async()=>{
     plugins:[vue(),{name:'report-page-data',enforce:'pre',
       resolveId(id){if(id==='vitepress'||id.endsWith('Sprites.data'))return '\0'+id;},
       load(id){
-        if(id==='\0vitepress')return "import {inject} from 'vue';export const useData=()=>({lang:inject('lang')})";
+        if(id==='\0vitepress')return "import {inject} from 'vue';export const useData=()=>({lang:inject('lang')}),withBase=s=>s";
         if(id.startsWith('\0')&&id.endsWith('Sprites.data')){
           const path=id.includes('shiny')?new URL('shiny/',sprites):sprites;
           return 'export const data='+JSON.stringify(readdirSync(path).filter(f=>f.endsWith('.png')));
@@ -74,8 +74,8 @@ test('Box condition, repeated species and a supplied faint count stay aligned wi
   assert.match(text,/Avg. fainted 0 Base catch rate 1% Time per attempt \(4×\) 10 s Expected attempts to catch 200.0 Expected total battle time to catch 37 min 19 s/);
   assert.doesNotMatch(text,/Boss battles only/);
   assert.match(cards[0],/Tyranitar.*SLOT-0.*80.0%.*70.0%/);
-  assert.doesNotMatch(cards[0],/★/);
-  assert.match(cards[1],/Tyranitar.*★.*SLOT-1.*20.0%.*90.0%/);
+  assert.doesNotMatch(cards[0],/shiny\.svg/);
+  assert.match(cards[1],/Tyranitar.*shiny\.svg.*SLOT-1.*20.0%.*90.0%/);
 });
 
 test('league runs retain total knockouts and final survival, non-captures omit all timing',async()=>{

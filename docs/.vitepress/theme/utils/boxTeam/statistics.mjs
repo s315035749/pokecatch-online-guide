@@ -16,8 +16,7 @@ export function ranges(quality,phase,seeds){
   return list;
 }
 
-// Steps are only reported for timed encounters. An incomplete set of blocks
-// cannot establish either average steps or a count of direct defeats.
+// Old blocks may lack timing. Never price a full set of attempts from a subset.
 const addKnown=(sum,value)=>sum===undefined||value===undefined?undefined:sum+value;
 
 function mergeParty(out,part){
@@ -38,6 +37,7 @@ export function summarize(condition,batches){
   const elite=mode==='elite';
   const counts={};
   let n=0,wins=0,exits=0,turns=0,winTurns=0,damage=0,multiTieRuns=0,steps=0,directDefeats=0;
+  let battleSteps=0;
   if(elite&&!batches.length)throw new RangeError('Missing battle samples');
   const first=batches[0].seed;
   // Never mutate a cached block or divide partial member totals by all runs.
@@ -53,6 +53,7 @@ export function summarize(condition,batches){
     if(elite){
       if(!(batch.n>0))throw new RangeError('Missing battle samples');
       winTurns=addKnown(winTurns,batch.winTurns);
+      battleSteps=addKnown(battleSteps,batch.battleSteps);
       steps=addKnown(steps,batch.steps);
       directDefeats=addKnown(directDefeats,batch.directDefeats);
       if(!batch.party)party=undefined;
@@ -65,6 +66,7 @@ export function summarize(condition,batches){
   if(multiTieRuns)out.multiTieRuns=multiTieRuns;
   if(elite){
     const rate=wins/n;
+    if(battleSteps!==undefined)out.battleSteps=battleSteps;
     if(winTurns!==undefined)Object.assign(out,{winTurns,avgWinTurns:wins?winTurns/wins:null});
     if(party)Object.assign(out,party,{total:damage,turns,avgFainted:averageFainted(party.alive,n),
       avgStage:party.stage/n,avgCleared:party.cleared/n});

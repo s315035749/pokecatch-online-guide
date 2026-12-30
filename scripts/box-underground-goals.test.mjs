@@ -17,6 +17,18 @@ import {startSteps,advanceSteps,endSteps} from '../docs/.vitepress/theme/utils/u
 const all={stones:[0,1,2,3,4],candy:false},mix={stones:[3,4],candy:true};
 const near=(a,b)=>assert(Math.abs(a-b)<1e-8,a+' != '+b);
 const select=(q,goal)=>({...q,context:{...q.context,goal}});
+test('endpoint reuse keeps friendship, opening floor, terminal floor and objective independent',()=>{
+  for(const goal of [all,mix,{stones:[],candy:true}]){
+    const shared=goalModel(goal,{});
+    for(const fb of [0,.03,.09,.15])for(const fromFloor of [1,50,150])for(const floor of [149,202,311]){
+      const trip={fromFloor,fb};
+      const row=shared.endpoint(trip,floor);
+      assert.deepEqual(row,goalModel(goal,{}).endpoint(trip,floor));
+      assert.equal(shared.endpoint({...trip},floor),row);
+    }
+  }
+});
+
 function request(size=3){
   const q=example(size,1);q.box.underground.best=150;
   q.target.starts=[1,150];q.night=false;q.mode='underground';

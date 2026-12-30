@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import PokemonSlot from './PokemonSlot.vue';
+import TrainingFlavors, { flavorStat } from './TrainingFlavors.vue';
+import TrainingShiny from './TrainingShiny.vue';
 import data from '../../data/underground-daily-alternatives.json';
 import dex from '../../data/pokemon-index.json';
 import { useLocale } from '../utils/i18n';
-import { useDomainI18n } from '../utils/domainI18n';
 import rules from '../../data/underground-party-options.json';
 import { createPartyPlanner } from '../utils/undergroundAlternatives.mjs';
 
@@ -13,7 +14,6 @@ type Option = { code:number; token:string; stats?:Metrics };
 const props = defineProps<{ teamId: string; fromFloor: number; selections: Record<string,string> }>();
 const emit = defineEmits<{ choose: [key: string] }>();
 const { t, tf, pokeName, isEn } = useLocale();
-const { trFlavor } = useDomainI18n();
 const members = rules.members as Record<string,{flavor:string;hate:string;pool:string;legend:boolean}>;
 const index = dex as Record<string,{nameZh:string}>;
 const name = (id: number) => pokeName(Math.abs(id), index[Math.abs(id)].nameZh);
@@ -60,11 +60,6 @@ function duration(min:number) {
   const n = Math.ceil(min);
   return tf('{h} 小时 {m} 分','{h}h {m}m',{ h:Math.floor(n/60), m:String(n%60).padStart(2,'0') });
 }
-function build(code:number) {
-  const {flavor,hate} = members[code];
-  return [flavor ? tf('{f} +20%','{f} +20%',{ f:trFlavor(flavor) }) : t('无口味','No flavor'),
-    hate ? tf('厌恶{f}','Dislikes {f}',{f:trFlavor(hate)}) : ''].filter(Boolean).join(' · ');
-}
 function badge(code:number) {
   if (code < 0) return t('普通色','Regular');
   return members[code].pool === '1A' ? t('异色','Shiny') : `${t('异色','Shiny')} · ${members[code].pool}`;
@@ -85,7 +80,16 @@ function badge(code:number) {
     <div class="ua-members">
       <div v-for="(code,i) in ids" :key="i" class="ua-member" :class="{'ua-changed':code!==team.ids[i]}">
         <PokemonSlot variant="card" :id="Math.abs(code)" :name="name(code)" :slot-no="i+1" :shiny="code>0"
-          :badge-text="badge(code)" :badge-tone="code<0 ? 'neutral' : 'purple'" :sub-text="build(code)" />
+          :badge-text="badge(code)" :badge-tone="code<0 ? 'neutral' : 'purple'">
+          <template #card-shiny><TrainingShiny /></template>
+          <template #card-training>
+            <div class="ps-sub">
+              <TrainingFlavors v-if="members[code].flavor" boost="+20%"
+                :pair="[flavorStat[members[code].flavor], flavorStat[members[code].hate]]" />
+              <template v-else>{{ t('无口味','No flavor') }}</template>
+            </div>
+          </template>
+        </PokemonSlot>
         <div v-if="slots.includes(i)" class="ua-actions">
           <button v-if="Math.abs(code)===team.ids[i] && members[code].legend" type="button" :disabled="!allowed(i,-code)"
             :aria-label="tf('{name}：{action}','{name}: {action}',{name:name(code),action:code>0?t('换普通色','Use regular'):t('换异色','Use Shiny')})"

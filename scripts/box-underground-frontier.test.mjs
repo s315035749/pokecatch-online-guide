@@ -46,7 +46,7 @@ test('the same complete plans compete with the owned and easy floors on a common
 // Four physical owners, two repeatable guest templates, four visible caves.
 // Pilot sugar prefers F1. The second sample reverses that order. Formations
 // and bans within a pairing are deliberately equivalent in this fixture.
-test('one verification pool recovers the missed start and matches every focus against enumeration',async t=>{
+test('mixed and pure-stone nominations recover the missed start and match enumeration',async t=>{
   const q=example(4,4),pool=[149,373].map(id=>loanPool().find(m=>m.id===id&&!m.shiny));
   q.box.shinyDex=[];q.box.underground.best=150;
   q.box.mons=[94,130,212,248].map(id=>({...loanPool().find(m=>m.id===id&&!m.shiny),level:35,rank:0,source:'box',away:false}));
@@ -86,12 +86,15 @@ test('one verification pool recovers the missed start and matches every focus ag
   assert.equal(all.length,1152);
   const max=all[0].map((_,i)=>Math.max(...all.map(x=>x[i])));
   let previous,sent;
-  for(const focus of modes){
+  for(const focus of ['candy','balanced','stones']){
     const events=[];
     const r=await solver.start({...q,undergroundFocus:focus},e=>events.push(e)).result;
     assert.equal(r.focus,focus);assert(!r.cached);assert(!('preferences' in r));
     assert(events.every(e=>!e.provisional&&!e.income&&!e.easy));
-    if(previous){
+    if(focus==='stones'){
+      assert(!r.coverage.panelsReused);
+      assert(!r.passes.some(p=>p.name==='candy'));
+    }else if(previous){
       assert.equal(blocks,sent);assert.equal(r.computed,0);assert(r.coverage.panelsReused);
       assert.deepEqual(r.coverage.comparisons,previous);
     }
@@ -101,7 +104,11 @@ test('one verification pool recovers the missed start and matches every focus ag
       assert.equal(new Set(p.trips.flatMap(t=>t.order)).size,6);
       assert.deepEqual(p.trips.map(t=>t.loan.id),[149,373]);
       const v=p.today.scheduled;
-      assert.deepEqual(v,previous[p.policyIndex].scheduled);
+      const selected=previous[p.policyIndex].scheduled;
+      if(focus==='stones'){
+        assert.deepEqual(v.scores,selected.scores);
+        assert.equal(selected.candy,0);
+      }else assert.deepEqual(v,selected);
       assert([...v.scores,v.candy].every((x,i)=>Math.abs(x-max[i])<1e-8));
     }
   }
@@ -114,7 +121,8 @@ test('a later focus change prices the actual deadline and renews nominations at 
   t.mock.timers.enable({apis:['Date'],now});
   const q=example(3,4);
   q.mode='underground';q.box.underground.best=150;q.target.starts=[1,150];delete q.windowMinutes;
-  q.context={simulation:true,snapshot:'new-day',goal,undergroundExpires:now+15*60000};
+  // This legacy expiry case needs a genuinely mixed objective on all three passes.
+  q.context={simulation:true,snapshot:'new-day',goal:{stones:[2,4],candy:true},undergroundExpires:now+15*60000};
   const solver=createRecommendationSolver('underground',{workerFactory:()=>({
     terminate(){},postMessage(msg){
       const {seed,runs:n,fromFloor}=msg.input;

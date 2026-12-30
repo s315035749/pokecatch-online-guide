@@ -2,10 +2,8 @@
 import { computed } from 'vue';
 import { useLocale } from '../utils/i18n';
 import { blocStageLabel, blocSteps, flavors, lootTable } from '../utils/blocBoxRewards.mjs';
-import { tasteText } from '../utils/teamSimulation.mjs';
-import BoxMoveSettings from './BoxMoveSettings.vue';
 import BlocBossPayout from './BlocBossPayout.vue';
-import PokemonSlot from './PokemonSlot.vue';
+import TrainingCard from './TrainingCard.vue';
 
 type Member = {
   id: number; key: string; level: number; rank: number; shiny: boolean; shinyBonus: number;
@@ -75,14 +73,10 @@ const thresholds = computed(() => {
         'Use the move settings below. Changes per run are included above · Regular {b} · Rainbow {r}',
         { b: delta(stats.blocks - plan.baseline.blocks), r: delta(stats.rainbow - plan.baseline.rainbow) }) }}
     </p>
-    <div class="roster">
-      <div v-for="(m, i) in plan.team" :key="m.key" class="member">
-        <PokemonSlot :slot-no="i + 1" :id="m.id" :name="pokeName(m.id)" :shiny="m.shiny"
-          :caption="'Lv.' + m.level + ' · R' + m.rank" variant="avatar" size="md" />
-        <BoxMoveSettings :ban="m.ban" :restore="plan.changes.find(c => c.key === m.key)?.restore" />
-        <span v-if="m.shiny">{{ tf('异色 · 图鉴 +{n}%', 'Shiny · Dex +{n}%', { n: m.shinyBonus }) }}</span>
-        <span v-if="m.h || Object.keys(m.up).length" class="taste">{{ tasteText(m, label) }}</span>
-      </div>
+    <div class="roster" role="list" :aria-label="t('出战顺序', 'Party order')">
+      <TrainingCard v-for="(m, i) in plan.team" :key="m.key" class="member" role="listitem" compact
+        :slot-no="i + 1" :member="m" :name="pokeName(m.id)"
+        :restore="plan.changes.find(c => c.key === m.key)?.restore" />
     </div>
 
     <div class="section-heading">
@@ -131,24 +125,10 @@ const thresholds = computed(() => {
 .bar { background: var(--keyline); }
 .bar i { display: block; background: var(--accent); }
 .roster { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; }
-.member {
-  display: flex; flex-direction: column; align-items: center; text-align: center;
-  padding: 0 4px 8px; background: var(--vp-c-bg-soft); border-radius: 6px;
-}
+.roster .member { background: var(--vp-c-bg-soft); border: 0; }
 .roster:has(.member:nth-child(10)) .member:nth-child(-n+3) {
   background: var(--tint); box-shadow: inset 0 -3px var(--accent);
 }
-.member :deep(.ps-avatar-chip) {
-  width: 100%; min-width: 0; padding: 16px 0 4px; box-shadow: none;
-  border: 0; background: transparent;
-}
-.member :deep(.ps-avatar-idx) {
-  inset: 5px auto auto 1px; background: var(--ink); opacity: 1; color: white;
-  font-size: 13px; border-radius: 4px; min-width: 19px;
-}
-.member :deep(.ps-avatar-name), .member :deep(.ps-avatar-cap) { font-size: 13px; color: var(--vp-c-text-1); }
-.member :deep(.box-move-setting) { max-width: 100%; }
-.member .taste { max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; }
 @container boss (max-width: 680px) {
   .roster { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .flavors div { flex-direction: column; gap: 2px; }

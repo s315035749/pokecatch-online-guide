@@ -11,6 +11,7 @@ import {
   REGIONS
 } from '../utils/pageContext';
 import PokemonSlot from './PokemonSlot.vue';
+import TrainingLevel from './TrainingLevel.vue';
 import TeamAvatarStrip from './TeamAvatarStrip.vue';
 
 const { isEn, t, tf, pokeName, typeName, regionName } = useLocale();
@@ -603,21 +604,21 @@ function selectSecondStarter(id: number) {
 }
 
 function slotBadgeText(tm: TeamEntry, idx: number, isPostLeague: boolean) {
-  const lvTag = `Lv.${memberLevel(tm, idx)}${isMegaPokemon(tm.ids[idx]) ? t(' 超级进化', ' Mega') : ''}`;
-  if (isPostLeague) return lvTag;
+  const form = isMegaPokemon(tm.ids[idx]) ? t('超级进化', 'Mega') : '';
+  if (isPostLeague) return form;
   const status = tm.diff?.s?.[idx];
   switch (status) {
     case 'starter':
     case 'starter-evolved':
-      return `${lvTag} ${t('御三家', 'Starter')}`;
+      return [form, t('御三家', 'Starter')].filter(Boolean).join(' ');
     case 'evolved':
-      return `${lvTag} ${t('进化', 'Evo')}`;
+      return [form, t('进化', 'Evo')].filter(Boolean).join(' ');
     case 'kept':
-      return `${lvTag} ${t('沿用', 'Kept')}`;
+      return [form, t('沿用', 'Kept')].filter(Boolean).join(' ');
     case 'new':
-      return `${lvTag} ${t('新入队', 'New')}`;
+      return [form, t('新入队', 'New')].filter(Boolean).join(' ');
     default:
-      return lvTag;
+      return form;
   }
 }
 
@@ -897,7 +898,9 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
                 :buddy-tip="activeBuddyPlan.tips[idx]"
                 :show-buddy-skip="true"
                 variant="card"
-              />
+              >
+                <template #card-training><TrainingLevel :level="memberLevel(activeRow.tm, idx)" /></template>
+              </PokemonSlot>
             </div>
           </section>
 

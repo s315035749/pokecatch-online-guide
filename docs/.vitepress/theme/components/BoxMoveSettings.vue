@@ -15,27 +15,44 @@ export function moveName(key,t,typeName) {
 import { useLocale } from '../utils/i18n';
 
 // ban is the final setting, including any moves already disabled in the Box.
-defineProps({ ban: Array, restore: Array });
+defineProps({ ban: Array, restore: Array, locked: Boolean });
 const { t, typeName } = useLocale();
 const move=key=>moveName(key,t,typeName);
 </script>
 
 <template>
-  <span v-if="ban?.length" class="box-move-setting" data-action="disable">
-    {{ t('禁用', 'Disable') }} {{ ban.map(move).join(' / ') }}
-  </span>
-  <span v-if="restore?.length" class="box-move-setting restore" data-action="restore">
-    {{ t('恢复', 'Enable') }} {{ restore.map(move).join(' / ') }}
+  <span v-if="ban?.length || (!locked && restore?.length)" class="box-moves">
+    <span v-for="key in ban" :key="'off:'+key" class="box-move-setting" :data-action="locked ? 'disabled' : 'disable'">
+      {{ locked ? t('已禁用', 'Disabled') : t('禁用', 'Disable') }} {{ move(key) }}
+    </span>
+    <span v-for="key in locked ? [] : restore" :key="'on:'+key" class="box-move-setting restore" data-action="restore">
+      {{ t('恢复', 'Enable') }} {{ move(key) }}
+    </span>
   </span>
 </template>
 
 <style scoped>
-.box-move-setting {
-  display:block; width:fit-content; margin-top:4px; padding:3px 7px;
-  font-size:13px; line-height:1.4; font-weight:750; text-align:start;
-  color:#9c2537; background:#fff0f0; border-radius:5px; overflow-wrap:anywhere;
+.box-moves {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 4px;
+  min-width: 0; max-width: 100%; margin-top: 5px;
 }
-.restore { color:#086049; background:#dbf6ee }
-.dark .box-move-setting { color:#ffbdc5; background:#4a212d }
-.dark .restore { color:#92ead2; background:#123e35 }
+.box-move-setting {
+  display: inline-flex; align-items: center; gap: 4px;
+  min-width: 0; max-width: 100%; box-sizing: border-box; padding: 2px 6px;
+  font-size: 12px; line-height: 1.45; font-weight: 650; text-align: start;
+  white-space: normal; overflow-wrap: anywhere; border-radius: 6px;
+  color: #a32639; background: #fff0f1;
+}
+.box-move-setting::before {
+  content: ''; box-sizing: border-box; flex: none; width: 12px; height: 12px;
+  border: 1.5px solid currentColor; border-radius: 50%;
+  background: linear-gradient(45deg, transparent 42%, currentColor 43% 57%, transparent 58%);
+}
+.restore { color: #086049; background: #dff7ec; }
+.restore::before {
+  width: 10px; height: 6px; margin: 0 1px 3px; transform: rotate(-45deg);
+  border: solid currentColor; border-width: 0 0 2px 2px; border-radius: 0; background: none;
+}
+.dark .box-move-setting { color: #ffbdc5; background: #4a212d; }
+.dark .restore { color: #92ead2; background: #123e35; }
 </style>

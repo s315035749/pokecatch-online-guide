@@ -1,13 +1,12 @@
 <script setup>
 import {computed, onMounted, ref} from 'vue';
 import {useLocale} from '../utils/i18n';
-import {useDomainI18n} from '../utils/domainI18n';
-import {caveNames} from '../utils/undergroundThemes.mjs';
-import {refreshChoices,sentCount,visible,finished} from '../utils/undergroundPlay.mjs';
+import UndergroundMemberStrip from './UndergroundMemberStrip.vue';
+import {refreshChoices,sentCount,finished} from '../utils/undergroundPlay.mjs';
 import UndergroundCaveSelect from './UndergroundCaveSelect.vue';
-const props=defineProps(['log','input','running','issue']);
-const emit=defineEmits(['store','collect']);
-const {t,tf}=useLocale(),{trUgTheme}=useDomainI18n();
+const props=defineProps(['log','input','running','issue','optimizing']);
+const emit=defineEmits(['store','collect','optimize']);
+const {t,tf}=useLocale();
 const clear=ref(false),root=ref(null);
 const sent=computed(()=>sentCount(props.log));
 const active=i=>props.log.history.at(-1).trips.some(t=>t.slot===i);
@@ -23,12 +22,14 @@ onMounted(()=>{if(props.log?.pending)root.value.focus();});
     </div>
     <p v-else-if="issue" role="alert">{{issue==='DAY_EXPIRED'?t('累计用时已达 24 小时，不能继续派遣。','The 24-hour dispatch limit has been reached.'):t('派遣记录与当前 Box 或洞窟不符，已暂停续排。','Dispatch history no longer matches this Box or its caves. Planning paused.')}}</p>
     <template v-else>
-      <header><strong>{{tf('已派 {n}/10 趟','Sent {n}/10 trips',{n:sent})}}</strong>
-        <span>{{tf('自有已锁定 {n} 只','Owned locked · {n}',{n:log.history.flatMap(w=>w.trips).reduce((s,t)=>s+3-Number(!!t.loan),0)})}}</span>
-      </header>
-      <details><summary>{{t('派遣记录','Dispatch history')}}</summary>
-        <p v-for="(row,i) in log.history" :key="i">{{tf('第 {n} 波','Wave {n}',{n:i+1})}} · {{log.pending&&i===log.history.length-1?t('待收队','Out'):t('已收齐','Collected')}} ·
-          <span v-for="r in row.trips" :key="r.slot">{{r.slot+1}} {{trUgTheme(caveNames[r.theme])}} </span></p>
+      <header><strong>{{tf('已派 {n}/10 趟','Sent {n}/10 trips',{n:sent})}}</strong></header>
+      <UndergroundMemberStrip data-ug="latest-wave" :row="log.history.at(-1)" :input="input" :revision="log.revision"
+        :aria-label="tf('第 {n} 波','Wave {n}',{n:log.history.length})" />
+      <details v-if="log.history.length>1"><summary>{{t('此前派遣记录','Earlier dispatches')}}</summary>
+        <div v-for="(row,i) in log.history.slice(0,-1)" :key="i">
+          <strong>{{tf('第 {n} 波','Wave {n}',{n:i+1})}}</strong>
+          <UndergroundMemberStrip :row="row" :input="input" :revision="log.revision" />
+        </div>
       </details>
       <p v-if="finished(log)" data-ug="finished">{{t('今日十趟已全部收齐。','All ten trips collected today.')}}</p>
       <template v-else-if="log.pending">
@@ -38,11 +39,13 @@ onMounted(()=>{if(props.log?.pending)root.value.focus();});
             :label="tf('坑 {n}','Bay {n}',{n:i+1})" :disabled="!active(i)" :choices="refreshChoices(log)" @update:model-value="pick(i,$event)" />
         </div>
         <button type="button" class="collect" :disabled="!input.target || (sent<10 && log.draws.includes(''))" @click="emit('collect')">
-          {{sent===10?t('全部收齐，完成今日派遣','All collected · Finish day'):t('整波已收齐，继续配队','Wave collected · Plan next teams')}}</button>
+          {{sent===10?t('全部收齐，完成今日派遣','All collected · Finish day'):t('整波已收齐，查看下一波','Wave collected · View next teams')}}</button>
       </template>
       <template v-else>
-        <p>{{t('当前洞窟','Visible caves')}} · <span v-for="(k,i) in visible(log)" :key="k">{{i+1}} {{trUgTheme(caveNames[k])}} </span></p>
-        <p>{{t('点击生成推荐，按剩余队员续排。','Generate teams with your remaining members.')}}</p>
+        <p v-if="!log.replay || optimizing">{{t('点击生成推荐，按剩余队员续排。','Generate teams with your remaining members.')}}</p>
+        <button v-if="log.replay" type="button" data-ug="optimize" :disabled="running" @click="emit('optimize')">
+          {{optimizing?t('返回原方案','Back to original plan'):t('改为重新优化剩余行程','Switch to reoptimizing remaining trips')}}
+        </button>
       </template>
     </template>
     <template v-if="issue!=='STALE_DISPATCH'">
@@ -55,9 +58,9 @@ onMounted(()=>{if(props.log?.pending)root.value.focus();});
 </template>
 <style scoped>
 .visit{--ink:var(--ug-tone);--accent:var(--ug-tone);--keyline:var(--ug-border);--tint:var(--ug-wash);margin:12px 0;padding:14px;border:1px solid var(--keyline);border-radius:12px;background:var(--tint);font-size:14px;scroll-margin:120px;overflow-wrap:anywhere}
-header{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between}strong{font-size:16px;color:var(--ink)}
+strong{font-size:16px;color:var(--ink)}
 .bays{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;container:dispatch / inline-size}
 button,summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:40px;padding:8px 0}button+button{margin-left:12px}
 .collect{display:block;width:100%;margin-top:12px;border-radius:8px;background:#125883;color:white;padding:10px}
-button:disabled{opacity:.55;cursor:default}p{margin:6px 0}span{margin-inline-end:6px}
+button:disabled{opacity:.55;cursor:default}p{margin:6px 0}
 </style>

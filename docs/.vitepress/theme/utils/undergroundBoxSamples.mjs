@@ -1,6 +1,52 @@
 import {batchQueue,createBlockPool} from './boxTeam/blockPool.mjs';
-import {summarize} from './boxTeam/statistics.mjs';
+import {budgets,summarize} from './boxTeam/statistics.mjs';
 import {loanClock} from './boxTeam/request.mjs';
+
+const quickCapacity=16384;
+const blockCost=n=>n===budgets.quick.screen?1:2;
+
+// Bound optional quick work by distinct, fully seeded combat requests.
+// Never use wall time or a warm cache hit to admit a different strategy.
+// One queue contains a whole pilot, edit or paired verification stage.
+export function quickBudget(basis={keys:new Set(),runs:0,pilots:0,slots:0}){
+  const extra=new Set();
+  let spent=0,pilots=0,slots=0,skipped=0;
+  // Broad scans cost time even if their final panel cannot fit. Restrict
+  // new pilots separately, but leave room for actual finalist panels: a
+  // previously screened formation can win a different objective.
+  const pilotLimit=()=>Math.floor(basis.pilots/20);
+  const limit=()=>Math.floor(basis.runs/10);
+  function record(tasks){
+    for(const {key,part} of tasks.values()){
+      if(basis.keys.has(key))continue;
+      basis.keys.add(key);
+      basis.runs+=part.runs;
+      if(part.runs===budgets.quick.screen)basis.pilots+=part.runs;
+      basis.slots+=blockCost(part.runs);
+    }
+    return true;
+  }
+  function admit(tasks){
+    let cost=0,size=0,screen=0;
+    for(const {key,part} of tasks.values()){
+      if(basis.keys.has(key)||extra.has(key))continue;
+      cost+=part.runs;
+      size+=blockCost(part.runs);
+      if(part.runs===budgets.quick.screen)screen+=part.runs;
+    }
+    if(pilots+screen>pilotLimit()||spent+cost>limit()||basis.slots+slots+size>quickCapacity){
+      skipped++;
+      return false;
+    }
+    for(const key of tasks.keys())if(!basis.keys.has(key))extra.add(key);
+    spent+=cost;
+    pilots+=screen;
+    slots+=size;
+    return true;
+  }
+  return {basis,record,admit,summary:()=>({mode:'bounded',base:basis.runs,limit:limit(),spent,
+    pilotLimit:pilotLimit(),pilots,skipped})};
+}
 
 // Each side has one input object shared by all of its seed ranges. Give
 // each worker a formation at a time. When the remaining formations are
@@ -54,18 +100,29 @@ export function createUndergroundSamples(workerFactory,{admitted=false}={}){
   // Timed panels retain paired durations and floors, never moves or payouts.
   // A later objective can screen thousands of teams before reusing a
   // 10,000-run finalist. Reserve space for those without raising the cap.
-  const shortTotals=new Map(),longTotals=new Map(),quickTotals=new Map();
+  const shortTotals=new Map(),longTotals=new Map();
+  // A regroup can scan many more 10-run pilots than 100-run finalists.
+  // One slot per pilot, two per finalist: at most the previous 8,192 full
+  // blocks (819,200 observations) or 16,384 short blocks. Store the exact
+  // first block, not a derived total that cannot extend to a longer panel.
+  const quickBlocks=new Map();
+  let slots=0;
+  function remember(key,samples,n){
+    if(quickBlocks.has(key))return;
+    const cost=blockCost(n);
+    while(slots+cost>quickCapacity){
+      const oldest=quickBlocks.keys().next().value;
+      slots-=quickBlocks.get(oldest).cost;
+      quickBlocks.delete(oldest);
+    }
+    quickBlocks.set(key,{block:samples.prefix()[0],cost});
+    slots+=cost;
+  }
   function prepare(input,parts){
     const samples=panel(input,parts[0]);
     const key=samples.key;
-    // A quick continuation may revisit a whole opening after both block
-    // LRUs have rotated. Keep only the single, complete timed observation
-    // blocks in this separate bounded store. Never slice a longer panel.
-    const quick=admitted&&input.boxClock&&parts.length===1;
-    const summaries=quick?quickTotals:parts[0].runs===10?shortTotals:longTotals;
-    const longer=parts[0].runs===10?shortTotals:longTotals;
+    const summaries=parts[0].runs===10?shortTotals:longTotals;
     const saved=summaries.get(key);
-    if(!saved&&quick&&longer.has(key))samples.restore(longer.get(key).prefix);
     if(saved){
       summaries.delete(key);summaries.set(key,saved);
       if(saved.length===parts.length){
@@ -75,6 +132,11 @@ export function createUndergroundSamples(workerFactory,{admitted=false}={}){
       // A total cannot be divided to estimate a shorter panel. Restore
       // original integer blocks in seed order, including 1k -> 10k upgrades.
       samples.restore(saved.prefix);
+    }
+    const first=quickBlocks.get(key);
+    if(first){
+      quickBlocks.delete(key);quickBlocks.set(key,first);
+      if(!samples.size())samples.restore([first.block]);
     }
     return {input,samples,tasks:[],key,parts,summaries};
   }
@@ -94,11 +156,13 @@ export function createUndergroundSamples(workerFactory,{admitted=false}={}){
       result.minutes=blocks.reduce((s,b)=>s+b.totalDurationMs,0)/result.n/60000;
     }
     for(let i=samples.size();i<blocks.length;i++)samples.append(blocks[i]);
-    if((blocks.length>1||summaries===quickTotals)&&!input.perSeed&&!(summaries.get(key)?.length>=blocks.length)){
-      const limit=summaries===quickTotals?8192:summaries===longTotals?512:5632;
+    if(admitted&&input.boxClock&&blocks.length===1&&!input.perSeed)
+      remember(key,samples,blocks[0].n);
+    if(blocks.length>1&&!input.perSeed&&!(summaries.get(key)?.length>=blocks.length)){
+      const limit=summaries===longTotals?512:5632;
       summaries.delete(key);
       if(summaries.size>=limit)summaries.delete(summaries.keys().next().value);
-      summaries.set(key,{total:JSON.stringify(result),length:blocks.length,prefix:summaries===quickTotals?[]:samples.prefix()});
+      summaries.set(key,{total:JSON.stringify(result),length:blocks.length,prefix:samples.prefix()});
     }
     return result;
   }
@@ -129,20 +193,21 @@ export function createUndergroundSamples(workerFactory,{admitted=false}={}){
   // Preserve panel/LRU access order. Only independent blocks go to workers.
   // Duplicate requests in this stage consume the same completed blocks and
   // count as reuse, just like the sequential scan.
-  async function scan(revision,inputs,parts,progress){
+  async function scan(revision,inputs,parts,progress,admit){
     const queue=batchQueue();
     const rows=inputs.map(input=>{
       const side=prepare(input,parts);
       side.parts.forEach((part,i)=>enqueue(queue,side,part,i,'shortlist'));
       return side;
     });
+    if(admit&&!admit(queue.tasks))return {status:'deferred'};
     const result=await pool.run({revision,tasks:queue.tasks,take:assignBlocks(queue.tasks)},progress).result;
     if(result.status!=='complete')return result;
     const stats=rows.map(totals);
     const reused=inputs.length*parts.reduce((n,p)=>n+p.runs,0)-result.computed;
     return {...result,stats,reused};
   }
-  async function finalists(revision,teams,blocks,progress){
+  async function finalists(revision,teams,blocks,progress,admit){
     const queue=batchQueue();
     const rows=teams.map(team=>({team,screen:{},verify:{}}));
     for(const phase of ['screen','verify']){
@@ -161,6 +226,7 @@ export function createUndergroundSamples(workerFactory,{admitted=false}={}){
         }
       }
     }
+    if(admit&&!admit(queue.tasks))return {status:'deferred'};
     const job=pool.run({revision,tasks:queue.tasks,take:assignBlocks(queue.tasks)},progress);
     const result=await job.result;
     if(result.status!=='complete')return result;
@@ -168,6 +234,6 @@ export function createUndergroundSamples(workerFactory,{admitted=false}={}){
     const plans=rows.map(({team,screen,verify})=>({proposed:team.changes,screen:both(screen),...both(verify)}));
     return {...result,plans};
   }
-  function clear(){pool.clear();screen.clear();verify.clear();shortTotals.clear();longTotals.clear();quickTotals.clear();}
+  function clear(){pool.clear();screen.clear();verify.clear();shortTotals.clear();longTotals.clear();quickBlocks.clear();slots=0;}
   return {panel,scan,finalists,clear,release:pool.release,dispose:pool.dispose};
 }

@@ -1,9 +1,8 @@
 <script setup>
 import { computed } from 'vue';
 import { useLocale } from '../utils/i18n';
-import PokemonSlot from './PokemonSlot.vue';
+import TrainingCard from './TrainingCard.vue';
 import CandyFactoryPayout from './CandyFactoryPayout.vue';
-import BoxMoveSettings from './BoxMoveSettings.vue';
 import BoxSwitchState from './BoxSwitchState.vue';
 
 const props = defineProps({ report: { type: Object, required: true } });
@@ -24,9 +23,7 @@ const items = computed(() => [
 // ban, including imported ones, and show the moves the player must re-enable.
 const party = computed(() => plan.value.team.map(mon => ({
   mon,
-  restore: plan.value.changes.find(change => change.key === mon.key)?.restore,
-  caption: 'Lv.' + mon.level + ' · R' + mon.rank + (mon.shiny
-    ? tf(' · 异色图鉴 +{n}%', ' · Shiny Dex +{n}%', { n: mon.shinyBonus }) : '')
+  restore: plan.value.changes.find(change => change.key === mon.key)?.restore
 })));
 const floors = computed(() => {
   const { claims, highest, n } = receipt.value;
@@ -55,11 +52,8 @@ const floors = computed(() => {
       <BoxSwitchState :enabled="report.autoSwitch" />
     </div>
     <div class="party" role="list" :aria-label="t('组队顺序', 'Party order')" :style="{ '--size': party.length }">
-      <div v-for="({ mon, restore, caption }, i) in party" :key="mon.key" role="listitem">
-        <PokemonSlot :id="mon.id" :name="pokeName(mon.id)" :slot-no="i + 1" :shiny="mon.shiny"
-          :caption="caption" variant="avatar" size="lg" />
-        <BoxMoveSettings :ban="mon.ban" :restore="restore" />
-      </div>
+      <TrainingCard v-for="({ mon, restore }, i) in party" :key="mon.key" role="listitem" compact
+        :member="mon" :name="pokeName(mon.id)" :slot-no="i + 1" :restore="restore" />
     </div>
 
     <details v-if="plan.changes.length">
@@ -120,16 +114,6 @@ const floors = computed(() => {
   display: grid; grid-template-columns: repeat(var(--size), minmax(0, 1fr)); gap: 8px;
   max-width: calc(var(--size) * 190px); margin-bottom: 14px;
 }
-.party > div { min-width: 0; }
-.party :deep(.ps-avatar-chip) { padding: 16px 4px 8px; text-align: center; }
-.party :deep(.ps-avatar-idx) {
-  top: 4px; left: 4px; min-width: 20px; line-height: 20px;
-  font-size: 13px; color: white; background: var(--ink); border-radius: 4px; opacity: 1;
-}
-.party :deep(.ps-avatar-dex-badge) { display: none; }
-.party :deep(.ps-avatar-name-text), .party :deep(.ps-avatar-cap) { white-space: normal; overflow-wrap: anywhere; }
-.party :deep(.ps-avatar-sprite-link:focus-visible) { outline: 2px solid var(--accent); }
-.party :deep(.box-move-setting) { max-width: 100%; }
 .candy-report .pc-table :is(th, td) {
   font-size: 13px; padding: 7px 9px; white-space: normal; text-align: right;
   border: 0; border-bottom: 1px solid var(--pc-border); overflow-wrap: anywhere;
@@ -152,8 +136,10 @@ const floors = computed(() => {
   .reach > div { grid-template-columns: 3em 1fr auto 4.4em; gap: 6px; font-size: 13px; }
   .candy-report .pc-table :is(th, td) { font-size: 12px; padding: 6px 4px; }
 }
-@container candy-result (max-width: 300px) {
+@container candy-result (max-width: 365px) {
   .party { grid-template-columns: repeat(min(2, var(--size)), minmax(0, 1fr)); }
+}
+@container candy-result (max-width: 300px) {
   .reach > div { grid-template-columns: 3em 1fr 4em; font-size: 12px; }
   .track { display: none; }
   .candy-report .comparison :is(th, td) { padding-inline: 2px; }

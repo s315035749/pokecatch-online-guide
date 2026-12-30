@@ -1,7 +1,10 @@
 import {branchPacks,moveTrials,searchLimits} from './undergroundBoxCandidates.mjs';
 import {branchGraph,branchTable} from './undergroundBoxBranches.mjs';
+import {bayAssignments,yieldPolicy} from './undergroundBoxAssignments.mjs';
 import {optimize} from './undergroundBoxDynamic.mjs';
-import {fullWindow,projectBranches} from './undergroundBoxProjection.mjs';
+import {regroup} from './undergroundBoxRegroup.mjs';
+import {quickBudget} from './undergroundBoxSamples.mjs';
+import {fullWindow,projectBranches,projectionBook} from './undergroundBoxProjection.mjs';
 import {chooseGoal,goalModel} from './undergroundBoxGoals.mjs';
 import {rewardAxes} from './undergroundBoxSteps.mjs';
 import {deadlineWeight} from './undergroundBoxMidnight.mjs';
@@ -10,7 +13,6 @@ import {lootModel,friendBonus} from './undergroundBoxLoot.mjs';
 import {budgets,ranges} from './boxTeam/statistics.mjs';
 
 const identity=t=>JSON.stringify([t.order,t.theme,t.fromFloor]);
-const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 const sum=(a,f)=>a.reduce((n,x)=>n+f(x),0);
 const stop={status:'cancelled',reason:'CANCELLED'};
 
@@ -27,28 +29,7 @@ export function waveSizes(slots,count){
   return options;
 }
 
-// Match exclusive owner reservations to up to four visible themes.
-// The small mask indexes bays, never the global themes or a species ID.
-function match(roles,screen,take,reserve){
-  const best=Array(2**screen.length);
-  best[0]={score:0,selected:[]};
-  for(const role of roles){
-    for(let mask=best.length-1;mask>=0;mask--){
-      const prev=best[mask];
-      if(!prev||prev.selected.length>=take)continue;
-      for(const [i,key] of screen.entries()){
-        if(mask&(1<<i))continue;
-        const at=mask|(1<<i),pick=role.byTheme.get(key);
-        const score=prev.score+pick.value-(reserve?role.mean:0);
-        if(!best[at]||score>best[at].score)
-          best[at]={score,selected:[...prev.selected,pick]};
-      }
-    }
-  }
-  return best.filter(x=>x?.selected.length===take).sort((a,b)=>b.score-a.score)[0].selected;
-}
-
-function policy(initial,opening,roles,layout,active){
+function policy(initial,opening,roles,layout,active,compareOnly=false){
   const together=active.length&&active.length+roles.length<=opening.length&&active.every(t=>t.start===initial.now);
   const sizes=together?[active.length+roles.length]:active.length?[active.length,...layout]:layout;
   const base=active[0]?.wave??initial.wave;
@@ -69,24 +50,29 @@ function policy(initial,opening,roles,layout,active){
     const take=together?roles.length:sizes[wave];
     const eligible=compact&&wave?left.slice(0,take):left;
     const visible=together?state.screen.filter(k=>!active.some(t=>t.theme===k)):state.screen;
-    const matchups=match(eligible,visible,take,eligible.length>take);
-    const used=new Set(matchups.map(t=>t.role));
-    const remaining=left.filter(r=>!used.has(r.index));
-    if(compact&&i===0)fixed[wave+1]=remaining;
-    if(!compact)(unused[wave]??=[])[i]=remaining;
-    const rows=matchups.map(({trip})=>{
+    const {picks,used}=bayAssignments(eligible,visible,-1,eligible.length>take,take);
+    if(wave+1<sizes.length&&(!compact||i===0)){
+      const remaining=left.filter(r=>!(used&(1<<r.index)));
+      if(compact)fixed[wave+1]=remaining;
+      else (unused[wave]??=[])[i]=remaining;
+    }
+    const rows=picks.map(trip=>{
       const slot=state.screen.indexOf(trip.theme);
       let copies=placed.get(trip);
       if(!copies)placed.set(trip,copies=new Map());
       const id=wave*4+slot;
       if(!copies.has(id))copies.set(id,{...trip,wave:base+wave,slot});
       return copies.get(id);
-    }).sort((a,b)=>a.slot-b.slot);
+    });
     if(together)rows.unshift(...active);
     (decisions[wave]??=[])[i]=rows;
     return rows;
   },compact);
-  const branches=branchTable(graph,decisions),trips=branches.nodes[''].trips;
+  // Rank layouts directly from their layer-ordered decisions. Only the
+  // selected plans need a path-indexed table for the user and the cache.
+  const branches=compareOnly?{paths:graph.paths}:branchTable(graph,decisions);
+  if(compareOnly)graph.decisions=decisions;
+  const trips=decisions[0][0];
   const prefix=initial.trips.filter(t=>t.claim<=initial.now);
   if(!active.length||together){
     const start=initial.now,claim=Math.max(...trips.map(t=>t.protected?t.claim:start+t.minutes));
@@ -120,6 +106,14 @@ export async function solveBranches(env){
   if(opening.length>=3&&active.length&&active.length!==initial.trips.length)return {status:'pending',reason:'WAIT_FOR_WAVE_OR_CAVES'};
   const free=pool.tripUpperBound-initial.trips.length;
   if(job.preparing&&free<=opening.length)return {status:'skipped',reason:'NEED_REFRESH'};
+  // The primary search already covers every refresh on both cards. Only
+  // a requested replan needs the unrestricted supplementary nominations.
+  const canRegroup=input.dynamic&&cap===undefined&&input.context.undergroundExpires===undefined&&free>4;
+  const full=initial.trips.length>0||input.dynamic?.regroup===true;
+  const limited=canRegroup&&!full&&quality==='quick';
+  const left=clock?clock.left():windowMinutes-initial.now;
+  const reuse=env.panels&&left>env.panels.minWindow&&left<=env.panels.maxWindow;
+  const budget=limited?quickBudget(reuse?env.panels.basis:undefined):null;
   const providers=hypothesis?Array.from({length:free},allocator(initial.trips)):[];
   let computed=0,reused=0,peak=0,stage=0,axis={name:selected[0]};
   let lastUpdate=-Infinity;
@@ -138,18 +132,22 @@ export async function solveBranches(env){
     computed+=report.computed;reused+=report.reused;
   }
   const exhausted={status:'not-found',reason:'BUDGET_EXHAUSTED',pool};
-  async function nominatePanels(){
+  async function nominatePanels(extra,dispatched=[],count=free){
+    const admit=extra?budget?.admit:budget?.record;
     // Refreshed offers from one source share credits with copies already sent.
     const left=new Map();
+    const locked=new Set(dispatched.flatMap(t=>t.order));
     const usable=available.filter(m=>{
+      if(locked.has(m.key))return false;
       if(!limits.has(m.key))return true;
       const {owner,limit}=limits.get(m.key),n=left.get(owner)??0;
       left.set(owner,n+1);
       return n<limit;
     });
-    const allTopics=active.length?[]:opening;
+    const allTopics=active.length||dispatched.length?[]:opening;
     const offers=hypothesis?[...scope.loanByKey.values()].filter(m=>!scope.byKey.get(m.key)):[];
-    const packs=branchPacks(usable,free,allTopics,scope.target.starts,quality,!!hypothesis,offers,!!input.dynamic);
+    const packs=branchPacks(usable,count,allTopics,scope.target.starts,quality,!!hypothesis,offers,!!input.dynamic,extra);
+    if(extra&&!packs.length)return null;
     // Larger groups use all twelve themes. A one-wave group would depend
     // on the unknown next screen, so defer that request to collection.
     if(job.preparing&&packs.some(seats=>seats.length<=opening.length))return {status:'skipped',reason:'NEED_REFRESH'};
@@ -171,7 +169,7 @@ export async function solveBranches(env){
     };
     async function scan(rows){
       const inputs=rows.map(({team})=>({...team.condition,boxClock:true,team:team.team}));
-      const result=await samples.scan(revision,inputs,parts,p=>progress({...p,phase:'shortlist'}));
+      const result=await samples.scan(revision,inputs,parts,p=>progress({...p,phase:'shortlist'}),admit);
       const error=status(result);
       if(error)return error;
       rows.forEach(({t},i)=>{
@@ -182,6 +180,8 @@ export async function solveBranches(env){
         rows[i].minutes=stats.minutes??v.minutes;
       });
     }
+    const previousRuns=computed+reused;
+    stage=0;
     progress({phase:'profile'});
     const failure=await scan([...drafts.values()]);
     if(failure)return failure;
@@ -289,7 +289,7 @@ export async function solveBranches(env){
       }
     }
     const verify=ranges(quality,'verify',seeds);
-    const report=await samples.finalists(revision,teams,{screen:parts,verify},progress);
+    const report=await samples.finalists(revision,teams,{screen:parts,verify},progress,admit);
     const error=status(report);
     if(error)return error;
     for(const {entry,name,index:i} of entries){
@@ -309,10 +309,8 @@ export async function solveBranches(env){
     for(const e of finalists)for(const pick of e.picks)delete pick.stats;
     const screened=drafts.size,guestFinalists=[...finalists].filter(e=>loanOf(scope,e.t)).length;
     return {groups:groups.map(g=>g.map(seat=>seat.flatMap(e=>e.picks))),minWindow,maxWindow,
-      coverage:{screened,edits:edits.length,finalists:finalists.size,proposals:teams.length,guestFinalists,spreadSeats},runs:computed+reused};
+      coverage:{screened,edits:edits.length,finalists:finalists.size,proposals:teams.length,guestFinalists,spreadSeats},runs:computed+reused-previousRuns};
   }
-  const left=clock?clock.left():windowMinutes-initial.now;
-  const reuse=env.panels&&left>env.panels.minWindow&&left<=env.panels.maxWindow;
   const panels=reuse?env.panels:await nominatePanels();
   if(panels.status)return panels;
   if(job.preparing)return {status:'prepared',computed,reused,themes:scope.target.themes.length};
@@ -325,6 +323,7 @@ export async function solveBranches(env){
     Math.max(...groups.flatMap(seats=>waveSizes(opening.length,seats.length).map(s=>s.length)))));
   const allPaid=remaining>=bound;
   const prices=allPaid&&panels.prices;
+  const book=projectionBook();
   stage=2;
   const plans=[],comparisons=[],deferred=new Map();
   const passes=selected.map((name,i)=>({name,computed:i?0:computed,reused:i?0:reused,policies:0,status:'complete'}));
@@ -368,41 +367,43 @@ export async function solveBranches(env){
         for(const restricted of mixed&&name!=='mixed'?[false,true]:[false]){
           for(const timed of late?[false,true]:[false]){
             const roles=allowed.map((seat,index)=>{
-              const byTheme=new Map();
+              const best=new Map();
               for(const e of seat){
                 if(restricted&&!e.axes.some(a=>(a==='candy')===(name==='candy')))continue;
                 const t=e.row;
                 const score=value(e.actual)*(timed?deadlineWeight(t,allowance):1);
-                const prev=byTheme.get(t.theme);
-                if(prev&&(prev.value>score||prev.value===score&&prev.trip.minutes<=t.minutes))continue;
+                const prev=best.get(t.theme);
+                if(prev&&(prev.score>score||prev.score===score&&prev.trip.minutes<=t.minutes))continue;
                 // Each trip reservation has an independent physical provider.
                 const single={trips:[t],shards:t.shards,eq:t.eq};
                 const provider=hypothesis&&{...hypothesis,provider:providers[index]};
                 const trip=dispatchDetails(scope,single,input.context,provider).trips[0];
-                byTheme.set(t.theme,{role:index,trip,value:score});
+                best.set(t.theme,{trip,score});
               }
-              return {index,byTheme,mean:sum([...byTheme.values()],x=>x.value)/byTheme.size};
+              return {index,best,mean:sum([...best.values()],x=>x.score)/best.size};
             });
-            const signature=JSON.stringify(roles.map(r=>[...r.byTheme.values()].map(({trip:t,value})=>
-              [t.theme,t.order,t.fromFloor,t.loan?.id,t.loan?.shiny,t.bans,value])));
+            const signature=JSON.stringify(roles.map(r=>[...r.best.values()].map(({trip:t,score})=>
+              [t.theme,t.order,t.fromFloor,t.loan?.id,t.loan?.shiny,t.bans,score])));
             if(seen.has(signature))continue;
             seen.add(signature);
             // A long unused pilot or a fourth visit in a different layout
             // need not force every three-visit plan through the midnight loop.
             // Keep the global bound for reuse across layouts and objectives.
             const waveBound=input.dynamic&&!allPaid?fullWindow([roles.map(role=>
-              Array.from(role.byTheme.values(),({trip})=>({row:trip})))],1):Infinity;
+              Array.from(role.best.values(),({trip})=>({row:trip})))],1):Infinity;
             for(const sizes of layouts){
-              if(!prices||plans.length%16===0)await tick();
+              if(!prices||plans.length%16===0)await yieldPolicy();
               if(job.cancelled)return stop;
               const prior=prices?.[plans.length];
               const {graph,plan}=prior?{graph:prior,plan:{...prior.shape,layout:sizes,sizes,branches:{}}}:
-                policy(initial,opening,roles,sizes,active);
-              if(prior)deferred.set(plan,roles);
+                policy(initial,opening,roles,sizes,active,!!input.dynamic);
               plan.now=initial.now;
               plan.panelSize=budgets[quality].verify;
               const today=prior?{...structuredClone(prior.today),remaining}:
-                projectBranches(plan,remaining,model.endpoint,graph,allPaid||remaining>=waveBound*sizes.length);
+                projectBranches(plan,remaining,model.endpoint,graph,allPaid||remaining>=waveBound*sizes.length,book);
+              // Rebuild winners and the original floor from the very
+              // same verified roles, as on a cached price hit.
+              if(prior||input.dynamic)deferred.set(plan,roles);
               const {eq,shards,geodes,geodeEq}=today.full;
               Object.assign(plan,{eq,shards,geodes,geodeEq,expectedLoans:today.borrowed,minutes:today.minutes,returns:today.returns,
                 today,goalTotals:today.full,axis:name,timed,owned,restricted,...spread&&{spread},policyIndex:plans.length});
@@ -435,7 +436,8 @@ export async function solveBranches(env){
   }
   const summaries=allPaid&&mixed&&!prices?plans.map(({count,dayCount,visits,today,branches})=>
     ({shape:{count,dayCount,visits},paths:branches.paths,today:structuredClone(today)})):panels.prices;
-  env.retain({...panels,bound,prices:summaries});
+  const held={...panels,bound,prices:summaries};
+  if(budget)held.basis=budget.basis;
   const missingTrips=scope.target.maxTrips-income.dayCount;
   const report={status:missingTrips?'partial':'complete',reason:missingTrips?
     income.dayCount<pool.tripUpperBound||!pool.shortfall?'BUDGET_EXHAUSTED':'INSUFFICIENT_STOCK':null,
@@ -448,11 +450,41 @@ export async function solveBranches(env){
       limited:true,comparisons},missingTrips,computed,reused,cached:false,income,easy};
   if(input.dynamic){
     if(job.cancelled)return stop;
-    report.dynamic=await optimize(report,{input,scope,job,groups,providers,hypothesis,goal,focus,profile,
+    report.dynamic=await optimize(report,{input,scope,job,groups,providers,hypothesis,goal,focus,profile,clockId:book.id,
       fallback:[...new Set(fallback)].filter(p=>!winners.has(p))},
       clock.left);
     if(job.cancelled)return stop;
+    if(canRegroup&&report.dynamic.count>4&&!full&&!limited){
+      report.coverage.regroup={mode:'deferred',alternatives:0,panels:[]};
+    }else if(canRegroup&&report.dynamic.count>4){
+      const prior=held.extra??new Map(),saved=new Map();
+      let error;
+      await regroup(report,env,async(first,count)=>{
+        if(error)return;
+        const key=JSON.stringify([count,first?.flatMap(t=>t.order).sort()]);
+        // The same physical commitments can be assigned to different
+        // caves by the two cards. Share panels only, not the decisions.
+        if(saved.has(key))return saved.get(key);
+        // Reapply the same admission order on a change of objective.
+        // Combat blocks can still be reused across all three priorities.
+        let rows=full&&prior.get(key);
+        if(rows)reused+=rows.runs;
+        else rows=await nominatePanels(first?'remainder':'pairs',first??[],count);
+        if(rows?.status==='deferred')return;
+        if(rows?.status){error=rows;return;}
+        if(rows)saved.set(key,rows);
+        return rows;
+      });
+      if(job.cancelled)return stop;
+      if(error)return error;
+      if(full)held.extra=saved;
+      Object.assign(report.coverage.regroup,budget?.summary()??{mode:'full'});
+      Object.assign(report,{computed,reused});
+      Object.assign(report.passes[0],{computed,reused});
+      report.coverage.peak=peak;
+    }
   }
+  env.retain(held);
   return report;
 }
 

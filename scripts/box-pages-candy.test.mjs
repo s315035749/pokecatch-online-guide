@@ -103,10 +103,11 @@ test('public factory cards include both flavor effects, displayed team order and
     assert(html.includes('v0.6.342') && html.includes('v0.6.35'));
     assert(html.includes(en?'a separate run':'另算单趟'));
     assert(html.includes('202,500') && html.includes('810,000'));
-    const cards=[...html.matchAll(/<span class="ps-avatar-idx">(.*?)<span class="ps-avatar-cap">.*?<\/span>/g)].map(m=>m[0]);
+    const cards=html.split('class="cf-lineup"')[1].split('role="listitem"').slice(1);
     assert.equal(cards.length,6);
     for(const [i,m] of candyGuide(guide).grass.team.entries()){
-      assert(cards[i].includes('Lv.100 · R5'));
+      assert(cards[i].includes('Lv.100')&&cards[i].includes('>R5<'));
+      assert(cards[i].includes('class="ps-slot-no">'+(i+1)+'</span>'));
       assert(cards[i].includes(dex[m.id][en?'nameEn':'nameZh']));
       assert(cards[i].includes((en?'Shiny Dex':'异色图鉴')+' +20%'));
       assert(cards[i].includes('+20%')&&cards[i].includes('−20%'));
@@ -123,7 +124,7 @@ test('public factory renders a synthetic partial export and blocks a mismatched 
   Object.assign(table,fixture());
   for(const lang of ['zh-CN','en-US']){
     const html=await render(Factory,{},lang);
-    assert.match(html,/Lv.99 · R4/);
+    assert.match(html,/>R4<.*?Lv\.99/);
     assert.match(html,/17.125%/);
     assert.match(html,/9.25%/);
     assert.match(html,/9.01%/);
@@ -198,10 +199,11 @@ test('both water dates and switches show one input order with the actual move se
     assert(en.includes('data-switch="'+(auto?'on':'off')+'"'));
     assert(en.includes(selected.n+' simulated runs'));
     assert.doesNotMatch(en,/Bench in party order|Reserve order|orders tested|verification runs| · (Day|Night)\b/);
-    const members=[...en.matchAll(/role="listitem"[^>]*>(.*?)<\/div>/g)].map(match=>match[1]);
+    const members=en.split('role="listitem"').slice(1);
     assert.equal(members.length,team.length);
     for(const [i,mon] of team.entries()){
-      assert(members[i].includes('class="ps-avatar-idx">'+(i+1)+'</span>'));
+      assert(members[i].includes('class="ps-slot-no">'+(i+1)+'</span>'));
+      assert(members[i].includes('>R'+mon.rank+'<') && members[i].includes('Lv.'+mon.level));
       assert(members[i].includes(dex[mon.id].nameEn));
       assert.equal(members[i].includes('data-action="disable"'),mon.ban.length>0);
       if(mon.id===103)assert(members[i].includes('Disable Leaf Storm'));
@@ -239,8 +241,8 @@ test('partial team, translated move, measured change and no fabricated reserves'
   assert.doesNotMatch(en,/data-floor="50"/);
   assert.equal((en.match(/role="listitem"/g)??[]).length,1);
   assert.doesNotMatch(en,/Reserve order|Bench in party order|<td>—<\/td>/);
-  const disabled=en.match(/data-action="disable"[^>]*>Disable ([^<]+)/)[1];
-  assert.deepEqual(disabled.toLowerCase().split(' / ').map(move=>move.replaceAll(' ','-')),p.team[0].ban);
+  const disabled=Array.from(en.matchAll(/data-action="disable"[^>]*>Disable ([^<]+)/g),m=>m[1].trim());
+  assert.deepEqual(disabled.map(move=>move.toLowerCase().replaceAll(' ','-')),p.team[0].ban);
   assert(!disabled.includes('Leaf Storm'));
   assert(en.includes('+'+p.delta.xl));
   assert(!en.includes('undefined'));

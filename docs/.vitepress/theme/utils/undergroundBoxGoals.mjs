@@ -33,13 +33,21 @@ export function goalModel(goal,profile){
     return Object.assign(withBonus(0),{withBonus});
   }
   function endpoint(t,f){
-    const fb=t.fb??0,key=[t.fromFloor,fb,f].join('/');
-    if(!cache.has(key)){
+    // The same endpoints are priced on thousands of prefixes. Keep the
+    // three dimensions separate so a hit needs no temporary string.
+    const fb=t.fb??0,start=t.fromFloor;
+    let starts=cache.get(fb);
+    if(!starts)cache.set(fb,starts=new Map());
+    let floors=starts.get(start);
+    if(!floors)starts.set(start,floors=new Map());
+    let found=floors.get(f);
+    if(!found){
       const stats={n:1,counts:{[f]:1}};
-      const raw=withFriendBonus(value(t.fromFloor,stats),fb);
-      cache.set(key,{...raw,...rewards(raw,t.fromFloor,stats,fb)});
+      const raw=withFriendBonus(value(start,stats),fb);
+      found={...raw,...rewards(raw,start,stats,fb)};
+      floors.set(f,found);
     }
-    return cache.get(key);
+    return found;
   }
   const restored=x=>x&&{...x,eq:x.shards+x.geodeEq};
   function price(plan,axis){

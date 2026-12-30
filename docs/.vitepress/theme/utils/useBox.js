@@ -1,5 +1,5 @@
 import {computed,onBeforeUnmount,onMounted,shallowRef,ref} from 'vue';
-import {boxKey,readBox,boxMembers} from './box.mjs';
+import {boxKey,readBox,storeBox,boxMembers} from './box.mjs';
 import {useLocale} from './i18n';
 import {boxRevision} from './boxTeam/session';
 
@@ -22,7 +22,7 @@ export function useBox(){
   }
   function save(next){
     try{
-      if(next)localStorage.setItem(boxKey,JSON.stringify({...next,importId:Math.max(Date.now(),boxRevision()+1)}));
+      if(next)storeBox(localStorage,next,Math.max(Date.now(),boxRevision()+1));
       else localStorage.removeItem(boxKey);
     }catch{
       error.value=t('写入失败，请检查本机存储权限和剩余空间。','Could not save. Check storage permissions and space.');

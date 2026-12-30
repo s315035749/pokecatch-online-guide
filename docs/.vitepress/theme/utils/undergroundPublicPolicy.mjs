@@ -1,5 +1,6 @@
 import {adaptive} from './undergroundPublicAdaptive.mjs'
 import {nomination} from './undergroundPublicJoint.mjs'
+import {reserveNominations} from './undergroundPublicReserve.mjs'
 import {reviewOpening} from './undergroundPublicRank.mjs'
 import {nextScreens,screenKey,themeKeys} from './undergroundBranches.mjs'
 import {evaluate,evaluateGoal} from './undergroundGoals.mjs'
@@ -45,7 +46,8 @@ export function prepare(data){
   // the existing recommendations when a local ranking changes.
   const first=data.sources?.[0]
   const layers=first?.from===0&&first.to+1<cols.length?[first.to+1,cols.length]:[cols.length]
-  return {cols,common,layers,plans:new Map(),ranks:new Map()}
+  const fourWavesFit=cols.every(c=>c.train.every(t=>4*t*data.stepMs<86400000))
+  return {cols,common,layers,fourWavesFit,plans:new Map(),ranks:new Map()}
 }
 function rankColumns(state,goal,arm,side,limit){
   const key=[arm,side,goal.stones.join(),goal.candy,limit].join('/')
@@ -242,8 +244,29 @@ function lastWave(ranks,n,occupied,blocks,spares){
     return {picks}
   }
 }
+// With a full 24h budget and a proven upper bound, every proposed wave
+// can be paid. Keep addition order, exposures and guest counts identical.
+// The selected report still runs all clocks, including the slowest trip.
+function fullMeter(size){
+  const weights=new Float64Array(size),amounts=zero()
+  let loans=0,firstKeys
+  return {
+    record(picks,depth,p){
+      if(!depth)firstKeys=picks.map(c=>c.k)
+      let guests=0
+      for(const c of picks){
+        weights[c.k]+=p
+        guests+=c.loan
+        for(let j=0;j<7;j++)amounts[j]+=c.fit[j]*p
+      }
+      loans+=p*guests
+    },
+    result(){return {paid:loot(amounts),loans,firstKeys,weights,laterPaid:true,late:0}}
+  }
+}
 function expand(data,state,ranks,opening,shape,minute,held,protect,openingWave){
-  const nodes=held?{}:null,meter=tally(data,shape,minute,held)
+  const nodes=held?{}:null
+  const meter=!held&&minute===0&&state.fourWavesFit?fullMeter(state.cols.length):tally(data,shape,minute,held)
   let paths=0
   function visit(visible,depth,used,blocks,ordinal,prob,key,terminal){
     const n=shape[depth],last=depth===shape.length-1
@@ -263,13 +286,13 @@ function expand(data,state,ranks,opening,shape,minute,held,protect,openingWave){
   return {...meter.result(),shape,branches:{opening,paths,nodes},count:10,visits:shape.length}
 }
 
-function score(row,goal,state){
+function score(row,goal,state,rates){
   const {gems,candy}=evaluateGoal(goal,row.paid)
   const scores=gems?.scores??[]
   const exposure=new Map()
   for(let k=0;k<row.weights.length;k++)if(row.weights[k]){
     const c=state.cols[k]
-    const v=evaluateGoal(goal,loot(c.fit)).gems?.scores??[]
+    const v=rates[k]??=evaluateGoal(goal,loot(c.fit)).gems?.scores??[]
     // The guest versions share the same underlying terminal samples. Use the
     // actual paid weight of each version, including friendship where eligible.
     const key=[c.theme,c.trip.fromFloor,...c.trip.ids].join('/')
@@ -289,10 +312,10 @@ function margin(a,b,j){
 }
 // Filter before applying a tolerance. A noisy lower value must never remove
 // a superior plan at a later tier merely because its error bar is wider.
-function frontier(rows){
-  return rows.filter(a=>!rows.some(b=>b.candyScore>=a.candyScore&&
+function frontier(rows,ignoreCandy=false){
+  return rows.filter(a=>!rows.some(b=>(ignoreCandy||b.candyScore>=a.candyScore)&&
     b.scores.every((v,i)=>v>=a.scores[i])&&
-    (b.candyScore>a.candyScore||b.scores.some((v,i)=>v>a.scores[i]))))
+    (!ignoreCandy&&b.candyScore>a.candyScore||b.scores.some((v,i)=>v>a.scores[i]))))
 }
 function winner(rows,side,goal){
   let active=rows
@@ -411,10 +434,36 @@ function deadlineOpening(ranks,visible,n,spares,room){
   }
   return best
 }
-// Keep the full candidate family shared by single supreme and both mixed
-// priorities. Cache at most one opening, independent of held-out results.
+// Candy changes the ranking, not which complete four-bay policies can
+// compete for Supreme alone or for Supreme and Legendary together.
+export function usesJointPool(bays,{stones}){
+  return bays===4&&stones.at(-1)===4&&(stones.length===1||stones.length===2&&stones[0]===3)
+}
+// Cache at most one opening, independent of held-out results.
 function onceHeld(run){let value;return ()=>value??=run()}
-function jointPool(data,state,opening,minute){
+function trainingMeter(state,minute){
+  return minute===0&&state.fourWavesFit?()=>fullMeter(state.cols.length):tally
+}
+function fixedNomination(data,state,opening,mode,minute,rhythm,bias){
+  const shape=Array.from(rhythm,Number)
+  const apply=nomination(state,opening,shape,mode,bias)
+  const row=apply(data,minute,false,trainingMeter(state,minute))
+  const source={arm:mode,focus:1,rhythm,columns:state.cols.length,policy:'joint',bias}
+  return {row,mode,source,finish:onceHeld(()=>apply(data,minute,true,tally))}
+}
+export function fixedExtras(data,state,opening,mode,minute){
+  return [['442',0],['442',.008],['343',.0005],['244',.0005],['2332',.0005]].map(([rhythm,bias])=>
+    fixedNomination(data,state,opening,mode,minute,rhythm,bias))
+}
+export function adaptiveExtra(data,state,opening,mode,minute){
+  const flex=adaptive(state,opening,mode,data,minute)
+  const source={arm:mode,focus:1,rhythm:'adaptive',columns:state.cols.length,policy:'refresh'}
+  return {row:flex(false,trainingMeter(state,minute)),mode,source,finish:onceHeld(()=>flex(true,tally))}
+}
+export function jointExtras(data,state,opening,mode,minute){
+  return [...fixedExtras(data,state,opening,mode,minute),adaptiveExtra(data,state,opening,mode,minute)]
+}
+export function jointPool(data,state,opening,minute,extra=jointExtras){
   const key=label(opening)+'/'+minute
   if(state.joint?.key===key)return state.joint.options
   const options=[],masks=[16,48,56],seen=new Set()
@@ -434,16 +483,7 @@ function jointPool(data,state,opening,minute){
         }
       }
     }
-    for(const [rhythm,bias] of [['442',0],['442',.008],['343',.0005],['244',.0005],['2332',.0005]]){
-      const shape=Array.from(rhythm,Number)
-      const apply=nomination(state,opening,shape,mode,bias)
-      const row=apply(data,minute,false,tally)
-      const source={arm:mode,focus:1,rhythm,columns:state.cols.length,policy:'joint',bias}
-      options.push({row,mode,source,finish:onceHeld(()=>apply(data,minute,true,tally))})
-    }
-    const flex=adaptive(state,opening,mode,data,minute)
-    const source={arm:mode,focus:1,rhythm:'adaptive',columns:state.cols.length,policy:'refresh'}
-    options.push({row:flex(false,tally),mode,source,finish:onceHeld(()=>flex(true,tally))})
+    options.push(...extra(data,state,opening,mode,minute))
     const room=Math.round((1440-minute)*60000)/data.stepMs
     const ranks=rankColumns(state,{stones:[4],candy:false},mode,0,state.cols.length)
     if(opening.some(t=>ranks[t][0].train.some(v=>v>=room))){
@@ -462,7 +502,52 @@ function jointPool(data,state,opening,minute){
   state.joint={key,options}
   return options
 }
-function planPair(data,state,opening,goal,minute){
+export function reserveExtras(data,state,opening,mode,pack){
+  if(!state.fourWavesFit||state.common.length<10)return []
+  return reserveNominations(data,state,opening,mode,tally,pack).map(item=>({...item,finish:onceHeld(item.finish)}))
+}
+
+// Prepare the original pure-stone orders while the two helpers search.
+// The ordinary opening cache holds only one set of these nominations.
+export function pureStones(data,state,opening){
+  const key=label(opening)
+  if(state.stones?.key===key)return state.stones.options
+  const options=[]
+  for(const mode of ['C','A']){
+    for(const columns of state.layers){
+      const ranks=rankColumns(state,{stones:[3,4],candy:false},mode,0,columns)
+      for(const variant of [false,true])for(const rhythm of variant?splitWaves:rhythms){
+        const shape=Array.from(rhythm,Number)
+        const apply=held=>expand(data,state,ranks,opening,shape,0,held,variant)
+        const source={arm:mode,focus:0,rhythm,columns,policy:variant?'lookahead':'greedy'}
+        options.push({row:apply(false),mode,source,finish:onceHeld(()=>apply(true))})
+      }
+    }
+  }
+  state.stones={key,options}
+  return options
+}
+
+// The original dual-stone orders remain eligible when candy is enabled.
+// Reuse the same full proposals for the other goal, preserving arm order.
+function stoneExtras(data,state,opening,extra){
+  const pure=pureStones(data,state,opening)
+  if(!state.stones.all){
+    const more=extra??['C','A'].flatMap(mode=>reserveExtras(data,state,opening,mode))
+    state.stones.all=pure.concat(more)
+  }
+  return state.stones.all
+}
+
+// All plans still carry their candy drops for display. The stones-only
+// comparison also applies to ties inside the uncertainty band.
+export function stoneWinner(rows,goal){
+  return winner(frontier(rows,true),1,{...goal,candy:false})
+}
+
+// The browser can supply the same ordered training pool from separate lanes.
+// In that case hold the selected callbacks until the owning lane reports.
+export function planPair(data,state,opening,goal,minute,training,extra){
   const limit=[0,8,9,10,10][opening.length]
   const count=Math.min(limit,state.common.length)
   if(!count)return
@@ -472,14 +557,21 @@ function planPair(data,state,opening,goal,minute){
   const shapes=small?[...new Set([full.join(''),full.toReversed().join('')])]:rhythms
   const evaluatePlan=small?compact:expand
   const sides=goal.candy&&goal.stones.length?[0,1,2]:[0]
-  const shared=!small&&goal.stones.at(-1)===4&&(goal.stones.length===1||goal.candy&&goal.stones.length===2&&goal.stones[0]===3)
-  const options=[],pair={},completed=new Map()
+  const shared=!small&&usesJointPool(opening.length,goal)
+  const dual=shared&&goal.stones.length===2&&minute===0&&state.fourWavesFit
+  // Smaller openings lack the shared pool. Historical wall-clock plans
+  // (minute > 0) keep their original policies and dispatch identities.
+  const separate=(minute===0&&!dual&&goal.candy&&goal.stones.length===2&&goal.stones[0]===3&&goal.stones[1]===4)
+    ?planPair(data,state,opening,{...goal,candy:false},minute,training,extra):null
+  const options=[],stoneOptions=[],pair={},completed=new Map(),rates=[]
   let owned
   function finish(row){
     if(completed.has(row))return completed.get(row)
-    const {weights,...out}=row.finish?row.finish():evaluatePlan(data,state,row.ranks,opening,row.shape,minute,true,row.variant)
-    const result={...out,runs:data.held,timeSamples:32,minute,fitPaid:row.paid,missing:limit-count,
+    const meta={runs:data.held,timeSamples:32,minute,fitPaid:row.paid,missing:limit-count,
       source:row.source,status:count<limit?'partial':'complete'}
+    if(training)return {...meta,finish:row.finish}
+    const {weights,...out}=row.finish()
+    const result={...out,...meta}
     completed.set(row,result)
     return result
   }
@@ -487,35 +579,50 @@ function planPair(data,state,opening,goal,minute){
   // performance enters the list used for the second arm.
   for(const mode of ['C','A']){
     if(shared){
-      for(const candidate of jointPool(data,state,opening,minute))if(candidate.mode===mode){
+      for(const candidate of training??jointPool(data,state,opening,minute))if(candidate.mode===mode){
         const {row,source,finish}=candidate
-        options.push({...score(row,goal,state),mode,source,finish})
+        options.push({...score(row,goal,state,rates),mode,source,finish})
       }
-    }else for(const columns of state.layers)for(const focus of sides){
+    }
+    // The shared generators do not nominate the original two-stone ranks:
+    // without candy even a tied battle column may lead to a different day.
+    if(!shared||(!dual&&!goal.candy&&goal.stones.length===2))for(const columns of state.layers)for(const focus of sides){
       const ranks=rankColumns(state,goal,mode,focus,columns)
       for(const variant of [false,true])for(const rhythm of (small||!variant?shapes:splitWaves)){
         const shape=Array.from(rhythm,Number)
-        const row=evaluatePlan(data,state,ranks,opening,shape,minute,false,variant)
+        const run=held=>evaluatePlan(data,state,ranks,opening,shape,minute,held,variant)
         const source={arm:mode,focus,rhythm,columns,policy:small?(variant?'reverse':'reserve'):(variant?'lookahead':'greedy')}
-        options.push({...score(row,goal,state),ranks,mode,variant,source})
+        options.push({...score(run(false),goal,state,rates),mode,source,finish:onceHeld(()=>run(true))})
       }
     }
     // Keep an intact policy (including all its contingent dispatches) as the
-    // unit of comparison. All focuses see the same training nominations.
-    const simple=frontier(options.filter(row=>row.source.rhythm===full.join('')))
-    const income=frontier(options)
-    const compared=options.map(x=>({arm:x.mode,source:x.source,shape:x.shape??[],shapes:x.shapes,fitPaid:x.paid,loans:x.loans,late:x.late,paths:x.branches.paths}))
-    function choose(pool){
+    // unit of comparison. Both stone-first targets see the same extensions.
+    if(dual){
+      stoneOptions.push(...options.filter(r=>r.mode===mode))
+      for(const {row,source,finish,mode:arm} of stoneExtras(data,state,opening,extra))if(arm===mode){
+        stoneOptions.push({...score(row,goal,state,rates),mode,source,finish})
+      }
+    }
+    const eligible=rows=>rows.filter(r=>r.source.rhythm===full.join(''))
+    const describe=rows=>rows.map(x=>({arm:x.mode,source:x.source,shape:x.shape??[],shapes:x.shapes,fitPaid:x.paid,loans:x.loans,late:x.late,paths:x.branches.paths}))
+    const compared=dual&&!goal.candy?null:describe(options)
+    const stones=side=>dual&&(!goal.candy||side===1)
+    function choose(simple){
+      if(dual&&!goal.candy)return [stoneWinner(simple?eligible(stoneOptions):stoneOptions,goal)]
+      const pool=frontier(simple?eligible(options):options)
       const balanced=winner(pool,0,goal)
       return sides.map(side=>{
+        if(stones(side))return stoneWinner(simple?eligible(stoneOptions):stoneOptions,goal)
         if(side===0)return balanced
         const selected=winner(pool,side,goal)
         return side===1?reviewStoneChoice(selected,balanced):selected
       })
     }
-    const best=choose(income),easy=choose(simple)
+    const best=choose(false),easy=choose(true)
     if(mode==='C')owned={best,easy}
     pair[mode]=sides.map(side=>{
+      if(side===1&&separate)return separate[mode][0]
+      if(stones(side))return {...finish(best[side]),easy:finish(easy[side]),compared:describe(stoneOptions)}
       if(shared&&mode==='A'){
         // Compare with the restricted winners before reading any reporting
         // draws. Keep the original and the complete 442 policies eligible.

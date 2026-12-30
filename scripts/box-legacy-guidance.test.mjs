@@ -73,7 +73,7 @@ test('pc-box-1 uses explicit destinations only, never a count or the per-member 
   assert.deepEqual(parse({...input,candy:{run:{mons:[]}}}).factoryIndices,[]);
 });
 
-test('My Box labels only missing settings and keeps an explicit no-link distinct in both locales',async t=>{
+test('My Box shows available progress and leaves missing Underground settings to the mode in both locales',async t=>{
   const server=await createServer({
     root:fileURLToPath(new URL('..',import.meta.url)),configFile:false,
     ssr:{noExternal:['vitepress']},server:{middlewareMode:true,hmr:false,watch:null},optimizeDeps:{noDiscovery:true},
@@ -117,10 +117,16 @@ test('My Box labels only missing settings and keeps an explicit no-link distinct
     assert.doesNotMatch(complete,oldFactory);
     assert.doesNotMatch(await render({linkTo:null,underground:undefined}),oldFactory);
     assert.doesNotMatch(await render({linkTo:undefined,factoryIndices:[]}),oldFactory);
-    assert.equal(old.match(/class="manual"/g).length,1);
+    const quiet=/class="manual"|需手选|Select manually|仅保留普通 Box|Keep regular Box only|地下随机输入|Underground inputs expired/;
+    assert.doesNotMatch(old,quiet);
     const split=await render({linkTo:undefined,underground:undefined,mons:pickBox(raw()).mons.filter(m=>m.source==='box')});
-    assert.equal(split.match(/class="manual"/g).length,2);
-    assert.match(old,zh?/新书签替换旧书签/:/replace your old bookmark/);
+    assert.doesNotMatch(split,quiet);
+    assert.doesNotMatch(old,zh?/新书签替换旧书签/:/replace your old bookmark/);
+    for(const issue of ['LEGACY','BUSY','SCREEN','CAPACITY','INVALID','EXPIRED']){
+      const html=await render({undergroundSeedIssue:issue});
+      assert.doesNotMatch(html,quiet);
+      assert(!html.includes('>'+issue+'<'));
+    }
     assert.doesNotMatch(old,/无人可派|no one to send/);
     const home=await render({linkTo:undefined,mons:pickBox(raw()).mons.map(m=>({...m,away:false}))});
     assert.doesNotMatch(home,/class="manual"|无人可派|no one to send/);
@@ -129,7 +135,7 @@ test('My Box labels only missing settings and keeps an explicit no-link distinct
     assert.match(old,zh?/href="\/guide\/underground"/:/href="\/en\/guide\/underground"/);
     for(const x of [{linkTo:undefined,mons:pickBox(raw()).mons.filter(m=>m.source==='box')},{underground:undefined}]){
       const partial=await render(x);
-      assert.equal(partial.match(/class="manual"/g).length,1);
+      assert.doesNotMatch(partial,quiet);
     }
     const active=await render({factoryIndices:[]});
     assert.match(active,zh?/神奥/:/Sinnoh/);

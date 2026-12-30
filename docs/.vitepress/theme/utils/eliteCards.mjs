@@ -15,7 +15,7 @@ export function replayAvailable(data,gameVersion,build){
 }
 
 // Each group contains actual measured builds of one unordered set of formes.
-export function cardsFor(data,target,profile,replay,filter='all') {
+export function cardsFor(data,target,profile,replay) {
   const stage=stageId(target);
   const hasRepeat=Object.hasOwn(data.plans.small,stage+'/repeat');
   const key=stage+(hasRepeat&&replay?'/repeat':'');
@@ -29,7 +29,6 @@ export function cardsFor(data,target,profile,replay,filter='all') {
   const groups=[];
   for(const ids of lists) {
     const layer=data.teams[ids[0]].layer;
-    if(filter==='starter'&&layer!==0 || filter==='plus'&&layer>1 || filter==='pool'&&layer>2)continue;
     const primary=ids.filter(eligible).map(build);
     const other=(paths[ids[0]]??[]).filter(eligible).map(build);
     const updated=profile==='small'&&data.training?.groups[ids[0]];
@@ -45,7 +44,7 @@ export function cardsFor(data,target,profile,replay,filter='all') {
     if(primary.length && other.length) friends.set(primary[0].id,other);
     if(primary.length || other.length) groups.push(primary.length?primary:other);
   }
-  if(data.layered&&!data.strict&&filter!=='original'){
+  if(data.layered&&!data.strict){
     // Stable source order breaks ties, including builds with no new pool ranking.
     groups.sort(([a],[b])=>a.layer-b.layer || (a.priority??Infinity)-(b.priority??Infinity));
   }
@@ -70,7 +69,7 @@ export function alternatives({groups,friends}){
 }
 
 // A historical comparison is enabled only by the local preview server.
-export function reviewedTable(table,gameVersion) {
+export function reviewedTable(table,gameVersion,snapshot) {
   if(table?.schema==='elite-cards-v4'){
     const {builds,...meta}=table;
     const teams=builds.map(([team,n,wins,turns,night,seed,layer,current,approach])=>({
@@ -96,7 +95,9 @@ export function reviewedTable(table,gameVersion) {
     if(table.build!=='2211e63b0a' || table.game!=='0.6.341') return;
     // 0.6.351 changed loan lookup. Show the reviewed 0.6.35 measurements
     // with their original labels, leaving replayAvailable tied to the model.
-    const historyOnly=gameVersion==='0.6.351' && table.strict &&
+    const chromaUpdate=gameVersion==='0.6.354' && snapshot?.gameVersion===gameVersion &&
+      snapshot.build==='94ea9c5723' && snapshot.sha256==='a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f';
+    const historyOnly=(chromaUpdate || ['0.6.351','0.6.353'].includes(gameVersion)) && table.strict &&
       table.training?.version==='0.6.35' && table.training.build==='4683d5b759' &&
       table.training.sha256==='443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682';
     if(table.game!==gameVersion && !table.localPreview && table.simulator?.version!==gameVersion && !historyOnly) return;

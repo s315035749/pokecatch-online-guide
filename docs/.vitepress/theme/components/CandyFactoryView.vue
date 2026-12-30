@@ -4,7 +4,7 @@ import data from '../../data/candy-guide-f43.json';
 import { tasteText } from '../utils/teamSimulation.mjs';
 import { moveName } from './BoxMoveSettings.vue';
 import { useLocale } from '../utils/i18n';
-import TeamAvatarStrip from './TeamAvatarStrip.vue';
+import TrainingCard from './TrainingCard.vue';
 import TeamSimulationLink from './TeamSimulationLink.vue';
 import { candyGuide, candyModelVersion, candySimulationRequest, historicalGuide, validCandyDate } from '../utils/candySimulation.mjs';
 import { useBoxClock } from '../utils/boxTeam/simulation.mjs';
@@ -142,14 +142,11 @@ async function copyTeam() {
       <div v-if="copyState === 'error'" role="alert" class="cf-error">
         {{ t('复制失败，请手动复制 · ', 'Copy failed. Select the team to copy it manually · ') }}{{ copyText }}
       </div>
-      <TeamAvatarStrip
-        :ids="team.ids"
-        :names="names"
-        :captions="captions"
-        :shinies="team.team.map(m => m.shiny)"
-        show-order
-        size="lg"
-      />
+      <div class="cf-lineup" role="list" :aria-label="t('出战顺序', 'Party order')">
+        <TrainingCard v-for="(m, i) in team.team" :key="i" :member="m" :name="names[i]" :slot-no="i + 1" compact role="listitem">
+          <small v-if="m.shiny === false">{{ t('普通色', 'Non-shiny') }}</small>
+        </TrainingCard>
+      </div>
       <div v-if="checkpoints.length" class="cf-reach">
         <b>{{ t('通过率', 'Clear rate') }}</b>
         <span v-for="floor in checkpoints" :key="floor">
@@ -228,10 +225,10 @@ async function copyTeam() {
 .cf-head { justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .cf-title { font-size: 17px; }
 .cf-setup { display: block; margin-top: 2px; font-weight: 600; }
-.cf-wrap :deep(.ps-avatar-chip .ps-avatar-cap) {
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-  font-size: 12px;
+.cf-lineup { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.cf-lineup .training-card {
+  background: color-mix(in srgb, var(--ps-accent) 7%, var(--pc-surface));
+  border: 0; border-bottom: 3px solid color-mix(in srgb, var(--ps-accent) 70%, var(--pc-border));
 }
 .cf-copy { flex: none; justify-content: center; min-height: 40px; }
 .cf-error { white-space: pre-line; margin-bottom: 8px; color: var(--pc-warn); }
@@ -249,8 +246,11 @@ async function copyTeam() {
 .cf-details { margin: 0; padding: 0; border-top: 1px solid var(--keyline); font-size: 14px; line-height: 1.6; }
 .cf-details summary { cursor: pointer; color: var(--accent); font-weight: 650; padding-block: 10px; }
 .cf-details div { margin-bottom: 8px; }
-@container candy (max-width: 305px) {
-  .cf-wrap :deep(.ts-lineup) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container candy (max-width: 750px) {
+  .cf-lineup { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container candy (max-width: 365px) {
+  .cf-lineup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container candy (max-width: 660px) {
   .cf-head { align-items: start; gap: 8px; }

@@ -14,9 +14,10 @@ import {data as shinyFiles} from '../utils/shinySprites.data';
 import meta from '../../data/meta.json';
 import index from '../../data/pokemon-index.json';
 import PokedexSprite from './PokedexSprite.vue';
+import TrainingRow from './TrainingRow.vue';
 
-const props=defineProps({condition:Object,stats:Object,team:Array});
-const {t,pokeName}=useLocale();
+const props=defineProps({condition:Object,stats:Object,team:Array,guestIndex:Number,simulator:Boolean,restores:Array});
+const {t}=useLocale();
 const availableShiny=new Set(shinyFiles);
 const league=computed(()=>(props.condition.encounter??props.condition.mode)==='league');
 const capture=computed(()=>props.stats.catchRate>0?captureMetrics(props.condition,props.stats):null);
@@ -74,14 +75,15 @@ function duration(seconds){
     </div>
     <div class="performance">
       <article v-for="(m,i) in team" :key="i" :style="{'--element':meta.types[index[m.id].types[0]].color}">
-        <div class="identity">
-          <img v-if="m.shiny&&availableShiny.has(pokemonSpriteId(m.id)+'.png')" :src="shinySpriteUrl(m.id)" alt=""/>
-          <PokedexSprite v-else :mon-id="m.id" alt=""/>
-          <div>
-            <b>{{ pokeName(m.id) }} <span v-if="m.shiny" class="shiny" :aria-label="t('异色','Shiny')">★</span></b>
-            <small v-if="hasMembers">{{ t('场均伤害','Avg. damage') }} {{ averageDamage(stats.damage[i]/stats.n) }}</small>
-          </div>
-        </div>
+        <TrainingRow class="identity" :member="m" :simulator="simulator"
+          :ban="m.ban" :restore="restores?.[i]"
+          :guest="guestIndex == null ? m.eliteGuest || m.source === 'loan' : guestIndex === i">
+          <template #sprite>
+            <img v-if="m.shiny&&availableShiny.has(pokemonSpriteId(m.id)+'.png')" :src="shinySpriteUrl(m.id)" alt=""/>
+            <PokedexSprite v-else :mon-id="m.id" alt=""/>
+          </template>
+          <small v-if="hasMembers">{{ t('场均伤害','Avg. damage') }} {{ averageDamage(stats.damage[i]/stats.n) }}</small>
+        </TrainingRow>
         <slot name="member" :i="i"/>
         <div v-if="hasMembers" class="damage-meter"><i :style="{width:share(i)*100+'%'}"></i></div>
         <div v-if="hasMembers" class="ratios">
@@ -107,12 +109,12 @@ small {display:block;color:var(--vp-c-text-2);font-size:13px;line-height:1.5}
 .capture {grid-template-columns:repeat(4,minmax(0,1fr));background:var(--pc-surface);margin:12px 0;border:1px solid var(--pc-border)}
 .capture>div {display:flex;flex-direction:column;justify-content:space-between;gap:4px;font-size:16px}
 .capture strong {color:var(--accent);font-size:18px}
-.metrics,.ratios,.identity {display:flex;align-items:center;gap:5px 10px}
+.metrics,.ratios {display:flex;align-items:center;gap:5px 10px}
 .metrics {flex-wrap:wrap;gap:6px 18px;margin:12px 0}
 .performance {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:10px}
 .performance article {border:1px solid var(--pc-border);border-radius:10px;background:var(--pc-surface);padding:10px 14px;display:flex;flex-direction:column;gap:5px;min-width:0}
 .identity img {flex:none;width:50px;height:50px;margin:0;object-fit:contain;image-rendering:pixelated;border-radius:50%;background:color-mix(in srgb,var(--element) 18%,transparent)}
-.shiny {color:var(--pc-warn)}
+.performance article:has(.identity.loan) {border-color:var(--vp-c-brand-1)}
 .damage-meter {margin-top:auto;background:var(--tint);border-radius:6px;height:8px;overflow:hidden}
 .damage-meter i {display:block;height:100%;background:linear-gradient(90deg,var(--element),color-mix(in srgb,var(--element) 55%,var(--accent)))}
 .ratios {justify-content:space-between;flex-wrap:wrap}

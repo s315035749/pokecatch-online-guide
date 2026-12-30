@@ -22,6 +22,7 @@ const props=defineProps({
   dispatchPlan:String,
   undergroundFocus:String,
   undergroundRequest:Function,
+  alternateRevision:[Number,String],
   context:{type:Object,default:()=>({})},
   night:{type:Boolean,default:undefined}
 });
@@ -57,6 +58,19 @@ const baseRequest=computed(()=>props.source==='box'&&box.value?{
 const request=computed(()=>props.undergroundRequest&&baseRequest.value?props.undergroundRequest(baseRequest.value):baseRequest.value);
 const {report,steps,progress,restored,workerLimit,generate,cancel}=useBoxRecommendations(request,undefined,props.mode);
 const hasResult=computed(()=>(props.mode!=='underground'||!progress.value)&&['complete','partial'].includes(report.value?.status));
+const asking=ref(null);
+const incomplete=()=>props.mode==='underground'&&box.value?.undergroundSeed?.shown.length!==4;
+function requestTeams(){
+  if(progress.value)return cancel();
+  if(incomplete()&&!hasResult.value)asking.value=revision.value;
+  else generate(workerLimit.value);
+}
+function finishPrompt(proceed){
+  const current=asking.value===revision.value;
+  asking.value=null;
+  if(current&&proceed&&request.value?.target)generate(workerLimit.value);
+}
+watch(()=>props.source,()=>{asking.value=null;});
 const arenaTarget=computed(()=>props.target??props.previewTarget);
 const teamIndex=ref(0);
 watch(report,()=>{teamIndex.value=0},{flush:'sync'});
@@ -165,8 +179,10 @@ const notice=computed(()=>{
         <BoxTeamArena v-if="mode==='elite' || (mode==='bloc' && arenaTarget) || (mode==='candy' && hasResult)"
           :mode="mode" :target="arenaTarget" :night="night" :box="box" :dispatch-plan="dispatchPlan"
           :report="hasResult ? report : null" :team-index="teamIndex" />
-        <div class="setup">
-          <slot name="settings" :box="box" :revision="revision" :running="!!progress" :input="baseRequest" :invalid="request?.invalid" />
+        <slot name="planner" :box="box" :revision="revision" :running="!!progress" :report="hasResult?report:null"
+          :asking="asking===revision" :finish="finishPrompt" :askSeed="()=>asking=revision" :ready="!!request?.target" :boxPath="boxPath" />
+        <div v-show="alternateRevision!==revision" class="setup">
+          <slot name="settings" :worker-limit="workerLimit" :box="box" :revision="revision" :running="!!progress" :input="baseRequest" :invalid="request?.invalid" />
           <details v-if="mode==='underground'||mode==='elite'" class="worker-options" :open="workersOpen" @toggle="workersOpen=$event.target.open">
             <summary>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -193,7 +209,7 @@ const notice=computed(()=>{
                 <small>{{ t(n.toLocaleString('en-US')+' 场',n.toLocaleString('en-US')+' trials') }}</small>
               </label>
             </div>
-            <button type="button" class="run" :disabled="!progress&&!request?.target" @click="progress?cancel():generate(workerLimit)">
+            <button type="button" class="run" :disabled="!progress&&!request?.target&&!incomplete()" @click="requestTeams">
               <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" fill="currentColor"><path :d="progress?'M4 4h12v12H4z':'M5 2l13 8-13 8z'"/></svg>
               {{ progress?t('取消计算','Cancel'):hasResult?t('重新计算','Recalculate'):t('生成推荐','Generate teams') }}
             </button>
@@ -213,14 +229,14 @@ const notice=computed(()=>{
           <p v-if="mode==='underground' && progress" class="run-note">{{ t('可切换攻略页或标签页，返回后查看进度。刷新或关闭会中断计算，浏览器也可能暂停后台任务。','You can browse other guides or tabs and return to check progress. Reloading or closing stops the run. Your browser may pause background work.') }}</p>
           <div v-if="notice" class="message" role="status">{{ notice }}</div>
         </div>
-        <div v-if="hasResult" class="output">
+        <div v-if="hasResult" v-show="alternateRevision!==revision" class="output">
           <div v-if="memoryOnly" class="message" role="status">{{ t('浏览器未能保存方案或设置，关闭后可能需要重算。','Could not save this plan or settings. You may need to recalculate after closing the page.') }}</div>
           <div v-else-if="restored" class="restored" role="status">{{ t('已恢复上次方案','Previous result restored') }}</div>
           <EliteBoxRankings v-if="mode==='elite'" v-model="teamIndex" :plans="report.plans" :box="box" />
           <BoxTieNotice v-if="report.tieImpact && teamIndex===0" :impact="report.tieImpact" :box="box" />
           <BoxDayCareNotice v-if="mainPlan" :box="box" :order="mainPlan.order" />
           <TeamSimulationLink v-if="simulation" :request="simulation" class="simulate-plan" />
-          <slot name="result" :report="report" :box="box" :revision="revision" :simulation="simulation" :team-index="teamIndex" :input="request" />
+          <slot name="result" :worker-limit="workerLimit" :report="report" :box="box" :revision="revision" :simulation="simulation" :team-index="teamIndex" :input="request" />
         </div>
       </template>
     </div>

@@ -6,6 +6,7 @@ import * as vue from 'vue';
 import { compileScript, parse } from 'vue/compiler-sfc';
 import * as renderer from 'vue/server-renderer';
 import route from '../docs/.vitepress/data/core-route.json' with { type: 'json' };
+import { trainingComponents } from './training-components.mjs';
 
 const filename = 'CoreLineups.vue';
 const source = readFileSync(new URL('../docs/.vitepress/theme/components/' + filename, import.meta.url), 'utf8');
@@ -20,6 +21,7 @@ const load = new Function('module', 'require', 'detail', transformSync(content, 
 for (const en of [false,true]) {
   const t = (zh,english) => en ? english : zh;
   const imports = {
+    ...trainingComponents({t}),
     vue, 'vue/server-renderer':renderer, vitepress:{withBase:String},
     '../utils/i18n':{useLocale:()=>({t,pokeName:String,regionName:String,typeName:String,localePath:String})},
     '../utils/sprite':{pokemonSpriteUrl:String,shinySpriteUrl:String}, '../../data/core-route.json':route
@@ -32,11 +34,14 @@ for (const en of [false,true]) {
   const label = t('异色图鉴','Shiny Dex');
   function check(card,id,bonus,loan) {
     assert.equal(card.includes('class="loan"'),loan);
-    assert.equal(card.includes(t('借','Loan · ')),loan);
+    assert.equal(card.includes('aria-label="'+t('借入','Loan')+'"'),loan);
     assert.equal(card.includes(t('普通色 · ','Regular · ')),id<0);
-    assert.deepEqual([...card.matchAll(/class="member-dex"[^>]*>([^<]+)/g)].map(m=>m[1]),
-      id>0 ? [label+' +'+bonus+'%'] : []);
-    assert(card.includes(t('忌',' / avoid ')));
+    assert.equal(card.includes('class="training-dex"'),id>0);
+    if(id>0) assert.ok(card.includes('aria-label="'+label+' +'+bonus+'%"'));
+    assert.match(card,/Lv\.100/);
+    assert.match(card,/>R5<\/span>/);
+    assert.ok(card.includes(t('忌','Avoid')) && card.includes(t('喜','Likes')));
+    assert.doesNotMatch(card,/data-stat="\w+"[^>]*>[^<]*[+−]\d/);
   }
   test(t('精英逐只显示本档借员和自有图鉴','Elite guests and owned members show the measured tier'), async()=>{
     for(const target of route.targets) for(const [tier,team] of [[6,target.low],[20,target.high]]) {
@@ -52,7 +57,7 @@ for (const en of [false,true]) {
       const plan = useLoan ? route.underground.loan : route.underground.own;
       for(const [screen,day] of plan.screens.entries()) {
         const html = await render({mode:'day',useLoan,screen,tier:6});
-        const cards = [...html.matchAll(/<div class="(?:loan)?"[^>]*><img [\s\S]*?<\/div>/g)];
+        const cards = [...html.matchAll(/<div class="(?:loan)?"[^>]*><span class="profile-top"[\s\S]*?<\/div>/g)];
         assert.equal(cards.length,30);
         day.trips.forEach((trip,i)=>trip.ids.forEach((id,j)=>check(cards[i*3+j][0],id,20,j===trip.guest)));
       }

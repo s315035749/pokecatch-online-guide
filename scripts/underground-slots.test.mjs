@@ -69,7 +69,17 @@ function dailyPage(en=false,store=new Map()){
   const {content,bindings}=compileScript(descriptor,{id:'public'});
   let mount;
   const imports={
-    vue:{...vue,onMounted:fn=>{mount=fn;},onUnmounted(){}},
+    vue:{...vue,onMounted:fn=>{mount=fn;},onUnmounted(){},
+      watch:(source,handler)=>vue.watch(source,handler,{flush:'sync'})},
+    // Keep the existing component assertions synchronous. Dedicated worker
+    // tests exercise async invalidation, handoff and compact path lookup.
+    '../utils/undergroundPublicClient.mjs':{publicClient:()=>({stop(){},pin(){},range(){},request({mask,screen},resolve){
+      const choices={};
+      for(const a of ['A','C'])for(const side of schedules.routes(data,mask,a,screen)){
+        choices[a+side]=schedules.publicDay(data,mask,a,screen,side,0);
+      }
+      resolve(choices);
+    }})},
     '../utils/i18n':{useLocale:()=>locale(en)},
     '../utils/domainI18n':{useDomainI18n:()=>({trUgTheme:k=>k})},
   };

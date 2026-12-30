@@ -41,7 +41,7 @@ test('all 617 historical stages transfer the chosen settings exactly, including 
   assert.deepEqual([Object.keys(data.plans.small).length,groups,ids.size,change,full,approach],[617,12350,12636,150,12194,380]);
 });
 
-test('new rows start low, isolate replay permissions, and keep historical endpoints and filters',()=>{
+test('new rows start low, isolate replay permissions, and keep historical endpoints',()=>{
   const first=example(),zero=example('mega/71501/0');
   assert.equal(zero.group,0);
   const partial={...example('elite/716/2'),status:'partial'};
@@ -66,7 +66,7 @@ test('new rows start low, isolate replay permissions, and keep historical endpoi
     assert.deepEqual(teamSimulation({version:1,request:old.request}).request,old.request);
   }
   for(const row of [partial,blocked])assert(!cardsFor(data,stageTarget(row.stage),'small',false).groups[0][0].training);
-  assert.equal(cardsFor(data,stageTarget(first.stage),'small',false,'starter').groups[0][0].id,first.group);
+  assert.equal(cardsFor(data,stageTarget(first.stage),'small',false).groups[0][0].id,first.group);
 });
 
 test('admit a single verified build and protect the distinct rematch and zone contracts',()=>{

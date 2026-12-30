@@ -144,10 +144,11 @@ export function factoryRewards(){
   return rows;
 }
 
-export function* floorPlan(q,row,variant){
-  const rand=randomStream(q.seed+variant);
-  // Two initial state IDs and one ID per party member precede the route rolls.
-  for(let i=0;i<2+q.team.length;i++)rand();
+export function* floorPlan(q,row,variant,dispatchPlan){
+  const rand=dispatchPlan??randomStream(q.seed+variant);
+  // The ordinary simulator includes state/member IDs. A dispatch plan
+  // already points at the first wild pick, independent of the battle dice.
+  if(!dispatchPlan)for(let i=0;i<2+q.team.length;i++)rand();
   let heal=false,camps=0;
   const date=q.date??referenceDay;
   const end=q.toFloor??floorLimit(q.mode);

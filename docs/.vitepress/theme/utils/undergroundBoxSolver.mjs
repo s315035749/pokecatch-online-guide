@@ -1,5 +1,6 @@
 import {boxKey,parseBox} from './box.mjs';
 import {solveBranches} from './undergroundBoxPolicy.mjs';
+import {price as priceDynamic} from './undergroundBoxDynamic.mjs';
 import {version,requestContext,borrowKey,reportAlgorithm} from './boxTeam/request.mjs';
 import {normalizeGoal,defaultGoal,optimizeGoals,goalModel} from './undergroundBoxGoals.mjs';
 import {startSteps,advanceSteps,endSteps} from './undergroundBoxSteps.mjs';
@@ -106,6 +107,25 @@ function otherStarts(starts,from,quality){
   return levels.sort((a,b)=>Math.abs(b-from)-Math.abs(a-from)).slice(0,searchLimits[quality].starts);
 }
 
+// The two stone tiers decide every dispatch. Only the finished cards are
+// priced again, using the original clocks, friendship and collection window.
+function showCandy(report,goal){
+  if(!report.income)return report;
+  const model=goalModel(goal,report.profile);
+  for(const plan of new Set([report.income,report.easy])){
+    const today=model.project(plan,plan.now??0,plan.today.remaining);
+    plan.today={...plan.today,full:{...plan.today.full,candy:today.full.candy},
+      scheduled:{...plan.today.scheduled,candy:today.scheduled.candy}};
+    plan.goalTotals={...plan.goalTotals,candy:today.full.candy};
+  }
+  const d=report.dynamic;
+  if(d){
+    const {today,goalTotals}=priceDynamic(d.branches,goal,report.profile,d.today.remaining);
+    Object.assign(d,{today,goalTotals});
+  }
+  return {...report,goal,focus:'stones'};
+}
+
 export function createUndergroundSolver({workerFactory,events=globalThis.window,loanPool=defaultLoanPool}={}){
   const samples=createUndergroundSamples(workerFactory,{admitted:true});
   let active,snapshot,previous,panels,disposed=false,serial=0;
@@ -139,7 +159,17 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
     if(disposed)throw Error('Solver disposed');
     cancel();
     const job=active={id:++serial,cancelled:false,preparing};
-    const result=run(structuredClone(input),progress,job).then(r=>job.cancelled?cancelled():r)
+    const request=structuredClone(input);
+    const goal=request.goal===undefined?request.context?.goal:request.goal;
+    const displayCandy=request.undergroundFocus==='stones'&&goal?.candy===true&&
+      Array.isArray(goal.stones)&&goal.stones.length===2&&goal.stones[0]===3&&goal.stones[1]===4;
+    if(displayCandy){
+      // Canonicalize before screening, loan nominations and the worker cache.
+      const source=request.goal===undefined?request.context:request;
+      source.goal={stones:goal.stones,candy:false};
+      delete request.undergroundFocus;
+    }
+    const result=run(request,progress,job).then(r=>job.cancelled?cancelled():displayCandy?showCandy(r,goal):r)
       .finally(()=>{if(active===job){active=null;samples.release();}});
     return {jobId:job.id,result,cancel:()=>{if(active===job)cancel();}};
   }
@@ -185,7 +215,9 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
       day=loanContext(scope,input.context);
       initial=initialState(scope,visible,themeSeed,resume);
       if(dynamic){
+        const budget=dynamic.compareVisits;
         if(!['income','easy'].includes(dynamic.mode)||input.loans!==undefined||
+          budget!==undefined&&(!Number.isInteger(budget)||budget<1||budget>scope.target.maxTrips)||
           scope.target.slots!==4||visible.length!==4||!Array.isArray(dynamic.busy??[]))
           return fail('invalid','INVALID_DYNAMIC_REQUEST');
         if(initial.trips.some(t=>t.claim>initial.now))return fail('pending','WAIT_FOR_WAVE_OR_CAVES');
@@ -257,7 +289,8 @@ export function createUndergroundSolver({workerFactory,events=globalThis.window,
     if(branchMode&&input.target.themes.length!==initial.bays.length)return fail('pending','WAIT_FOR_WAVE_OR_CAVES');
     // Keep one set of verified formations separate from finished plans.
     // A changed remaining window can nominate a different timely start.
-    const panelKey=branchMode&&(dynamic||goal.candy&&goal.stones.length)?JSON.stringify([...settings,tier,templates,dynamic?(dynamic.busy??[]):null]):null;
+    const panelKey=branchMode&&(dynamic||goal.candy&&goal.stones.length)?JSON.stringify([...settings,tier,templates,
+      dynamic?(dynamic.busy??[]):null,dynamic?.regroup===true]):null;
     let completed;
     const result=branchMode?await solveBranches({input,scope,initial,day,quality,hypothesis,goal,profile,seeds,
       panels:!job.preparing&&panels?.key===panelKey?panels.data:null,

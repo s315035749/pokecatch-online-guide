@@ -8,20 +8,23 @@ import { floorDates, floorLimit, towerFloor } from '../utils/winFloors.mjs';
 import { useDomainI18n } from '../utils/domainI18n';
 import { caveNames as caves } from '../utils/undergroundThemes.mjs';
 import targets from '../../data/win-targets.json';
+import rules from '../../data/win-rules.json';
 import reference from '../../data/win-reference.json';
 import meta from '../../data/meta.json';
 import index from '../../data/pokemon-index.json';
 import { useLocale, isMegaPokemon } from '../utils/i18n';
 import PokedexSprite from './PokedexSprite.vue';
+import TrainingUnit from './TrainingUnit.vue';
+import TrainingRow from './TrainingRow.vue';
 import SimSearch from './SimSearch.vue';
 import SimArena from './SimArena.vue';
 import SimModes,{choices as modeChoices} from './SimModes.vue';
-import BoxMoveSettings from './BoxMoveSettings.vue';
+import BoxMoveSettings, { moveName } from './BoxMoveSettings.vue';
 import SimMoves from './SimMoves.vue';
 import {isGenesectDrive} from '../utils/challengeForms.mjs';
 import {receiveTeam,guideSettings} from '../utils/teamSimulation.mjs';
 import {chooseTaste,tasteSelection,singleLevels,splitLevels,overTasteCap,
-  displayedBoost,tastePercent,tasteDecrease,tasteText,tasteParts} from '../utils/tasteOptions.mjs';
+  displayedBoost,tastePercent,tasteDecrease,tasteText} from '../utils/tasteOptions.mjs';
 import {receiveWorldTeam} from '../utils/worldBossTransfer.mjs';
 import {effectiveSwitch,partyIssue} from '../utils/boxTeam/party.mjs';
 import BlocReport from './BlocReport.vue';
@@ -154,10 +157,11 @@ function changeTaste(i,field,value){
 }
 const blockCount=n=>t(n+' 颗',n===1?'1 block':n+' blocks');
 const loanLabel=m=>m.eliteGuest||m.source==='loan'?t('借入','Loan'):'';
+const fixedBonus=computed(()=>mode.value==='worldboss'?rules.shinyFoe*100:undefined);
 const bonusLabel=m=>{
   if(!m.shiny)return '';
-  if(mode.value==='worldboss')return t('固定 +10%','Fixed +10%');
-  return m.shinyBonus===''?'':t('图鉴 +','Dex +')+(m.shinyBonus??0)+'%';
+  if(fixedBonus.value!=null)return '(+'+fixedBonus.value+'%)';
+  return t('图鉴 ','Dex ')+(Number.isFinite(m.shinyBonus)?'+'+m.shinyBonus+'%':'—');
 };
 const reserveLabel=m=>[pokeName(m.id),bonusLabel(m),tasteText(m,statName)].filter(Boolean).join(' ');
 const statLabel=m=>{
@@ -165,6 +169,8 @@ const statLabel=m=>{
   return [loanLabel(m),pokeName(m.id),'Lv.'+m.level,'R'+m.rank,m.shiny&&'★ '+bonusLabel(m),
     taste&&t('口味 ','Taste ')+taste].filter(Boolean).join(' ');
 };
+const unitLabel=m=>[statLabel(m), ...(!m.eliteGuest && fixedBonus.value==null
+  ? (m.ban??[]).map(k=>(m.source==='loan'?t('已禁用 ','Disabled '):t('禁用 ','Disable '))+moveName(k,t,typeName)) : [])].join(' · ');
 const bossName=b=>{
   if(guided.value&&b.id===incoming.value.request.target&&incoming.value.request.forme)return pokeName(incoming.value.request.forme);
   if(mode.value==='tower')return startTypes.value||t('本周主题','Weekly theme');
@@ -491,7 +497,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
             </div>
             <small v-if="isFloor" class="hint">{{ climbHint }}</small>
             <small v-else-if="battleMode==='zone'&&!stageFor(match,1)&&!stageFor(match,6)" class="hint">{{ t('本模拟器的卡带形态只开放普通捕捉。','This simulator offers normal capture only for drive forms.') }}</small>
-            <small v-else-if="mode==='worldboss'" class="hint">{{ t('异色加成固定为 10%，不计口味。','Shiny bonus fixed at 10%. Tastes are ignored.') }}</small>
+            <small v-else-if="mode==='worldboss'" id="shield-bonus" class="hint">{{ t('异色加成固定为 10%，不计口味。','Shiny bonus fixed at 10%. Tastes are ignored.') }}</small>
             <small v-else-if="unovaNight" class="hint">{{ t('本页夜战仍按白天阵容计算，N 的末位对手为莱希拉姆。','This simulator uses the daytime roster at night. N ends with Reshiram.') }}</small>
           </div>
           <section v-if="roster" class="tower-source">
@@ -518,12 +524,8 @@ const count=n=>Math.round(n).toLocaleString('en-US');
               </div>
               <small class="hint">{{ t(`开局优先 Lv.${roster.min}–${roster.max}，更高等级仅补空位。每层重新选队。`,`Opening priority · Lv.${roster.min}–${roster.max}. Higher levels fill gaps. The lineup is refreshed each floor.`) }}</small>
               <div v-if="boxMode" class="party-deck">
-                <div v-for="(m,i) in ready" :key="m.id" class="unit" :style="tint(m.id)" :class="{shiny:m.shiny}">
-                  <span class="position">{{ i+1 }}</span><span class="rank">{{ m.shiny?'★ ':'' }}R{{ m.rank }}</span>
-                  <PokedexSprite :mon-id="m.id" alt=""/><b>{{ pokeName(m.id) }}</b>
-                  <small class="unit-stats"><span>Lv.{{ m.level }}</span><span v-if="m.shiny">{{ bonusLabel(m) }}</span>
-                    <span v-for="part in tasteParts(m,statName)" :key="part" class="unit-taste">{{ part }}</span>
-                  </small>
+                <div v-for="(m,i) in ready" :key="i" class="unit" :style="tint(m.id)">
+                  <TrainingUnit :member="m" :position="i+1" />
                 </div>
               </div>
               <small v-if="roster.duplicates||roster.low||roster.excluded||roster.uniqueExcluded" class="hint">
@@ -554,16 +556,9 @@ const count=n=>Math.round(n).toLocaleString('en-US');
           <template v-if="!useCollection">
           <small v-if="team.length>maxTeam" class="reserve">{{ t('此玩法只计算前 '+maxTeam+' 只。其余队员保留在下方，可用上移按钮换入。','Only the first '+maxTeam+' fight. Move a reserve up to include it.') }}</small>
           <div class="party-deck" :class="{compact:maxTeam===3}">
-            <button v-for="(m,i) in team" :key="i" type="button" class="unit" :style="tint(m.id)" :class="{reserveRow:i>=maxTeam,shiny:m.shiny}"
-              :aria-pressed="selected===i" :aria-label="statLabel(request.team[i]??m)" @click="selected=i;chooseSlot(-1)">
-              <span class="position">{{ i>=maxTeam?t('候补','Sub'):i+1 }}</span><span class="rank">{{ m.shiny?'★ ':'' }}R{{ m.rank }}</span>
-              <PokedexSprite :mon-id="m.id" alt=""/>
-              <b><span v-if="loanLabel(m)" class="loan-mark">{{ loanLabel(m) }}</span>{{ pokeName(m.id) }}</b>
-              <small class="unit-stats">
-                <span>Lv.{{ m.level }}</span><span v-if="m.shiny">{{ bonusLabel(m) }}</span>
-                <template v-if="mode!=='worldboss'"><span v-for="part in tasteParts(m,statName)" :key="part" class="unit-taste">{{ part }}</span></template>
-              </small>
-              <BoxMoveSettings v-if="mode!=='worldboss'&&m.ban?.length" :ban="m.ban"/>
+            <button v-for="(m,i) in team" :key="i" type="button" class="unit" :style="tint(m.id)" :class="{reserveRow:i>=maxTeam,loan:!!loanLabel(m)}"
+              :aria-pressed="selected===i" :aria-label="unitLabel(request.team[i]??m)" :aria-describedby="fixedBonus != null && m.shiny ? 'shield-bonus' : undefined" @click="selected=i;chooseSlot(-1)">
+              <TrainingUnit :member="m" :position="i>=maxTeam?t('候补','Sub'):i+1" :guest="loanLabel(m)" :fixed-bonus="fixedBonus" />
             </button>
             <button v-for="slot in Math.max(0,maxTeam-team.length)" :key="'slot'+slot" type="button" class="unit empty"
               @click="chooseSlot(-1);findMember?.focus()"><b>＋</b>{{ t('添加队员','Add member') }}</button>
@@ -669,13 +664,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
         <BlocReport v-if="result.bloc" :result="result" :pct="pct"/>
         <RouteReport v-if="result.route&&!sharedBattle" :mode="mode" :result="result" :pct="pct"/>
         <ClimbReport v-if="result.depth" :mode="mode" :result="result" :from-floor="fromFloor" :pct="pct"/>
-        <component :is="sharedBattle?EliteBattleReport:SetupOnly" :condition="request" :stats="result" :team="ready">
-          <template #member="{i}">
-            <small v-if="ready[i].shiny||loanLabel(ready[i])">
-              <span v-if="loanLabel(ready[i])" class="loan-mark">{{ loanLabel(ready[i]) }}</span>{{ bonusLabel(ready[i]) }}
-            </small>
-            <small v-if="tasteText(ready[i],statName)" class="report-taste">{{ tasteText(ready[i],statName) }}</small>
-          </template>
+        <component :is="sharedBattle?EliteBattleReport:SetupOnly" :condition="request" :stats="result" :team="ready" simulator>
           <template #setup>
             <div v-if="incoming&&!originalResult&&delta!==null" class="comparison">
               <span>{{ t('原方案 → 调整后','Original → Edited') }} · {{ scoreTitle }}</span>
@@ -695,7 +684,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
               <div class="lineup">
                 <div v-for="(m,i) in ready" :key="i">
                   {{ statLabel(m) }}
-                  <BoxMoveSettings v-if="m.ban?.length" :ban="m.ban"/>
+                  <BoxMoveSettings v-if="roster && !performanceRows.some(row=>row.m===m)" :ban="m.ban"/>
                 </div>
               </div>
               <p v-if="roster&&roster.eligible.length>maxTeam">{{ t('开局后备顺序','Opening reserves') }} · {{ opening.slice(maxTeam).map(row=>statLabel(request.team[row.index])).join(' › ') }}</p>
@@ -720,13 +709,10 @@ const count=n=>Math.round(n).toLocaleString('en-US');
           <small v-if="roster">{{ t('显示进入过备战队列、累计伤害最高的前 12 只。入队率按全部挑战计算。','Top 12 by total damage among members that joined the six. Entry rate uses all runs.') }}</small>
           <div class="performance">
             <article v-for="{m,i} in performanceRows" :key="i" :style="tint(m.id)">
-              <PokedexSprite :mon-id="m.id" alt=""/>
-              <div>
-                <b><span v-if="loanLabel(m)" class="loan-mark">{{ loanLabel(m) }}</span>{{ pokeName(m.id) }}{{ m.shiny?' ★':'' }}</b>
-                <small v-if="m.shiny">{{ bonusLabel(m) }}</small>
-                <small v-if="tasteText(m,statName)" class="report-taste">{{ tasteText(m,statName) }}</small>
+              <TrainingRow :member="m" simulator :guest="!!loanLabel(m)" :fixed-bonus="fixedBonus" :ban="m.ban">
+                <template #sprite><PokedexSprite :mon-id="m.id" :shiny="m.shiny" alt=""/></template>
                 <small>{{ t('场均伤害','Avg. damage') }} {{ count(result.damage[i]/result.n) }}</small>
-              </div>
+              </TrainingRow>
               <div class="damage-meter"><i :style="{width:width(result.damage[i]/share)}"></i></div>
               <small>{{ t('伤害占比','Share') }} <b>{{ pct(result.damage[i]/share) }}</b></small>
               <small v-if="roster">{{ t('入队率','Entry rate') }} <b>{{ pct(result.ready[i]/result.n) }}</b></small>
@@ -886,7 +872,8 @@ const count=n=>Math.round(n).toLocaleString('en-US');
 }
 .sim .performance {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:10px;margin-top:15px}
 .performance article {border:1px solid var(--pc-border);border-radius:10px;background:var(--pc-surface);padding:10px 14px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px 8px}
-.performance article>div:first-of-type {grid-column:1/-1;grid-row:1;padding-left:58px;overflow-wrap:anywhere}
+.performance .training-row {grid-column:1/-1}
+.performance article:has(.loan) {border-color:var(--vp-c-brand-1)}
 .sim .performance img {grid-column:1;grid-row:1;width:50px;height:50px;border-radius:50%;background:color-mix(in srgb,var(--element) 18%,transparent)}
 .damage-meter {grid-column:1/-1;background:var(--tint);border-radius:6px;height:8px;overflow:hidden}
 .damage-meter i {display:block;height:100%;background:linear-gradient(90deg,var(--element),color-mix(in srgb,var(--element) 55%,var(--accent)))}
@@ -897,7 +884,6 @@ const count=n=>Math.round(n).toLocaleString('en-US');
 .sim .party-title {gap:8px 16px}
 .sim .member :deep(details.moves) {border:0;margin:0;padding:3px 0 5px}
 .sim .member :deep(details.moves summary) {padding:0;font-size:13px}
-.sim .unit :deep(.box-move-setting) {max-width:100%;font-size:12px;overflow-wrap:anywhere;white-space:normal}
 .sim .workspace {min-width:0}
 .sim .chooser {margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--pc-surface)}
 .rail-filter {display:grid;gap:8px;grid-template-columns:minmax(100px,1fr) minmax(0,3fr);margin-bottom:8px}
@@ -924,25 +910,15 @@ const count=n=>Math.round(n).toLocaleString('en-US');
 .sim button.unit[aria-pressed=true] {border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent),0 2px var(--accent);background:var(--tint)}
 .sim .unit[style] {background:radial-gradient(ellipse at 50% 32%,color-mix(in srgb,var(--element) 26%,transparent),transparent 67%),var(--pc-surface)}
 .sim .unit[style]::after {content:"";position:absolute;bottom:0;width:32%;height:3px;border-radius:3px;background:var(--element)}
-.sim .unit img {height:65px;width:76px;margin:0;filter:drop-shadow(0 3px 0 #17385520)}
-.sim .unit b {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sim .unit b:has(.loan-mark) {white-space:normal;overflow-wrap:anywhere;line-height:1.25}
-.sim .report-taste {font-variant-numeric:tabular-nums;line-height:1.45}
-.sim .unit small {font-size:12px;color:var(--quiet)}
-.sim .unit .unit-stats {display:flex;justify-content:center;flex-wrap:wrap;gap:0 5px;max-width:100%;line-height:1.35}
-.unit-stats span {white-space:nowrap}
-.unit-stats .unit-taste {flex:1 0 100%;font-size:11px}
-.sim .unit .rank,.position {position:absolute;top:6px;right:7px;font-size:11px;font-weight:750;color:var(--quiet)}
-.sim .shiny .rank {color:var(--pc-warn)}
-.sim .loan-mark {font-size:11px;color:var(--accent);margin-right:4px}
-.sim .position {right:auto;left:7px;border-radius:5px;padding:2px 5px;color:var(--accent);background:var(--tint)}
-.sim .unit[aria-pressed=true] .position {background:var(--ink);color:white}
+.sim .unit.loan {border-color:var(--vp-c-brand-1)}
+.sim .unit:focus-visible {outline:2px solid var(--vp-c-brand-1);outline-offset:2px}
+.sim .unit.empty b {max-width:100%;overflow-wrap:anywhere}
 .sim .unit.empty {border:1px dashed var(--line);background:transparent;color:var(--quiet);box-shadow:none;font-size:13px}
 .sim .unit.empty b {font-size:25px;line-height:1}
 .sim .member {margin:11px 0;padding:5px 10px;background:var(--tint);border-radius:10px}
 .sim .member .slot {border-top:0}
 .sim .unit.reserveRow {background:var(--vp-c-bg-soft);border-style:dashed}
-.sim .reserveRow img {opacity:.55}
+.sim .reserveRow :deep(.training-unit>img) {opacity:.55}
 .sim .member .identity span:last-child {font-size:13px;white-space:nowrap}
 .sim .launch {border-radius:12px;padding:12px 16px;background:#102846;color:#fff;gap:10px}
 .sim .launch select,.sim .launch input.seed {background:#f9fbff;color:#153656;border-color:transparent}
@@ -959,8 +935,6 @@ const count=n=>Math.round(n).toLocaleString('en-US');
 .sim .dial strong {font-size:21px}
 @container(max-width:760px){
   .party-deck,.party-deck:has(>:nth-child(7)) {grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-  .sim .unit img {width:58px;height:58px}
-  .sim .unit .loan-mark {display:block;margin-right:0}
   .sim button.unit {min-height:98px;font-size:13px}
   .sim .party-title strong {font-size:15px}
   .sim .guide-baseline {font-size:13px}
@@ -974,7 +948,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
   .sim .report {scroll-margin-top:119px}
   .sim .launch {justify-content:center}
   .sim .launch .primary {width:100%}
-  .sim .unit img {margin-top:7px}
+  .party-deck,.party-deck:has(>:nth-child(7)),.party-deck.compact:not(:has(>:nth-child(4))) {grid-template-columns:repeat(2,minmax(0,1fr))}
   .sim .member {padding:2px 5px}
   .sim .member .slot .actions button {width:31px}
   .sim .launch label {justify-content:space-between;width:100%}

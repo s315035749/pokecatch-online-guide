@@ -11,6 +11,10 @@ import {readSetting,saveSetting} from '../docs/.vitepress/theme/utils/boxTeam/se
 import {playKey,dispatch,refreshChoices,sentCount} from '../docs/.vitepress/theme/utils/undergroundPlay.mjs';
 import {allocator} from '../docs/.vitepress/theme/utils/undergroundBoxLoans.mjs';
 import {tierBonus} from '../docs/.vitepress/theme/utils/undergroundBoxBorrow.mjs';
+import {fixture as loanFixture,messages} from './underground-loan-fixture.mjs';
+import {createLoanCycle} from '../docs/.vitepress/theme/utils/undergroundLoanCycle.mjs';
+import {anchor,continuation,originalKey} from '../docs/.vitepress/theme/utils/undergroundReplay.mjs';
+import {currentWave,playRequest} from '../docs/.vitepress/theme/utils/undergroundPlay.mjs';
 
 // Run the actual setup and lifecycle of each component. Selects and events are
 // driven directly so a second write can precede delivery of the storage event.
@@ -39,8 +43,8 @@ function fixture(){
 const trip=(slot,i=slot,bays=fixture().target.themes)=>({slot,theme:bays[slot],order:[0,1,2].map(j=>'12:'+(3*i+j)),
   fromFloor:1,bans:[[],[],[]],minutes:10,eq:20});
 
-function pages(t,{delay=false,legacy}={}){
-  const q=fixture(),entries=new Map([[boxKey,JSON.stringify({...q.box,importId:q.revision})]]);
+function pages(t,{delay=false,legacy,q=fixture()}={}){
+  const entries=new Map([[boxKey,JSON.stringify({...q.box,importId:q.revision})]]);
   if(legacy)entries.set(settings,JSON.stringify({scope:JSON.stringify(['plans-1','old',q.revision]),fields:{[playKey]:legacy}}));
   const tabs=[],queue=[],apps=[];
   const saved=()=>JSON.parse(entries.get(settings)).fields[playKey];
@@ -215,4 +219,33 @@ test('reopening each wave keeps 4+4+2 independent loans of the same template and
   assert.equal(new Set(all.flatMap(t=>t.order)).size,30);
   assert.equal(log.minute,30);
   assert.equal(open().use().request(q).target,null);
+});
+
+test('a delayed writer cannot replace an actual swap, and a reopened planner follows its original graph',async t=>{
+  const {base,report,first}=loanFixture();
+  const {open,saved}=pages(t,{delay:true,q:base});
+  const a=open(),b=open(),input=a.use().request(base),pin=anchor(input,null,'income');
+  assert.equal(a.use().loanCount,0);
+  a.use().loanCount=5;
+  assert.deepEqual(a.use().request(base),input);
+  const cycle=createLoanCycle({workerFactory:messages()});
+  t.after(cycle.dispose);
+  const options=await cycle.prepare({box:base.box,night:false,report,trips:first,count:5,workerLimit:1});
+  const alternate=options[0].filter(t=>t.swap)[3];
+  const actual=currentWave({trips:[first[0],alternate]},0);
+  a.use().record(input,actual,pin);
+  const record=saved();
+  b.use().record(input,currentWave({trips:first},0),pin);
+  assert.equal(b.use().issue,'STALE_DISPATCH');
+  assert.deepEqual(saved(),record);
+  const c=open();
+  assert.equal(c.use().loanCount,5);
+  c.visit().pick(0,'meteor');
+  c.visit().pick(1,'lush');
+  c.use().record(base);
+  const log=open().use().log;
+  assert.equal(log.history[0].trips[0].loan.id,alternate.loan.id);
+  assert.equal(originalKey(base,log),pin.key);
+  const resumed=playRequest(base,log);
+  assert.equal(continuation(structuredClone(report),log,resumed,{actionsOnly:true}).income.trips[0].theme,'lush');
 });

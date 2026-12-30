@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import blocData from '../../data/bloc-boss.json';
-import PokemonSlot from './PokemonSlot.vue';
+import TrainingCard from './TrainingCard.vue';
 import BoxTeamPanel from './BoxTeamPanel.vue';
 import BlocBoxTarget from './BlocBoxTarget.vue';
 import BlocBoxResult from './BlocBoxResult.vue';
@@ -70,16 +70,6 @@ function displayName(id: number, name: string) {
 const bossCopyKey = computed(() => currentBoss.value.bossId + '-' + tierKey.value);
 const tierLabel = (key: PlanTierKey) => key === 'r0' ? t('普通色 R0', 'Regular R0') : t('异色 R5', 'Shiny R5');
 const tiers = data.tierLabels.map(({ key }) => key as PlanTierKey);
-
-function monCaption(idx: number) {
-  const member = lineupRequest.value?.team[idx];
-  if (!member?.shiny) return '';
-  const profile = currentBoss.value.plans.r5.tasteProfiles[idx];
-  return tf('异色图鉴 +{dex}%\n{up} +{boost}% · 忌{down}', 'Shiny Dex +{dex}%\n{up} +{boost}% · Dislikes {down}', {
-    dex: member.shinyBonus, boost: member.tastePct,
-    up: trFlavor(profile.flavorZh), down: trFlavor(profile.hateZh)
-  });
-}
 
 const copyError = computed(() => t('未能复制，请手动复制队员名称。', 'Could not copy. Copy the names manually.'));
 
@@ -173,19 +163,10 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
         <span v-else role="alert">{{ t('无法完整还原这支队伍的口味设置，暂不能带队模拟。', 'This team’s flavor settings cannot be reproduced for simulation.') }}</span>
       </div>
       <p class="bb-order"><strong>{{ t('出战顺序', 'Party order') }}</strong> · {{ t('按编号组队，换位可能影响收益。', 'Follow the numbers. Changing positions can affect rewards.') }}</p>
-      <div class="bb-team-10">
-        <PokemonSlot
-          v-for="(id, idx) in activePlan.ids"
-          :key="`bb-${bossCopyKey}-${id}`"
-          :id="id"
-          :name="displayName(id, activePlan.namesZh[idx])"
-          :caption="monCaption(idx)"
-          :shiny="tierKey === 'r5'"
-          :slot-no="idx + 1"
-          :highlight="tierKey === 'r5'"
-          variant="avatar"
-          size="md"
-        />
+      <div class="bb-team-10" role="list" :aria-label="t('出战顺序', 'Party order')">
+        <TrainingCard v-for="(id, idx) in activePlan.ids" :key="bossCopyKey + '-' + idx" role="listitem" compact
+          :member="lineupRequest?.team[idx] ?? {id, shiny: tierKey === 'r5'}"
+          :name="displayName(id, activePlan.namesZh[idx])" :slot-no="idx + 1" />
       </div>
       <details class="pc-details">
         <summary>{{ tf('{name}的招式与模拟伤害', '{name} moves and simulated damage', { name: pokeName(currentBoss.bossId, currentBoss.nameZh) }) }}</summary>
@@ -227,8 +208,6 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
 }
 .bb-target { font-size: 13px; color: var(--vp-c-text-2); }
 .bb-dex { font-size: 15px; font-weight: 700; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; min-height: 32px; }
-.bb-wrap :deep(.ps-avatar-dex-badge) { display: none; }
-.bb-wrap :deep(.ps-avatar-sprite-link:focus-visible),
 .bb-current :is(button, summary):focus-visible, .bb-rules-fold summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bb-wrap .spread, .bb-wrap .bb-risk { color: var(--pc-warn); font-weight: 650; }
 .bb-wrap .bb-risk { margin: 0 8px 8px; font-size: 13px; }
@@ -243,35 +222,8 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
 .bb-sim span { font-size: 13px; color: var(--vp-c-text-2); }
 .bb-sim [role="alert"] { color: var(--pc-warn); }
 .bb-team-10 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.bb-team-10 :deep(.ps-avatar-chip) {
-  width: 100%;
-  min-width: 0;
-  padding: 16px 4px 8px;
-  border: 0;
-  border-bottom: 3px solid var(--keyline);
-  border-radius: 5px;
-  box-shadow: none;
-  background: var(--vp-c-bg-soft);
-}
-.bb-team-10 :deep(.ps-avatar-chip:nth-child(-n+3)) { border-color: var(--accent); background: var(--tint); }
-.bb-team-10 :deep(.ps-avatar-idx) {
-  left: 4px;
-  top: 4px;
-  min-width: 18px;
-  font-size: 13px;
-  color: white;
-  background: var(--ink);
-  opacity: 1;
-  border-radius: 3px;
-}
-.bb-team-10 :deep(.ps-avatar-name), .bb-team-10 :deep(.ps-avatar-cap) {
-  color: var(--vp-c-text-1);
-  font-size: 13px;
-  line-height: 1.45;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.bb-team-10 :deep(.ps-avatar-chip .ps-avatar-cap) { white-space: pre-line; }
+.bb-team-10 .training-card { border: 0; border-bottom: 3px solid var(--keyline); background: var(--vp-c-bg-soft); }
+.bb-team-10 .training-card:nth-child(-n+3) { border-color: var(--accent); background: var(--tint); }
 .bb-moves { gap: 6px 18px; }
 @container boss (max-width: 680px) {
   .bb-estimates { grid-template-columns: 1fr; }

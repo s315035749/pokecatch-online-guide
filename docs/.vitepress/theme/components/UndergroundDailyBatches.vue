@@ -1,5 +1,7 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { publicClient } from '../utils/undergroundPublicClient.mjs';
+import { observedPlan } from '../utils/undergroundPublicResponse.mjs';
 import data from '../../data/underground-public.json';
 import ranges from '../../data/underground-floor-ranges.json';
 import { useLocale } from '../utils/i18n';
@@ -8,13 +10,16 @@ import { caves, restore, storageKey, tripRequest, visibleAt, routes, publicDay, 
 import { caveNames, caveTypes } from '../utils/undergroundThemes.mjs';
 import { tripLimit } from '../utils/boxTeam/request.mjs';
 import { tasteText } from '../utils/teamSimulation.mjs';
-import PokemonSlot from './PokemonSlot.vue';
+import UndergroundResourceIcon from './UndergroundResourceIcon.vue';
+import UndergroundTraining from './UndergroundTraining.vue';
 import TeamSimulationLink from './TeamSimulationLink.vue';
 import UndergroundTripStats from './UndergroundTripStats.vue';
 import UndergroundPublicDay from './UndergroundPublicDay.vue';
 import UndergroundTypes from './UndergroundTypes.vue';
 import UndergroundPublicGoals from './UndergroundPublicGoals.vue';
 import UndergroundPublicYield from './UndergroundPublicYield.vue';
+import UndergroundPublicDepth from './UndergroundPublicDepth.vue';
+import UndergroundRouteRange from './UndergroundRouteRange.vue';
 import UndergroundMine from './UndergroundMine.vue';
 import UndergroundCaveSelect from './UndergroundCaveSelect.vue';
 import UndergroundBranchBar from './UndergroundBranchBar.vue';
@@ -22,6 +27,7 @@ import { screenKey, themeKeys } from '../utils/undergroundBranches.mjs';
 import { branchView, initialBranch, dispatchKey } from '../utils/undergroundBranchView.mjs';
 import { durationPlan, routeEstimate, routeKey, validDurationLog } from '../utils/undergroundPublicVisit.mjs';
 
+const props=defineProps(['active']);
 const { t, tf, pokeName, isEn } = useLocale();
 const { trUgTheme } = useDomainI18n();
 const cave = key => trUgTheme(caveNames[key]);
@@ -68,9 +74,31 @@ const progress = ref(null), issue = ref(''), unsaved = ref(false), confirmReset 
 const waveHead = ref(null), picker = ref(null), overview = ref(null), routeTop = ref(null);
 const mask = computed(()=>maskFor(goal.value));
 const openings = classic ? [...new Set(Object.values(data.days).map(row=>row.screen))] : [];
+const client=publicClient(data.revision);
+const reply=shallowRef(null),restoring=shallowRef(null);
+const failed=ref(false),attempt=ref(0);
+const mixed = computed(()=>goal.value.candy && goal.value.stones.length>0);
+const request=computed(()=>!classic && mask.value && ready.value && !issue.value ?
+  {screen:screen.value,mask:mask.value,arm:arm.value,side:mixed.value?side.value:0}:null);
+const results=computed(()=>reply.value?.input===request.value?reply.value.choices:null);
+const loading=computed(()=>request.value && !results.value && !failed.value);
+watch([request,attempt,()=>props.active],([input])=>{
+  // Switching tabs hides this component without unmounting it.
+  if(props.active===false){client.stop();return;}
+  if(results.value)return;
+  reply.value=null;
+  failed.value=false;
+  if(!input){client.stop();return;}
+  client.request(input,choices=>{
+    if(request.value!==input)return;
+    reply.value={input,choices};
+    if(restoring.value)resumeRecord(restoring.value);
+  },()=>{if(request.value===input)failed.value=true;});
+});
 const schedules = computed(()=>({mask:mask.value,screen:screen.value,cache:new Map()}));
 const chosen = (a,s,focus=0)=>{
   if(!mask.value || (!classic && (!ready.value || caves.length!==themeKeys.length)))return;
+  if(!classic)return results.value?.[a+focus];
   const {cache}=schedules.value;
   const id=[a,s,focus].join('/');
   if(!cache.has(id)){
@@ -79,17 +107,16 @@ const chosen = (a,s,focus=0)=>{
   }
   return cache.get(id);
 };
-const mixed = computed(()=>goal.value.candy && goal.value.stones.length>0);
 const screens = computed(()=>ready.value ? [screen.value] : openings);
 const options = computed(()=>mixed.value ? [0,1,2].map(i=>{
   const day=dispatch(chosen(arm.value,screen.value,i),easy.value);
   const available=classic ? screens.value.some(s=>routes(data,mask.value,arm.value,s)[i]!=null)
-    : !ready.value || !!day;
+    : !results.value || !!day;
   return {side:i,available,day};
 }) : []);
 const applied = computed(()=>options.value[side.value]?.available ? side.value : 0);
 const primary = computed(()=>chosen(arm.value,screen.value,applied.value));
-const day = computed(()=>dispatch(primary.value,easy.value));
+const day = computed(()=>observedPlan(dispatch(primary.value,easy.value),progress.value?.refreshes));
 const plans = computed(()=>primary.value?.easy?.branches ? [primary.value,primary.value.easy] : []);
 const useEasy = computed(()=>easy.value && plans.value.length>0);
 const plan = computed(()=>classic?{...day.value,trips:day.value.trips.map(k=>tripOf(data,k))}:day.value);
@@ -97,6 +124,21 @@ const readTrip = (key,ordinal) => typeof key==='object'?key:tripOf(data,key,ordi
 const branch = computed(()=>day.value?.branches &&
   branchView(day.value.branches,bays.value,day.value.count??10,progress.value??initialBranch(),readTrip));
 const route = computed(()=>branch.value && !branch.value.invalid ? routeEstimate(data,day.value,branch.value) : null);
+// The opening bays identify the forecast. Draws and stamps affect only the
+// dispatch view and its time checks, including when restoring a saved wave.
+const openingQuery=computed(()=>!primary.value?.branches||restoring.value||issue.value?null:
+  {variant:useEasy.value?'easy':'income',bays:[...bays.value],refreshes:[],done:false});
+const forecast=shallowRef(null);
+watch([primary,openingQuery,()=>props.active],([row,query,active],[previous,lastQuery],onCleanup)=>{
+  if(row!==previous || query!==lastQuery)forecast.value=null;
+  if(!query || active===false || forecast.value?.opening)return;
+  let current=true;
+  onCleanup(()=>{current=false;});
+  const compare=!progress.value?.visits?.length && plans.value.length===2;
+  client.range(row,{...query,compare},answer=>{
+    if(current)forecast.value=answer;
+  });
+});
 const waves = computed(()=>branch.value ? branch.value.waves.map(row=>row.trips)
   : day.value.waves.map((_,i)=>plan.value.trips.slice(2*i,2*i+2)));
 const activeTeams = computed(()=>(branch.value?.trips??waves.value[tab.value]).map(trip=>{
@@ -121,14 +163,12 @@ const showingCurrent = computed(()=>current.value===tab.value);
 const profiles = computed(()=>mask.value?['A','C'].map(key=>{
   const focus=ready.value && chosen(key,screen.value,side.value) ? side.value : 0;
   const rows=screens.value.map(s=>dispatch(chosen(key,s,side.value) ?? chosen(key,s),useEasy.value));
-  if(!rows.length || rows.some(row=>!row))return {key,unavailable:ready.value};
+  if(!rows.length || rows.some(row=>!row))return {key,unavailable:ready.value && !!results.value};
   const mean=fn=>rows.reduce((s,row)=>s+fn(row),0)/rows.length;
-  const loans=rows.map(row=>row.loans);
-  const low=Math.min(...loans),high=Math.max(...loans);
   return {key,id:ready.value?rows[0].id:null,focus,waveCount:rows[0].waves.length,shape:rows[0].shape,adaptive:rows[0].shapes&&firstWave(rows[0]),
     paid:{shards:mean(r=>r.paid.shards),geodes:tiers().map((_,i)=>mean(r=>r.paid.geodes[i])),
       candy:goal.value.candy?mean(r=>r.paid.candy):0},
-    risk:rows.some(r=>r.late>0),minutes:mean(r=>r.waves.reduce((s,n)=>s+n,0)),loans:low===high?(classic?low:number(low,2)):number(low,2)+'–'+number(high,2)};
+    risk:rows.some(r=>r.late>0),minutes:mean(r=>r.waves.reduce((s,n)=>s+n,0))};
 }):[]);
 
 function changeGoal(next) {
@@ -189,6 +229,7 @@ function save(value) {
 }
 
 function clearRecord() {
+  restoring.value=null;
   save(null);
   issue.value=''; confirmReset.value=false;
   tab.value=0;
@@ -199,7 +240,8 @@ function reset() {
   clearRecord();
 }
 function confirmStart() {
-  if (!day.value || progress.value) return;
+  if (!day.value || progress.value || issue.value || restoring.value) return;
+  client.pin();
   save({day:durationPlan,revision:data.revision,id:primary.value.id,easy:useEasy.value,wave:0,sent:null,mismatch:false,
     ...(!classic ? initialBranch() : {})});
   focus(routeTop);
@@ -228,6 +270,18 @@ function setWave(wave) {
   save({...progress.value,wave,sent:null,mismatch:false});
   viewWave(Math.min(wave,day.value.waves.length-1));
 }
+function resumeRecord({saved,record}){
+  client.pin();
+  if(!day.value || day.value.id!==saved.id || (easy.value && !useEasy.value))issue.value='mismatch';
+  else if(classic){
+    progress.value=saved;
+    tab.value=Math.min(saved.wave,day.value.waves.length-1);
+  }else{
+    progress.value={...saved,visits:record.visits??[],lock:record.lock};
+    if(!validDurationLog(record,branch.value,route.value))issue.value='mismatch';
+  }
+  restoring.value=null;
+}
 onMounted(()=>{
   try {
     const record=JSON.parse(localStorage.getItem(storageKey));
@@ -238,17 +292,13 @@ onMounted(()=>{
       goal.value=restored.goal;
       arm.value=restored.arm;
       const matches=validBays(record.bays) && openingKey(record.bays)===restored.screen;
-      bays.value=matches ? record.bays : classic ? Array.from(restored.screen,i=>caves[i]) : Array(4).fill('');
       side.value=restored.side;
       easy.value=record.easy===true;
-      if(restored.minute!==0 || saved.tailMinute!=null || saved.mismatch || (!classic&&!matches) || !day.value || day.value.id!==saved.id || (easy.value && !useEasy.value) || !validBays(bays.value))issue.value='mismatch';
-      else if(classic){
-        progress.value=saved;
-        tab.value=Math.min(saved.wave,day.value.waves.length-1);
-      }else{
-        const {refreshes,done}=record;
-        progress.value={...saved,refreshes,done,visits:record.visits??[],lock:record.lock};
-        if(!validDurationLog(record,branch.value,route.value))issue.value='mismatch';
+      if(restored.minute!==0 || saved.tailMinute!=null || saved.mismatch || (!classic&&!matches))issue.value='mismatch';
+      else{
+        restoring.value={saved,record};
+        bays.value=matches ? record.bays : Array.from(restored.screen,i=>caves[i]);
+        if(classic)resumeRecord(restoring.value);
       }
     } else {
       const draft=sessionStorage.getItem(draftKey)?.split('/');
@@ -262,6 +312,7 @@ onMounted(()=>{
   window.addEventListener('storage',anotherTab);
 });
 onUnmounted(()=>{
+  client.stop();
   window.removeEventListener('storage',anotherTab);
 });
 </script>
@@ -279,7 +330,8 @@ onUnmounted(()=>{
       <button class="ud-primary" @click="reset">{{ t('清除记录并重选','Clear saved day') }}</button>
     </div>
 
-    <div v-else-if="!progress" class="ud-selector">
+    <p v-else-if="restoring && !failed" role="status" data-ug="calculating" class="ud-working">{{t('正在恢复派遣记录…','Restoring your dispatches…')}}</p>
+    <div v-else-if="!progress && !restoring" class="ud-selector">
       <div class="ud-scene">
         <div>
           <strong>{{ t('毕业阵容','Endgame teams') }} · {{ armName(arm) }}</strong>
@@ -322,15 +374,16 @@ onUnmounted(()=>{
             :label="tf('坑 {n}', 'Bay {n}', {n:i+1})" :model-value="theme" @update:model-value="pick(i,$event)" />
         </div>
       </div>
-      <div class="ud-step">
+      <div class="ud-step ud-end">
         <h3><i aria-hidden="true">2</i>{{ t('选择全天方案','Choose a daily plan') }}</h3>
-        <p v-if="mask" class="ud-rule" aria-live="polite">
+        <p v-if="loading" role="status" data-ug="calculating" class="ud-working">{{t('正在计算全天方案，可继续调整选项…','Calculating your day. You can still change options…')}}</p>
+        <p v-else-if="mask && !failed" class="ud-rule" aria-live="polite">
           <template v-if="classic">
             {{ day ? t('收益与耗时已按所选四洞更新。','Yield and time reflect your four caves.') : t('当前为 15 种开局均值，选齐四洞后更新。','Averages across 15 openings. Pick four caves for your estimates.') }}
             {{ !day && side ? t('无单独方案的开局按兼顾两项估算。','Openings without a separate plan use Balanced.') : '' }}
           </template>
-          <template v-else>{{ !ready ? t('选齐洞窟后显示预计收益和总用时。','Fill all bays to see estimated rewards and total duration.') :
-            t('按全部刷新路线估算 24 小时内的收益。每波用时按最慢一队计算。','Rewards are averaged across all routes over 24 hours. Each wave takes as long as its slowest team.') }}</template>
+          <template v-else>{{ !ready ? t('选齐洞窟后显示收益和用时。','Fill all bays to see rewards and duration.') :
+            t('按 24 小时内可收预估。','Estimated returns within 24 hours.') }}</template>
         </p>
         <div v-if="mask" class="ud-profiles" role="group" :aria-label="t('派队方案','Dispatch profile')">
           <button v-for="p in profiles" :key="p.key" :data-plan="p.id" type="button"
@@ -338,7 +391,6 @@ onUnmounted(()=>{
             <span class="ud-plan-title">
               <span class="ud-check" aria-hidden="true">{{ arm===p.key?'✓':'' }}</span>
               <b>{{ armName(p.key) }}<template v-if="day && mixed"> · {{ priority(p.focus) }}</template></b>
-              <span v-if="p.loans && p.key==='A'">{{ classic?tf('借 {n} 只','{n} loans',{n:p.loans}):tf('平均借 {n} 只','Avg. {n} loans',{n:p.loans}) }}</span>
               <span v-if="p.paid"><template v-if="p.shape">{{p.shape.join(' + ')}} · </template><template v-else-if="p.adaptive">{{p.adaptive}} · </template>{{ tf('{n} 波','{n} waves',{n:p.waveCount}) }} · {{ minutes(p.minutes) }}</span>
               <small v-else-if="p.unavailable">{{ t('暂无匹配方案','No matching plan') }}</small>
             </span>
@@ -352,58 +404,54 @@ onUnmounted(()=>{
             <span class="ud-plan-title"><b>{{planLabel(i)}}</b>
               <span v-if="row.shape">{{row.shape.join(' + ')}}</span>
               <span v-else-if="row.shapes">{{firstWave(row)}}</span>
-              <span>{{tf('回访 {n} 次','{n} visits',{n:row.visits??row.waves.length})}} · {{minutes(row.waves.reduce((a,b)=>a+b,0))}}</span>
+              <span><b>{{minutes(row.waves.reduce((a,b)=>a+b,0))}}</b></span>
             </span>
             <UndergroundPublicYield compact :goal="goal" :loot="row.paid" />
+            <UndergroundPublicDepth :pending="!forecast" :depth="forecast?.depths?.[i?'easy':'income']" />
             <span v-if="row.late" class="ud-full">{{ t('全部领取预期','All collections') }}
               <UndergroundPublicYield compact :goal="goal" :loot="row" />
             </span>
           </button>
         </div>
-        <p v-if="mask" class="ud-rule" data-loan-rewards>
+        <details v-if="mask" class="ud-rule ud-loan-info">
+          <summary>{{t('借位加成','Guest bonus')}}</summary>
+          <p data-loan-rewards>
           <template v-if="!goal.candy && goal.stones.length===1 && goal.stones[0]===4">{{ t('亲密度不增加至尊掉落。借员可以帮助队伍挑战更高层。','Friendship does not boost Supreme drops. Guests can help by clearing more high floors.') }}</template>
           <template v-else-if="goal.candy && goal.stones.every(i=>i===4)">{{ t('借位趟按 80 点亲密度计算，神奇糖果 +15%，晶洞不加成。','At 80 friendship, trips with a guest earn 15% more Rare Candy. Geodes are unaffected.') }}</template>
           <template v-else-if="goal.candy">{{ t('借位趟按 80 点亲密度计算，直接掉落的碎片和神奇糖果 +15%，晶洞不加成。','At 80 friendship, trips with a guest earn 15% more shard drops and Rare Candy. Geodes are unaffected.') }}</template>
           <template v-else>{{ t('借位趟按 80 点亲密度计算，直接掉落的碎片 +15%，晶洞不加成。','At 80 friendship, trips with a guest earn 15% more shard drops. Geodes are unaffected.') }}</template>
-        </p>
+          </p>
+        </details>
         <p v-if="day?.missing" role="status" class="ud-warning">{{ tf('本方案可派 {n} 趟，尚缺 {x} 趟。','This plan covers {n} trips, {x} short of the limit.',{n:day.count,x:day.missing}) }}</p>
         <button class="ud-primary" type="button" :disabled="!day" @click="confirmStart">
-          {{ !mask?t('至少选择一项奖励','Choose a reward'):day?t('查看第 1 波怎么派 →','Show wave 1 →'):ready?t('暂无匹配方案','No matching plan'):tf('还需选 {n} 个洞窟',capacity-filled===1?'Pick 1 more cave':'Pick {n} more caves',{n:capacity-filled}) }}
+          {{ !mask?t('至少选择一项奖励','Choose a reward'):loading?t('计算中…','Calculating…'):failed?t('暂无结果','No result'):day?t('查看第 1 波怎么派 →','Show wave 1 →'):ready?t('暂无匹配方案','No matching plan'):tf('还需选 {n} 个洞窟',capacity-filled===1?'Pick 1 more cave':'Pick {n} more caves',{n:capacity-filled}) }}
         </button>
       </div>
+      <UndergroundRouteRange v-if="openingQuery" :report="forecast" :label="planLabel(useEasy)" :show-depth="!plans.length" />
     </div>
 
-    <div v-else class="ud-result">
+    <div v-else-if="progress" class="ud-result">
       <div class="ud-today" ref="routeTop" tabindex="-1">
         <div class="ud-head">
           <strong>{{ armName(arm) }}<template v-if="plans.length"> · {{planLabel(useEasy)}}</template><template v-if="mixed"> · {{ priority(applied) }}</template>
-            <template v-if="day.loans"> · {{ branch?tf('平均借 {n} 只','Avg. {n} loans',{n:number(day.loans,2)}):tf('借 {n} 只','{n} loans',{n:day.loans}) }}</template>
           </strong>
-          <span><template v-if="day.shape">{{day.shape.join(' + ')}} · </template><template v-else-if="day.shapes">{{firstWave(day)}} · </template>{{ tf('共 {n} 波','{n} waves',{n:day.waves.length}) }} · {{ minutes(day.waves.reduce((sum,n)=>sum+n)) }}</span>
+          <span><template v-if="day.shape">{{day.shape.join(' + ')}} · </template><template v-else-if="day.shapes">{{firstWave(day)}} · </template>{{ tf('共 {n} 波','{n} waves',{n:day.waves.length}) }} · {{ minutes(forecast?.opening?.minutes.mean??day.waves.reduce((sum,n)=>sum+n)) }}</span>
         </div>
-        <div class="ud-income">
-          <small>{{ t('24 小时内预计收益','Estimated rewards within 24 hours') }}</small>
+        <div v-if="!forecast?.opening" class="ud-income">
+          <small>{{ t('开局预计 · 24 小时内合计','Opening estimate · Rewards within 24 hours') }}</small>
           <UndergroundPublicYield :goal="goal" :loot="day.paid" />
-          <template v-if="day.late">
-            <small>{{ t('全部领取预期','All collections') }}</small>
-            <UndergroundPublicYield compact :goal="goal" :loot="day" />
-          </template>
         </div>
-        <small><template v-if="day.branches?.paths">{{tf('{n} 条刷新路线','{n} refresh paths',{n:number(day.branches.paths)})}} · </template><template v-if="day.runs">{{ tf('每队 {n} 场','{n} runs per team',{n:number(day.runs)}) }} · </template>{{ tf('{n} 组耗时样本','{n} timing samples',{n:day.timeSamples}) }} · v{{ data.version }}</small>
+        <div v-if="day.late" class="ud-income">
+          <small>{{ t('开局 · 全部领取预期','Opening · All collections') }}</small>
+          <UndergroundPublicYield compact :goal="goal" :loot="day" />
+        </div>
       </div>
       <p v-if="day.missing" role="status" class="ud-warning">{{ tf('本方案可派 {n} 趟，尚缺 {x} 趟。','This plan covers {n} trips, {x} short of the limit.',{n:day.count,x:day.missing}) }}</p>
       <p v-if="progress.visits?.some(Boolean)" class="ud-rule" data-ug="visits">
         {{t('派遣记录','Dispatch log')}}
         <template v-for="(row,i) in progress.visits" :key="i"><span v-if="row"> · {{tf('第 {n} 波','Wave {n}',{n:i+1})}} {{row.end==null?t('待收队','Out'):t('已收齐','Collected')}}</span></template>
       </p>
-      <UndergroundBranchBar v-if="branch" :view="branch" :state="progress" :count="day.count??10" @change="updateBranch">
-        <b>{{t('所选路线','Selected route')}} · {{minutes(route.total)}}</b>
-        <UndergroundPublicYield compact :goal="goal" :loot="route.paid" />
-        <template v-if="route.late">
-          <span>{{t('全部领取预期','All collections')}}</span>
-          <UndergroundPublicYield compact :goal="goal" :loot="route.full" />
-        </template>
-      </UndergroundBranchBar>
+      <UndergroundBranchBar v-if="branch" :view="branch" :state="progress" :count="day.count??10" @change="updateBranch" />
       <div v-else class="ud-progress">
         <strong aria-live="polite">{{ tf('已领 {r}/10 趟','{r}/10 trips collected',{r:current*2}) }}</strong>
         <div class="ud-track" :aria-label="t('派队进度','Dispatch progress')">
@@ -414,6 +462,7 @@ onUnmounted(()=>{
         </div>
         <button type="button" class="ud-overview-link" @click="openOverview">{{ t('查看全部波次','All waves') }} ↓</button>
       </div>
+      <UndergroundRouteRange v-if="openingQuery" :report="forecast" show-depth />
       <div v-if="activeTeams.length" class="ud-wave" :key="branch?.wave??tab">
         <div v-if="!branch" class="ud-head">
           <h3 ref="waveHead" tabindex="-1">
@@ -440,14 +489,17 @@ onUnmounted(()=>{
               :minutes="trip.minutes" :value="trip.eq" />
             <div v-if="mask!==31" class="ud-target-trip"><UndergroundPublicYield compact :goal="goal" :loot="trip" /></div>
             <div class="ud-members" :aria-label="t('编队顺序','Team slots')">
-              <PokemonSlot v-for="(card,i) in cards" :key="i" variant="card" :slot-no="i+1"
-                v-bind="card" badge-tone="brand" />
+              <UndergroundTraining v-for="(card,i) in cards" :key="i" :slot-no="i+1" :member="request.team[i]"
+                :name="card.name" :title="card.subText" :class="{'ud-loan':card.badgeText}"
+                :borrowed="branch?!!progress.visits?.[trip.wave]:tab<current || (showingCurrent && sent)" />
             </div>
             <div class="ud-replay">
               <details>
                 <summary>{{ t('收益明细','Rewards') }}</summary>
-                <p>{{ t('真碎片','Shards') }} {{ number(trip.shards,1) }} · {{ t('晶洞折价','Geode value') }} {{ number(trip.geodeEq,1) }}</p>
-                <span v-for="(g,index) in trip.geodes" :key="index">{{ tiers()[index] }} {{ number(g,2) }} </span>
+                <p><UndergroundResourceIcon tier="shards" :label="t('真碎片','Shards')" /> {{ t('真碎片','Shards') }} {{ number(trip.shards,1) }} · {{ t('晶洞折价','Geode value') }} {{ number(trip.geodeEq,1) }}</p>
+                <span v-for="(g,index) in trip.geodes" :key="index" class="ud-geode">
+                  <UndergroundResourceIcon :tier="index" :label="tiers()[index]" />{{ tiers()[index] }} {{ number(g,2) }}
+                </span>
               </details>
               <TeamSimulationLink :request="request" />
             </div>
@@ -475,6 +527,11 @@ onUnmounted(()=>{
         <div class="ud-actions"><button @click="reset">{{ t('确认清除','Clear record') }}</button><button @click="confirmReset=false">{{ t('取消','Cancel') }}</button></div>
       </div>
       <div class="ud-supplement">
+        <details>
+          <summary>{{t('估算依据','Estimate details')}}</summary>
+          <p>{{t('每波用时按最慢一队计算。','Each wave takes as long as its slowest team.')}}</p>
+          <small><template v-if="day.runs">{{ tf('每队 {n} 场','{n} runs per team',{n:number(day.runs)}) }} · </template>{{ tf('{n} 组耗时样本','{n} timing samples',{n:day.timeSamples}) }} · v{{ data.version }}</small>
+        </details>
         <details v-if="classic" ref="overview">
           <summary>{{ t('查看今天的全部波次','See all waves for today') }}</summary>
           <p>{{ t('首屏洞窟','Opening caves') }} · {{ visibleAt(plan,0).map(cave).join(' / ') }}</p>
@@ -489,6 +546,10 @@ onUnmounted(()=>{
         <UndergroundPublicDay :day="day" :selected-trips="branch?.all" :goal="goal" :key="progress.id" />
       </div>
     </div>
+    <div v-if="failed && !issue" role="alert" class="notice" data-ug="failed">
+      {{restoring?t('暂时无法恢复方案，已保留派遣记录。','Could not restore the plan. Your dispatches are saved.'):t('暂时无法计算方案。','Could not calculate the plan.')}}
+      <button type="button" class="ud-primary" @click="attempt++">{{t('重试','Retry')}}</button>
+    </div>
   </section>
 </template>
 
@@ -501,6 +562,14 @@ onUnmounted(()=>{
 .ud-slots {display:flex;align-items:center;gap:6px;color:var(--accent);font-weight:600;}
 .ud-slots select {appearance:auto;border:1px solid var(--keyline);border-radius:8px;min-height:42px;padding:4px 8px;background:var(--pc-surface);}
 .ud-method {padding-top:8px;border-top:1px solid var(--keyline);}
+.ud-loan-info summary {cursor:pointer;min-height:32px;display:list-item;padding:6px 0;}
+@container dispatch (min-width:921px){
+  .ud-selector:has(> .ud-range) .ud-end {grid-row:span 2;}
+}
+.ud-working {display:flex;align-items:center;gap:8px;font-weight:650;color:var(--ink);font-size:14px}
+.ud-working::before {content:'';flex:none;width:14px;height:14px;border:2px solid var(--keyline);border-top-color:var(--ink);border-radius:50%;animation:ud-spin .75s linear infinite}
+@keyframes ud-spin {to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.ud-working::before{animation:none}}
 .ud-today .ud-yield strong {font-size:28px;color:#ffdf92;}
 .ud-today .ud-yield>span {color:white;font-size:15px;}
 .ud-progress {margin:9px 0 14px;gap:8px 18px;font-size:13px;}
@@ -520,12 +589,13 @@ onUnmounted(()=>{
 .ud-members {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:10px;}
 .ud-members :deep(.ps-card) {padding:6px;border:0;box-shadow:none;background:var(--tint);}
 .ud-members :deep(.ps-dex-dot) {right:0;bottom:0;}
-.ud-members :deep(.ps-sub) {white-space:pre-line;line-height:1.35;font-size:13px;text-wrap:balance;}
+.ud-members :deep(.ps-card.ud-loan) {box-shadow:inset 0 0 0 2px var(--accent);}
+.ud-geode {display:inline-flex;align-items:center;gap:3px;margin-inline-end:8px;}
 @container trip (max-width:410px) {
   .ud-members {grid-template-columns:1fr;}
   .ud-members :deep(.ps-card) {display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:3px;}
-  .ud-members :deep(.ps-avatar-box) {grid-column:1;grid-row:1/5;}
-  .ud-members :deep(.ps-card-top) {justify-content:center;}
+  .ud-members :deep(.ps-avatar-box) {grid-column:1;grid-row:2/5;max-width:100%;}
+  .ud-members :deep(.ps-card-top) {grid-column:1/-1;justify-content:flex-start;}
 }
 .ud-warning {color:color-mix(in srgb,var(--pc-warn) 82%,var(--vp-c-text-1));font-weight:650;}
 .ud-wave .ud-warning {border-inline-start:3px solid currentColor;padding:7px 10px;background:var(--vp-c-warning-soft);border-radius:5px;}
@@ -577,6 +647,18 @@ onUnmounted(()=>{
 }
 .ud-income {margin:4px 0;}
 .ud-income :deep(b) {color:#ffdf92;}
+/* Preserve the shared yield formatter and its precision on profile buttons. */
+.ud-routing :deep(.ug-yields>[data-tier]::before) {
+  content:'';display:inline-block;width:19px;height:19px;vertical-align:middle;margin-inline-end:4px;
+  image-rendering:pixelated;background-position:center;background-size:contain;background-repeat:no-repeat;
+}
+.ud-routing :deep(.ug-yields>[data-tier="0"]::before) {background-image:url('/underground/geode-common.png');}
+.ud-routing :deep(.ug-yields>[data-tier="1"]::before) {background-image:url('/underground/geode-uncommon.png');}
+.ud-routing :deep(.ug-yields>[data-tier="2"]::before) {background-image:url('/underground/geode-rare.png');}
+.ud-routing :deep(.ug-yields>[data-tier="3"]::before) {background-image:url('/underground/geode-legendary.png');}
+.ud-routing :deep(.ug-yields>[data-tier="4"]::before) {background-image:url('/underground/geode-mega.png');}
+.ud-routing :deep(.ug-yields>[data-tier="candy"]::before) {background-image:url('/underground/rare-candy.png');}
+.ud-routing :deep(.ug-yields>[data-tier="eq"]::before) {background-image:url('/underground/event-shard.png');}
 .ud-target-trip {margin:0 12px;color:var(--ug-good);}
 .ud-replay details { min-width:0; max-width:100%; font-size:13px; }
 .ud-replay summary { cursor:pointer; color:var(--accent); font-weight:650; }

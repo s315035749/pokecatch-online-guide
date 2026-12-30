@@ -3,14 +3,15 @@ import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useLocale } from '../utils/i18n';
 import UndergroundCaveSelect from './UndergroundCaveSelect.vue';
 import { freshDay, conditions, starts, afterVisit, dispatchPreview, restoreDispatch } from '../utils/undergroundBoxPage.mjs';
+import UndergroundLoanCount from './UndergroundLoanCount.vue';
 import UndergroundMine from './UndergroundMine.vue';
 import UndergroundPublicGoals from './UndergroundPublicGoals.vue';
 import { sideForSimulation } from '../utils/boxTeam/simulation.mjs';
 import { inventory } from '../utils/boxTeam/request.mjs';
 
-const props = defineProps(['box', 'revision', 'saved', 'running', 'priority', 'dayMinutes', 'playing']);
+const props = defineProps(['box', 'revision', 'saved', 'running', 'priority', 'dayMinutes', 'playing','loanCount']);
 const dayLimit = computed(()=>props.dayMinutes??1440);
-const emit = defineEmits(['change','remember','prioritize']);
+const emit = defineEmits(['change','remember','prioritize','update:loanCount']);
 const { t, tf } = useLocale();
 const saved = props.saved?.revision === props.revision ? restoreDispatch(props.saved) : null;
 const side = computed(() => sideForSimulation(props.box, 'sinnoh'));
@@ -171,6 +172,7 @@ defineExpose({record});
               </label>
               <small>{{ t('亲密度加成适用于直接掉落的碎片和神奇糖果，不影响晶洞。','Friendship boosts shard drops and Rare Candy. Geodes are unaffected.') }}</small>
             </template>
+            <UndergroundLoanCount v-if="!state.borrowBlocked" :model-value="loanCount" :disabled="running" @update:model-value="emit('update:loanCount',$event)" />
           </div>
         </div>
       </div>

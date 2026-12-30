@@ -43,18 +43,12 @@ test('the compact table has 554 first clears and 63 independent rematches',()=>{
   assert.deepEqual([total,gaps,start],[12350,0,576]);
 });
 
-test('the owned roster filters never fall back to the original list when empty',()=>{
-  const view=filter=>cardsFor(data,chroma(383),'small',false,filter);
-  assert.ok(view('plus').groups.length>0);
-  assert.equal(view('starter').groups.length,0);
-  assert.equal(view('all').groups.length,30);
-  assert.equal(view('pool').groups.length,27);
-  assert.equal(view('plus').groups.length,12);
-  assert.deepEqual(view('original').groups.map(g=>g[0].id),data.plans.small['chroma/383/0'].map(g=>g[0]));
-  const core=new Set([72481,248,376,462,55501,289,589,445]);
-  const list=cardsFor(data,chroma(150),'small',false,'starter');
-  assert.ok(list.groups.length);
-  for(const [b] of list.groups)assert.ok(b.request.team.every(m=>m.eliteGuest||core.has(m.id)));
+test('all measured lineups reach the public sorter regardless of starter membership',()=>{
+  for(const id of [383,150]){
+    const {groups}=cardsFor(data,chroma(id),'small',false);
+    assert.equal(groups.length,id===383?30:20);
+    assert.deepEqual(groups.map(g=>g[0].id),data.plans.small['chroma/'+id+'/0'].map(g=>g[0]));
+  }
 });
 
 test('Xerneas reuses only the matched seed window and the simulation receives each measured build',()=>{

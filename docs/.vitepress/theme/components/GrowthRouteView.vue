@@ -10,6 +10,7 @@ import { openQuickDex } from '../utils/quickDex';
 import { useLocale } from '../utils/i18n';
 import { getTypeTextColor } from '../utils/typeColor';
 import { pokemonSpriteUrl } from '../utils/sprite';
+import GrowthTraining from './GrowthTraining.vue';
 
 const { isEn, pokeName, typeName, regionName, localePath } = useLocale();
 
@@ -553,7 +554,7 @@ interface PreviewMember {
   id: number;
   nameZh: string;
   isNew: boolean;
-  training: string[];
+  training: { rank: number; boost: string; pair?: string[] };
 }
 
 interface PreviewTeam {
@@ -813,14 +814,9 @@ function winRateLabel({ winRate }: BattleResult) {
   return isEn.value ? `Win rate ${winRate}%` : `胜率 ${winRate}%`;
 }
 
-function clearTraining(rank: number, taste: string, pair: string[]) {
-  if (taste) return [`R${rank}`, taste, pairLabel(pair)];
-  return [rank ? `R${rank}` : (isEn.value ? 'Bare R0' : '裸 R0')];
-}
-
 const openingClearTeam = computed(() => (openingGate?.members ?? []).map(member => ({
   id: member.id,
-  training: clearTraining(member.reqRank, member.reqTastePct === '无口味' ? '' : member.reqTastePct, member.pair)
+  training: { rank: member.reqRank, boost: member.reqTastePct === '无口味' ? '' : member.reqTastePct, pair: member.pair }
 })));
 
 function stepLabel(node: TrackNode) {
@@ -1085,8 +1081,8 @@ const stageClearTeams = computed(() => (viewedStage.value?.unlockIds ?? []).map(
   const gate = forms.get(id)!;
   const team = clear.builds.map(build => {
     const taste = clearTastePcts[build.t];
-    const pair = gate.members.find(member => member.id === build.id)?.pair ?? data.tastePairs?.[build.id] ?? ['atk', 'spa'];
-    return { id: build.id, training: clearTraining(build.r, taste, pair) };
+    const pair = gate.members.find(member => member.id === build.id)?.pair ?? data.tastePairs?.[build.id];
+    return { id: build.id, training: { rank: build.r, boost: taste, pair } };
   });
   return { clear, team };
 }));
@@ -1361,13 +1357,11 @@ const progressSnapshot = computed(() => {
     const curSet = new Set(currentIds);
     const team = currentIds.map((id): PreviewMember => {
       const st = trained.get(id);
-      const training = [`R${st?.rank ?? 0}`];
-      if (st?.taste) training.push(tasteLabel(st.taste));
       return {
         id,
         nameZh: pIndex[String(id)]?.nameZh || String(id),
         isNew: !isInitial && !isChapterBefore && !openSet.has(id),
-        training
+        training: { rank: st?.rank ?? 0, boost: st?.taste ?? '', pair: data.tastePairs?.[id] }
       };
     });
     const replaced = isInitial || isChapterBefore ? [] : openingIds.filter(id => !curSet.has(id));
@@ -2425,11 +2419,10 @@ onUnmounted(() => {
             class="gr-mon-card"
             @click="openQuickDex(member.id)"
           >
-            <span class="gr-mon-sprite"><img :src="spriteUrl(member.id)" alt="" loading="lazy" /></span>
-            <strong class="gr-mon-name">{{ monDisplayName(member.id) }}</strong>
-            <span class="gr-mon-tags">
-              <span v-for="tag in member.training" :key="tag" class="gr-mon-tag">{{ tag }}</span>
-            </span>
+            <GrowthTraining v-bind="member.training">
+              <span class="gr-mon-sprite"><img :src="spriteUrl(member.id)" alt="" loading="lazy" /></span>
+              <strong class="gr-mon-name">{{ monDisplayName(member.id) }}</strong>
+            </GrowthTraining>
           </button>
         </div>
       </section>
@@ -2856,7 +2849,7 @@ onUnmounted(() => {
                       >
                         <img :src="spriteUrl(b.id)" alt="" loading="lazy" />
                         <span>{{ monDisplayName(b.id) }}</span>
-                        <em>R{{ b.r }}<template v-if="b.t > 0">·{{ clearTastePcts[b.t] }}</template></em>
+                        <GrowthTraining inline :rank="b.r" :boost="clearTastePcts[b.t]" :pair="data.tastePairs?.[b.id]" />
                       </button>
                     </div>
                     <a :href="eliteChallengeUrl(entry)" class="gr-elite-link">
@@ -2902,12 +2895,10 @@ onUnmounted(() => {
                   class="gr-mon-card"
                   @click="openQuickDex(b.id)"
                 >
-                  <span class="gr-mon-sprite"><img :src="spriteUrl(b.id)" alt="" loading="lazy" /></span>
-                  <strong class="gr-mon-name">{{ monDisplayName(b.id) }}</strong>
-                  <span class="gr-mon-tags">
-                    <span class="gr-mon-tag">{{ b.r ? `R${b.r}` : (isEn ? 'Bare R0' : '裸 R0') }}</span>
-                    <span v-if="b.t > 0" class="gr-mon-tag">{{ clearTastePcts[b.t] }}</span>
-                  </span>
+                  <GrowthTraining :rank="b.r" :boost="clearTastePcts[b.t]" :pair="data.tastePairs?.[b.id]">
+                    <span class="gr-mon-sprite"><img :src="spriteUrl(b.id)" alt="" loading="lazy" /></span>
+                    <strong class="gr-mon-name">{{ monDisplayName(b.id) }}</strong>
+                  </GrowthTraining>
                 </button>
               </div>
               <div v-if="step.inlineMilestones?.length" class="gr-inline-ms-strip">
@@ -3389,14 +3380,11 @@ onUnmounted(() => {
                       :class="{ 'gr-arrival': member.isNew }"
                       @click="openQuickDex(member.id)"
                     >
-                      <span class="gr-mon-sprite">
-                        <img :src="spriteUrl(member.id)" alt="" loading="lazy" />
-                      </span>
-                      <strong class="gr-mon-name">{{ monDisplayName(member.id, member.nameZh) }}</strong>
-                      <span class="gr-mon-tags">
-                        <span v-for="tag in member.training" :key="tag" class="gr-mon-tag">{{ tag }}</span>
-                        <span v-if="member.isNew" class="gr-new-tag">{{ isEn ? 'New' : '新' }}</span>
-                      </span>
+                      <GrowthTraining v-bind="member.training">
+                        <span class="gr-mon-sprite"><img :src="spriteUrl(member.id)" alt="" loading="lazy" /></span>
+                        <strong class="gr-mon-name">{{ monDisplayName(member.id, member.nameZh) }}</strong>
+                      </GrowthTraining>
+                      <span v-if="member.isNew" class="gr-new-tag">{{ isEn ? 'New' : '新' }}</span>
                     </button>
                   </div>
                   <div v-if="team.updated" class="gr-replaced-line">
@@ -3504,11 +3492,10 @@ onUnmounted(() => {
                 class="gr-mon-card"
                 @click="openQuickDex(member.id)"
               >
-                <span class="gr-mon-sprite"><img :src="spriteUrl(member.id)" alt="" loading="lazy" /></span>
-                <strong class="gr-mon-name">{{ monDisplayName(member.id) }}</strong>
-                <span class="gr-mon-tags">
-                  <span v-for="tag in member.training" :key="tag" class="gr-mon-tag">{{ tag }}</span>
-                </span>
+                <GrowthTraining v-bind="member.training">
+                  <span class="gr-mon-sprite"><img :src="spriteUrl(member.id)" alt="" loading="lazy" /></span>
+                  <strong class="gr-mon-name">{{ monDisplayName(member.id) }}</strong>
+                </GrowthTraining>
               </button>
             </div>
           </section>
@@ -3860,7 +3847,7 @@ onUnmounted(() => {
                     >
                       <img :src="spriteUrl(b.id)" alt="" loading="lazy" />
                       <span>{{ monDisplayName(b.id) }}</span>
-                      <em>R{{ b.r }}<template v-if="b.t > 0">·{{ clearTastePcts[b.t] }}</template></em>
+                      <GrowthTraining inline :rank="b.r" :boost="clearTastePcts[b.t]" :pair="data.tastePairs?.[b.id]" />
                     </button>
                   </div>
                   <div class="gr-elite-row-actions">
@@ -3926,7 +3913,7 @@ onUnmounted(() => {
                     >
                       <img :src="spriteUrl(b.id)" alt="" loading="lazy" />
                       <span>{{ monDisplayName(b.id) }}</span>
-                      <em>R{{ b.r }}<template v-if="b.t > 0">·{{ clearTastePcts[b.t] }}</template></em>
+                      <GrowthTraining inline :rank="b.r" :boost="clearTastePcts[b.t]" :pair="data.tastePairs?.[b.id]" />
                     </button>
                   </div>
                   <div class="gr-elite-row-actions">
@@ -3999,12 +3986,10 @@ onUnmounted(() => {
             class="gr-mon-card"
             @click="openQuickDex(member.id)"
           >
-            <span class="gr-mon-sprite"><img :src="spriteUrl(member.id)" alt="" loading="lazy" /></span>
-            <strong class="gr-mon-name">{{ monDisplayName(member.id) }}</strong>
-            <span class="gr-mon-tags">
-              <span class="gr-mon-tag">R{{ member.rank }}</span>
-              <span v-if="member.taste > 0" class="gr-mon-tag">{{ clearTastePcts[member.taste] }}</span>
-            </span>
+            <GrowthTraining :rank="member.rank" :boost="clearTastePcts[member.taste]" :pair="data.tastePairs?.[member.id]">
+              <span class="gr-mon-sprite"><img :src="spriteUrl(member.id)" alt="" loading="lazy" /></span>
+              <strong class="gr-mon-name">{{ monDisplayName(member.id) }}</strong>
+            </GrowthTraining>
           </button>
         </div>
 
@@ -4895,34 +4880,16 @@ onUnmounted(() => {
   font-weight: 700;
 }
 
-.gr-mon-tags {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 3px;
-  margin-top: auto;
-}
-
 .gr-mon-card.gr-arrival {
   border-color: var(--pc-ok);
   background: color-mix(in srgb, var(--pc-ok-bg) 45%, var(--pc-card-bg));
 }
 
-.gr-mon-tag,
 .gr-new-tag {
   padding: 2px 6px;
   border-radius: var(--pc-r-pill);
   font-size: 11px;
   font-weight: 700;
-}
-
-.gr-mon-tag {
-  background: var(--vp-c-brand-soft);
-  color: var(--vp-c-brand-1);
-  font-variant-numeric: tabular-nums;
-}
-
-.gr-new-tag {
   background: var(--pc-ok-bg);
   color: var(--pc-ok);
 }
@@ -5809,6 +5776,8 @@ onUnmounted(() => {
 
 .gr-mini-mon {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: 3px;
   padding: 2px 5px;
@@ -5829,12 +5798,6 @@ onUnmounted(() => {
   height: 20px;
   object-fit: contain;
   image-rendering: pixelated;
-}
-
-.gr-mini-mon em {
-  font-style: normal;
-  font-weight: 700;
-  color: var(--vp-c-brand-1);
 }
 
 .gr-elite-row-actions {

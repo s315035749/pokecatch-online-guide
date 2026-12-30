@@ -139,9 +139,16 @@ export function simulateBatch(input,onProgress,formation){
   if(input.underTiming)batch.totalDurationMs=0;
   // Speed-tie replays only need outcomes. Rank actual teams on complete
   // victories, separately from all-attempt turns and capture timing.
+  let observe;
   if(mode==='elite'&&!input.tieRule){
     batch.party=partyTotals(input.team.length);
     batch.winTurns=0;
+    // Capture and chapter raids already return steps. For ranked fights
+    // and League runs, sum only the legs played, including a losing leg.
+    if(model.mode==='elite'||model.mode==='league'){
+      batch.battleSteps=0;
+      observe=(_,leg)=>{batch.battleSteps+=leg.steps;};
+    }
   }
   if(mode==='elite'&&model.catchRate)batch.catchRate=model.catchRate;
   // Bloc is timed and Underground always fields one per side. Neither
@@ -151,7 +158,7 @@ export function simulateBatch(input,onProgress,formation){
     if(input.tieRule)batch.outcomes=[];
   }
   for(let j=0;j<runs;j++){
-    const result=runTrial(model,seed,j,climb);
+    const result=runTrial(model,seed,j,climb,observe);
     const value=climb?input.fromFloor-1+result.stage:result.stage;
     const multiTie=!!model.turnTrial?.multi;
     if(multiTie){
@@ -182,6 +189,30 @@ export function simulateBatch(input,onProgress,formation){
     if(onProgress&&j+1<runs&&(j+1)%5===0)onProgress(j+1);
   }
   return batch;
+}
+
+// One Box, one UTC week. Unlike simulateBatch this reuses the fixed tower floors
+// across single-slot edits. fight starts each trial with a new full-HP side.
+export function towerTrials({team,date,autoSwitch},onTrial){
+  const input={mode:'tower',target:'normal',fromFloor:1,date,team,autoSwitch,night:false};
+  const base=createModel(input),climb=climbGroups(base);
+  return (seed,runs,slot=-1,trained)=>{
+    let model=base;
+    if(slot!==-1){
+      model=createModel({...input,team:team.with(slot,trained)});
+      // Tower matchups are cached by unit identity. Only this slot changed.
+      model.allies=base.allies.with(slot,model.allies[slot]);
+    }
+    // A blocked start has no floor sample. A real loss on F1 still yields 0.
+    if(!model.tower.eligible.length)return null;
+    const floors=[];
+    for(let i=0;i<runs;i++){
+      const result=runTrial(model,seed,i,climb);
+      floors.push(result.stage);
+      onTrial?.(seed+i,slot,result);
+    }
+    return floors;
+  };
 }
 
 export function simulate(input,progress=()=>{}){

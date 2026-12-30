@@ -8,10 +8,7 @@ import {bookmark,bookmarkVersion,parseBox,boxMembers,undergroundDepth,undergroun
 import {useBox} from '../utils/useBox';
 import {findMembers} from '../utils/winSearch.mjs';
 import {towerRoster} from '../utils/winStats.mjs';
-import meta from '../../data/meta.json';
-import targets from '../../data/win-targets.json';
-import index from '../../data/pokemon-index.json';
-import PokedexSprite from './PokedexSprite.vue';
+import TrainingCard from './TrainingCard.vue';
 
 const {t,tf,pokeName,regionName,localePath}=useLocale();
 const {box,members,error,save}=useBox();
@@ -49,7 +46,6 @@ const undergroundLink=computed(()=>withBase(localePath('/guide/underground')));
 // unknown destination to absence, while null explicitly means no link.
 const snapshot=computed(()=>preview.value??box.value);
 const side=computed(()=>sideForSimulation(snapshot.value,'sinnoh'));
-const needsInput=computed(()=>side.value===undefined||!snapshot.value.underground);
 const inTransit=computed(()=>snapshot.value.mons.filter(m=>m.source==='under').length);
 const highestStart=computed(()=>undergroundStarts(snapshot.value.underground).at(-1));
 const list=computed(()=>{
@@ -129,31 +125,26 @@ function backup(){
     <small v-if="snapshot?.eliteProgress">{{ t('已读取精英通关和奖励记录。','Elite clears and rewards included.') }}</small>
     <div v-if="snapshot" class="dispatch" :class="{preview}">
       <div class="heading">
-        <strong>{{ preview?t('核对地下通道进度','Check Underground progress'):t('地下通道','Underground') }}</strong>
+        <strong>{{ preview?t('核对导入信息','Check import'):t('地下通道','Underground') }}</strong>
         <a v-if="!preview" :href="undergroundLink">{{ t('前往地下通道','Open Underground') }} →</a>
       </div>
-      <dl>
-        <div>
+      <dl v-if="side!==undefined||snapshot.underground">
+        <div v-if="side!==undefined">
           <dt>{{ t('地下配队地区','Underground roster') }}</dt>
-          <dd v-if="side===undefined" class="manual">{{ t('未记录，需手选','Not recorded · Select manually') }}</dd>
-          <dd v-else>{{ side==='sinnoh'?regionName('sinnoh'):side===null && snapshot.linkTo===null?t('无连接目标','No active link'):t('原有地区','Home side') }}</dd>
+          <dd>{{ side==='sinnoh'?regionName('sinnoh'):side===null && snapshot.linkTo===null?t('无连接目标','No active link'):t('原有地区','Home side') }}</dd>
         </div>
-        <div>
+        <div v-if="snapshot.underground">
           <dt>{{ t('坑位与最高起层','Bays and highest start') }}</dt>
-          <dd v-if="!snapshot.underground" class="manual">{{ t('未记录，需手选两项','Not recorded · Select both manually') }}</dd>
-          <dd v-else>{{ tf('{n} 坑 · 最高起层 F{floor}','{n} open · Start up to F{floor}',{n:snapshot.underground.slots,floor:highestStart}) }}</dd>
+          <dd>{{ tf('{n} 坑 · 最高起层 F{floor}','{n} open · Start up to F{floor}',{n:snapshot.underground.slots,floor:highestStart}) }}</dd>
         </div>
         <div v-if="snapshot.underground?.top!==undefined">
           <dt>{{ t('历史最高 / 当前纪录','All-time best / Current record') }}</dt>
           <dd>{{ undergroundDepth(snapshot.underground) }} / {{ snapshot.underground.best }}</dd>
         </div>
       </dl>
-      <p v-if="snapshot.underground && snapshot.underground.top===undefined && highestStart<targets.underground.starts.at(-1)" class="tip">{{ t('这份 Box 只含一项地下纪录。若游戏中可选更高起层，请更新下方书签，从游戏重新导出并导入。','This Box contains only one Underground record. If the game allows a higher start, update the bookmark below and import a fresh export from the game.') }}</p>
-      <p v-if="inTransit">{{ tf('导出时有 {n} 只在地下通道派遣中，所有配队模拟均按已归队计算。','On Underground trips at export · {n} Pokémon. All team simulations assume they have returned.',{n:inTransit}) }}</p>
-      <p v-if="inTransit&&!snapshot.ownedOnly" class="tip">{{ t('旧版 Box 无法区分借来的队员。仅当导出时地下队伍里有借用成员，才需用下方新书签替换旧书签，回游戏重新导出并导入，以免把借用成员算进自己的队伍。','Older Box files do not identify loans. If a borrowed Pokémon was on a trip at export, replace your old bookmark with the one below, export from the game again and import the new file. Otherwise, keep this Box.') }}</p>
+      <p v-if="inTransit">{{ tf('导出时有 {n} 只在地下通道派遣中。','On Underground trips at export · {n} Pokémon.',{n:inTransit}) }}</p>
       <p v-if="snapshot.factoryIndices">{{ t('导出时糖果工厂正在进行，配队按本趟结束后计算。','A Candy Factory run was active at export. Teams assume the run has ended.') }}</p>
       <p v-else-if="snapshot.linkTo===undefined">{{ t('旧书签未记录工厂占用，配队按工厂已结束计算。','Older bookmarks omit Factory assignments. Teams assume the run has ended.') }}</p>
-      <p v-if="needsInput" class="tip">{{ t('这份 Box 仍可使用。在地下通道切换到「我的 Box」后补选即可。想自动识别？请用下方的新书签替换旧书签，回游戏重新导出，再导入新文件。本站的「导出 Box」只备份已有信息。','You can keep this Box. Select My Box in Underground and fill in the missing settings. For automatic detection, replace your old bookmark with the one below, export again from the game, then import the new file. Export Box here only backs up existing data.') }}</p>
       <div v-if="preview" class="bar">
         <button class="cta" @click="accept">{{ box?t('替换本机 Box','Replace local Box'):t('确认导入','Confirm import') }}</button>
         <button @click="preview=null;showSummary()">{{ t('取消','Cancel') }}</button>
@@ -168,8 +159,8 @@ function backup(){
       <ol v-show="!mobile" class="desktop">
         <li>{{ t('在电脑上把这个按钮拖到书签栏。已有旧书签的请先删除，书签不会自动更新。','On desktop, drag this button to your bookmarks bar. Delete any old copy first. Bookmarks do not update automatically.') }}
           <a class="bookmark" draggable="true" :href="bookmark" @click.prevent="notice=t('请拖到书签栏，在游戏页点击该书签。','Drag to the bookmarks bar and click it on the game page.')">{{ t('导出我的 Box','Export My Box') }}</a></li>
-        <li>{{ t('打开有存档的 pokecatch-online.app 游戏页，点击刚才的书签，下载 pokecatch-box.json。','Open your game at pokecatch-online.app and click the bookmark to download pokecatch-box.json.') }}</li>
-        <li>{{ t('回本页导入文件，核对数量和地下进度后确认。手机也可以导入同一文件。','Import the file here, check the count and Underground progress, then confirm. The same file works on mobile.') }}</li>
+        <li>{{ t('打开有存档的 pokecatch-online.app 游戏页，点击书签，自动下载 pokecatch-box.json。','Open your game at pokecatch-online.app. Click the bookmark to download pokecatch-box.json.') }}</li>
+        <li>{{ t('回本页导入文件，核对数量后确认。手机也可以导入同一文件。','Import the file here, check the count, then confirm. The same file works on mobile.') }}</li>
       </ol>
       <div v-show="mobile" class="phone">
         <button type="button" class="copy-address" :disabled="copyState==='copying'" @click="copyBookmark">{{ t('复制完整书签地址','Copy full bookmark URL') }}</button>
@@ -193,7 +184,7 @@ function backup(){
         <p>{{ t('iOS 尚未验证。也可以用电脑导出，再将文件传到手机导入。','iOS is untested. You can also export on a computer and transfer the file to your phone.') }}</p>
       </div>
 
-      <small>{{ t('只读书签提取自有宝可梦、派遣与寄养、普通与异色图鉴显示状态、异色登记、自动换人、地区连接、精英通关和奖励、地下进度及工厂占用。游戏进度变化后请重新导出并导入。Box 文件不能恢复游戏进度。','The read-only bookmark exports owned Pokémon, assignments, Day Care, normal and Shiny Pokédex display states, Shiny Dex entries, auto-switch, region link, Elite clears and rewards, Underground progress and Factory occupancy. Export and import again after your progress changes. The Box file cannot restore game progress.') }}</small>
+      <small>{{ t('只读书签提取自有宝可梦、派遣与寄养、普通与异色图鉴显示状态、异色登记、自动换人、地区连接、精英通关和奖励、地下进度和可用的当日输入、工厂占用。文件请勿分享。本站备份不含当日输入，不能恢复游戏存档。','The read-only bookmark exports owned Pokémon, assignments, Day Care, normal and Shiny Pokédex display states, Shiny Dex entries, auto-switch, region link, Elite clears and rewards, Underground progress and available daily inputs, and Factory occupancy. Keep this file private. Site backups exclude daily inputs and cannot restore a game save.') }}</small>
 
     </details>
     <details v-if="!preview">
@@ -213,14 +204,10 @@ function backup(){
         <b role="status">{{ count(list.length) }} / {{ count(members.length) }}</b>
       </div>
       <p v-if="!list.length">{{ t('没有匹配的宝可梦，试试其他名称或筛选条件。','No matches. Try a different name or filter.') }}</p>
-      <div class="collection">
-        <article v-for="{m,i} in list.slice(0,limit)" :key="i" :style="{'--tone':meta.types[index[m.id].types[0]].color}">
-          <small>Lv.{{ m.level }} · R{{ m.rank }}</small>
-          <PokedexSprite :mon-id="m.id" alt=""/>
-          <b>{{ pokeName(m.id) }}</b>
-          <small v-if="m.shiny" class="gold">★ +{{ m.shinyBonus }}%</small>
-          <small v-if="m.source!=='box'">{{ m.source==='under'?t('地下通道','Underground'):t('培育屋','Day Care') }}</small>
-        </article>
+      <div class="collection" role="list" :aria-label="t('我的收藏','My collection')">
+        <TrainingCard v-for="{m,i} in list.slice(0,limit)" :key="i" :member="m" :name="pokeName(m.id)" compact role="listitem">
+          <small v-if="m.source!=='box'" class="location">{{ m.source==='under'?t('地下通道','Underground'):t('培育屋','Day Care') }}</small>
+        </TrainingCard>
       </div>
       <button v-if="list.length>limit" class="more" @click="limit+=48">{{ t('显示更多','Show more') }}</button>
     </template>
@@ -228,6 +215,7 @@ function backup(){
 </template>
 
 <style scoped>
+.instructions p{overflow-wrap:anywhere}
 .box-tool {--line:var(--pc-border);--soft:color-mix(in srgb,#1f91c6 7%,var(--pc-surface));margin:20px auto;font-size:15px;line-height:1.6}
 .box-tool p {line-height:1.65;margin:12px 0}
 .box-tool :is(button,input,select,textarea),.box-tool .bookmark,.box-tool .cta {border:1px solid var(--line);padding:7px 13px;min-height:38px;max-width:100%;background:var(--pc-surface);color:inherit;font:inherit;border-radius:8px;text-decoration:none}
@@ -277,17 +265,13 @@ function backup(){
 .dispatch dl div {background:var(--pc-surface);border-radius:7px;padding:8px 12px}
 .dispatch dt {font-size:13px;color:var(--vp-c-text-2)}
 .dispatch dd {margin:0;font-weight:650}
-.manual {color:var(--pc-warn)}
 .dispatch p {font-size:14px;margin:6px 0}
-.dispatch .tip {border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
 .bar {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:10px 0}
 .search {margin-top:22px}
 .search input {flex:1 1 190px;min-width:0}
 .collection {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(137px,45%),1fr));gap:10px}
-article {background:radial-gradient(ellipse at 50% 42%,color-mix(in srgb,var(--tone) 23%,transparent),transparent 65%),var(--pc-surface);text-align:center;border:1px solid var(--line);border-bottom:3px solid var(--tone);border-radius:12px;padding:10px 5px;font-size:14px;overflow-wrap:anywhere}
-article small {display:block}
-article img {margin:0 auto;width:70px;height:64px;object-fit:contain;image-rendering:pixelated}
-.gold {color:var(--pc-warn);font-weight:700}
+.collection .training-card {border-bottom:3px solid var(--ps-accent);border-radius:12px;padding:8px 5px}
+.location {margin-top:5px;font-weight:650;font-size:12px;color:var(--vp-c-brand-1)}
 .more {display:block;margin:15px auto}
 @media(max-width:650px){
   .box-tool .summary {padding:15px 14px 19px;font-size:14px}

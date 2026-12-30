@@ -1,5 +1,6 @@
 import {nextScreens,screenKey,themeKeys} from './undergroundBranches.mjs'
 import {goalModel,chooseGoal} from './undergroundBoxGoals.mjs'
+import {bayAssignments,yieldPolicy} from './undergroundBoxAssignments.mjs'
 import {marginal,deadlineWeight} from './undergroundBoxMidnight.mjs'
 import {dispatchDetails} from './undergroundBoxLoans.mjs'
 
@@ -36,35 +37,22 @@ function matrices(group,goal,focus,remaining,owned){
   const mean=size(rows.map(x=>x.mean))/rows.length
   return {rows,mean}
 }
-// DP over subsets of the four observed bays, continuing through unused roles.
-// A send competes with the expected future use of that same reservation.
-function actions(matrix,visible,mask,reserve){
-  const states=Array(16);states[0]={score:0,used:0,picks:[]}
-  for(const role of matrix.rows){
-    if(!(mask&1<<role.index))continue
-    const options=visible.map(t=>role.best.get(t))
-    for(let i=14;i>=0;i--){
-      const row=states[i];if(!row)continue
-      for(let j=0;j<4;j++){
-        if(i&1<<j||!options[j])continue
-        const dest=i|1<<j,pick=options[j],score=row.score+pick.score-reserve*role.mean
-        if(!states[dest]||score>states[dest].score)states[dest]={score,used:row.used|1<<role.index,picks:[...row.picks,pick.trip]}
-      }
-    }
-  }
-  return states.slice(1).filter(Boolean).map(row=>({...row,picks:row.picks.sort((a,b)=>visible.indexOf(a.theme)-visible.indexOf(b.theme))}))
-}
 // For a short suffix, evaluate each present dispatch against the average
 // optimal final matching over its own legal refreshes, before picking it.
-function closeout(matrix,opening,mask,root){
-  const nodes=new Map(),remaining=bitCount(mask),start=mask^root.used
+function closeout(matrix,opening,mask,root,pack=false){
+  const nodes=new Map(),start=mask^root.used,remaining=bitCount(start)+root.picks.length
   const children=[]
   nodes.set('',{screen:opening,trips:root.picks,children,offset:0})
+  // When both cards start from the same reservations, the full-wave
+  // proposals are a subset of the flexible ones. Score each (visible
+  // screen, remaining roles) once, preserving first-wins order for both.
+  const limit=Math.min(4,bitCount(start))
+  const minimum=pack&&bitCount(start)<=4?limit:Math.max(1,bitCount(start)-4)
+  const full=pack?new Map([['',{...nodes.get('')}]]):null
   function last(screen,m){
     const id=m+'/'+screenId(screen)
     if(!nodes.has(id)){
-      const options=actions(matrix,screen,m,0).filter(x=>x.picks.length===bitCount(m))
-      const best=options.reduce((a,b)=>a.score>=b.score?a:b)
+      const best=bayAssignments(matrix.rows,screen,m,0,bitCount(m))
       nodes.set(id,{trips:best.picks,children:[],screen,score:best.score,offset:remaining-bitCount(m)})
     }
     return id
@@ -74,44 +62,45 @@ function closeout(matrix,opening,mask,root){
     const id='mid/'+screenId(s);children.push(id);keep.add(id)
     const proposals=new Map()
     for(const bias of [0,1]){
-      const acts=actions(matrix,s,start,bias)
-      for(let k=Math.max(1,bitCount(start)-4);k<=Math.min(4,bitCount(start));k++){
+      const acts=bayAssignments(matrix.rows,s,start,bias)
+      for(let k=minimum;k<=limit;k++){
         const top=acts.filter(r=>r.picks.length===k).sort((a,b)=>b.score-a.score).slice(0,2)
         for(const row of top)proposals.set(row.picks.map(t=>matrix.rows.findIndex(r=>r.best.get(t.theme)?.trip===t)+'-'+t.theme).join(),row)
       }
     }
-    let best
+    let best,packed
     for(const action of proposals.values()){
       const left=start^action.used,tail=left?nextScreens(s,action.picks.map(t=>t.theme)).map(t=>last(t,left)):[]
       const score=size(action.picks.map(t=>matrix.rows.find(r=>r.best.get(t.theme)?.trip===t).best.get(t.theme).score))+
         (tail.length?size(tail.map(t=>nodes.get(t).score))/tail.length:0)
-      if(!best||score>best.score)best={score,screen:s,trips:action.picks,children:tail,offset:remaining-bitCount(start)}
+      const row={score,screen:s,trips:action.picks,children:tail,offset:root.picks.length}
+      if(!best||score>best.score)best=row
+      if(full&&row.trips.length===limit&&(!packed||score>packed.score))packed=row
+    }
+    if(full){
+      // Distinct graph nodes keep the per-card memoization in join local.
+      for(const k of packed.children)if(!full.has(k))full.set(k,{...nodes.get(k)})
+      full.set(id,packed)
     }
     nodes.set(id,best);for(const k of best.children)keep.add(k)
   }
   for(const k of nodes.keys())if(!keep.has(k))nodes.delete(k)
-  return {root:'',nodes,remaining}
+  return {free:{root:'',nodes,remaining},easy:pack&&{root:'',nodes:full,remaining}}
 }
 function candidate(matrix,screen,mask,horizon,root){
-  const memo=new Map(),remaining=bitCount(mask),rootId=[screenId(screen),mask,horizon].join('/')
+  const memo=new Map(),remaining=bitCount(mask^root.used)+root.picks.length,rootId=[screenId(screen),mask,horizon].join('/')
   function visit(visible,unused,h){
     const id=[screenId(visible),unused,h].join('/')
     if(memo.has(id))return id
     const left=bitCount(unused),floor=Math.max(1,left-4*(h-1))
     let action=root
     if(id!==rootId){
-      const options=actions(matrix,visible,unused,1)
-      let best=-Infinity
-      for(const row of options){
-        const k=row.picks.length
-        if(k<floor||left<=4&&k!==left)continue
-        const score=row.score+matrix.mean*.055*k
-        if(score>best){best=score;action=row}
-      }
-      if(!Number.isFinite(best))throw Error('NO_CONTINUATION')
+      action=bayAssignments(matrix.rows,visible,unused,1,left<=4?left:0,
+        (score,k)=>k<floor?-Infinity:score+matrix.mean*.055*k)
+      if(!action)throw Error('NO_CONTINUATION')
     }
     const nextMask=unused^action.used,children=[]
-    const node={trips:action.picks,children,screen:visible,offset:remaining-left}
+    const node={trips:action.picks,children,screen:visible,offset:id===rootId?0:remaining-left}
     memo.set(id,node)
     if(nextMask)for(const next of nextScreens(visible,node.trips.map(t=>t.theme)))children.push(visit(next,nextMask,h-1))
     return id
@@ -119,6 +108,37 @@ function candidate(matrix,screen,mask,horizon,root){
   visit(screen,mask,horizon)
   return {root:rootId,nodes:memo,remaining}
 }
+function formations(seats,{scope,hypothesis,providers,input}){
+  return seats.map((seat,index)=>seat.map(({row,actual})=>{
+    const provider=hypothesis&&{...hypothesis,provider:providers[index]}
+    const trip=dispatchDetails(scope,{trips:[row],shards:row.shards,eq:row.eq},input.context,provider).trips[0]
+    return {trip,actual}
+  }))
+}
+
+// Additional policies use either a full opening with the protected pairs,
+// or a fixed dispatch followed by a fresh, disjoint set of reservations.
+// A refresh is only consulted inside its own visible child decision.
+export function* regroupOptions(groups,env,remaining,opening,picks){
+  const {goal,focus}=env
+  const axes=goal.stones.length?['stones',...goal.stones.length>1&&goal.stones.length<5?['secondary','tiers']:[]]:[]
+  if(goal.candy)axes.push('candy')
+  if(goal.candy&&goal.stones.length&&focus==='balanced')axes.push('balanced')
+  for(const seats of groups){
+    const group=formations(seats,env),mask=(1<<group.length)-1
+    for(const axis of axes){
+      const matrix=matrices(group,goal,axis,remaining,false)
+      const start=picks?{picks,used:0}:bayAssignments(matrix.rows,opening,mask,1,4)
+      const left=bitCount(mask^start.used)
+      if(left<=8){
+        const {easy,free}=closeout(matrix,opening,mask,start,true)
+        yield {easy:true,graph:easy}
+        if(left>4)yield {easy:false,graph:free}
+      }else yield {easy:false,graph:candidate(matrix,opening,mask,4,start)}
+    }
+  }
+}
+
 export function fromOriginal(plan){
   const {byWave,nodes,opening}=plan.branches,memo=new Map()
   function visit(screen,w,key,ord){
@@ -137,11 +157,14 @@ export function fromOriginal(plan){
 // Pool only scalar summaries of identical ordered waves during one search.
 // A column includes its ordinal: changing the dispatch order changes the
 // duration/floor pairing. Do not retain 10,000 observations for every node.
-const waveBook=()=>({ids:new Map(),waves:new Map()})
-export function price(graph,goal,profile,remaining,from=graph.root,book=waveBook()){
-  const model=goalModel(goal,profile),n=graph.nodes.get(from).trips[0].trials
+export const waveBook=origin=>({ids:new Map(),waves:new Map(),origin})
+export function price(graph,goal,profile,remaining,from=graph.root,book=waveBook(),model=goalModel(goal,profile)){
+  const n=graph.nodes.get(from).trips[0].trials
   const timing=new Map(),byTrip=new Map(),rootOrd=graph.nodes.get(from).offset
-  const hist={},paths={},elapsed=Array.from({length:11},()=>new Float64Array(n))
+  // Replays keep the original sample columns. A fresh search starts its
+  // own columns at the selected root. Both count only the remaining trips.
+  const columnOrigin=book.origin??rootOrd
+  const hist={},paths={},elapsed=[]
   const stack=[]
   let latest=0,mass=0,visits=0,minutes=0,loans=0,complete=0,prefixes=0
   const deadline=Math.round(remaining*60000)
@@ -156,11 +179,14 @@ export function price(graph,goal,profile,remaining,from=graph.root,book=waveBook
   function wave(node){
     const rows=node.trips.map((t,j)=>{
       const key=t.clock??t
-      if(!book.ids.has(key))book.ids.set(key,book.ids.size)
+      // Distinct reservations keep their own payments, even if their
+      // paired clock observations give the very same wave bounds.
+      const timingKey=t.clock&&book.clockId?book.clockId(t.clock):key
+      if(!book.ids.has(timingKey))book.ids.set(timingKey,book.ids.size)
       if(!byTrip.has(key))byTrip.set(key,{t,frequency:0,paid:new Map(),samples:[]})
-      return {col:byTrip.get(key),k:node.offset-rootOrd+j,id:book.ids.get(key)}
+      return {col:byTrip.get(key),k:node.offset-columnOrigin+j,id:book.ids.get(timingKey)}
     })
-    const key=rows[0].k+':'+rows.map(r=>r.id).join('/')
+    const key=n+':'+rows[0].k+':'+rows.map(r=>r.id).join('/')
     let stats=book.waves.get(key)
     if(!stats){
       const columns=rows.map(r=>samples(r).lengths)
@@ -178,9 +204,9 @@ export function price(graph,goal,profile,remaining,from=graph.root,book=waveBook
   // Reconstruct this exact prefix only if its range straddles midnight.
   // All earlier ordinals remain paired, including those in fully paid waves.
   function arrivals(d){
-    const frame=stack[d],times=elapsed[d+1]
+    const frame=stack[d],times=elapsed[d+1]??=new Float64Array(n)
     if(!frame.ready){
-      const before=d?arrivals(d-1):elapsed[0]
+      const before=d?arrivals(d-1):(elapsed[0]??=new Float64Array(n))
       times.fill(0)
       for(const row of frame.info.rows){
         const {lengths}=samples(row)
@@ -196,7 +222,11 @@ export function price(graph,goal,profile,remaining,from=graph.root,book=waveBook
     const node=graph.nodes.get(id)
     if(!timing.has(id))timing.set(id,wave(node))
     const info=timing.get(id)
-    stack[d]={info,ready:false}
+    // A DFS visits siblings sequentially. Keep one arrival frame per
+    // depth and always invalidate it on the next prefix.
+    const frame=stack[d]??={}
+    frame.info=info
+    frame.ready=false
     lo+=info.min;hi+=info.max
     // Conservative expiry bound only. Never count a mixed wave from a bound.
     latest=Math.max(latest,hi)
@@ -257,12 +287,13 @@ export function samePolicy(a,b){
 // Compose complete alternatives from the solver's verified groups. Put each
 // selected template in its own physical slot before matching visible bays.
 export async function optimize(report,env,left){
-  const {goal,focus,profile,job,input,scope,hypothesis,providers,groups}=env
+  const {goal,focus,profile,job,input,hypothesis,groups}=env
   const mode=input.dynamic.mode,opening=input.target.themes,remaining=left()
-  const rows=[],unique=new Set(),book=waveBook()
+  const rows=[],unique=new Set(),book=waveBook(),model=goalModel(goal,profile)
+  book.clockId=env.clockId
   const quote=(make,horizon)=>{
     const graph=make()
-    return price(graph,goal,profile,horizon,graph.root,book)
+    return price(graph,goal,profile,horizon,graph.root,book,model)
   }
   // Keep the decisions needed to rebuild a contender, not dozens of full
   // trees. Rebuilding the winner uses verified rows and never battles again.
@@ -276,11 +307,7 @@ export async function optimize(report,env,left){
     const count=seats.length
     // A one-wave group only has measurements for the current screen.
     if(count<=4||mode==='easy')continue
-    const group=seats.map((seat,index)=>seat.map(({row,actual})=>{
-      const provider=hypothesis&&{...hypothesis,provider:providers[index]}
-      const trip=dispatchDetails(scope,{trips:[row],shards:row.shards,eq:row.eq},input.context,provider).trips[0]
-      return {trip,actual}
-    }))
+    const group=formations(seats,env)
     const axes=['stones',...goal.stones.length>1&&goal.stones.length<5?['secondary','tiers']:[],...goal.candy?['candy','balanced']:[]]
     const hasGuest=group.some(s=>s.some(e=>e.trip.loan))
     for(const axis of goal.stones.length?axes:['candy'])for(const owned of hasGuest?[false,true]:[false]){
@@ -288,7 +315,7 @@ export async function optimize(report,env,left){
       if(!matrix)continue
       const mask=(1<<count)-1
       for(const reserve of [1,0]){
-        const options=actions(matrix,opening,mask,reserve)
+        const options=bayAssignments(matrix.rows,opening,mask,reserve)
         for(let k=1;k<=4;k++){
           const best=options.filter(x=>x.picks.length===k).sort((a,b)=>b.score-a.score)[0]
           if(!best)continue
@@ -296,11 +323,11 @@ export async function optimize(report,env,left){
           if(unique.has(signature))continue
           unique.add(signature)
           // Yield between complete policies so cancellation can drop the job.
-          await new Promise(resolve=>setTimeout(resolve,0))
+          await yieldPolicy()
           if(job.cancelled)return
           const label=[owned?'own':'free',g,k,reserve,axis].join('/')
           add(()=>candidate(matrix,opening,mask,4,best),label)
-          if(reserve&&count-k<=8&&(!owned||!hypothesis))add(()=>closeout(matrix,opening,mask,best),'tail/'+label)
+          if(reserve&&count-k<=8&&(!owned||!hypothesis))add(()=>closeout(matrix,opening,mask,best).free,'tail/'+label)
         }
       }
     }
@@ -315,6 +342,17 @@ export async function optimize(report,env,left){
   const longest=Math.max(...rows.map(x=>x.count)),own=Math.max(0,...rows.filter(x=>!x.expectedLoans).map(x=>x.count))
   const pool=rows.filter(x=>x.count===longest||!x.expectedLoans&&x.count===own||x.label==='original-easy')
   const selected=mode==='easy'?rows[1]:chooseGoal(goal,pool,false,focus)
+  // A comparison request may need the best complete continuation that
+  // fits the previous visit count, even when the winning card visits more.
+  const budget=input.dynamic.compareVisits
+  let peer
+  if(budget&&mode==='income'){
+    const eligible=pool.filter(p=>Object.keys(p.hist).every(layout=>layout.length<=budget))
+    if(eligible.length){
+      const best=chooseGoal(goal,eligible,false,focus)
+      if(best!==selected)peer={...best,branches:best.branches()}
+    }
+  }
   // The two visible cards must use the same deadline and the same exact
   // path weights. The original report expresses completion in panel units.
   for(const [i,plan] of [report.income,report.easy].entries()){
@@ -328,5 +366,5 @@ export async function optimize(report,env,left){
   const graph=selected.branches()
   const sameAsEasy=selected===rows[1]||samePolicy(graph,rows[1].branches())
   const trips=graph.nodes.get(graph.root).trips.map(t=>({...t,slot:opening.indexOf(t.theme)}))
-  return {...selected,branches:graph,trips,mode,sameAsEasy,compared:rows.length}
+  return {...selected,branches:graph,trips,mode,sameAsEasy,compared:rows.length,...peer&&{peer}}
 }

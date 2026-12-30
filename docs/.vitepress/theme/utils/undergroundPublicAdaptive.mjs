@@ -12,33 +12,56 @@ function append(a,c){
   return {used:[u[0]|b[0],u[1]|b[1],u[2]|b[2]],blocks:a.blocks|c.blocks,
     picks:[...a.picks,c],sent:a.sent|(1<<themeKeys.indexOf(c.theme)),v:a.v+c.v,cost:a.cost+c.cost}
 }
-function candidates(order,s,visible,n,width,cap){
-  const left=10-s.ord-n,discount=left>=4?1:.64
-  const ids=visible.map(t=>themeKeys.indexOf(t)),lists=discount===1?order[0]:order[1]
-  let beam=[{used:s.used,blocks:s.blocks,picks:[],sent:0,v:0,cost:0}]
-  for(let i=0;i<n;i++){
-    const options=[],seen=new Set()
+// Dispatch counts are considered in increasing order for one observed
+// prefix. With the same reserve price the earlier beam levels are identical.
+// Changing the price starts a fresh beam, even on the same screen.
+function candidates(order,s,visible,width,cap){
+  const ids=visible.map(t=>themeKeys.indexOf(t))
+  let beam,discount,level
+  function extend(lists){
+    const options=[],seen=new Map()
     for(const a of beam)for(const t of ids){
       if(a.sent&(1<<t))continue
       let depth=0
       for(const c of lists[t]){
-        if(used(a.used,c)||pop(a.blocks|c.blocks)>cap-9+s.ord+i)continue
-        const b=append(a,c),id=b.sent+'/'+b.used.join('/')
-        if(!seen.has(id)){
-          seen.add(id);b.rank=b.v-discount*b.cost;options.push(b)
+        if(used(a.used,c)||pop(a.blocks|c.blocks)>cap-9+s.ord+level)continue
+        const sent=a.sent|(1<<t),group=seen.get(sent)
+        const x=a.used[0]|c.bits[0],y=a.used[1]|c.bits[1],z=a.used[2]|c.bits[2]
+        // Keep the first occurrence of every distinct action, including
+        // actions outside the beam. Insert equal ranks in original order.
+        if(!group?.some(u=>u[0]===x&&u[1]===y&&u[2]===z)){
+          if(group)group.push([x,y,z])
+          else seen.set(sent,[[x,y,z]])
+          const rank=(a.v+c.v)-discount*(a.cost+c.cost)
+          if(options.length<width||rank>options[width-1].rank){
+            let j=Math.min(width-1,options.length)
+            while(j&&options[j-1].rank<rank){options[j]=options[j-1];j--}
+            const b=append(a,c)
+            b.rank=rank
+            options[j]=b
+          }
         }
         if(++depth===6)break
       }
     }
-    options.sort((a,b)=>b.rank-a.rank);beam=options.slice(0,width)
+    beam=options
   }
-  return beam
+  return n=>{
+    const price=10-s.ord-n>=4?1:.64
+    if(price!==discount){
+      discount=price;level=0
+      beam=[{used:s.used,blocks:s.blocks,picks:[],sent:0,v:0,cost:0}]
+    }
+    while(level<n){extend(discount===1?order[0]:order[1]);level++}
+    return beam
+  }
 }
 function first(order,s,opening,cap){
   const visible=mask(opening)
   let best,high=-Infinity
   const average=order[0].reduce((v,[c])=>v+c.v-c.cost,0)/12
-  for(let n=1;n<=4;n++)for(const a of candidates(order,s,opening,n,24,cap)){
+  const options=candidates(order,s,opening,24,cap)
+  for(let n=1;n<=4;n++)for(const a of options(n)){
     let next=0
     for(let i=0;i<12;i++){
       if(a.sent&(1<<i))continue
@@ -69,6 +92,20 @@ function endings(ranks,cap){
   return s=>{
     const id=s.ord+'/'+s.used.join('/')
     if(cache.has(id))return cache.get(id)
+    // One trip left: finishWave would sort by the first eligible value
+    // and take the first maximum. Keep the same visible order on ties.
+    if(s.ord===9){
+      const top=Object.create(null)
+      for(const [i,theme] of themeKeys.entries()){
+        const c=ranks[i].find(c=>!used(s.used,c))
+        top[theme]={picks:[c],v:c.v}
+      }
+      return visible=>{
+        let best=top[visible[0]]
+        for(let i=1;i<visible.length;i++)if(top[visible[i]].v>best.v)best=top[visible[i]]
+        return best
+      }
+    }
     const lists=ranks.map(list=>{
       const out=[]
       for(const c of list)if(!used(s.used,c)){out.push(c);if(out.length===10)break}
@@ -100,29 +137,45 @@ export function adaptive(state,opening,mode,data,minute){
   }))
   const end=endings(ranks,cap),room=Math.round((1440-minute)*60000)/data.stepMs
   const peak=state.cols.reduce((m,c)=>Math.max(m,...c.train),0)
+  const safeDay=minute===0&&state.fourWavesFit
+  const suffixes=new Map()
   const root={clocks:new Float64Array(32),ord:0,used:[0,0,0],blocks:0}
   function propose(s,visible,depth,a){
-    const step=advance(s,a,room),deck=nextScreens(visible,a.picks.map(c=>c.theme))
+    const step=safeDay?{gain:a.v,ord:s.ord+a.picks.length,used:a.used,blocks:a.blocks}:advance(s,a,room)
+    const deck=nextScreens(visible,a.picks.map(c=>c.theme))
     let total=0
     const children=[]
     if(depth===2){
-      const solve=end(step),safe=step.peak+peak<room
+      const solve=end(step),safe=safeDay||step.peak+peak<room
       for(const t of deck){
         const reply=solve(t)
         total+=safe?reply.v:advance(step,reply,room).gain
         children.push(reply)
       }
-    }else for(const t of deck){
-      let best
-      // Every choice pays for its own full refresh distribution. Once the
-      // screen is observed, retain only the best complete suffix for it.
-      const left=10-step.ord
-      for(let n=Math.max(1,left-4*(2-depth));n<=Math.min(4,left-(2-depth));n++){
-        const [action]=candidates(order,step,t,n,4,cap)
-        const trial=propose(step,t,depth+1,action)
-        if(!best||trial.value>best.value+1e-12)best=trial
+    }else{
+      // Only when collection is certain can the same remaining supply
+      // and observed screen share a suffix across different clock histories.
+      let memo
+      if(safeDay&&depth===1){
+        const id=step.ord+'/'+step.used.join('/')
+        if(!suffixes.has(id))suffixes.set(id,new Map())
+        memo=suffixes.get(id)
       }
-      children.push(best);total+=best.value
+      for(const t of deck){
+        const k=memo&&mask(t)
+        let best=memo?.get(k)
+        if(!best){
+          // Compare complete suffixes for the current visible screen.
+          const left=10-step.ord,options=candidates(order,step,t,4,cap)
+          for(let n=Math.max(1,left-4*(2-depth));n<=Math.min(4,left-(2-depth));n++){
+            const [action]=options(n)
+            const trial=propose(step,t,depth+1,action)
+            if(!best||trial.value>best.value+1e-12)best=trial
+          }
+          memo?.set(k,best)
+        }
+        children.push(best);total+=best.value
+      }
     }
     return {picks:a.picks,deck,children,value:step.gain+total/deck.length}
   }

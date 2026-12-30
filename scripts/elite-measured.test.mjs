@@ -15,7 +15,7 @@ const data = reviewedTable(table, '0.6.342');
 const eq = assert.deepEqual;
 
 test('the guide displays the reviewed training supplement without enabling cross-version replays', () => {
-  const visible = reviewedTable(table, localGame.gameVersion);
+  const visible = reviewedTable(table, localGame.gameVersion, localGame);
   assert.ok(visible, 'the published game version must not hide every team');
   const target = stageTarget('chroma/716/0');
   const {groups,history} = cardsFor(visible,target,'small',false);

@@ -47,6 +47,19 @@ test('reject illegal redraws, other imports and malformed dispatches',()=>{
   }
 });
 
+test('a relative plan never reads wall time, but an explicit legacy expiry still applies',t=>{
+  const q=fixture();
+  const clock=t.mock.method(Date,'now',()=>100);
+  const pending=dispatch(playRequest(q,null),null,[trip()]);
+  pending.draws=['lush','volcanic','dark','ancient'];
+  const paid=claim(q,pending);
+  assert.equal(playRequest(q,paid).resume.now,10);
+  assert.equal(clock.mock.callCount(),0);
+  q.context.undergroundExpires=100;
+  assert.throws(()=>playRequest(q,null),/DAY_EXPIRED/);
+  assert.equal(clock.mock.callCount(),1);
+});
+
 test('a day starts at zero, counts simultaneous trips once and ignores real dates and delays',t=>{
   t.mock.timers.enable({apis:['Date'],now:Date.parse('2030-03-30T22:59:58Z')});
   const q=fixture(),first=playRequest(q,null);

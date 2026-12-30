@@ -25,7 +25,7 @@ export function unit(m,tier,boost,scale=1,enemy=false){
 }
 
 const factor=(type,types)=>types.reduce((f,t)=>f*(db.chart[type]?.[t]??1),1);
-function choices(a,b,weather,night,tower,fixedScale){
+function choices(a,b,weather,night,tower,fixedScale,orderedAttack){
   const original=a;
   if(a.transform&&b.id!==a.id)a=a.transform(b.id);
   const damage=[],effects=[];
@@ -45,8 +45,12 @@ function choices(a,b,weather,night,tower,fixedScale){
     const boost=eff*(stab?1.5:1)*climate;
     const physical=move.cat==='phys';
     const slope=base*(physical?a.stats.atk/b.stats.def:a.stats.spa/b.stats.spd);
-    const score=(slope*move.power+2)*boost*move.accuracy;
-    damage.push({move,eff,stab,slope,physical,score,boost,climate,mult:boost*gap});
+    const option={move,eff,stab,slope,physical,score:(slope*move.power+2)*boost*move.accuracy,boost,climate,mult:boost*gap};
+    if(orderedAttack){
+      option.ordered=orderedAttack(a,b,option,gap);
+      option.score=option.ordered.score();
+    }
+    damage.push(option);
   }
   const main=damage.reduce((a,b)=>b.score>a.score?b:a);
   // At large level gaps even the best incoming attack can round down to zero.
@@ -56,7 +60,8 @@ function choices(a,b,weather,night,tower,fixedScale){
   const atk=main.physical?a.stats.atk:a.stats.spa,def=main.physical?b.stats.def:b.stats.spd;
   const raw=level*main.move.power*atk/def/50+2;
   const hit=Math.floor(raw*((main.stab?1.5:1)*main.climate)*main.eff*gap*0.925);
-  const expected=(tower||db.battle?Math.max(1,hit):hit)*main.move.accuracy;
+  const expected=main.ordered?Math.max(1,hit)*(main.move.accuracy*100)/100:
+    (tower||db.battle?Math.max(1,hit):hit)*main.move.accuracy;
   const turns=db.battle&&!expected?1000:Math.max(1,b.max/Math.max(0.001,expected));
   // A Box underground matchup is reused across thousands of trips. With
   // no status modifiers the guaranteed damage and tie order are constant.
@@ -101,8 +106,8 @@ function prepareGroup(group,model,offset,matchups){
     mon.elite=tier;
     const matchup=a=>{
       const night=group.night??model.night??q.night;
-      const out=choices(a,mon,weather,night,model.tower,model.undergroundBatch?1:undefined);
-      const incoming=choices(mon,a,weather,night,model.tower,model.undergroundBatch?group.power:undefined);
+      const out=choices(a,mon,weather,night,model.tower,model.undergroundBatch?1:undefined,model.orderedAttack);
+      const incoming=choices(mon,a,weather,night,model.tower,model.undergroundBatch?group.power:undefined,model.orderedAttack);
       // These trainer fights never use the boss counter or burst tables.
       if(model.undergroundBatch)return {out,incoming,value:Math.log2(incoming.turns/out.turns)};
       const pool=incoming.damage.filter(x=>!x.move.typeless);
@@ -255,6 +260,7 @@ function mod(physical,a,b){
 }
 // Adventure.jt applies status multipliers to stats, before adding the flat 2.
 function moveScore(x,a,b){
+  if(x.ordered)return x.ordered.score(a.status,b.status);
   return (x.slope*x.move.power*mod(x.physical,a,b)+2)*x.boost*x.move.accuracy;
 }
 function best(opts,a,b){
@@ -277,7 +283,8 @@ function finisher(opts,a,v,scale){
   for(const x of opts.damage){
     const m=x.move;
     const power=m.hits==='2-5'?2*m.perHit:m.power;
-    const min=Math.max(1,Math.floor((x.slope*mod(x.physical,a,v)*power+2)*x.mult*0.85));
+    const min=x.ordered?x.ordered.hit(power,a.status,v.status,1,0.85):
+      Math.max(1,Math.floor((x.slope*mod(x.physical,a,v)*power+2)*x.mult*0.85));
     if(Math.round(min*scale)<v.hp)continue;
     if(!selected||m.accuracy>selected.move.accuracy||
       m.accuracy===selected.move.accuracy&&m.power>selected.move.power)selected=x;
@@ -317,7 +324,9 @@ function hit(a,v,opts,scale,rand,forced,review,onStatus,spread=false){
   for(let i=0;i<count;i++){
     const power=Array.isArray(hits)?hits[i]:hits?move.perHit:move.power;
     const crit=rand()<db.crit?db.critMult:1;
-    const raw=Math.max(1,Math.floor((base*power+2)*mult*crit*(0.85+0.15*rand())));
+    const roll=0.85+0.15*rand();
+    const raw=attack.ordered?attack.ordered.hit(power,a.status,v.status,crit,roll):
+      Math.max(1,Math.floor((base*power+2)*mult*crit*roll));
     if(amount<v.hp){
       if(review&&crit>1)review[a.mon.enemy?'foeCrits':'allyCrits']++;
       amount+=Math.max(1,Math.round(raw*scale));

@@ -5,7 +5,7 @@ import {useLocale} from '../utils/i18n';
 import {useBox} from '../utils/useBox';
 import {findReport,storedReport,keepReport,rememberFields,storageWarning} from '../utils/boxTeam/session';
 import {restores} from '../utils/boxTeam/openMoves.mjs';
-import {tasteText} from '../utils/teamSimulation.mjs';
+import TrainingRow from './TrainingRow.vue';
 import {worldRequest,worldKey} from '../utils/worldBossBox.mjs';
 import {worldReplay} from '../utils/worldBossReplay.mjs';
 import {shieldSample} from '../utils/worldBossTransfer.mjs';
@@ -13,11 +13,10 @@ import rules from '../../data/win-rules.json';
 import WorldBossLink from './WorldBossLink.vue';
 import BoxBookmarkVersion from './BoxBookmarkVersion.vue';
 import BoxDayCareNotice from './BoxDayCareNotice.vue';
-import BoxMoveSettings from './BoxMoveSettings.vue';
 import PokedexSprite from './PokedexSprite.vue';
 
 const props=defineProps({bossId:{type:Number,default:493},phase:{type:String,default:'shield'}});
-const {t,pokeName,localePath}=useLocale();
+const {t,localePath}=useLocale();
 const {box,members,revision,error}=useBox();
 const shield=computed(()=>props.phase==='shield');
 const quality=ref('quick'),boost=ref(1);
@@ -68,8 +67,6 @@ function run(){
   worker.postMessage(request.value);
 }
 const number=n=>n.toLocaleString('en-US',{maximumFractionDigits:1});
-const statName=k=>({atk:t('物攻','Atk'),spa:t('特攻','SpA'),def:t('物防','Def'),
-  spd:t('特防','SpD'),spe:t('速度','Spe')}[k]);
 const lineups=computed(()=>{
   if(report.value?.status!=='complete'||reportKey.value!==key.value)return [];
   const teams=shield.value?report.value.teams:[report.value];
@@ -77,7 +74,7 @@ const lineups=computed(()=>{
     replay:worldReplay(request.value,reportKey.value,report.value,shield.value?shieldSample(team.expected,i):undefined),
     rows:team.order.map(k=>{
     const index=Number(k.split(':')[1]),m=members.value[index];
-    return {index,m,taste:tasteText(m,statName),restore:restores(m,[])};
+    return {index,m,restore:restores(m,[])};
   })}));
 });
 </script>
@@ -147,17 +144,11 @@ const lineups=computed(()=>{
             <b>{{ t('预计','Expected') }} {{ number(team.expected) }}</b>
           </header>
           <div class="slots">
-            <div v-for="{m,index,taste,restore} in team.rows" :key="index" class="member" :data-index="index">
-              <PokedexSprite :mon-id="m.id" :shiny="m.shiny" alt=""/>
-              <div><b>{{ pokeName(m.id) }}{{ m.shiny?' ★':'' }}</b>
-                <small>Lv.{{ m.level }} · R{{ m.rank }} · Box {{ index+1 }}</small>
-                <small v-if="m.shiny">{{ shield?t('异色固定','Fixed shiny bonus'):t('图鉴','Dex') }} +{{ shield ? rules.shinyFoe * 100 : m.shinyBonus }}%</small>
-                <template v-if="!shield">
-                  <small v-if="taste">{{ taste }}</small>
-                  <BoxMoveSettings :restore="restore" />
-                </template>
-              </div>
-            </div>
+            <TrainingRow v-for="{m,index,restore} in team.rows" :key="index" class="member" :data-index="index"
+              :member="m" :fixed-bonus="shield ? rules.shinyFoe * 100 : undefined" :restore="restore">
+              <template #sprite><PokedexSprite :mon-id="m.id" :shiny="m.shiny" alt=""/></template>
+              <small>Box {{ index+1 }}</small>
+            </TrainingRow>
           </div>
           <BoxDayCareNotice :box="box" :order="team.order" />
           <WorldBossLink v-if="!progress" :request="team.replay" />
@@ -188,6 +179,6 @@ button { border:1px solid var(--vp-c-divider); border-radius:8px; min-height:44p
 .summary strong { display:block; color:var(--vp-c-brand-1); font-size:23px; }
 article { border-top:1px solid var(--vp-c-divider); padding:12px 0; }
 .slots { grid-template-columns:repeat(auto-fit,minmax(min(100%,188px),1fr)); margin:8px 0; }
-.member { display:flex; gap:8px; align-items:center; background:var(--vp-c-bg-soft); border-radius:8px; padding:8px; }
+.member { background:var(--vp-c-bg-soft); border-radius:8px; padding:8px; }
 .member img { width:48px; height:48px; object-fit:contain; flex:none; }
 </style>

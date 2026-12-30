@@ -18,7 +18,7 @@ const {code}=transformSync(content,{format:'cjs'});
 
 for(const en of [false,true])test('reward hints follow each selection in '+(en?'English':'Chinese'),async()=>{
   const t=(zh,english)=>en?english:zh;
-  const imports={vue,'vue/server-renderer':ssr,'../utils/i18n':{useLocale:()=>({t})},'../utils/undergroundPublic.mjs':goals};
+  const imports={vue,'./UndergroundResourceIcon.vue':()=>null,'vue/server-renderer':ssr,'../utils/i18n':{useLocale:()=>({t})},'../utils/undergroundPublic.mjs':goals};
   const module={exports:{}};
   new Function('module','require',code)(module,key=>imports[key]);
   for(let mask=0;mask<64;mask++){

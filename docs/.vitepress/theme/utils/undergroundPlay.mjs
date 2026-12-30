@@ -21,7 +21,7 @@ export function checkLog(log,revision){
 }
 // Parallel trips finish as a wave. Waiting between visits and computing
 // recommendations consume none of the 24-hour expedition budget.
-export function waveDuration(trips){
+export function waveDuration(trips,offset=trips[0]?.sampleOffset??0){
   // Old history has only team averages. For new dispatches take the
   // slowest team in each paired sample, in policy order, before averaging.
   if(!trips.length)return 0;
@@ -29,7 +29,7 @@ export function waveDuration(trips){
   const n=trips[0].trials,slowest=new Float64Array(n);
   const ordered=trips[0].dispatchOrder===undefined?trips:[...trips].sort((a,b)=>a.dispatchOrder-b.dispatchOrder);
   for(const [i,trip] of ordered.entries()){
-    const {lengths}=marginal(trip,n,i);
+    const {lengths}=marginal(trip,n,offset+i);
     for(let j=0;j<n;j++)slowest[j]=Math.max(slowest[j],Math.round(lengths[j]*60000));
   }
   return slowest.reduce((a,b)=>a+b,0)/n/60000;
@@ -73,7 +73,11 @@ export function dispatch(input,log,trips,minute=log?.minute??0){
   if(!fitsWave(minute,duration))throw new RangeError('DAY_EXPIRED');
   const state=session(input,log,minute);
   const next=send(state,plain(trips));
-  next.history.at(-1).duration=duration;
+  const wave=next.history.at(-1);
+  wave.duration=duration;
+  const swaps=trips.filter(t=>t.swap).map(t=>t.swap);
+  if(swaps.length)wave.loanSwaps=plain(swaps);
+  if(trips[0].sampleOffset!==undefined)wave.sampleOffset=trips[0].sampleOffset;
   const draws=state.request.target.themes.map((key,i)=>trips.some(t=>t.slot===i)?'':key);
   return {...snapshot(next),draws};
 }

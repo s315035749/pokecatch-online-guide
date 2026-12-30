@@ -57,7 +57,7 @@ test('a cached full day cannot hide a late tail when the nomination stays valid'
   t.mock.timers.enable({apis:['Date'],now});
   const q=example(3,4);
   q.mode='underground';q.target.starts=[1];delete q.windowMinutes;
-  q.context={simulation:true,snapshot:'new-day',goal:{stones:[3,4],candy:true},undergroundExpires:now+15*60000};
+  q.context={simulation:true,snapshot:'new-day',goal:{stones:[2,4],candy:true},undergroundExpires:now+15*60000};
   const solver=createRecommendationSolver('underground',{workerFactory:()=>({
     terminate(){},postMessage(msg){
       const {seed,runs:n}=msg.input;

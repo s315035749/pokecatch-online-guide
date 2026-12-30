@@ -4,6 +4,11 @@ import { withBase } from 'vitepress';
 import { useLocale } from '../utils/i18n';
 import { pokemonSpriteUrl, shinySpriteUrl } from '../utils/sprite';
 import data from '../../data/core-route.json';
+import TrainingFlavors from './TrainingFlavors.vue';
+import TrainingGuest from './TrainingGuest.vue';
+import TrainingLevel from './TrainingLevel.vue';
+import TrainingRank from './TrainingRank.vue';
+import TrainingShiny from './TrainingShiny.vue';
 
 const { t, pokeName, regionName, typeName, localePath } = useLocale();
 const { starters, helpers, targets, members, underground } = data;
@@ -20,10 +25,7 @@ const name = id => (id < 0 ? t('普通色 · ', 'Regular · ') : '') + pokeName(
 const pct = s => +(100*s.wins/s.n).toFixed(1) + '%';
 const num = n => n.toLocaleString('en-US',{maximumFractionDigits:2});
 const dex = n => '+' + n + '%';
-const dexLabel = n => t('异色图鉴','Shiny Dex') + ' ' + dex(n);
-const flavor = k => ({atk:t('辣','Spicy'),spa:t('涩','Dry'),spd:t('苦','Bitter'),def:t('酸','Sour'),spe:t('甜','Sweet')})[k];
 const regionCost = region => regionName(region)+' '+data.dex[region][tier.value===6?0:1];
-const taste = ([up,h]) => t('喜'+flavor(up)+'忌'+flavor(h),flavor(up)+' / avoid '+flavor(h));
 const area = id => ({
   248:t('合众 15 号道路','Unova Route 15'),72481:t('合众 15 号道路','Unova Route 15'),
   376:t('丰缘绿岭市，大吾的家','Steven’s house in Mossdeep City'),462:t('关都发电厂','Kanto Power Plant'),
@@ -157,9 +159,13 @@ async function show(kind,id=0){
         <ol class="six">
           <li v-for="(id,i) in squad.ids" :key="i" :class="{loan:id===squad.loan}">
             <img :src="img(id)" alt="">
-            <div><b>{{i+1}} · {{id===squad.loan?t('借入 · ','Loan · '):''}}{{name(id)}}</b>
-              <small v-if="id>0" class="member-dex">{{dexLabel(tier)}}</small>
-              <small>{{taste(id===squad.loan?squad.taste:members[id].taste)}}</small>
+            <div class="profile">
+              <span class="profile-top">{{i+1}} · <TrainingLevel :level="100" />
+                <TrainingGuest v-if="id===squad.loan" :label="t('借入','Loan')" />
+                <TrainingRank :rank="5" />
+              </span>
+              <b>{{name(id)}} <TrainingShiny v-if="id>0" :bonus="tier" /></b>
+              <TrainingFlavors :pair="id===squad.loan?squad.taste:members[id].taste" />
             </div>
           </li>
         </ol>
@@ -177,7 +183,7 @@ async function show(kind,id=0){
         <p v-if="target.id===644">{{t('示例第 1 步先取得普通色，第 6 步通过 V 阶。第 7 步捕获的异色从第 12 步才开始助战。','In this example, get regular Zekrom at step 1 and clear tier V at step 6. The Shiny caught at step 7 first fights at step 12.')}}</p>
         <p v-if="target.id===644&&tier===6">{{t('借入的超级大钢蛇放第 1 位，实战我方先出手的是烈咬陆鲨。','Put the borrowed Mega Steelix first. Garchomp actually moves first on your side.')}}</p>
         <details class="rules" :key="selected">
-          <summary>{{t('捕获后培养与复用','After the catch')}} · {{taste(role.taste)}}</summary>
+          <summary>{{t('捕获后培养与复用','After the catch')}} · <TrainingFlavors :pair="role.taste" /></summary>
           <p>{{regionName(role.region)}} · Lv.100 · {{t('进阶 5，15 颗进阶石','Rank 5, 15 rank gems')}} · {{role.gems.map(s=>typeName(s.split(':')[0])).join(' / ')}}</p>
           <p>{{role.first?t('示例路线第 '+role.first+' 步开始助战，另用于地下。','First fights at step '+role.first+' in the example. Also used underground.'):t('示例路线只用来派遣地下，无需提前练来打精英。','Used only underground on this route. No need to train early for Elite.')}}</p>
           <p v-if="target.routeSupport.length">{{t('含前置关的 +6% 示例所用异色助战，可换队','Shiny allies in the +6% example including earlier stages. Other teams can differ')}} · {{target.routeSupport.map(name).join(' / ')}}</p>
@@ -193,14 +199,14 @@ async function show(kind,id=0){
       </div>
 
       <div v-else-if="mode==='member'">
-        <strong>{{t('异色','Shiny')}} · {{regionName(role.region)}} · Lv.100 · {{t('进阶 5','Rank 5')}}</strong>
+        <strong class="profile-top">{{t('异色','Shiny')}} · {{regionName(role.region)}} · <TrainingLevel :level="100" /> <TrainingRank :rank="5" /></strong>
         <p>{{area(selected)}}</p>
         <p v-if="role.start">{{name(role.start)}}<span v-for="e in role.steps" :key="e.to"> → {{evolution(e)}} → {{name(e.to)}}</span>
           <span v-if="role.start!==selected&&!role.steps.length"> → {{t('同色超级石','Matching Shiny Mega Stone')}} → {{name(selected)}}</span>
         </p>
         <p v-if="[248,72481].includes(selected)">{{t('普通形态和超级形态都用异色，各占一个个体。','Keep two Shiny individuals, one in base form and one Mega.')}}</p>
         <p v-if="selected===589">{{t('小嘴蜗只需同行，无需拉满。','Shelmet only needs to be in the party.')}}</p>
-        <p>{{taste(role.taste)}} · {{t('固定喂满 16 次，进阶石共 15 颗','16 feeds, 15 rank gems')}} · {{role.gems.map(s=>typeName(s.split(':')[0])).join(' / ')}}</p>
+        <p><TrainingFlavors :pair="role.taste" /> · {{t('固定喂满 16 次，进阶石共 15 颗','16 feeds, 15 rank gems')}} · {{role.gems.map(s=>typeName(s.split(':')[0])).join(' / ')}}</p>
         <strong>{{t('本档帮打','Helps against')}} · {{dex(full?20:6)}}</strong>
         <div class="targets named">
           <button v-for="row in teamsFor(selected)" :key="row.id" @click="show('target',row.id)"><img :src="img(row.id)" alt="">{{name(row.id)}}</button>
@@ -218,7 +224,11 @@ async function show(kind,id=0){
         <p>{{t('8 只起步、4 只补员、22 只异色目标和下方 3 只。精英实际出战的是前 12 只与已捕获的 10 只。地下沿用其中 11 只。','Train the 8 starters, 4 additions, 22 Shiny targets and 3 below. The first 12 and 10 catches fight in Elite. Underground reuses 11 of these battlers.')}}</p>
         <div v-for="id in [74601,-64601,-64602]" :key="id" class="extra">
           <img :src="img(id)" alt="">
-          <div><b>{{name(id)}}</b> · {{taste(members[id].taste)}}<small>{{id===74601?t('暴雪区的异色暴雪王，另备同色超级石。','Shiny Abomasnow from the blizzard area plus a matching Mega Stone.'):t('沿用对应普通色前置，和异色分开练。','Train the regular prerequisite separately from its Shiny.')}}</small></div>
+          <div class="profile">
+            <b class="profile-top">{{name(id)}} <TrainingShiny v-if="id>0" /><TrainingRank :rank="5" /></b>
+            <TrainingFlavors :pair="members[id].taste" />
+            <small>{{id===74601?t('暴雪区的异色暴雪王，另备同色超级石。','Shiny Abomasnow from the blizzard area plus a matching Mega Stone.'):t('沿用对应普通色前置，和异色分开练。','Train the regular prerequisite separately from its Shiny.')}}</small>
+          </div>
         </div>
         <p>{{t('每只进阶到 5，合计 ','Rank 5 for each costs ')}}{{data.cost.gems}}{{t(' 颗进阶石。若都从 Lv.5 起，含重练经验共 ',' rank gems in total. From Lv.5, including retraining, budget ')}}{{num(data.cost.from5)}} {{t('经验。','XP.')}}</p>
         <p>{{t('这是 +6% 示例链的用量，含 3 关全自有。当前一借推荐为这 3 关另列 +20% 方案。','These totals follow the +6% example, including three owned-only fights. Those three loan recommendations use +20% teams instead.')}}</p>
@@ -252,9 +262,13 @@ async function show(kind,id=0){
           <span>F{{trip.floor}} · {{trip.shards}} {{t('真碎片','shards')}}</span>
           <div class="three">
             <div v-for="(id,j) in trip.ids" :key="j" :class="{loan:trip.guest===j}">
-              <img :src="img(id)" alt="">{{trip.guest===j?t('借 · ','Loan · '):''}}{{name(id)}}
-              <small v-if="id>0" class="member-dex">{{dexLabel(20)}}</small>
-              <small>{{taste(trip.guest===j?underground.tastes[id]:members[id].taste)}}</small>
+              <span class="profile-top"><TrainingLevel :level="100" />
+                <TrainingGuest v-if="trip.guest===j" :label="t('借入','Loan')" />
+                <TrainingRank :rank="5" />
+              </span>
+              <img :src="img(id)" alt="">
+              <b>{{name(id)}} <TrainingShiny v-if="id>0" :bonus="20" /></b>
+              <TrainingFlavors :pair="trip.guest===j?underground.tastes[id]:members[id].taste" />
             </div>
           </div>
         </section>
@@ -347,11 +361,21 @@ dialog::backdrop { background: rgb(8 19 37 / 56%); }
 .named > div img { margin: auto; }
 .sheet select { width: 100%; min-width: 0; margin-top: 4px; font-size: 13px; white-space: nowrap; }
 .trip { padding: 10px 0; font-size: 13px; }
-.trip span { color: var(--sub); padding-left: 12px; }
+.trip > span { color: var(--sub); padding-left: 12px; }
 .three { grid-template-columns: repeat(3,minmax(0,1fr)); margin-top: 6px; }
 .three > div { border-radius: 8px; text-align: center; gap: 3px; }
-.lineups .member-dex { color: var(--accent); font-weight: 600; }
-.three .member-dex { margin-top: auto; font-size: 11px; }
+.profile { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.profile .training-flavors { justify-content: flex-start; }
+.profile-top { display: flex; width: 100%; gap: 2px 4px; align-items: center; flex-wrap: wrap; }
+.three > div, .six li { padding: 5px; }
+.three .training-flavors { margin-top: auto; }
+.loan { box-shadow: inset 0 0 0 1px var(--blue); }
+@media(max-width: 390px) {
+  .three { grid-template-columns: minmax(0,1fr); }
+  .three > div { display: grid; grid-template-columns: auto minmax(0,1fr); text-align: left; gap: 3px 8px; }
+  .three img { grid-area: 1 / 1 / 4; }
+  .three .training-flavors { justify-content: flex-start; }
+}
 @container pool (min-width: 781px) and (max-width: 970px) {
   .boss-grid { grid-template-columns: repeat(5,minmax(0,1fr)); }
 }
