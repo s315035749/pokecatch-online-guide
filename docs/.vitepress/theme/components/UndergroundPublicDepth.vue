@@ -4,7 +4,7 @@ import {useLocale} from '../utils/i18n';
 
 const props=defineProps({depth:Object,pending:Boolean,grouped:Boolean});
 const {t}=useLocale();
-const label=computed(()=>t('期望均层','Expected avg. floor'));
+const label=computed(()=>t('期望均层','Expected avg. floor', '平均到達階'));
 const floor=n=>'F'+n.toFixed(1);
 </script>
 
@@ -14,14 +14,14 @@ const floor=n=>'F'+n.toFixed(1);
       <span class="avg">
         <template v-if="!grouped">{{ label }}</template>
         <b :aria-label="grouped?label+' '+floor(depth.mean):undefined">{{ floor(depth.mean) }}</b>
-        <small v-if="depth.estimated">{{t('（估算）',' (est.)')}}</small>
+        <small v-if="depth.estimated">{{t('（估算）',' (est.)', '（推定）')}}</small>
       </span>
       <span class="interval">
-        <template v-if="!grouped">{{t('刷新范围','Refresh range')}} P10–P90</template>
+        <template v-if="!grouped">{{t('刷新范围','Refresh range', '洞窟更新による幅')}} P10–P90</template>
         <b>{{floor(depth.p10)}}–{{floor(depth.p90)}}</b>
       </span>
     </template>
-    <template v-else>{{pending?t('正在统计均层…','Calculating average floor…'):t('均层数据不足','Average floor unavailable')}}</template>
+    <template v-else>{{pending?t('正在统计均层…','Calculating average floor…', '平均到達階を集計中…'):t('均层数据不足','Average floor unavailable', '平均到達階のデータ不足')}}</template>
   </span>
 </template>
 

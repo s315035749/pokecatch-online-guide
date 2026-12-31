@@ -11,8 +11,8 @@ const { t, typeName } = useLocale();
 const { trUgTheme } = useDomainI18n();
 const themes = Object.entries(caveTypes).map(([key,types]) => ({key, types, shortZh:caveNames[key]}));
 const native = typeof window !== 'undefined' && window.matchMedia('(forced-colors: active)').matches;
-const placeholder = props.opening ? t('选择洞窟', 'Select cave') : t('选当前洞窟', 'Current cave');
-const clear = t('清空此坑', 'Clear bay');
+const placeholder = props.opening ? t('选择洞窟', 'Select cave', '洞窟を選ぶ') : t('选当前洞窟', 'Current cave', '現在の洞窟を選ぶ');
+const clear = t('清空此坑', 'Clear bay', 'この枠をクリア');
 const selected = computed(() => themes.find(row => row.key === value.value));
 const available = computed(() => props.opening
   ? themes.filter(row => row === selected.value ||

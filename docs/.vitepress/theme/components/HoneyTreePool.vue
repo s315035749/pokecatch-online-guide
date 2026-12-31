@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import schedule from '../../data/honey-tree.json';
+import { guideJa } from '../utils/ja-guide.locale.mjs';
 import { useLocale } from '../utils/i18n';
 import { openQuickDex } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
@@ -49,54 +50,54 @@ const pool = computed(() => {
 
 <template>
   <div id="honey-encounters" class="pool">
-    <h2>{{ t('当地野生遭遇率', 'Local wild encounters') }}</h2>
+    <h2>{{ t('当地野生遭遇率', 'Local wild encounters', '現地の野生出現率') }}</h2>
     <template v-if="tree.pools && examples">
       <div class="controls">
         <label class="place">
-          {{ t('蜜树地点', 'Tree location') }}
+          {{ t('蜜树地点', 'Tree location', 'あまいミツの木の場所') }}
           <select ref="picker" :value="selected" @change="select(($event.target as HTMLSelectElement).value)">
             <option v-for="loc in schedule.locations" :key="loc.en" :value="loc.en">
-              Ch.{{ loc.chapter }} · {{ t(loc.zh, loc.en) }}
+              Ch.{{ loc.chapter }} · {{ t(loc.zh, loc.en, guideJa(loc.zh)) }}
             </option>
           </select>
         </label>
-        <div class="modes" role="group" :aria-label="t('当地天气示例', 'Local weather examples')">
-          <button type="button" :aria-pressed="mode === 'base'" @click="mode = 'base'">{{ t('常规', 'Regular') }}</button>
-          <button type="button" :aria-pressed="mode === 'sun'" :disabled="!sunnyExample" @click="mode = 'sun'">{{ t('大晴天', 'Sunny') }}</button>
+        <div class="modes" role="group" :aria-label="t('当地天气示例', 'Local weather examples', '現地の天気の例')">
+          <button type="button" :aria-pressed="mode === 'base'" @click="mode = 'base'">{{ t('常规', 'Regular', '通常') }}</button>
+          <button type="button" :aria-pressed="mode === 'sun'" :disabled="!sunnyExample" @click="mode = 'sun'">{{ t('大晴天', 'Sunny', 'にほんばれ') }}</button>
         </div>
       </div>
       <div class="place-note">
         <span aria-live="polite">
-          <b v-if="visit?.today">{{ t('今日预测', 'Today’s forecast') }} · {{ visit.date }}</b>
-          <b v-else-if="visit">{{ t('地点预览 · 下次轮到', 'Preview · next visit') }} {{ visit.date }}</b>
-          <b v-else>{{ t('仅预览 · 无可用轮换日期', 'Preview only · no scheduled date') }}</b>
+          <b v-if="visit?.today">{{ t('今日预测', 'Today’s forecast', '今日の予想') }} · {{ visit.date }}</b>
+          <b v-else-if="visit">{{ t('地点预览 · 下次轮到', 'Preview · next visit', '場所をプレビュー・次回') }} {{ visit.date }}</b>
+          <b v-else>{{ t('仅预览 · 无可用轮换日期', 'Preview only · no scheduled date', 'プレビューのみ・日程なし') }}</b>
         </span>
-        <button v-if="today && manual" type="button" @click="select()">{{ t('回到今日地点', 'Use today’s stop') }}</button>
+        <button v-if="today && manual" type="button" @click="select()">{{ t('回到今日地点', 'Use today’s stop', '今日の場所に戻る') }}</button>
       </div>
       <p class="conditions" aria-live="polite">
         {{ mode === 'sun'
-          ? t('假设当地白天为大晴天，无树果等加成。请在游戏内核对天气。', 'Assumes Sunny daytime weather without boosts. Check local weather in the game.')
-          : t('假设当地白天无特殊天气，无树果等加成。', 'Assumes daytime without special weather or boosts.') }}
-        {{ t('看当地遭遇率判断每场遇到的机会，捕获另算。', 'Local rates are per wild encounter. Catch chances are separate.') }}
-        <strong v-if="naturalSun === false">{{ t('此处可轮到蜜树，但不会自然出现大晴天。', 'The tree can rotate here, but Sunny weather never occurs naturally.') }}</strong>
+          ? t('假设当地白天为大晴天，无树果等加成。请在游戏内核对天气。', 'Assumes Sunny daytime weather without boosts. Check local weather in the game.', '昼のにほんばれで、きのみなどの効果がない場合です。実際の天気はゲーム内で確認してください。')
+          : t('假设当地白天无特殊天气，无树果等加成。', 'Assumes daytime without special weather or boosts.', '昼で特殊な天気やきのみなどの効果がない場合です。') }}
+        {{ t('看当地遭遇率判断每场遇到的机会，捕获另算。', 'Local rates are per wild encounter. Catch chances are separate.', '1戦ごとの出会いやすさは現地の出現率を参照してください。捕獲率は別です。') }}
+        <strong v-if="naturalSun === false">{{ t('此处可轮到蜜树，但不会自然出现大晴天。', 'The tree can rotate here, but Sunny weather never occurs naturally.', 'ここにも木は出ますが、自然ににほんばれにはなりません。') }}</strong>
       </p>
     </template>
-    <p v-else>{{ t('当前仅有常规蜜树占比，暂无地点遭遇率。', 'Only regular tree shares are available. Local encounter rates are unavailable.') }}</p>
+    <p v-else>{{ t('当前仅有常规蜜树占比，暂无地点遭遇率。', 'Only regular tree shares are available. Local encounter rates are unavailable.', '通常の木の内訳のみ表示しています。現地の出現率は未集計です。') }}</p>
     <div class="head" aria-hidden="true">
-      <span>{{ t('宝可梦', 'Pokémon') }}</span>
-      <span>{{ t('蜜树内占比', 'Tree share') }}</span>
-      <span>{{ t('当地遭遇率', 'Local rate') }}</span>
+      <span>{{ t('宝可梦', 'Pokémon', 'ポケモン') }}</span>
+      <span>{{ t('蜜树内占比', 'Tree share', '木の中での割合') }}</span>
+      <span>{{ t('当地遭遇率', 'Local rate', '現地の出現率') }}</span>
     </div>
     <button v-for="mon in pool" :key="mon.id" class="entry" type="button" @click="openQuickDex(mon.id)"
-      :aria-label="tf('查看{name}图鉴，蜜树内占比 {tree}%，当地单次遭遇率 {local}', 'View {name} in the Pokédex. Tree share: {tree}%. Local encounter rate: {local}.', { name: pokeName(mon.id), tree: mon.percent, local: mon.local })">
+      :aria-label="tf('查看{name}图鉴，蜜树内占比 {tree}%，当地单次遭遇率 {local}', 'View {name} in the Pokédex. Tree share: {tree}%. Local encounter rate: {local}.', { name: pokeName(mon.id), tree: mon.percent, local: mon.local }, '{name}の図鑑を見る。木の中での割合は{tree}%、現地での1戦あたりの出現率は{local}')">
       <img :src="pokemonSpriteUrl(mon.id)" alt="" width="48" height="48" />
       <span>{{ pokeName(mon.id) }}</span>
       <span class="track" aria-hidden="true"><span :style="{ width: `${mon.percent}%` }" /></span>
       <span class="estimate">{{ mon.percent }}%</span>
       <strong>{{ mon.local }}</strong>
     </button>
-    <p v-if="mode === 'sun'" class="conditions">{{ t('晴天形态的樱花儿有独立的图鉴编号 #42101。', 'Sunshine Form Cherrim has its own Pokédex entry, #42101.') }}</p>
-    <a href="#honey-schedule">↑ {{ t('查看今日地点和结草儿蓑衣', 'Check today’s location and Burmy cloak') }}</a>
+    <p v-if="mode === 'sun'" class="conditions">{{ t('晴天形态的樱花儿有独立的图鉴编号 #42101。', 'Sunshine Form Cherrim has its own Pokédex entry, #42101.', 'チェリム（ポジフォルム）は図鑑で別番号の #42101 です。') }}</p>
+    <a href="#honey-schedule">↑ {{ t('查看今日地点和结草儿蓑衣', 'Check today’s location and Burmy cloak', '今日の場所とミノムッチのミノを見る') }}</a>
   </div>
 </template>
 

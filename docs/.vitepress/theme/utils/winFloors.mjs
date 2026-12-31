@@ -1,5 +1,9 @@
 import data from '../../data/win-targets.json' with {type:'json'};
 import dex from '../../data/pokemon-index.json' with {type:'json'};
+import rules from '../../data/win-rules.json' with {type:'json'};
+
+// Boss order must track base-stat revisions, including in a staged upgrade.
+const bst=id=>rules.powerHp?Object.values(rules.stats[id].base).reduce((a,b)=>a+b,0):dex[id].bst;
 
 export function floorDates(now){
   return {
@@ -65,14 +69,16 @@ export function towerFloor(floor,date=referenceDay){
   const theme=order.slice(2*(block%span),2*(block%span)+2);
   let pool=cfg.pool.filter(id=>dex[id].types.some(t=>theme.includes(t)));
   const boss=floor%cfg.bossEvery===0;
-  if(boss)pool=pool.sort((a,b)=>dex[b].bst-dex[a].bst).slice(0,cfg.top);
+  if(boss)pool=pool.sort((a,b)=>bst(b)-bst(a)).slice(0,cfg.top);
   const level=Math.min(cfg.cap,Math.floor(cfg.start+(floor-1)*cfg.step)+(boss?cfg.bossLevel:0));
   // The game returns zero before applying the boss bonus through the first anchor.
   const points=floor<=cfg.curve[0][0]?0:curve(cfg.curve,floor)+(boss?cfg.bossRank:0);
   const schedule=calendarRandom(week+'|floor|'+floor);
   const ids=shuffle(pool,schedule).slice(0,cfg.size);
   const ranks=Math.min(ids.length*5,points);
+  const shiny=cfg.shiny?.FLOORS.filter(start=>floor>=start).length??0;
   return {theme,names:boss?null:namePool(ids,schedule()),team:ids.map((id,i)=>({id,level,rank:Math.floor(ranks/ids.length)+Number(i<ranks%ids.length),
+    ...(i<shiny?{shiny:true,shinyBonus:cfg.shiny.STAT}:{}),
     statMult:1+cfg.over*Math.max(0,points-ranks)}))};
 }
 function candyEncounter(floor,date,type){

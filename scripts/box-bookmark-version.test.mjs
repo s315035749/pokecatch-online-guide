@@ -14,7 +14,7 @@ const save={
 const compact=pickBox(save);
 
 test('only the game bookmark records its own release, independently of pc-box-1',async()=>{
-  assert.equal(bookmarkVersion,'1.1.0');
+  assert.equal(bookmarkVersion,'1.2.1');
   const code=decodeURIComponent(bookmark.slice('javascript:'.length));
   let inline;
   runInNewContext(code,{location:{origin:'https://example.org'},alert:assert.fail,confirm:assert.fail,

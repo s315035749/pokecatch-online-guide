@@ -1,3 +1,4 @@
+import {formRoster} from './ugSeedArceus.mjs';
 import {available} from './winModes.mjs';
 import {rateLoan} from './undergroundBoxCandidates.mjs';
 import {normalizeGoal} from './undergroundBoxGoals.mjs';
@@ -70,6 +71,7 @@ export async function seedLoanCycle(input,{predict,onProgress,cancelled}){
   const state={sent,shown,used,plates,guests:priorLoans,elapsed:elapsedMs,pending:[]};
   const teams=trips=>initialTeams(box,revision,trips,shown,used,friendship,priorLoans);
   const groups=teams(base);
+  const roster=formRoster(box);
   readWave(input,state,{trips:base});
   const goal=normalizeGoal(input.goal??{stones:[3,4],candy:true});
   async function quote(group,held){
@@ -77,7 +79,7 @@ export async function seedLoanCycle(input,{predict,onProgress,cancelled}){
     const {index,team,trip:{slot,theme,fromFloor,loan}}=group;
     const row=rows[index],points=loan?friendship:0;
     stats.predictCalls++;
-    const raw=await predict({row,theme,fromFloor,team,plates:[...held],night,friendship:points});
+    const raw=await predict({row,theme,fromFloor,team,...roster(team),plates:[...held],night,friendship:points});
     check();
     return {group,slot,theme,result:credited(raw,row.n,points,held)};
   }

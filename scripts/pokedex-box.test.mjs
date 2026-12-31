@@ -50,7 +50,7 @@ const result = await build({
     builder.onLoad({ filter: /.*/, namespace: 'stub' }, ({ path }) => {
       if (path.endsWith('.data')) return { contents: 'export const data=' + JSON.stringify(files) };
       if (path.endsWith('useBox')) return { contents: "import {inject} from 'vue'; export const useBox=()=>({box:inject('box')})" };
-      return { contents: "import {inject} from 'vue'; export const useData=()=>({lang:{value:inject('lang')}}); export const withBase=p=>'/guide'+p" };
+      return { contents: "import {inject} from 'vue'; export const useData=()=>({lang:{value:inject('lang')},site:{value:{base:'/guide/'}}}); export const withBase=p=>'/guide'+p" };
     });
     builder.onLoad({ filter: /\.vue$/ }, async ({ path }) => {
       const { descriptor, errors } = parse(await readFile(path, 'utf8'), { filename: path });

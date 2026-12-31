@@ -2,6 +2,7 @@
 import BoxBookmarkVersion from './BoxBookmarkVersion.vue';
 import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue';
 import { withBase } from 'vitepress';
+import profiles from '../utils/ja-guide.dex.json';
 import pokedexFull from '../../data/pokedex-full.json';
 import layout from '../../data/pokedex-grid.json';
 import { buildDexSearch, type Acquisition, type DexNote, type ItemSource } from '../utils/pokedexSearch';
@@ -10,6 +11,7 @@ import { getTypeTextColor } from '../utils/typeColor';
 import { pokedexRegion } from '../utils/pageContext';
 import { closeQuickDex, openQuickDex, quickDexId } from '../utils/quickDex';
 import { dexSheet, formatDexNum, readDexStorage, useDexProgress, writeDexStorage } from '../utils/dexProgress';
+import { guideJa, jaMove, jaName, kana } from '../utils/ja-guide.locale.mjs';
 import { useLocale } from '../utils/i18n';
 import { useBox } from '../utils/useBox';
 import { boxDex, dexCounts, dexImageState } from '../utils/pokedexBox.mjs';
@@ -18,7 +20,7 @@ import { canBeShiny } from '../utils/specialForms.mjs';
 import { RARITY_ORDER, rarityLabel, type RarityKey } from '../utils/rarity';
 import PokedexGameGrid from './PokedexGameGrid.vue';
 
-const { t, tf, isEn, pokeName, typeName, regionName, localePath } = useLocale();
+const { isJa, t, tf, isEn, pokeName, typeName, regionName, localePath } = useLocale();
 const { box, error: boxError } = useBox();
 const fromBox = ref(false);
 const shiny = ref(false);
@@ -82,13 +84,13 @@ type DexEntry = Acquisition & {
 };
 
 const catOptions = computed(() => [
-  { key: 'all' as const, label: t('全部', 'All') },
-  { key: 'regular' as const, label: t('常规', 'Regular') },
-  { key: 'legendary' as const, label: t('传说', 'Legendary') },
-  { key: 'mythical' as const, label: t('幻兽', 'Mythical') },
-  { key: 'mega' as const, label: t('超级进化', 'Mega') },
-  { key: 'form' as const, label: t('特殊形态', 'Forms') },
-  { key: 'unown' as const, label: t('未知图腾', 'Unown') }
+  { key: 'all' as const, label: t('全部', 'All', 'すべて') },
+  { key: 'regular' as const, label: t('常规', 'Regular', '通常') },
+  { key: 'legendary' as const, label: t('传说', 'Legendary', '伝説') },
+  { key: 'mythical' as const, label: t('幻兽', 'Mythical', '幻') },
+  { key: 'mega' as const, label: t('超级进化', 'Mega', 'メガシンカ') },
+  { key: 'form' as const, label: t('特殊形态', 'Forms', '特殊な姿') },
+  { key: 'unown' as const, label: t('未知图腾', 'Unown', 'アンノーン') }
 ]);
 
 const CAT_LABEL_ZH: Record<string, string> = {
@@ -111,6 +113,7 @@ const CAT_LABEL_EN: Record<string, string> = {
   special: 'Special'
 };
 
+const profile = (p: DexEntry) => (profiles as Record<number, string[]>)[p.num];
 const allList = (pokedexFull as { list: DexEntry[] }).list || [];
 const byIdMap = new Map<number, DexEntry>(allList.map((p) => [p.id, p]));
 const typeMap = metaData.types as Record<string, { key: string; zh: string; en?: string; color: string }>;
@@ -140,10 +143,10 @@ function baseCatOf(p: DexEntry): DexEntry['cat'] {
 function catDisplayLabel(p: DexEntry): string {
   if (p.cat === 'form') {
     const bc = baseCatOf(p);
-    if (bc === 'legendary') return t('传说·形态', 'Legendary Form');
-    if (bc === 'mythical') return t('幻兽·形态', 'Mythical Form');
+    if (bc === 'legendary') return t('传说·形态', 'Legendary Form', '伝説・別の姿');
+    if (bc === 'mythical') return t('幻兽·形态', 'Mythical Form', '幻・別の姿');
   }
-  return isEn.value ? CAT_LABEL_EN[p.cat] || p.cat : CAT_LABEL_ZH[p.cat] || p.cat;
+  return isJa?.value ? guideJa(CAT_LABEL_ZH[p.cat]) : isEn.value ? CAT_LABEL_EN[p.cat] || p.cat : CAT_LABEL_ZH[p.cat] || p.cat;
 }
 
 function setView(next: typeof view.value) {
@@ -154,7 +157,7 @@ function setView(next: typeof view.value) {
 
 function showCatTag(p: DexEntry): boolean {
   if (p.cat === 'regular') return false;
-  if (p.rarity && catDisplayLabel(p) === rarityLabel(p.rarity, isEn.value)) return false;
+  if (p.rarity && catDisplayLabel(p) === rarityLabel(p.rarity, isEn.value, isJa?.value)) return false;
   return true;
 }
 
@@ -266,13 +269,39 @@ const megaCount = allList.filter(p => p.cat === 'mega').length;
 const outsideKalos = allList.filter(p => p.cat === 'mega' && p.region !== 'kalos').length;
 
 const searchDex = buildDexSearch(allList, layout);
-const matches = computed(() => searchDex(searchTerm.value, matchesText));
+// Search kana with the same evolution graph and isolated-form rules as the other languages.
+const japaneseNames = computed(() => buildDexSearch(allList.map(p => ({
+  ...p, nameZh: kana(jaName(p.id)), nameEn: ''
+})), layout));
+const matches = computed(() => {
+  const term = searchTerm.value;
+  if (isJa?.value && (term === 'メガ' || term === 'メガシンカ')) return searchDex('mega', matchesText);
+  const result = searchDex(term, matchesText);
+  if (!isJa?.value || !term || /^[#0-9]/.test(term)) return result;
+  const local = japaneseNames.value(kana(term), () => false);
+  for (const id of local.ids) result.ids.add(id);
+  for (const id of local.exact) result.exact.add(id);
+  return result;
+});
 
 function matchesSearchAndType(p: DexEntry) {
   return (typeFilter.value === 'all' || p.types.includes(typeFilter.value)) && matches.value.ids.has(p.id);
 }
 
 function matchesText(p: DexEntry, q: string) {
+    if (isJa?.value) {
+      const target = kana(q);
+      const info = p.legendInfo;
+      const fields = [info?.place, info?.cond, info?.shinyUnlock?.zh, p.acquisition?.zh, p.questSteps?.zh,
+        p.tradeInfo?.zh, p.evoFrom?.cond, p.evoFrom?.itemSource?.first.zh, p.formNote, p.megaInfo?.stoneZh,
+        ...(p.megaInfo?.sourcesZh || []), ...p.habitats, ...p.evoTo.flatMap(e => [e.cond, e.itemSource?.first.zh])];
+      if (fields.some(value => value && kana(guideJa(value)).includes(target)) ||
+          p.learnset?.some(move => kana(jaMove(move.nameZh)).includes(target)) ||
+          p.topMoves.some(move => kana(jaMove(move.nameZh)).includes(target)) ||
+          p.types.some(type => kana(typeName(type)).includes(target)) ||
+          (p.rarity && kana(rarityLabel(p.rarity, false, true)).includes(target)) ||
+          (p.winterEgg && kana('クリスマスプレゼント 冬のタマゴ').includes(target))) return true;
+    }
     const rZh = p.rarity ? rarityLabel(p.rarity, false).toLowerCase() : '';
     const rEn = p.rarity ? rarityLabel(p.rarity, true).toLowerCase() : '';
     return (
@@ -337,14 +366,14 @@ function getTypeColor(key: string) {
 }
 
 function catchLabel(p: DexEntry) {
-  if (p.num === 493 && p.id !== 493) return t('石板转换', 'Plate change');
-  if (p.megaInfo?.raid) return tf('团战捕获 {n}%', 'Raid catch {n}%', { n: p.catchPct });
-  if (p.catchKind === 'gift') return t('活动赠送', 'Event gift');
-  if (p.catchKind === 'mega') return t('超级进化', 'Mega Evo');
-  if (p.catchKind === 'roaming') return tf('游走 {n}%', 'Roaming {n}%', { n: p.catchPct });
-  if (p.catchKind === 'legend') return tf('传说 {n}%', 'Legendary {n}%', { n: p.catchPct });
-  if (p.catchKind === 'evo') return tf('进化（基准 {n}%）', 'Evo (Base {n}%)', { n: p.catchPct });
-  return tf('捕获 {n}%', 'Catch {n}%', { n: p.catchPct });
+  if (p.num === 493 && p.id !== 493) return t('石板转换', 'Plate change', 'プレートで変更');
+  if (p.megaInfo?.raid) return tf('团战捕获 {n}%', 'Raid catch {n}%', { n: p.catchPct }, 'レイド捕獲 {n}%');
+  if (p.catchKind === 'gift') return t('活动赠送', 'Event gift', 'イベント配布');
+  if (p.catchKind === 'mega') return t('超级进化', 'Mega Evo', 'メガシンカ');
+  if (p.catchKind === 'roaming') return tf('游走 {n}%', 'Roaming {n}%', { n: p.catchPct }, '徘徊 {n}%');
+  if (p.catchKind === 'legend') return tf('传说 {n}%', 'Legendary {n}%', { n: p.catchPct }, '伝説 {n}%');
+  if (p.catchKind === 'evo') return tf('进化（基准 {n}%）', 'Evo (Base {n}%)', { n: p.catchPct }, '進化（基準 {n}%）');
+  return tf('捕获 {n}%', 'Catch {n}%', { n: p.catchPct }, '捕獲 {n}%');
 }
 
 function catchBadgeClass(p: DexEntry) {
@@ -355,41 +384,42 @@ function catchBadgeClass(p: DexEntry) {
 }
 
 function displayMonName(p: DexEntry): string {
-  return isEn.value ? p.nameEn || pokeName(p.id, p.nameZh) : p.nameZh;
+  return isJa?.value ? pokeName(p.id) : isEn.value ? p.nameEn || pokeName(p.id, p.nameZh) : p.nameZh;
 }
 
 function briefSummary(p: DexEntry) {
-  if (p.id === 490) return t('神奥联盟后孵 20 颗蛋。孵出玛纳霏后再孵 100 颗，带它去水路领第二蛋。', 'Hatch 20 Eggs after the Sinnoh League, then 100 more after Manaphy. Bring it to a sea route for Egg 2.');
+  if (p.id === 490) return t('神奥联盟后孵 20 颗蛋。孵出玛纳霏后再孵 100 颗，带它去水路领第二蛋。', 'Hatch 20 Eggs after the Sinnoh League, then 100 more after Manaphy. Bring it to a sea route for Egg 2.', 'シンオウリーグ制覇後にタマゴを20個かえし、マナフィをかえした後にさらに100個。マナフィを連れて水道で2個目を受け取れます。');
   const note = p.questSteps ?? p.acquisition;
-  if (!p.legendInfo && note) return isEn.value ? note.en : note.zh;
-  if (p.num === 493 && p.id !== 493 && p.formNote) return isEn.value ? p.formNoteEn || p.formNote : p.formNote;
+  if (!p.legendInfo && note) return isJa?.value ? guideJa(note.zh) : isEn.value ? note.en : note.zh;
+  if (p.num === 493 && p.id !== 493 && p.formNote) return isJa?.value ? guideJa(p.formNote) : isEn.value ? p.formNoteEn || p.formNote : p.formNote;
   if (p.legendInfo) {
-    const place = isEn.value ? p.legendInfo.placeEn || p.legendInfo.place : p.legendInfo.place;
-    const cond = isEn.value ? p.legendInfo.condEn || p.legendInfo.cond : p.legendInfo.cond;
+    const place = isJa?.value ? guideJa(p.legendInfo.place) : isEn.value ? p.legendInfo.placeEn || p.legendInfo.place : p.legendInfo.place;
+    const cond = isJa?.value ? guideJa(p.legendInfo.cond) : isEn.value ? p.legendInfo.condEn || p.legendInfo.cond : p.legendInfo.cond;
     return `${place} · ${cond}`;
   }
-  if (p.formNote) return isEn.value ? p.formNoteEn || p.formNote : p.formNote;
+  if (p.formNote) return isJa?.value ? guideJa(p.formNote) : isEn.value ? p.formNoteEn || p.formNote : p.formNote;
   if (p.evoFrom) {
-    const fromName = isEn.value ? p.evoFrom.nameEn || pokeName(p.evoFrom.id, p.evoFrom.nameZh) : p.evoFrom.nameZh;
-    const cond = isEn.value ? p.evoFrom.condEn || p.evoFrom.cond : p.evoFrom.cond;
-    return tf('由 {name}（{cond}）进化', 'Evolves from {name} ({cond})', { name: fromName, cond });
+    const fromName = isJa?.value ? pokeName(p.evoFrom.id) : isEn.value ? p.evoFrom.nameEn || pokeName(p.evoFrom.id, p.evoFrom.nameZh) : p.evoFrom.nameZh;
+    const cond = isJa?.value ? guideJa(p.evoFrom.cond) : isEn.value ? p.evoFrom.condEn || p.evoFrom.cond : p.evoFrom.cond;
+    return tf('由 {name}（{cond}）进化', 'Evolves from {name} ({cond})', { name: fromName, cond }, '{name}から進化（{cond}）');
   }
   if (p.evoTo.length) {
     const targets = p.evoTo
       .map((e) => {
-        const name = isEn.value ? e.nameEn || pokeName(e.id, e.nameZh) : e.nameZh;
-        const cond = isEn.value ? e.condEn || e.cond : e.cond;
+        const name = isJa?.value ? pokeName(e.id) : isEn.value ? e.nameEn || pokeName(e.id, e.nameZh) : e.nameZh;
+        const cond = isJa?.value ? guideJa(e.cond) : isEn.value ? e.condEn || e.cond : e.cond;
         return `${name} (${cond})`;
       })
       .join(' / ');
-    return tf('可进化为 {targets}', 'Evolves into {targets}', { targets });
+    return tf('可进化为 {targets}', 'Evolves into {targets}', { targets }, '進化先：{targets}');
   }
   if (p.habitats.length) {
-    const list = isEn.value && p.habitatsEn?.length ? p.habitatsEn : p.habitats;
+    const list = isJa?.value ? p.habitats.map(guideJa) : isEn.value && p.habitatsEn?.length ? p.habitatsEn : p.habitats;
     const shown = list.slice(0, 3).join(isEn.value ? ', ' : '、');
-    const more = list.length > 3 ? t(` 等 ${list.length} 处`, ` +${list.length - 3} more`) : '';
-    return tf('出没：{list}', 'Found in: {list}', { list: shown + more });
+    const more = list.length > 3 ? t(` 等 ${list.length} 处`, ` +${list.length - 3} more`, ` ほか${list.length - 3}か所`) : '';
+    return tf('出没：{list}', 'Found in: {list}', { list: shown + more }, '出現場所：{list}');
   }
+  if (isJa?.value) return profile(p)[0];
   if (isEn.value) return p.genusEn || `${regionName(p.region)} Region`;
   return p.genusZh || `${regionName(p.region)}地区`;
 }
@@ -410,70 +440,70 @@ function clearFilters() {
 <template>
   <div class="dex-wrap">
     <div class="dex-toolbar">
-      <div class="dex-view-switch pc-seg" role="group" :aria-label="t('图鉴视图', 'Pokédex view')">
+      <div class="dex-view-switch pc-seg" role="group" :aria-label="t('图鉴视图', 'Pokédex view', '図鑑の表示')">
         <button type="button" class="pc-seg-btn" :class="{ active: view === 'grid' }" :aria-pressed="view === 'grid'" @click="setView('grid')">
-          {{ t('游戏格子', 'Game grid') }}
+          {{ t('游戏格子', 'Game grid', 'ゲームのマス表示') }}
         </button>
         <button type="button" class="pc-seg-btn" :class="{ active: view === 'cards' }" :aria-pressed="view === 'cards'" @click="setView('cards')">
-          {{ t('攻略卡片', 'Guide cards') }}
+          {{ t('攻略卡片', 'Guide cards', '攻略カード') }}
         </button>
       </div>
-      <div class="pc-seg dex-source" role="group" :aria-label="t('进度来源','Progress source')">
-        <button type="button" class="pc-seg-btn" :class="{ active: !fromBox }" :aria-pressed="!fromBox" @click="fromBox = false">{{ t('手动标记','Manual') }}</button>
-        <button type="button" class="pc-seg-btn" :class="{ active: fromBox }" :aria-pressed="fromBox" @click="fromBox = true">{{ t('我的 Box','My Box') }}</button>
+      <div class="pc-seg dex-source" role="group" :aria-label="t('进度来源','Progress source', '進行状況の参照元')">
+        <button type="button" class="pc-seg-btn" :class="{ active: !fromBox }" :aria-pressed="!fromBox" @click="fromBox = false">{{ t('手动标记','Manual', '手動でマーク') }}</button>
+        <button type="button" class="pc-seg-btn" :class="{ active: fromBox }" :aria-pressed="fromBox" @click="fromBox = true">{{ t('我的 Box','My Box', 'マイボックス') }}</button>
       </div>
-      <div class="pc-seg dex-palette" role="group" :aria-label="t('图鉴配色','Pokédex palette')">
-        <button type="button" class="pc-seg-btn" :class="{ active: !shiny }" :aria-pressed="!shiny" @click="shiny = false">{{ t('普通','Normal') }}</button>
-        <button type="button" class="pc-seg-btn" :class="{ active: shiny }" :aria-pressed="shiny" @click="shiny = true"><span aria-hidden="true">✦</span> {{ t('异色','Shiny') }}</button>
+      <div class="pc-seg dex-palette" role="group" :aria-label="t('图鉴配色','Pokédex palette', '図鑑の配色')">
+        <button type="button" class="pc-seg-btn" :class="{ active: !shiny }" :aria-pressed="!shiny" @click="shiny = false">{{ t('普通','Normal', '通常色') }}</button>
+        <button type="button" class="pc-seg-btn" :class="{ active: shiny }" :aria-pressed="shiny" @click="shiny = true"><span aria-hidden="true">✦</span> {{ t('异色','Shiny', '色違い') }}</button>
       </div>
       <button v-if="regionFilter !== 'all'" type="button" class="dex-link" @click="regionFilter = 'all'">
-        {{ tf('{region} · 查看全部地区', '{region} · Show all regions', { region: regionName(regionFilter) }) }}
+        {{ tf('{region} · 查看全部地区', '{region} · Show all regions', { region: regionName(regionFilter) }, '{region}・全地方を見る') }}
       </button>
       <details class="dex-region-hint dex-search-help">
-        <summary>{{ t('按编号查形态', 'ID help') }}</summary>
-        {{ t('名称可查进化家族。输入 #550 查红条纹野蛮鲈鱼，#55001 查蓝条纹。即使地点相同，也要核对各形态的时段和天气。', 'Search by name for an evolution family. Use #550 for Red-Striped Basculin or #55001 for Blue-Striped. Check each form’s time and weather even at the same location.') }}
+        <summary>{{ t('按编号查形态', 'ID help', '番号で姿を探す') }}</summary>
+        {{ t('名称可查进化家族。输入 #550 查红条纹野蛮鲈鱼，#55001 查蓝条纹。即使地点相同，也要核对各形态的时段和天气。', 'Search by name for an evolution family. Use #550 for Red-Striped Basculin or #55001 for Blue-Striped. Check each form’s time and weather even at the same location.', '名前で進化系統を検索できます。バスラオのあかすじは#550、あおすじは#55001。出現場所が同じでも、姿ごとに時間帯と天気を確認してください。') }}
       </details>
     </div>
-    <div class="dex-controls" role="search" :aria-label="t('检索图鉴', 'Search Pokédex')">
+    <div class="dex-controls" role="search" :aria-label="t('检索图鉴', 'Search Pokédex', '図鑑を検索')">
       <div class="dex-search-row">
         <input
           ref="searchInput"
           v-model="query"
           class="pc-input"
           type="search"
-          :placeholder="t('名称、编号、招式、道具或地点', 'Name, #, move, item or place')"
-          :aria-label="t('搜索宝可梦、编号、招式、道具或地点', 'Search Pokémon, number, move, item or location')"
+          :placeholder="t('名称、编号、招式、道具或地点', 'Name, #, move, item or place', '名前・番号・技・どうぐ・場所')"
+          :aria-label="t('搜索宝可梦、编号、招式、道具或地点', 'Search Pokémon, number, move, item or location', 'ポケモン・番号・技・どうぐ・場所を検索')"
         />
         <button v-if="filtersActive || query" type="button" class="dex-link" @click="clearFilters">
-          {{ t('清空筛选', 'Clear filters') }}
+          {{ t('清空筛选', 'Clear filters', '条件をクリア') }}
         </button>
       </div>
       <div class="dex-selects">
-        <select v-model="typeFilter" class="pc-select" :aria-label="t('按属性筛选', 'Filter by type')">
-          <option value="all">{{ t('全部属性', 'All types') }}</option>
+        <select v-model="typeFilter" class="pc-select" :aria-label="t('按属性筛选', 'Filter by type', 'タイプで絞り込む')">
+          <option value="all">{{ t('全部属性', 'All types', '全タイプ') }}</option>
           <option v-for="tp in typeList" :key="tp.key" :value="tp.key">
-            {{ isEn ? typeName(tp.key, tp.zh) : `${tp.zh}系` }}
+            {{ isEn || isJa ? typeName(tp.key, tp.zh) : `${tp.zh}系` }}
           </option>
         </select>
-        <select v-if="view === 'grid'" v-model="caughtFilter" :disabled="!canFilter" class="pc-select" :aria-label="t('按已抓状态筛选', 'Filter by caught status')">
-          <option value="all">{{ t('全部状态', 'All statuses') }}</option>
-          <option value="uncaught">{{ t('未抓', 'Uncaught') }}</option>
-          <option value="caught">{{ t('已抓', 'Caught') }}</option>
+        <select v-if="view === 'grid'" v-model="caughtFilter" :disabled="!canFilter" class="pc-select" :aria-label="t('按已抓状态筛选', 'Filter by caught status', '捕獲状況で絞り込む')">
+          <option value="all">{{ t('全部状态', 'All statuses', 'すべての状態') }}</option>
+          <option value="uncaught">{{ t('未抓', 'Uncaught', '未捕獲') }}</option>
+          <option value="caught">{{ t('已抓', 'Caught', '捕獲済み') }}</option>
         </select>
         <template v-else>
-          <select v-model="rarityFilter" class="pc-select" :aria-label="t('按稀有度筛选', 'Filter by rarity')">
-            <option value="all">{{ t('全部稀有度', 'All rarities') }}</option>
-            <option v-for="rk in RARITY_ORDER" :key="rk" :value="rk">{{ rarityLabel(rk, isEn) }} ({{ rarityCounts[rk] || 0 }})</option>
+          <select v-model="rarityFilter" class="pc-select" :aria-label="t('按稀有度筛选', 'Filter by rarity', 'レア度で絞り込む')">
+            <option value="all">{{ t('全部稀有度', 'All rarities', '全レア度') }}</option>
+            <option v-for="rk in RARITY_ORDER" :key="rk" :value="rk">{{ rarityLabel(rk, isEn, isJa) }} ({{ rarityCounts[rk] || 0 }})</option>
           </select>
-          <select v-model="sortBy" class="pc-select dex-sort" :aria-label="t('排序方式', 'Sort by')">
-            <option value="num">{{ t('按图鉴编号', 'By Dex #') }}</option>
-            <option value="catch-asc">{{ t('捕获率 低 → 高', 'Catch rate: low to high') }}</option>
-            <option value="catch-desc">{{ t('捕获率 高 → 低', 'Catch rate: high to low') }}</option>
-            <option value="bst-desc">{{ t('种族值 高 → 低', 'Base stat total: high to low') }}</option>
+          <select v-model="sortBy" class="pc-select dex-sort" :aria-label="t('排序方式', 'Sort by', '並び順')">
+            <option value="num">{{ t('按图鉴编号', 'By Dex #', '図鑑番号順') }}</option>
+            <option value="catch-asc">{{ t('捕获率 低 → 高', 'Catch rate: low to high', '捕獲率が低い順') }}</option>
+            <option value="catch-desc">{{ t('捕获率 高 → 低', 'Catch rate: high to low', '捕獲率が高い順') }}</option>
+            <option value="bst-desc">{{ t('种族值 高 → 低', 'Base stat total: high to low', '種族値が高い順') }}</option>
           </select>
         </template>
       </div>
-      <div v-if="view === 'cards'" class="pc-seg dex-categories" role="group" :aria-label="t('按宝可梦类别筛选', 'Filter by category')">
+      <div v-if="view === 'cards'" class="pc-seg dex-categories" role="group" :aria-label="t('按宝可梦类别筛选', 'Filter by category', '分類で絞り込む')">
         <button
           v-for="c in catOptions"
           :key="c.key"
@@ -490,13 +520,13 @@ function clearFilters() {
     <BoxBookmarkVersion v-if="fromBox && box" :box="box" />
     <div v-if="fromBox" class="dex-box-note" role="status" :class="{ imported: box }">
       <template v-if="box">
-        <strong>{{ tf('已导入 {n} 只', '{n} Pokémon imported', { n: box.mons.length }) }}</strong>
-        <span v-if="imported.hasDisplay">{{ t('彩色为持有，灰色为见过或曾持有，剪影为未知。', 'Color means owned, gray means seen or previously owned, and silhouettes are unknown.') }}</span>
-        <span v-else>{{ shiny ? t('已同步异色登记。更新书签并重新导出、导入后可显示异色明暗。','Shiny progress synced. Update the bookmark and import a fresh export for Shiny shading.') : t('旧 Box 缺少普通图鉴记录，请更新书签并重新导出、导入。','Update the bookmark and import a fresh export for normal Pokédex progress.') }}</span>
-        <span v-if="shiny">{{ t('异色进度按历史登记计算。','Shiny progress uses all past registrations.') }}</span>
+        <strong>{{ tf('已导入 {n} 只', '{n} Pokémon imported', { n: box.mons.length }, '{n}匹を読み込み済み') }}</strong>
+        <span v-if="imported.hasDisplay">{{ t('彩色为持有，灰色为见过或曾持有，剪影为未知。', 'Color means owned, gray means seen or previously owned, and silhouettes are unknown.', 'カラーは所持中、グレーは見つけたか以前持っていたポケモン、シルエットは未発見です。') }}</span>
+        <span v-else>{{ shiny ? t('已同步异色登记。更新书签并重新导出、导入后可显示异色明暗。','Shiny progress synced. Update the bookmark and import a fresh export for Shiny shading.', '色違い登録を同期しました。ブックマークを更新して再度書き出し、読み込むと色違いの明暗を表示できます。') : t('旧 Box 缺少普通图鉴记录，请更新书签并重新导出、导入。','Update the bookmark and import a fresh export for normal Pokédex progress.', '以前のボックスには通常図鑑の記録がありません。ブックマークを更新して再度書き出し、読み込んでください。') }}</span>
+        <span v-if="shiny">{{ t('异色进度按历史登记计算。','Shiny progress uses all past registrations.', '色違いの進行度は過去の登録に基づきます。') }}</span>
       </template>
-      <span v-else>{{ boxError || t('导入 Box 后自动同步图鉴进度。','Import My Box to sync Pokédex progress.') }}</span>
-      <a :href="boxPath">{{ box ? t('管理 Box','Manage Box') : t('导入 Box','Import Box') }} →</a>
+      <span v-else>{{ boxError || t('导入 Box 后自动同步图鉴进度。','Import My Box to sync Pokédex progress.', 'ボックスを読み込むと図鑑の進行状況が自動で同期されます。') }}</span>
+      <a :href="boxPath">{{ box ? t('管理 Box','Manage Box', 'ボックスを管理') : t('导入 Box','Import Box', 'ボックスを読み込む') }} →</a>
     </div>
     <PokedexGameGrid
       v-if="view === 'grid'"
@@ -513,25 +543,25 @@ function clearFilters() {
     />
     <template v-else>
       <div class="dex-status-bar" role="status">
-        <strong>{{ tf('匹配 {n} 条', filteredList.length === 1 ? '{n} matching entry' : '{n} matching entries', { n: filteredList.length }) }}</strong>
-        <span v-if="hasMore">{{ tf('已显示 {n} 条', 'Showing {n}', { n: visibleList.length }) }}</span>
+        <strong>{{ tf('匹配 {n} 条', filteredList.length === 1 ? '{n} matching entry' : '{n} matching entries', { n: filteredList.length }, '一致する項目 {n}件') }}</strong>
+        <span v-if="hasMore">{{ tf('已显示 {n} 条', 'Showing {n}', { n: visibleList.length }, '{n}件表示中') }}</span>
       </div>
       <details v-if="catFilter === 'mega' || regionFilter === 'kalos'" class="dex-region-hint">
-        <summary>{{ t('超级进化的地区归属', 'Regional Pokédex rules for Megas') }}</summary>
+        <summary>{{ t('超级进化的地区归属', 'Regional Pokédex rules for Megas', 'メガシンカと地方の扱い') }}</summary>
         <template v-if="catFilter === 'mega'">
-          {{ t('从 v0.6.21 起，超级进化形态排在原种之后，归入原种所在地区，不计入地区图鉴分母。', 'Since v0.6.21, Megas follow their base species in the same region and do not count toward the regional total.') }}
+          {{ t('从 v0.6.21 起，超级进化形态排在原种之后，归入原种所在地区，不计入地区图鉴分母。', 'Since v0.6.21, Megas follow their base species in the same region and do not count toward the regional total.', 'v0.6.21以降、メガシンカは元のポケモンの直後に並び、同じ地方に分類されます。地方図鑑の総数には含みません。') }}
         </template>
         <template v-else>
-          {{ tf('卡洛斯只列卡洛斯原种和超级蒂安希。其余 {n} 只超级进化形态归入原种所在地区。', 'Kalos lists Kalos natives and Mega Diancie. The other {n} Megas appear in their base species’ regions.', { n: outsideKalos }) }}
+          {{ tf('卡洛斯只列卡洛斯原种和超级蒂安希。其余 {n} 只超级进化形态归入原种所在地区。', 'Kalos lists Kalos natives and Mega Diancie. The other {n} Megas appear in their base species’ regions.', { n: outsideKalos }, 'カロスにはカロス原産とメガディアンシーのみ表示。残る{n}匹のメガシンカは元の地方に分類されます。') }}
         </template>
         <button v-if="catFilter === 'mega' && regionFilter !== 'all'" type="button" class="dex-link" @click="regionFilter = 'all'">
-          {{ tf('查看全部地区（共 {n} 只 Mega）', 'Search all regions ({n} Megas)', { n: megaCount }) }}
+          {{ tf('查看全部地区（共 {n} 只 Mega）', 'Search all regions ({n} Megas)', { n: megaCount }, '全地方を見る（メガシンカ計{n}匹）') }}
         </button>
       </details>
       <div v-if="!visibleList.length" class="dex-empty">
-        {{ t('没有符合条件的宝可梦。', 'No Pokémon match these filters.') }}
-        <button v-if="filtersActive" type="button" class="dex-link" @click="clearFilters">{{ t('清空筛选', 'Clear filters') }}</button>
-        <button v-if="regionFilter !== 'all'" type="button" class="dex-link" @click="regionFilter = 'all'">{{ t('搜索全部地区', 'Search all regions') }}</button>
+        {{ t('没有符合条件的宝可梦。', 'No Pokémon match these filters.', '条件に一致するポケモンがいません。') }}
+        <button v-if="filtersActive" type="button" class="dex-link" @click="clearFilters">{{ t('清空筛选', 'Clear filters', '条件をクリア') }}</button>
+        <button v-if="regionFilter !== 'all'" type="button" class="dex-link" @click="regionFilter = 'all'">{{ t('搜索全部地区', 'Search all regions', '全地方から検索') }}</button>
       </div>
 
     <div v-else class="dex-grid">
@@ -556,11 +586,11 @@ function clearFilters() {
             <div class="dc-head">
               <span class="dc-num">No.{{ formatDexNum(p) }}</span>
               <span class="dc-name">{{ displayMonName(p) }}</span>
-              <span v-if="shiny && !canBeShiny(p.id)" class="pc-meta">{{ t('仅普通色', 'Non-Shiny only') }}</span>
-              <span v-else-if="caught.has(p.id)" class="dc-caught">{{ t('✓ 已抓', '✓ Caught') }}</span>
+              <span v-if="shiny && !canBeShiny(p.id)" class="pc-meta">{{ t('仅普通色', 'Non-Shiny only', '通常色のみ') }}</span>
+              <span v-else-if="caught.has(p.id)" class="dc-caught">{{ t('✓ 已抓', '✓ Caught', '✓ 捕獲済み') }}</span>
             </div>
             <div class="dc-types">
-              <span v-if="p.rarity" class="dc-rarity">{{ rarityLabel(p.rarity, isEn) }}</span>
+              <span v-if="p.rarity" class="dc-rarity">{{ rarityLabel(p.rarity, isEn, isJa) }}</span>
               <span v-if="showCatTag(p)" class="dc-cat">{{ catDisplayLabel(p) }}</span>
               <span
                 v-for="(tp, i) in p.types"
@@ -569,7 +599,7 @@ function clearFilters() {
                 :data-type="tp"
                 :style="{ backgroundColor: getTypeColor(tp), color: getTypeTextColor(tp) }"
               >
-                {{ isEn ? p.typesEn?.[i] || typeName(tp, p.typesZh[i]) : p.typesZh[i] || tp }}
+                {{ isJa ? typeName(tp) : isEn ? p.typesEn?.[i] || typeName(tp, p.typesZh[i]) : p.typesZh[i] || tp }}
               </span>
               <span class="pc-meta">{{ regionName(p.region) }}</span>
             </div>
@@ -581,20 +611,20 @@ function clearFilters() {
             {{ catchLabel(p) }}
           </span>
           <span class="pc-meta">BST <strong>{{ p.bst }}</strong></span>
-          <span class="pc-meta">{{ t('攻', 'Atk/SpA') }} {{ Math.max(p.stats.atk, p.stats.spa) }} · {{ t('速', 'Spe') }} {{ p.stats.spe }}</span>
+          <span class="pc-meta">{{ t('攻', 'Atk/SpA', '攻') }} {{ Math.max(p.stats.atk, p.stats.spa) }} · {{ t('速', 'Spe', '速') }} {{ p.stats.spe }}</span>
         </div>
 
         <template v-if="p.legendInfo?.shinyUnlock">
-          <div class="dc-unlock"><strong>{{ t('普通：', 'Regular: ') }}</strong>{{ briefSummary(p) }}</div>
-          <div class="dc-unlock"><strong>{{ t('异色：', 'Shiny: ') }}</strong>{{ isEn ? p.legendInfo.shinyUnlock.en : p.legendInfo.shinyUnlock.zh }}</div>
+          <div class="dc-unlock"><strong>{{ t('普通：', 'Regular: ', '通常色：') }}</strong>{{ briefSummary(p) }}</div>
+          <div class="dc-unlock"><strong>{{ t('异色：', 'Shiny: ', '色違い：') }}</strong>{{ isJa ? guideJa(p.legendInfo.shinyUnlock.zh) : isEn ? p.legendInfo.shinyUnlock.en : p.legendInfo.shinyUnlock.zh }}</div>
         </template>
-        <div v-else :class="p.id === 42101 ? 'dc-unlock' : 'dc-summary'">{{ briefSummary(p) }}</div>
+        <div v-else :class="[42101, 686, 687].includes(p.id) ? 'dc-unlock' : 'dc-summary'">{{ briefSummary(p) }}</div>
       </button>
     </div>
 
     <div v-if="hasMore" class="dex-more">
       <button type="button" class="pc-btn" @click="visibleLimit += pageSize">
-        {{ tf('加载更多（已显示 {shown} / {total}）', 'Load more (showing {shown} / {total})', { shown: visibleList.length, total: filteredList.length }) }}
+        {{ tf('加载更多（已显示 {shown} / {total}）', 'Load more (showing {shown} / {total})', { shown: visibleList.length, total: filteredList.length }, 'さらに表示（{shown} / {total}）') }}
       </button>
     </div>
     </template>

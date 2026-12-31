@@ -1,3 +1,4 @@
+import {attachReserve} from './ugSeedDays.mjs';
 import {createBookmark} from './ugSeedExportPanel.mjs';
 import {expandBoxSave,restoreSeed,parisDay} from './ugSeedExport.mjs';
 import {canBeShiny} from './specialForms.mjs';
@@ -8,7 +9,7 @@ import db from '../../data/win-rules.json' with {type:'json'};
 
 export const boxKey='pokecatch-guide:box:v1';
 // Independent of the game build, site release and pc-box-1 storage format.
-export const bookmarkVersion='1.1.0';
+export const bookmarkVersion='1.2.1';
 
 // Also runs inside the user's game tab as a bookmark. Keep it self-contained.
 // A game save never leaves that tab when using the bookmark.
@@ -196,6 +197,7 @@ export function parseBox(text){
     }
   }
   restoreSeed(box,result);
+  attachReserve(box,result);
   return result;
 }
 

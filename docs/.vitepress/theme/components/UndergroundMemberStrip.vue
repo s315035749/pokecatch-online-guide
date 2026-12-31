@@ -9,10 +9,10 @@ import TrainingGuest from './TrainingGuest.vue';
 const props=defineProps(['row','input','revision']);
 const {t,tf,pokeName}=useLocale();
 const {trUgTheme}=useDomainI18n();
-const unknown=()=>t('旧记录缺少信息','Missing from earlier record');
+const unknown=()=>t('旧记录缺少信息','Missing from earlier record', '旧記録に情報がありません');
 function cave(trip){
   const name=Object.hasOwn(caveNames,trip.theme)?trUgTheme(caveNames[trip.theme]):unknown();
-  return Number.isInteger(trip.slot)?tf('坑 {n}','Bay {n}',{n:trip.slot+1})+' · '+name:name;
+  return Number.isInteger(trip.slot)?tf('坑 {n}','Bay {n}',{n:trip.slot+1}, '枠{n}')+' · '+name:name;
 }
 // A recorded order contains revision:index keys and, for the guest only,
 // loan:revision:owner:key. Never substitute a current offer or another Box.
@@ -28,7 +28,7 @@ function team({order,loan}){
     const m=guest?loan:owned?props.input.box?.mons[index]:null;
     if(!m?.id || typeof m.shiny!=='boolean')return;
     const name=pokeName(m.id);
-    const title=[name,m.shiny?t('异色','Shiny'):t('普通色','Regular'),guest&&t('借员','Guest')].filter(Boolean).join(' · ');
+    const title=[name,m.shiny?t('异色','Shiny', '色違い'):t('普通色','Regular', '通常色'),guest&&t('借员','Guest', 'レンタル')].filter(Boolean).join(' · ');
     return {id:m.id,shiny:m.shiny,guest,name,title};
   });
 }

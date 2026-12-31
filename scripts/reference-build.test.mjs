@@ -1,3 +1,5 @@
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {resolve,sep} from 'node:path';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -32,10 +34,18 @@ const v341 = { version: '0.6.341', build: '2211e63b0a', sha256: '69ed3ef6022f344
 const v342 = { version: '0.6.342', build: '89eb0ac82c', sha256: '9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b' };
 const v35 = { version: '0.6.35', build: '4683d5b759', sha256: '443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682' };
 const v351 = { version: '0.6.351', build: 'ab134b0fa7', sha256: 'a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4' };
+const v40 = {
+  version:'0.6.40',build:'4e68b45bee',
+  sha256:'279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b'
+};
+const v401 = {
+  version:'0.6.401',build:'facbf5cb7b',
+  sha256:'95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'
+};
 test('verified market releases since 0.6.33 have distinct source identities', () => {
-  for (const ref of [v33, v331, v332, v341, v342, v35, v351]) {
+  for (const ref of [v33, v331, v332, v341, v342, v35, v351, v40, v401]) {
     assert.deepEqual(referenceFeatures(ref), referenceFeatures(v32));
-    for (const other of [v32, v32b, v33, v331, v332, v341, v342, v35, v351]) {
+    for (const other of [v32, v32b, v33, v331, v332, v341, v342, v35, v351, v40, v401]) {
       if (ref === other) continue;
       for (const key of ['version', 'build', 'sha256']) {
         assert.throws(() => referenceFeatures({ ...ref, [key]: other[key] }), /Unknown reference build/);
@@ -91,15 +101,17 @@ test('claimed build and digest cannot authenticate a fabricated bundle', () => {
   assert.throws(() => verifyReferenceBuild(target.sha256, target), /Unknown reference build/);
 });
 
-const app = new URL('../../cache/app.js', import.meta.url);
+const app = process.env.LOCAL_GAME_CACHE_DIR ?
+  new URL('app.js', pathToFileURL(resolve(process.env.LOCAL_GAME_CACHE_DIR)+sep)) :
+  new URL('../../cache/app.js', import.meta.url);
 test('offline bundle must match the engine, manifest and full digest', { skip: !existsSync(app) }, async () => {
   const { createEngine } = await import('../../sim/core/engine.mjs');
-  const { g, manifest } = await createEngine({ autoUpdate: false });
+  const { g, manifest } = await createEngine({ autoUpdate: false, cacheDir:fileURLToPath(new URL('.',app)) });
   const bytes = readFileSync(app);
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const expected = { version: g.CONFIG.VERSION, build: manifest.build, sha256 };
   assert.equal(g.BUILD, manifest.build);
-  const candidates = [v26a, v26b, v27, target, v292, v31, v311, v313, v313b, v32, v32b, v33, v331, v332, v332b, v341, v342, v35, v351].filter(entry => entry.build === manifest.build);
+  const candidates = [v26a, v26b, v27, target, v292, v31, v311, v313, v313b, v32, v32b, v33, v331, v332, v332b, v341, v342, v35, v351, v40].filter(entry => entry.build === manifest.build);
   const known = candidates.find(entry => entry.sha256 === sha256);
   if (candidates.length) assert.deepEqual(expected, known);
   const verified = verifyReferenceBuild(bytes, { ...manifest, version: g.CONFIG.VERSION });

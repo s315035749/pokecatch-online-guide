@@ -10,6 +10,7 @@ import { withBase } from 'vitepress';
 import dex from '../../data/pokedex-full.json';
 import grid from '../../data/pokedex-grid.json';
 import { useLocale } from '../utils/i18n';
+import { tradeConditionJa } from '../utils/ja-growth.mjs';
 import { rarityLabel } from '../utils/rarity';
 import { openQuickDex } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
@@ -17,7 +18,7 @@ import { formatDexNum, readDexStorage, writeDexStorage } from '../utils/dexProgr
 import { bonusProgress, createTradeDex, shinyKey, shinySourceKey, tiers } from '../utils/shinyTrade.mjs';
 import { useBox } from '../utils/useBox';
 
-const { isEn, regionName, t, localePath } = useLocale();
+const { isEn, isJa, pokeName, regionName, t, localePath } = useLocale();
 const { regions, byId, baseId, rank, readShinies, registeredSpecies } = createTradeDex(dex.list, grid);
 const { box, error: boxError } = useBox();
 const boxPath = computed(() => withBase(localePath('/tools/box')));
@@ -108,7 +109,7 @@ function stepCredit(route, step) {
   if (route.added.includes(baseId(step.id))) return area.value + ' +1';
   const home = byId.get(step.id).region;
   if (home !== region.value.key) return regionName(home);
-  return known.value.has(baseId(step.id)) ? t('已登记', 'Registered') : t('不计入', 'Not counted');
+  return known.value.has(baseId(step.id)) ? t('已登记', 'Registered', '登録済み') : t('不计入', 'Not counted', '対象外');
 }
 // Match both “Unown (B)” and “Unown B”, then mark the species only once.
 const searchText = value => value.toLowerCase().replace(/[()（）\s]/g, '');
@@ -116,13 +117,16 @@ const lookup = computed(() => {
   const text = searchText(query.value);
   if (!text) return region.value.ids;
   const matches = new Set(dex.list.filter(m =>
-    [m.nameZh, m.nameEn, '#' + m.id, '#' + formatDexNum(m)].some(key => searchText(key).includes(text))
+    [m.nameZh, m.nameEn, pokeName(m.id), '#' + m.id, '#' + formatDexNum(m)].some(key => searchText(key).includes(text))
   ).map(m => baseId(m.id)));
   return region.value.ids.filter(id => matches.has(id));
 });
+function viaLabel(via) {
+  return t(via.zh, via.en, tradeConditionJa(via.zh));
+}
 function name(id) {
   const m = byId.get(id);
-  return t(m.nameZh, m.nameEn);
+  return t(m.nameZh, m.nameEn, pokeName(id));
 }
 function toggle(id) {
   if (fromBox.value) return;
@@ -169,75 +173,75 @@ onBeforeUnmount(() => {
 <template>
   <div class="trades">
     <div class="filters">
-      <div class="pc-seg" role="group" :aria-label="t('换入稀有度', 'Trade rarity')">
+      <div class="pc-seg" role="group" :aria-label="t('换入稀有度', 'Trade rarity', '交換で受け取るレア度')">
         <button v-for="key in tiers" :key="key" class="pc-seg-btn" :class="{ active: tier === key }"
-          :aria-pressed="tier === key" @click="tier = key">{{ rarityLabel(key, isEn) }}</button>
+          :aria-pressed="tier === key" @click="tier = key">{{ rarityLabel(key, isEn, isJa) }}</button>
       </div>
-      <label class="region"><span>{{ t('目标地区', 'Target region') }}</span>
-        <select v-model="regionIndex" class="pc-select" :aria-label="t('目标地区', 'Target region')">
+      <label class="region"><span>{{ t('目标地区', 'Target region', '対象の地方') }}</span>
+        <select v-model="regionIndex" class="pc-select" :aria-label="t('目标地区', 'Target region', '対象の地方')">
           <option v-for="(r, i) in regions" :key="r.key" :value="i">{{ regionName(r.key) }}</option>
         </select>
       </label>
-      <div class="pc-seg source" role="group" :aria-label="t('异色图鉴来源', 'Shiny Dex source')">
+      <div class="pc-seg source" role="group" :aria-label="t('异色图鉴来源', 'Shiny Dex source', '色違い図鑑のデータ')">
         <button type="button" class="pc-seg-btn" :class="{ active: !fromBox }" :aria-pressed="!fromBox"
-          @click="selectSource('manual')">{{ t('手动勾选', 'Manual') }}</button>
+          @click="selectSource('manual')">{{ t('手动勾选', 'Manual', '手動で選択') }}</button>
         <button type="button" class="pc-seg-btn" :class="{ active: fromBox }" :aria-pressed="fromBox"
-          @click="selectSource('box')">{{ t('我的 Box', 'My Box') }}</button>
+          @click="selectSource('box')">{{ t('我的 Box', 'My Box', 'マイボックス') }}</button>
       </div>
       <button v-if="known" ref="editButton" class="edit" :aria-expanded="editing" @click="toggleEditor">
-        <template v-if="editing">{{ t('完成', 'Done') }}</template>
-        <template v-else>{{ fromBox ? t('查看', 'View') : t('勾选', 'Edit') }}<span>{{ t('异色登记', ' Shiny Dex') }}</span></template>
+        <template v-if="editing">{{ t('完成', 'Done', '完了') }}</template>
+        <template v-else>{{ fromBox ? t('查看', 'View', '確認') : t('勾选', 'Edit', '編集') }}<span>{{ t('异色登记', ' Shiny Dex', '（色違い図鑑）') }}</span></template>
       </button>
     </div>
 
     <div v-if="fromBox" class="source-note" role="status">
       <template v-if="known">
-        <strong>{{ t(`已导入 ${box.mons.length} 只`, `${box.mons.length} Pokémon imported`) }}</strong>
+        <strong>{{ t(`已导入 ${box.mons.length} 只`, `${box.mons.length} Pokémon imported`, box.mons.length + '匹を読み込み済み') }}</strong>
         <BoxBookmarkVersion :box="box" />
-        {{ t(`六区异色登记 ${known.size} 种（只读），含曾持有的异色。游戏有新进度时请`, `Shiny Dex · ${known.size} species (read-only), including past registrations. After in-game changes,`) }}
-        <a :href="boxPath">{{ t('重新导入 Box', 'reimport My Box') }} →</a>
+        {{ t(`六区异色登记 ${known.size} 种（只读），含曾持有的异色。游戏有新进度时请`, `Shiny Dex · ${known.size} species (read-only), including past registrations. After in-game changes,`, '6地方の色違い図鑑に' + known.size + '種登録済み（閲覧のみ）。過去に入手した色違いも含みます。ゲームが進んだら再度読み込んでください。') }}
+        <a :href="boxPath">{{ t('重新导入 Box', 'reimport My Box', 'マイボックスを再読み込み') }} →</a>
       </template>
       <template v-else>
-        {{ boxError || t('尚未导入 Box。导入后即可按异色图鉴推荐。', 'Import My Box to get picks based on your Shiny Dex.') }}
-        <a :href="boxPath">{{ t('前往我的 Box', 'Open My Box') }} →</a>
+        {{ boxError || t('尚未导入 Box。导入后即可按异色图鉴推荐。', 'Import My Box to get picks based on your Shiny Dex.', 'マイボックスが未登録です。読み込むと色違い図鑑に合わせた候補が表示されます。') }}
+        <a :href="boxPath">{{ t('前往我的 Box', 'Open My Box', 'マイボックスを開く') }} →</a>
       </template>
     </div>
-    <p v-if="!sourceSaved" role="alert">{{ t('浏览器未能保存来源选择，仅本页生效。', 'Source preference could not be saved. It applies only to this page.') }}</p>
+    <p v-if="!sourceSaved" role="alert">{{ t('浏览器未能保存来源选择，仅本页生效。', 'Source preference could not be saved. It applies only to this page.', 'データ元の選択を保存できませんでした。このページでのみ有効です。') }}</p>
 
     <div v-if="editing && known" class="editor pc-panel" @keydown.esc="toggleEditor">
       <div class="line">
-        <strong>{{ t(`${area}异色登记`, `${area} Shiny Dex`) }} · {{ count }}/{{ region.total }}</strong>
-        <input ref="search" v-model="query" type="search" class="pc-input" :aria-label="t('查找异色', 'Find Shiny')"
-          :placeholder="t('名称或编号', 'Name or number')" />
+        <strong>{{ t(`${area}异色登记`, `${area} Shiny Dex`, area + 'の色違い登録') }} · {{ count }}/{{ region.total }}</strong>
+        <input ref="search" v-model="query" type="search" class="pc-input" :aria-label="t('查找异色', 'Find Shiny', '色違いを探す')"
+          :placeholder="t('名称或编号', 'Name or number', '名前または番号')" />
       </div>
-      <p v-if="!fromBox" class="edit-note">{{ t('只勾选已登记的异色。手动记录保存在本浏览器，与 Box 分开。', 'Mark registered Shinies only. Manual entries stay in this browser, separate from My Box.') }}</p>
+      <p v-if="!fromBox" class="edit-note">{{ t('只勾选已登记的异色。手动记录保存在本浏览器，与 Box 分开。', 'Mark registered Shinies only. Manual entries stay in this browser, separate from My Box.', '図鑑に登録済みの色違いだけを選んでください。手動の記録はマイボックスと分けてこのブラウザに保存します。') }}</p>
       <div class="checklist" :key="region.key">
         <label v-for="id in lookup" :key="id">
           <input type="checkbox" :checked="known.has(id)" :disabled="fromBox" @change="toggle(id)" />
           <img :src="pokemonSpriteUrl(id)" width="36" height="36" loading="lazy" alt="" />
-          <span v-if="id === 201"><small>#201</small> {{ t('未知图腾（任一形态）', 'Unown (any form)') }}</span>
-          <span v-else-if="id === 666"><small>#666</small> {{ t('彩粉蝶（任一花纹）', 'Vivillon (any pattern)') }}</span>
+          <span v-if="id === 201"><small>#201</small> {{ t('未知图腾（任一形态）', 'Unown (any form)', 'アンノーン（どの姿でも可）') }}</span>
+          <span v-else-if="id === 666"><small>#666</small> {{ t('彩粉蝶（任一花纹）', 'Vivillon (any pattern)', 'ビビヨン（どの模様でも可）') }}</span>
           <span v-else><small>#{{ formatDexNum(byId.get(id)) }}</small> {{ name(id) }}</span>
         </label>
-        <span v-if="!lookup.length">{{ t('本地区无匹配', 'No match in this region') }}</span>
+        <span v-if="!lookup.length">{{ t('本地区无匹配', 'No match in this region', 'この地方には該当するポケモンがいません。') }}</span>
       </div>
     </div>
 
-    <p v-if="!fromBox && !saved" role="alert">{{ t('本次修改只在当前页生效。请允许浏览器存储后重新勾选。', 'Changes only apply on this page. Enable browser storage and mark the entries again.') }}</p>
+    <p v-if="!fromBox && !saved" role="alert">{{ t('本次修改只在当前页生效。请允许浏览器存储后重新勾选。', 'Changes only apply on this page. Enable browser storage and mark the entries again.', '今回の変更はこのページでのみ有効です。ブラウザの保存を許可し、もう一度選んでください。') }}</p>
 
-    <section v-if="known" ref="plan" class="pc-panel plan" tabindex="-1" :aria-label="t('换入方案', 'Trade plan')" aria-live="polite">
+    <section v-if="known" ref="plan" class="pc-panel plan" tabindex="-1" :aria-label="t('换入方案', 'Trade plan', '交換プラン')" aria-live="polite">
       <template v-if="pick">
         <div class="line headline">
-          <div>{{ pick === picks[0] ? t('优先换入', 'First pick') : t('换入', 'Trade for') }}
+          <div>{{ pick === picks[0] ? t('优先换入', 'First pick', '最優先で受け取る') : t('换入', 'Trade for', '受け取る') }}
             <strong>{{ name(pick.id) }}</strong> <small>#{{ formatDexNum(byId.get(pick.id)) }}</small>
           </div>
-          <div class="gain">{{ t(`${area}图鉴`, `${area} Dex gain`) }} <strong>+{{ pick.gain }}</strong></div>
+          <div class="gain">{{ t(`${area}图鉴`, `${area} Dex gain`, area + '図鑑') }} <strong>+{{ pick.gain }}</strong></div>
         </div>
         <div class="trade-body">
-          <div class="route" :class="{ long: pick.steps.some(s => s.via && (isEn ? s.via.en : s.via.zh).length > (isEn ? 9 : 5)) }">
+          <div class="route" :class="{ long: pick.steps.some(s => s.via && viaLabel(s.via).length > (isEn ? 9 : 5)) }">
             <template v-for="(step, i) in pick.steps" :key="step.id">
               <div v-if="i" class="via">
-                {{ t(step.via.zh, step.via.en) }}<span aria-hidden="true"></span>
+                {{ viaLabel(step.via) }}<span aria-hidden="true"></span>
               </div>
               <button class="mon" @click="openQuickDex(step.id)">
                 <img :src="pokemonSpriteUrl(step.id)" alt="" width="88" height="88" />
@@ -248,57 +252,57 @@ onBeforeUnmount(() => {
           </div>
           <div class="requirements">
             <span v-if="baseId(pick.id) === 201">{{ pick.id === 201
-              ? t('普通档选 A。', 'Request A in the Common tier.')
-              : t('罕见档可选 B–Z、! 或 ?，任一字形都计入未知图腾。', 'For Uncommon, request B–Z, ! or ?. Any letter counts toward Unown.') }}</span>
-            <span v-else>{{ t('用同档异色交换，无需先登记普通色。', 'Offer a Shiny of the same rarity. No regular Dex entry needed.') }}</span>
-            <span v-if="pick.steps[1]?.arrival">{{ t('自动进化成功时，前后两种都登记，只留下进化后的个体。', 'If it evolves on arrival, both species register. You keep only the evolution.') }}</span>
+              ? t('普通档选 A。', 'Request A in the Common tier.', '通常枠ではAを選びます。')
+              : t('罕见档可选 B–Z、! 或 ?，任一字形都计入未知图腾。', 'For Uncommon, request B–Z, ! or ?. Any letter counts toward Unown.', '「ややめずらしい」ではB〜Z、！、？を選べます。どの姿でもアンノーンとして登録されます。') }}</span>
+            <span v-else>{{ t('用同档异色交换，无需先登记普通色。', 'Offer a Shiny of the same rarity. No regular Dex entry needed.', '同じレア度の色違いを交換に出します。通常色の事前登録は不要です。') }}</span>
+            <span v-if="pick.steps[1]?.arrival">{{ t('自动进化成功时，前后两种都登记，只留下进化后的个体。', 'If it evolves on arrival, both species register. You keep only the evolution.', '交換時に自動進化すると、進化前と進化後の両方が図鑑に登録され、手元には進化後の1匹だけが残ります。') }}</span>
             <div class="terms">
-              <span>{{ t('手续费', 'Fee') }} <b>{{ terms[tier].fee }} ₽</b> {{ t('（地区倍率 ×1）', '(region ×1)') }}</span>
-              <span>{{ t('本档日限', 'Daily limit') }} <b>{{ terms[tier].quota }}</b>{{ t(' 次', '') }}</span>
+              <span>{{ t('手续费', 'Fee', '手数料') }} <b>{{ terms[tier].fee }} ₽</b> {{ t('（地区倍率 ×1）', '(region ×1)', '（地方倍率 ×1）') }}</span>
+              <span>{{ t('本档日限', 'Daily limit', '1日の上限') }} <b>{{ terms[tier].quota }}</b>{{ t(' 次', '', '回') }}</span>
             </div>
           </div>
         </div>
       </template>
       <div v-else class="empty">
-        {{ !progress.next ? t(`${area}异色图鉴已集齐`, `${area} Shiny Dex complete`)
+        {{ !progress.next ? t(`${area}异色图鉴已集齐`, `${area} Shiny Dex complete`, area + 'の色違い図鑑が完成しました')
           : region.key === 'kanto' && count === region.total - 1 && !known.has(132)
-            ? t('只差百变怪。它计入图鉴，但异色百变怪无法交换。', 'Only Ditto is missing. It counts toward the Dex, but Shiny Ditto cannot be traded.')
-            : t('这一档没有可补的图鉴，试试其他稀有度。', 'No new entries in this tier. Try another rarity.') }}
+            ? t('只差百变怪。它计入图鉴，但异色百变怪无法交换。', 'Only Ditto is missing. It counts toward the Dex, but Shiny Ditto cannot be traded.', '残りはメタモンだけです。図鑑の対象ですが、色違いのメタモンは交換できません。')
+            : t('这一档没有可补的图鉴，试试其他稀有度。', 'No new entries in this tier. Try another rarity.', 'このレア度では新たに登録できません。別のレア度を選んでください。') }}
       </div>
       <div class="progress">
         <div class="line">
-          <strong>{{ t(`${area}异色图鉴`, `${area} Shiny Dex`) }}　{{ count }}<template v-if="pick"> → {{ afterCount }}</template> / {{ region.total }}</strong>
-          <span>{{ t('异色属性加成', 'Shiny stat bonus') }} <b>+{{ progress.bonus }}%<template v-if="afterBonus > progress.bonus"> → +{{ afterBonus }}%</template></b></span>
+          <strong>{{ t(`${area}异色图鉴`, `${area} Shiny Dex`, area + 'の色違い図鑑') }}　{{ count }}<template v-if="pick"> → {{ afterCount }}</template> / {{ region.total }}</strong>
+          <span>{{ t('异色属性加成', 'Shiny stat bonus', '色違いの能力ボーナス') }} <b>+{{ progress.bonus }}%<template v-if="afterBonus > progress.bonus"> → +{{ afterBonus }}%</template></b></span>
         </div>
         <div class="bar" aria-hidden="true">
           <div :style="{ width: count / region.total * 100 + '%' }"></div>
           <div v-if="pick" class="projected" :style="{ width: pick.gain / region.total * 100 + '%' }"></div>
         </div>
         <div class="line next" v-if="progress.next">
-          <span>{{ t(`集满 ${progress.next} 种达 +${progress.bonus + 2}%`, `+${progress.bonus + 2}% at ${progress.next} entries`) }}</span>
-          <strong v-if="pick">{{ pick.gain >= missing ? t('本次可达标', 'Reaches next bonus')
-            : t(`完成后还差 ${missing - pick.gain} 种`, `${missing - pick.gain} left after this route`) }}</strong>
+          <span>{{ t(`集满 ${progress.next} 种达 +${progress.bonus + 2}%`, `+${progress.bonus + 2}% at ${progress.next} entries`, progress.next + '種で +' + (progress.bonus + 2) + '%') }}</span>
+          <strong v-if="pick">{{ pick.gain >= missing ? t('本次可达标', 'Reaches next bonus', '今回で達成可能')
+            : t(`完成后还差 ${missing - pick.gain} 种`, `${missing - pick.gain} left after this route`, '完了後はあと' + (missing - pick.gain) + '種') }}</strong>
         </div>
       </div>
     </section>
     <details class="trade-rules">
-      <summary>{{ t('挂单限制与进化登记', 'Listing limits and Dex credit') }}</summary>
+      <summary>{{ t('挂单限制与进化登记', 'Listing limits and Dex credit', '出品の制限と進化時の図鑑登録') }}</summary>
       <ul>
-        <li>{{ t('指定异色无需先登记普通色。请核对双方地区和形态，异色百变怪不能交换。', 'Request a Shiny without registering its regular form first. Check both regions and forms. Shiny Ditto cannot be traded.') }}</li>
-        <li>{{ t('挂单预留当日同档 1 次额度。普通档起始 2 次，城都、神奥、卡洛斯冠军徽章各加 1 次。额度按巴黎午夜重置。', 'Each listing reserves one trade in its tier. Common starts at two per day. Johto, Sinnoh and Kalos Champion badges each add one. Limits reset at midnight in Paris.') }}</li>
-        <li>{{ t('无人接单时，180 分钟到期退还宝可梦和手续费。主动撤回不退手续费。', 'If no one accepts within 180 minutes, you get the Pokémon and fee back. Withdrawing early costs the fee.') }}</li>
-        <li>{{ t('新增数按路线完成后本区未登记的种数计算。家族容量可能阻止进化或让重复个体转为经验，请先核对游戏内预览。', 'Gains count missing species in this region if you complete the route. Check the in-game preview for family limits that can block evolution or turn a duplicate into XP.') }}</li>
+        <li>{{ t('指定异色无需先登记普通色。请核对双方地区和形态，异色百变怪不能交换。', 'Request a Shiny without registering its regular form first. Check both regions and forms. Shiny Ditto cannot be traded.', '色違いの指定には通常色の登録は不要です。双方の地方とフォルムを確認してください。色違いのメタモンは交換できません。') }}</li>
+        <li>{{ t('挂单预留当日同档 1 次额度。普通档起始 2 次，城都、神奥、卡洛斯冠军徽章各加 1 次。额度按巴黎午夜重置。', 'Each listing reserves one trade in its tier. Common starts at two per day. Johto, Sinnoh and Kalos Champion badges each add one. Limits reset at midnight in Paris.', '出品すると同じレア度の当日枠を1回分確保します。通常枠は最初は1日2回で、ジョウト・シンオウ・カロスのチャンピオンバッジごとに1回ずつ増えます。枠はパリ時間の午前0時にリセットされます。') }}</li>
+        <li>{{ t('无人接单时，180 分钟到期退还宝可梦和手续费。主动撤回不退手续费。', 'If no one accepts within 180 minutes, you get the Pokémon and fee back. Withdrawing early costs the fee.', '180分以内に交換が成立しなければポケモンと手数料が戻ります。自分で取り下げると手数料は戻りません。') }}</li>
+        <li>{{ t('新增数按路线完成后本区未登记的种数计算。家族容量可能阻止进化或让重复个体转为经验，请先核对游戏内预览。', 'Gains count missing species in this region if you complete the route. Check the in-game preview for family limits that can block evolution or turn a duplicate into XP.', '増加数は進化ルートを完了したときに、この地方で新しく登録される種類数です。系統の所持上限で進化が止まったり、重複分が経験値に変わったりするため、ゲーム内のプレビューを確認してください。') }}</li>
       </ul>
-      <a :href="withBase(localePath('/reference/trade-market'))">{{ t('查看交易市场与需求', 'Check market demand') }} →</a>
+      <a :href="withBase(localePath('/reference/trade-market'))">{{ t('查看交易市场与需求', 'Check market demand', '交換市場と需要を見る') }} →</a>
     </details>
-    <section v-if="picks.length" ref="comparison" tabindex="-1" class="compare" :aria-label="t('同档推荐', 'Same-tier picks')">
+    <section v-if="picks.length" ref="comparison" tabindex="-1" class="compare" :aria-label="t('同档推荐', 'Same-tier picks', '同じレア度のおすすめ')">
       <div class="compare-head">
-        <strong class="pc-section-title">{{ t('同档推荐', 'Same-tier picks') }}</strong>
-        <div class="pc-seg gain-switch" role="group" :aria-label="t('新增图鉴种数', 'New Dex entries')">
+        <strong class="pc-section-title">{{ t('同档推荐', 'Same-tier picks', '同じレア度のおすすめ') }}</strong>
+        <div class="pc-seg gain-switch" role="group" :aria-label="t('新增图鉴种数', 'New Dex entries', '図鑑に新しく登録できる種類数')">
           <button v-for="group in groups" :key="group.gain" type="button" class="pc-seg-btn"
             :class="{ active: activeGroup?.gain === group.gain }" :disabled="!group.rows.length"
             :aria-pressed="activeGroup?.gain === group.gain" @click="selectGroup(group.gain)">
-            {{ t(`+${group.gain} 种`, group.gain === 1 ? '+1 entry' : `+${group.gain} entries`) }}
+            {{ t(`+${group.gain} 种`, group.gain === 1 ? '+1 entry' : `+${group.gain} entries`, '+' + group.gain + '種') }}
             <span>({{ group.rows.length }})</span>
           </button>
         </div>
@@ -319,11 +323,11 @@ onBeforeUnmount(() => {
           </span>
         </button>
       </div>
-      <nav v-if="pageCount > 1" class="pick-pages" :aria-label="t('同档推荐分页', 'Recommendation pages')">
-        <button type="button" :disabled="page === 1" :aria-label="t('上一页', 'Previous page')" @click="goToPage(page - 1)">‹</button>
+      <nav v-if="pageCount > 1" class="pick-pages" :aria-label="t('同档推荐分页', 'Recommendation pages', 'おすすめのページ切り替え')">
+        <button type="button" :disabled="page === 1" :aria-label="t('上一页', 'Previous page', '前へ')" @click="goToPage(page - 1)">‹</button>
         <button v-for="n in pageCount" :key="n" type="button" :aria-current="n === page ? 'page' : undefined"
-          :aria-label="t(`第 ${n} 页`, `Page ${n}`)" @click="goToPage(n)">{{ n }}</button>
-        <button type="button" :disabled="page === pageCount" :aria-label="t('下一页', 'Next page')" @click="goToPage(page + 1)">›</button>
+          :aria-label="t(`第 ${n} 页`, `Page ${n}`, n + 'ページ目')" @click="goToPage(n)">{{ n }}</button>
+        <button type="button" :disabled="page === pageCount" :aria-label="t('下一页', 'Next page', '次へ')" @click="goToPage(page + 1)">›</button>
       </nav>
     </section>
   </div>

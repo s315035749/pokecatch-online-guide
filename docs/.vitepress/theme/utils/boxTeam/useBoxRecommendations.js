@@ -3,7 +3,7 @@ import {boxKey} from '../box.mjs';
 import {findReport,keepReport,storedReport} from './session.js';
 import {reportAlgorithm,borrowKey,manualBorrowKey} from './request.mjs';
 import {startSteps,advanceSteps,endSteps} from '../undergroundBoxSteps.mjs';
-import {guestVersion} from '../eliteBoxGuest.mjs';
+import {guestVersion} from '../eliteSimulation.mjs';
 
 const loadWorker=()=>import('./recommendationClient.mjs').then(m=>m.createRecommendationClient);
 const expeditions=new WeakMap();

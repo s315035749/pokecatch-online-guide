@@ -8,38 +8,39 @@ import { useLocale } from '../utils/i18n';
 import { useDomainI18n } from '../utils/domainI18n';
 import PokemonSlot from './PokemonSlot.vue';
 
-const { t, tf, isEn, pokeName, typeName } = useLocale();
+const { t, tf, isEn, isJa, pokeName, typeName } = useLocale();
 const { trTerm, trSceneTag, trTargetBuild } = useDomainI18n();
 
-const GROWTH_ITEM_EN: Record<string, string> = {
-  '异色（闪光）': 'Shiny',
-  '满口味性格（Taste）': 'Max Flavor (Taste)',
-  '地下宝石 Rank 1': 'Underground Gem Rank 1',
-  '地下宝石 Rank 2': 'Underground Gem Rank 2',
-  '地下宝石 Rank 3': 'Underground Gem Rank 3',
-  '地下宝石 Rank 4': 'Underground Gem Rank 4',
-  '地下宝石 Rank 5（满阶）': 'Underground Gem Rank 5 (Max)'
+const GROWTH_ITEM: Record<string, [string, string]> = {
+  '异色（闪光）': ['Shiny', '色違い'],
+  '满口味性格（Taste）': ['Max Flavor (Taste)', '味の強化（最大）'],
+  '地下宝石 Rank 1': ['Underground Gem Rank 1', '地下のジュエル ランク1'],
+  '地下宝石 Rank 2': ['Underground Gem Rank 2', '地下のジュエル ランク2'],
+  '地下宝石 Rank 3': ['Underground Gem Rank 3', '地下のジュエル ランク3'],
+  '地下宝石 Rank 4': ['Underground Gem Rank 4', '地下のジュエル ランク4'],
+  '地下宝石 Rank 5（满阶）': ['Underground Gem Rank 5 (Max)', '地下のジュエル ランク5（最大）']
 };
 
-const GROWTH_EXTRA_EN: Record<string, string> = {
-  '培育屋产糖果效率 ×10；普通宠孵蛋易获取': '×10 Daycare Candy generation; easy to breed Shiny on non-Legendaries.',
-  '对战塔商店 20 BP 换口味糖，性价比极高': '20 BP Pokéblocks in Battle Tower Shop; highest early cost-efficiency.',
-  '突破精英 I 骑拉帝纳/捷克罗姆硬门槛关键档': 'Key threshold for Elite I Giratina / Zekrom prerequisites.',
-  '突破精英 III/IV 盖诺赛克特硬门槛，解锁全卡带': 'Required for Elite III/IV Genesect drives & late-stage unlocks.',
-  '终局高层对战塔 / 地下大洞窟深层冲榜': 'High-floor Battle Tower & deep Underground pushing.',
-  '高难精英 IV/V 速刷与世界 Boss 冲分': 'Elite IV/V farming & World Boss leaderboard pushing.',
-  '全属性直接翻倍；每阶升级经验需求 ×1.5': 'Doubles all base stats (EXP requirement scales ×1.5 per rank).'
+const GROWTH_EXTRA: Record<string, [string, string]> = {
+  '培育屋产糖果效率 ×10；普通宠孵蛋易获取': ['×10 Daycare Candy generation; easy to breed Shiny on non-Legendaries.', '育て屋でのアメ獲得効率が10倍。伝説以外はタマゴから色違いを狙いやすい。'],
+  '对战塔商店 20 BP 换口味糖，性价比极高': ['20 BP Pokéblocks in Battle Tower Shop; highest early cost-efficiency.', 'バトルタワーのショップで20 BPでポロックと交換でき、序盤の費用対効果が高い。'],
+  '突破精英 I 骑拉帝纳/捷克罗姆硬门槛关键档': ['Key threshold for Elite I Giratina / Zekrom prerequisites.', 'ギラティナとゼクロムのエリートIの条件を満たすために重要。'],
+  '突破精英 III/IV 盖诺赛克特硬门槛，解锁全卡带': ['Required for Elite III/IV Genesect drives & late-stage unlocks.', 'ゲノセクトのエリートIII・IVの条件を満たし、全カセットを解放するために必要。'],
+  '终局高层对战塔 / 地下大洞窟深层冲榜': ['High-floor Battle Tower & deep Underground pushing.', '終盤のバトルタワー上層や地下大洞窟の深層で記録を狙う。'],
+  '高难精英 IV/V 速刷与世界 Boss 冲分': ['Elite IV/V farming & World Boss leaderboard pushing.', '高難度のエリートIV・Vの周回やワールドボスのスコア稼ぎに。'],
+  '全属性直接翻倍；每阶升级经验需求 ×1.5': ['Doubles all base stats (EXP requirement scales ×1.5 per rank).', '全能力が約2倍。ランクが1上がるごとに必要経験値が1.5倍。']
 };
 
 function trGrowthItem(s: string): string {
-  return isEn.value ? GROWTH_ITEM_EN[s] || trTerm(s) : s;
+  return GROWTH_ITEM[s] ? t(s, ...GROWTH_ITEM[s]) : trTerm(s);
 }
 
 function trGrowthExtra(s: string): string {
-  return isEn.value ? GROWTH_EXTRA_EN[s] || trTerm(s) : s;
+  return GROWTH_EXTRA[s] ? t(s, ...GROWTH_EXTRA[s]) : trTerm(s);
 }
 
 function trStatMult(s: string): string {
+  if (isJa.value) return s.replace('主攻或速度单项最高', '攻撃・特攻・素早さのいずれか最大').replace('全属性', '全能力');
   if (!isEn.value) return s;
   return s
     .replace('全属性直接翻倍；每阶升级经验需求 ×1.5', 'All stats ×2.01 (EXP ×1.5/rank)')
@@ -48,16 +49,16 @@ function trStatMult(s: string): string {
 }
 
 function trBreedNoteText(note: string): string {
-  if (!isEn.value || !note) return note;
-  const fixed: Record<string, string> = {
-    '培育屋可孵蛋（异色亲代 1/16，配靛莓果 1/8）': 'Breedable in Daycare (1/16 Shiny parent, 1/8 with Belue Berry)',
-    '完成任务后培育屋可孵蛋（异色亲代 1/16，配靛莓果 1/8）': 'Breedable after quest completion (1/16 Shiny parent, 1/8 with Belue Berry)',
-    '传说不可孵蛋（优先宝石升阶）': 'Legendaries cannot breed (prioritize Gem Rank upgrades)',
-    '培育屋禁产蛋名单（仅野生/定点刷闪）': 'Unbreedable list (wild / static Shiny only)',
-    '仅产霏欧纳蛋，无法通过孵蛋产出玛纳霏本体': 'Produces Phione Eggs only; cannot breed Manaphy itself',
-    '无法生蛋（只能野生或活动/系统直接刷闪）': 'Cannot breed (wild/event/system Shiny only)'
+  if (!note) return note;
+  const fixed: Record<string, [string, string]> = {
+    '培育屋可孵蛋（异色亲代 1/16，配靛莓果 1/8）': ['Breedable in Daycare (1/16 Shiny parent, 1/8 with Belue Berry)', '育て屋でタマゴを入手可能（色違いの親で1/16、ベリブのみを使うと1/8）'],
+    '完成任务后培育屋可孵蛋（异色亲代 1/16，配靛莓果 1/8）': ['Breedable after quest completion (1/16 Shiny parent, 1/8 with Belue Berry)', 'クエスト達成後にタマゴを入手可能（色違いの親で1/16、ベリブのみを使うと1/8）'],
+    '传说不可孵蛋（优先宝石升阶）': ['Legendaries cannot breed (prioritize Gem Rank upgrades)', '伝説はタマゴから入手不可（ジュエルでのランクアップを優先）'],
+    '培育屋禁产蛋名单（仅野生/定点刷闪）': ['Unbreedable list (wild / static Shiny only)', '育て屋ではタマゴが見つからないため、野生か固定シンボルで色違いを狙う'],
+    '仅产霏欧纳蛋，无法通过孵蛋产出玛纳霏本体': ['Produces Phione Eggs only; cannot breed Manaphy itself', 'フィオネのタマゴしか見つからないため、マナフィは入手不可'],
+    '无法生蛋（只能野生或活动/系统直接刷闪）': ['Cannot breed (wild/event/system Shiny only)', 'タマゴからは入手不可。野生、イベント、システム配布で色違いを狙う']
   };
-  return fixed[note] || trTerm(note);
+  return fixed[note] ? t(note, ...fixed[note]) : trTerm(note);
 }
 
 const props = withDefaults(
@@ -129,7 +130,7 @@ function clearFilters() {
   <div class="prio-wrap">
     <div class="guide-content">
       <!-- 仅旧汇总页显示 3 个 Tab -->
-      <div v-if="mode === 'all'" class="pc-tabs" role="group" :aria-label="t('养成优先级榜单切换', 'Switch priority tab')">
+      <div v-if="mode === 'all'" class="pc-tabs" role="group" :aria-label="t('养成优先级榜单切换', 'Switch priority tab', '育成優先度ランキングの切り替え')">
         <button
           type="button"
           :aria-pressed="activeTab === 'regular'"
@@ -137,7 +138,7 @@ function clearFilters() {
           :class="{ active: activeTab === 'regular' }"
           @click="activeTab = 'regular'"
         >
-          {{ t('非传说', 'Non-legendary') }}
+          {{ t('非传说', 'Non-legendary', '伝説・幻以外') }}
         </button>
         <button
           type="button"
@@ -146,7 +147,7 @@ function clearFilters() {
           :class="{ active: activeTab === 'legend' }"
           @click="activeTab = 'legend'"
         >
-          {{ t('传说与幻兽', 'Legendary & Mythical') }}
+          {{ t('传说与幻兽', 'Legendary & Mythical', '伝説・幻') }}
         </button>
         <button
           type="button"
@@ -155,7 +156,7 @@ function clearFilters() {
           :class="{ active: activeTab === 'growth' }"
           @click="activeTab = 'growth'"
         >
-          {{ t('收益与孵蛋规则', 'Stats & breeding') }}
+          {{ t('收益与孵蛋规则', 'Stats & breeding', '強化効果とタマゴの仕組み') }}
         </button>
       </div>
 
@@ -166,29 +167,29 @@ function clearFilters() {
             v-model="query"
             class="pc-input"
             type="search"
-            :placeholder="t('名称、图鉴编号、用途或练度', 'Name, Dex number, role or build')"
-            :aria-label="t('搜索名称、图鉴编号、用途或练度', 'Search by name, Dex number, role or build')"
+            :placeholder="t('名称、图鉴编号、用途或练度', 'Name, Dex number, role or build', '名前、図鑑番号、用途、育成目標')"
+            :aria-label="t('搜索名称、图鉴编号、用途或练度', 'Search by name, Dex number, role or build', '名前、図鑑番号、用途、育成目標で検索')"
           />
 
           <span class="pc-meta" role="status">
-            {{ tf('显示 {n} / {total}', 'Showing {n} of {total}', { n: currentList.length, total: fullList.length }) }}{{ tierFilter !== 'all' ? ` (${tierFilter})` : '' }}
+            {{ tf('显示 {n} / {total}', 'Showing {n} of {total}', { n: currentList.length, total: fullList.length }, '{total}匹中{n}匹を表示') }}{{ tierFilter !== 'all' ? ` (${tierFilter})` : '' }}
           </span>
 
           <button v-if="tierFilter !== 'all' || query" type="button" class="pc-btn pc-btn-sm" @click="clearFilters">
-            {{ t('清空筛选', 'Clear Filters') }}
+            {{ t('清空筛选', 'Clear Filters', '絞り込みを解除') }}
           </button>
         </div>
 
         <div v-if="currentList.length" class="shared-note">
           <strong>v{{ priorityData.gameVersion }}</strong>
-          {{ t('按各组旧版得分排序，筛选保留原顺位。', 'Ranked by historical score within each group. Filters keep original ranks.') }}
+          {{ t('按各组旧版得分排序，筛选保留原顺位。', 'Ranked by historical score within each group. Filters keep original ranks.', 'グループごとに旧版のスコア順で表示。絞り込んでも元の順位を維持します。') }}
           <span v-if="sharedBreedNote && currentList.some(item => item.breedNote === sharedBreedNote)">
-            {{ effectiveListType === 'regular' ? t('本组可孵蛋。', 'This group can breed.') : t('本组无法通过孵蛋获取本体。', 'This group cannot hatch from eggs.') }}
+            {{ effectiveListType === 'regular' ? t('本组可孵蛋。', 'This group can breed.', 'このグループはタマゴから入手できます。') : t('本组无法通过孵蛋获取本体。', 'This group cannot hatch from eggs.', 'このグループはタマゴから直接入手できません。') }}
           </span>
         </div>
 
         <div v-if="!currentList.length" class="pc-empty">
-          {{ t('没有匹配的推荐对象。清空筛选条件后可查看全部优先级榜单。', 'No matching entries. Clear filters to show all.') }}
+          {{ t('没有匹配的推荐对象。清空筛选条件后可查看全部优先级榜单。', 'No matching entries. Clear filters to show all.', '一致する候補がありません。絞り込みを解除すると全順位を表示できます。') }}
         </div>
 
         <div v-else class="prio-list">
@@ -209,12 +210,12 @@ function clearFilters() {
                 :sub-text="`#${item.num} · ${item.typesZh.map((tz, i) => typeName(item.types[i], tz)).join(' / ')}`"
                 variant="inline"
               />
-              <span class="prio-score">{{ t('旧版分', 'Score') }} <b>{{ item.priorityScore.toFixed(1) }}</b></span>
+              <span class="prio-score">{{ t('旧版分', 'Score', '旧スコア') }} <b>{{ item.priorityScore.toFixed(1) }}</b></span>
             </div>
 
             <div class="prio-mid">
               <div class="build-line">
-                <span class="build-label">{{ t('旧版目标', 'Target') }}</span>
+                <span class="build-label">{{ t('旧版目标', 'Target', '旧育成目標') }}</span>
                 <strong>{{ trTargetBuild(item.targetBuild) }}</strong>
               </div>
               <div class="reasons">{{ item.reasons.map(r => trSceneTag(r)).join(' · ') }}</div>
@@ -229,15 +230,15 @@ function clearFilters() {
       <!-- 进阶优先专属补充：全养成数值收益表 -->
       <div v-if="mode === 'rank' || effectiveListType === 'growth'" class="pc-section-box">
         <div class="pc-section-title">
-          <span>v{{ priorityData.gameVersion }} · {{ t('养成增益对照', 'Stat gains') }}</span>
+          <span>v{{ priorityData.gameVersion }} · {{ t('养成增益对照', 'Stat gains', '育成による能力の変化') }}</span>
         </div>
         <div class="pc-table-wrap">
           <table class="pc-table growth-table">
             <thead>
               <tr>
-                <th>{{ t('养成项目', 'System') }}</th>
-                <th>{{ t('面板增益', 'Stat Gain') }}</th>
-                <th>{{ t('实战定位与说明', 'Role & Notes') }}</th>
+                <th>{{ t('养成项目', 'System', '育成項目') }}</th>
+                <th>{{ t('面板增益', 'Stat Gain', '能力の上昇量') }}</th>
+                <th>{{ t('实战定位与说明', 'Role & Notes', '用途と補足') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -252,24 +253,24 @@ function clearFilters() {
       </div>
       <!-- 异色推荐专属补充：培育屋机制 -->
       <details v-if="mode === 'shiny' || effectiveListType === 'growth'" class="pc-details">
-        <summary>{{ t('培育屋解锁、异色概率与产蛋限制', 'Daycare unlock, shiny odds and breeding limits') }}</summary>
+        <summary>{{ t('培育屋解锁、异色概率与产蛋限制', 'Daycare unlock, shiny odds and breeding limits', '育て屋の解放条件・色違いの確率・タマゴの制限') }}</summary>
         <ul class="mech-list">
-          <li><strong>{{ t('解锁条件', 'Unlock') }}</strong>{{ t('：', ': ') }}{{ t(priorityData.pensionMechanics.unlock, 'Defeat Misty at Cerulean Gym for the Cascade Badge') }}</li>
-          <li><strong>{{ t('闪光概率跃升', 'Shiny Rate Progression') }}</strong>{{ t('：', ': ') }}{{ tf('野生 {w} → 培育屋基础孵蛋 {b} → 异色亲代 {s} → 异色亲代 + 靛莓果 {sb}', 'Wild {w} → Daycare Base {b} → Shiny Parent {s} → Shiny Parent + Belue Berry {sb}', {
-            w: isEn ? '1 / 2048 (0.049%)' : priorityData.pensionMechanics.wildShinyRate,
-            b: isEn ? '1 / 512 (0.195%, 4× Wild)' : priorityData.pensionMechanics.eggBaseShinyRate,
-            s: isEn ? '1 / 16 (6.25%, Shiny Parent)' : priorityData.pensionMechanics.eggShinyParentRate,
-            sb: isEn ? '1 / 8 (12.5%, Shiny Parent + Belue Berry on Ditto ×2)' : priorityData.pensionMechanics.eggShinyParentWithBerry
-          }) }}</li>
-          <li><strong>{{ t('靛莓果来源', 'Belue Berry Source') }}</strong>{{ t('：', ': ') }}{{ t(priorityData.pensionMechanics.belueBerrySource, 'Trade 250 BP at the Battle Tower shop after reaching floor 75. Ditto can store 4 berries, one per egg.') }}</li>
-          <li><strong>{{ t('产蛋与孵化', 'Egg cycle') }}</strong>{{ t('：', ': ') }}{{ tf('产蛋 {e} 小时 + 孵化 {h} 小时（配合异色亲代产糖果效率 ×10）。孵化器已满时，剧情/刷图掉蛋（含第 70 章大晴天首访必掉的燃烧虫蛋）会自动进入等待队列，空出蛋位后自动开始孵化。', 'Egg laying {e}h + Hatching {h}h (Shiny parents yield ×10 Candy rate). When incubators are full, story/zone Egg drops (including Ch.70 Sunny first-visit Larvesta Egg) enter a waiting queue automatically.', {
+          <li><strong>{{ t('解锁条件', 'Unlock', '解放条件') }}</strong>{{ t('：', ': ', '：') }}{{ t(priorityData.pensionMechanics.unlock, 'Defeat Misty at Cerulean Gym for the Cascade Badge', 'ハナダジムでカスミに勝ち、ブルーバッジを入手する') }}</li>
+          <li><strong>{{ t('闪光概率跃升', 'Shiny Rate Progression', '色違いの確率') }}</strong>{{ t('：', ': ', '：') }}{{ tf('野生 {w} → 培育屋基础孵蛋 {b} → 异色亲代 {s} → 异色亲代 + 靛莓果 {sb}', 'Wild {w} → Daycare Base {b} → Shiny Parent {s} → Shiny Parent + Belue Berry {sb}', {
+            w: isJa ? '1 / 2048（0.049%）' : isEn ? '1 / 2048 (0.049%)' : priorityData.pensionMechanics.wildShinyRate,
+            b: isJa ? '1 / 512（0.195%、野生の4倍）' : isEn ? '1 / 512 (0.195%, 4× Wild)' : priorityData.pensionMechanics.eggBaseShinyRate,
+            s: isJa ? '1 / 16（6.25%）' : isEn ? '1 / 16 (6.25%, Shiny Parent)' : priorityData.pensionMechanics.eggShinyParentRate,
+            sb: isJa ? '1 / 8（12.5%、メタモンにベリブのみを与えると確率が2倍）' : isEn ? '1 / 8 (12.5%, Shiny Parent + Belue Berry on Ditto ×2)' : priorityData.pensionMechanics.eggShinyParentWithBerry
+          }, '野生 {w} → 育て屋の基本確率 {b} → 色違いの親 {s} → 色違いの親＋ベリブのみ {sb}') }}</li>
+          <li><strong>{{ t('靛莓果来源', 'Belue Berry Source', 'ベリブのみの入手方法') }}</strong>{{ t('：', ': ', '：') }}{{ t(priorityData.pensionMechanics.belueBerrySource, 'Trade 250 BP at the Battle Tower shop after reaching floor 75. Ditto can store 4 berries, one per egg.', 'バトルタワー75階以上のショップで250 BPと交換。メタモンには最大4個まで持たせられ、タマゴ1個につき1個消費します。') }}</li>
+          <li><strong>{{ t('产蛋与孵化', 'Egg cycle', 'タマゴの発見とふか') }}</strong>{{ t('：', ': ', '：') }}{{ tf('产蛋 {e} 小时 + 孵化 {h} 小时（配合异色亲代产糖果效率 ×10）。孵化器已满时，剧情/刷图掉蛋（含第 70 章大晴天首访必掉的燃烧虫蛋）会自动进入等待队列，空出蛋位后自动开始孵化。', 'Egg laying {e}h + Hatching {h}h (Shiny parents yield ×10 Candy rate). When incubators are full, story/zone Egg drops (including Ch.70 Sunny first-visit Larvesta Egg) enter a waiting queue automatically.', {
             e: priorityData.pensionMechanics.eggTimeHours,
             h: priorityData.pensionMechanics.hatchTimeHours
-          }) }}</li>
-          <li><strong>{{ t('糖果与经验产出', 'Candy & EXP Output') }}</strong>{{ t('：', ': ') }}{{ tf('每 {m} 分钟结算一次糖果与家族经验。离线糖果最多累计 8 小时，按每次结算时的等级依次计算经验。', 'Candy and family XP are awarded every {m} minutes. Up to 8 hours of offline candy count, with XP calculated at the current level for each interval.', { m: priorityData.pensionMechanics.candyIntervalMin }) }}</li>
-          <li><strong>{{ t('玛纳霏任务蛋', 'Manaphy quest Eggs') }}</strong>{{ t('：', ': ') }}{{ t(secondEgg.zh, secondEgg.en) }} {{ t(eggColor.zh, eggColor.en) }}</li>
-          <li><strong>{{ t('百变怪与任务宝可梦', 'Ditto and quest Pokémon') }}</strong>{{ t('：', ': ') }}{{ t('百变怪永久拥有 2 个槽位（第 2 只作为普通亲代产百变怪蛋并赚取家族经验）；花岩怪、洛托姆及其 5 种形态完成各自任务后均已开放孵蛋，洛托姆形态孵出同形态。', 'Ditto permanently has 2 slots (the 2nd acts as a regular parent laying Ditto Eggs & earning family EXP). Spiritomb, Rotom, and all 5 Rotom forms can breed once their quests are completed, and Rotom forms hatch the same form.') }}</li>
-          <li><strong>{{ t('禁止产蛋名单', 'Unbreedable List') }}</strong>{{ t('：', ': ') }}{{ isEn ? priorityData.pensionMechanics.noEggNames.map((n) => trTerm(n)).join(', ') + ' (plus standard Legendaries & Mythicals; Manaphy produces Phione Eggs).' : priorityData.pensionMechanics.noEggNames.join('、') + '（以及常规传说/幻兽；玛纳霏可产霏欧纳蛋）。' }}</li>
+          }, 'タマゴの発見まで{e}時間、ふかまで{h}時間。色違いの親がいるとアメの獲得効率が10倍になります。ふかそうちが満杯のとき、ストーリーや探索で得たタマゴ（第70章の快晴時の初訪問で必ずもらえるメラルバのタマゴも含む）は自動で順番待ちになり、空き次第ふかが始まります。') }}</li>
+          <li><strong>{{ t('糖果与经验产出', 'Candy & EXP Output', 'アメと経験値') }}</strong>{{ t('：', ': ', '：') }}{{ tf('每 {m} 分钟结算一次糖果与家族经验。离线糖果最多累计 8 小时，按每次结算时的等级依次计算经验。', 'Candy and family XP are awarded every {m} minutes. Up to 8 hours of offline candy count, with XP calculated at the current level for each interval.', { m: priorityData.pensionMechanics.candyIntervalMin }, '{m}分ごとにアメと系統の経験値を獲得します。オフラインのアメは最大8時間分まで。経験値は各回のレベルに応じて順に計算されます。') }}</li>
+          <li><strong>{{ t('玛纳霏任务蛋', 'Manaphy quest Eggs', 'マナフィのクエストのタマゴ') }}</strong>{{ t('：', ': ', '：') }}{{ t(secondEgg.zh, secondEgg.en, 'マナフィをかえした後、さらにタマゴを100個かえします。進捗はゲーム内の図鑑で確認できます。マナフィを手持ちに入れ、第59章の220番水道、第60章の223番水道、第66章の226番水道のいずれかを訪れると、2個目のクエストのタマゴが必ず手に入ります。') }} {{ t(eggColor.zh, eggColor.en, '1個目は必ず通常色です。2個目は基本的に色違いですが、所持するマナフィが全て色違いの場合は通常色になります。どちらも色違い確率アップの影響を受けません。') }}</li>
+          <li><strong>{{ t('百变怪与任务宝可梦', 'Ditto and quest Pokémon', 'メタモンとクエスト対象のポケモン') }}</strong>{{ t('：', ': ', '：') }}{{ t('百变怪永久拥有 2 个槽位（第 2 只作为普通亲代产百变怪蛋并赚取家族经验）；花岩怪、洛托姆及其 5 种形态完成各自任务后均已开放孵蛋，洛托姆形态孵出同形态。', 'Ditto permanently has 2 slots (the 2nd acts as a regular parent laying Ditto Eggs & earning family EXP). Spiritomb, Rotom, and all 5 Rotom forms can breed once their quests are completed, and Rotom forms hatch the same form.', 'メタモンの枠は常に2つです。2匹目は通常の親としてメタモンのタマゴを作り、系統の経験値を獲得します。ミカルゲ、ロトムとその5つのフォルムは、それぞれのクエスト達成後にタマゴを入手できます。ロトムは親と同じフォルムで生まれます。') }}</li>
+          <li><strong>{{ t('禁止产蛋名单', 'Unbreedable List', 'タマゴが見つからないポケモン') }}</strong>{{ t('：', ': ', '：') }}{{ isJa ? priorityData.pensionMechanics.noEggNames.map(n => trTerm(n)).join('、') + '（ほかに通常の伝説・幻のポケモン。マナフィからはフィオネのタマゴが見つかります）。' : isEn ? priorityData.pensionMechanics.noEggNames.map((n) => trTerm(n)).join(', ') + ' (plus standard Legendaries & Mythicals; Manaphy produces Phione Eggs).' : priorityData.pensionMechanics.noEggNames.join('、') + '（以及常规传说/幻兽；玛纳霏可产霏欧纳蛋）。' }}</li>
         </ul>
       </details>
     </div>

@@ -55,8 +55,9 @@ test('a noisy supreme difference defers to legendary with matched days',()=>{
 })
 test('credited starting floor, guard cadence and last credited histogram',()=>{
   const a=tripCandy({start:150,through:150})
-  near(a.guard,3.12*12/88.6)
-  near(a.wall,3.12*12/725.6)
+  // F150 in 0.6.40 has different guardian and wall candy weights.
+  near(a.guard,3.12*16.9/88.6)
+  near(a.wall,3.12*13.9/725.6)
   assert.equal(tripCandy({start:150,through:149}).candy,0)
   const b=tripCandy({start:150,counts:{149:1,150:2},n:3,loan:{points:80}})
   near(b.candy,a.base*2/3*1.15)
@@ -71,10 +72,10 @@ test('F1 and F150 finishing F300 have different rolls and supreme counts',()=>{
     const sugar=tripCandy({start,...stats})
     return evaluateGoal({stones:[4],candy:true},{...v,candy:sugar.candy})
   })
-  assert.deepEqual(result.map(x=>x.gems.scores[0].toFixed(5)),['0.21946','0.28530'])
+  assert.deepEqual(result.map(x=>x.gems.scores[0].toFixed(5)),['0.30321','0.39417'])
   near(result[1].gems.scores[0],result[0].gems.scores[0]*1.3)
-  near(result[0].candy,17.43338958383136)
-  near(result[1].candy,14.540668814224194)
+  near(result[0].candy,22.068997697025438)
+  near(result[1].candy,18.52238125420936)
 })
 test('80 points affect only borrowed trip shards and ordinary items, once per receipt',()=>{
   const raw={money:0,shards:100,geodes:[1,0,1,0,1],items:{'rare-candy':2}}
@@ -156,9 +157,9 @@ test('Box daily totals spend the sum once, even when a borrowed trip did not fin
     v.geodes.forEach((n,i)=>total.geodes[i]+=n)
   }
   const day=evaluateGoal({stones:[3,4],candy:true},total)
-  near(day.candy,6.50009491470065)
-  near(day.gems.scores[0],.05207985386357794)
-  near(day.gems.scores[1],1.1174481297090444)
+  near(day.candy,8.345524665099521)
+  near(day.gems.scores[0],.059694019563712744)
+  near(day.gems.scores[1],1.2713866974462764)
   const receipt=evaluate({shards:615,geodes:[16,16,16,16,16],opened:[15,15,18,16,16]},[3,4])
   assert.equal(receipt.budget,1200)
   assert.equal(receipt.exchange[3],1.2)

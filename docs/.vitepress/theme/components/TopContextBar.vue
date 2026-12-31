@@ -36,13 +36,13 @@ const { t, regionName } = useLocale();
 
 const CHALLENGE_REGIONS = DEX_REGIONS;
 
-const UNDERGROUND_THEMES: { key: UndergroundThemeKey; zh: string; en: string }[] = [
-  { key: 'flooded', zh: '淹没洞窟', en: 'Flooded' },
-  { key: 'volcanic', zh: '熔岩洞窟', en: 'Volcanic' },
-  { key: 'crystal', zh: '结晶洞窟', en: 'Crystal' },
-  { key: 'dark', zh: '幽暗洞窟', en: 'Dark' },
-  { key: 'ancient', zh: '远古洞窟', en: 'Ancient' },
-  { key: 'galleries', zh: '普通坑道', en: 'Galleries' }
+const UNDERGROUND_THEMES: { key: UndergroundThemeKey; zh: string; en: string; ja: string }[] = [
+  { key: 'flooded', zh: '淹没洞窟', en: 'Flooded', ja: '水没' },
+  { key: 'volcanic', zh: '熔岩洞窟', en: 'Volcanic', ja: '火山' },
+  { key: 'crystal', zh: '结晶洞窟', en: 'Crystal', ja: '水晶' },
+  { key: 'dark', zh: '幽暗洞窟', en: 'Dark', ja: '暗闇' },
+  { key: 'ancient', zh: '远古洞窟', en: 'Ancient', ja: '古代' },
+  { key: 'galleries', zh: '普通坑道', en: 'Galleries', ja: '坑道' }
 ];
 
 const regionCounts = computed(() => {
@@ -105,11 +105,11 @@ onBeforeUnmount(() => {
     v-if="pageKind !== 'other' && (pageKind !== 'underground' || undergroundGuideMode !== 'push')"
     class="top-ctx-bar"
     :style="{ top: stickyTop }"
-    :aria-label="t('当前页面快捷切换', 'Page Quick Controls')"
+    :aria-label="t('当前页面快捷切换', 'Page Quick Controls', 'ページ内の切り替え')"
   >
     <!-- 地区开荒：顶栏切换 6 大地区 -->
     <template v-if="pageKind === 'progression'">
-      <div class="ctx-group" role="tablist" :aria-label="t('切换冒险地区', 'Select Region')">
+      <div class="ctx-group" role="tablist" :aria-label="t('切换冒险地区', 'Select Region', '冒険する地方を選択')">
         <button
           v-for="r in REGIONS"
           :key="r"
@@ -128,7 +128,7 @@ onBeforeUnmount(() => {
 
     <!-- 挂机资源：顶栏切换 刷经验 / 刷金币 / 刷靛莓果 / 花岩怪灵魂 -->
     <template v-else-if="pageKind === 'farming'">
-      <div class="ctx-group farming-tabs" role="tablist" :aria-label="t('切换挂机目标', 'Select Farming Goal')">
+      <div class="ctx-group farming-tabs" role="tablist" :aria-label="t('切换挂机目标', 'Select Farming Goal', '周回の目的を選択')">
         <button
           type="button"
           role="tab"
@@ -137,7 +137,7 @@ onBeforeUnmount(() => {
           :class="{ active: farmingTab === 'exp' }"
           @click="farmingTab = 'exp'"
         >
-          {{ t('刷经验', 'Exp Farming') }}
+          {{ t('刷经验', 'Exp Farming', '経験値稼ぎ') }}
         </button>
         <button
           type="button"
@@ -147,7 +147,7 @@ onBeforeUnmount(() => {
           :class="{ active: farmingTab === 'gold' }"
           @click="farmingTab = 'gold'"
         >
-          {{ t('刷金币', 'Gold Farming') }}
+          {{ t('刷金币', 'Gold Farming', 'お金稼ぎ') }}
         </button>
         <button
           type="button"
@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
           :class="{ active: farmingTab === 'belue' }"
           @click="farmingTab = 'belue'"
         >
-          {{ t('刷靛莓果', 'Belue Berry') }}
+          {{ t('刷靛莓果', 'Belue Berry', 'ベリブのみ') }}
         </button>
         <button
           type="button"
@@ -167,14 +167,14 @@ onBeforeUnmount(() => {
           :class="{ active: farmingTab === 'soul' }"
           @click="farmingTab = 'soul'"
         >
-          {{ t('花岩怪灵魂', 'Spiritomb Souls') }}
+          {{ t('花岩怪灵魂', 'Spiritomb Souls', 'ミカルゲの魂') }}
         </button>
       </div>
     </template>
 
     <!-- 精英挑战页按地区筛选 -->
     <template v-else-if="pageKind === 'challenges'">
-      <div class="ctx-group" role="tablist" :aria-label="t('按地区筛选精英挑战', 'Filter Elite Challenges by Region')">
+      <div class="ctx-group" role="tablist" :aria-label="t('按地区筛选精英挑战', 'Filter Elite Challenges by Region', '地方別にエリート戦を絞り込む')">
         <button
           v-for="r in CHALLENGE_REGIONS"
           :key="r"
@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
 
     <!-- 地下通道：顶栏切换 6 大副本 -->
     <template v-else-if="pageKind === 'underground'">
-      <div class="ctx-group" role="tablist" :aria-label="t('选择地下通道副本', 'Select Underground Theme')">
+      <div class="ctx-group" role="tablist" :aria-label="t('选择地下通道副本', 'Select Underground Theme', '地下通路のテーマを選択')">
         <button
           v-for="th in UNDERGROUND_THEMES"
           :key="th.key"
@@ -203,20 +203,20 @@ onBeforeUnmount(() => {
           :class="{ active: undergroundTheme === th.key }"
           @click="undergroundTheme = th.key"
         >
-          {{ t(th.zh, th.en) }}
+          {{ t(th.zh, th.en, th.ja) }}
         </button>
       </div>
     </template>
 
     <!-- 新版二维优先养成：视角切换与 Top N 选择 -->
     <template v-else-if="pageKind === 'priority-2d'">
-      <div class="ctx-group" role="tablist" :aria-label="t('切换优先养成视角', 'Select Priority View')">
+      <div class="ctx-group" role="tablist" :aria-label="t('切换优先养成视角', 'Select Priority View', '育成の優先基準を選択')">
         <button
           v-for="d in ([
-            { key: 'combo', zh: '二维综合', en: '2D Combined' },
-            { key: 'end', zh: '只看终局', en: 'Endgame Only' },
-            { key: 'res', zh: '只看资源', en: 'Resource Only' }
-          ] as { key: PriorityDimKey; zh: string; en: string }[])"
+            { key: 'combo', zh: '二维综合', en: '2D Combined', ja: '総合' },
+            { key: 'end', zh: '只看终局', en: 'Endgame Only', ja: '終盤のみ' },
+            { key: 'res', zh: '只看资源', en: 'Resource Only', ja: '資源のみ' }
+          ] as { key: PriorityDimKey; zh: string; en: string; ja: string }[])"
           :key="d.key"
           type="button"
           role="tab"
@@ -225,10 +225,10 @@ onBeforeUnmount(() => {
           :class="{ active: priorityDim === d.key }"
           @click="priorityDim = d.key"
         >
-          {{ t(d.zh, d.en) }}
+          {{ t(d.zh, d.en, d.ja) }}
         </button>
       </div>
-      <div class="ctx-group" role="tablist" :aria-label="t('切换展示数量', 'Select Top N')">
+      <div class="ctx-group" role="tablist" :aria-label="t('切换展示数量', 'Select Top N', '表示件数を選択')">
         <button
           v-for="n in ([10, 20, 30, 50, 100] as PriorityTopN[])"
           :key="n"
@@ -246,7 +246,7 @@ onBeforeUnmount(() => {
 
     <!-- 异色与进阶汇总（旧页）：顶栏梯度快筛 -->
     <template v-else-if="pageKind === 'priority'">
-      <div class="ctx-group" role="group" :aria-label="t('按梯度快速筛选', 'Filter by Tier')">
+      <div class="ctx-group" role="group" :aria-label="t('按梯度快速筛选', 'Filter by Tier', 'ティアで絞り込む')">
         <button
           v-for="tr in (['all', 'T0', 'T1', 'T2'] as const)"
           :key="tr"
@@ -255,20 +255,20 @@ onBeforeUnmount(() => {
           :class="{ active: priorityTier === tr }"
           @click="priorityTier = tr"
         >
-          {{ tr === 'all' ? t('全部梯度', 'All Tiers') : tr }}
+          {{ tr === 'all' ? t('全部梯度', 'All Tiers', '全ティア') : tr }}
         </button>
       </div>
     </template>
 
     <!-- 属性强度：顶栏视角 / 养成档位 / 常规传说筛选 -->
     <template v-else-if="pageKind === 'type-tier'">
-      <div class="ctx-group" role="tablist" :aria-label="t('切换属性强度视角', 'Select Type Tier View')">
+      <div class="ctx-group" role="tablist" :aria-label="t('切换属性强度视角', 'Select Type Tier View', 'タイプ別の評価基準を選択')">
         <button
           v-for="d in ([
-            { key: 'combo', zh: '二维综合', en: '2D Combined' },
-            { key: 'dpr', zh: '只看输出', en: 'DPR Only' },
-            { key: 'surv', zh: '只看生存', en: 'Survival Only' }
-          ] as { key: TypeDimKey; zh: string; en: string }[])"
+            { key: 'combo', zh: '二维综合', en: '2D Combined', ja: '総合' },
+            { key: 'dpr', zh: '只看输出', en: 'DPR Only', ja: '火力のみ' },
+            { key: 'surv', zh: '只看生存', en: 'Survival Only', ja: '耐久のみ' }
+          ] as { key: TypeDimKey; zh: string; en: string; ja: string }[])"
           :key="d.key"
           type="button"
           role="tab"
@@ -277,15 +277,15 @@ onBeforeUnmount(() => {
           :class="{ active: typeDim === d.key }"
           @click="typeDim = d.key"
         >
-          {{ t(d.zh, d.en) }}
+          {{ t(d.zh, d.en, d.ja) }}
         </button>
       </div>
-      <div class="ctx-group" role="tablist" :aria-label="t('切换养成档位', 'Select Build Tier')">
+      <div class="ctx-group" role="tablist" :aria-label="t('切换养成档位', 'Select Build Tier', '育成段階を選択')">
         <button
           v-for="b in ([
-            { key: 'r0', zh: '裸 R0', en: 'Bare R0' },
-            { key: 'max', zh: '满配 R5', en: 'Maxed R5' }
-          ] as { key: TypeBuildKey; zh: string; en: string }[])"
+            { key: 'r0', zh: '裸 R0', en: 'Bare R0', ja: '未強化 R0' },
+            { key: 'max', zh: '满配 R5', en: 'Maxed R5', ja: '最大強化 R5' }
+          ] as { key: TypeBuildKey; zh: string; en: string; ja: string }[])"
           :key="b.key"
           type="button"
           role="tab"
@@ -294,17 +294,17 @@ onBeforeUnmount(() => {
           :class="{ active: typeBuild === b.key }"
           @click="typeBuild = b.key"
         >
-          {{ t(b.zh, b.en) }}
+          {{ t(b.zh, b.en, b.ja) }}
         </button>
       </div>
-      <div class="ctx-group" role="group" :aria-label="t('按常规或传说筛选', 'Filter Regular / Legendary')">
+      <div class="ctx-group" role="group" :aria-label="t('按常规或传说筛选', 'Filter Regular / Legendary', '通常・伝説で絞り込む')">
         <button
           type="button"
           class="ctx-btn"
           :class="{ active: typeCategory === 'all' }"
           @click="typeCategory = 'all'"
         >
-          {{ t('全部', 'All') }}
+          {{ t('全部', 'All', 'すべて') }}
         </button>
         <button
           type="button"
@@ -312,7 +312,7 @@ onBeforeUnmount(() => {
           :class="{ active: typeCategory === 'regular' }"
           @click="typeCategory = 'regular'"
         >
-          {{ t('仅常规', 'Regular') }}
+          {{ t('仅常规', 'Regular', '通常のみ') }}
         </button>
         <button
           type="button"
@@ -320,14 +320,14 @@ onBeforeUnmount(() => {
           :class="{ active: typeCategory === 'legend' }"
           @click="typeCategory = 'legend'"
         >
-          {{ t('仅传说', 'Legendary') }}
+          {{ t('仅传说', 'Legendary', '伝説のみ') }}
         </button>
       </div>
     </template>
 
     <!-- 图鉴大全：顶栏按地区快速切换 -->
     <template v-else-if="pageKind === 'pokedex'">
-      <div class="ctx-group dex-tabs" role="tablist" :aria-label="t('按地区筛选图鉴', 'Filter Pokédex by Region')">
+      <div class="ctx-group dex-tabs" role="tablist" :aria-label="t('按地区筛选图鉴', 'Filter Pokédex by Region', '地方別に図鑑を絞り込む')">
         <button
           v-for="r in DEX_REGIONS"
           :key="r"
@@ -345,13 +345,13 @@ onBeforeUnmount(() => {
 
     <!-- 超级进化 -->
     <template v-else-if="pageKind === 'mega'">
-      <div class="ctx-group mega-tabs" role="tablist" :aria-label="t('切换超级进化板块', 'Select Mega Evolution Section')">
+      <div class="ctx-group mega-tabs" role="tablist" :aria-label="t('切换超级进化板块', 'Select Mega Evolution Section', 'メガシンカの項目を選択')">
         <button
           v-for="tab in ([
-            { key: 'lookup', zh: '超级进化查询', en: 'Find a Mega' },
-            { key: 'raids', zh: '传说超级团体战', en: 'Legendary Mega Raids' },
-            { key: 'rules', zh: '进化规则', en: 'Evolution Rules' }
-          ] as { key: MegaTabKey; zh: string; en: string }[])"
+            { key: 'lookup', zh: '超级进化查询', en: 'Find a Mega', ja: 'メガシンカ検索' },
+            { key: 'raids', zh: '传说超级团体战', en: 'Legendary Mega Raids', ja: '伝説のメガレイド' },
+            { key: 'rules', zh: '进化规则', en: 'Evolution Rules', ja: '進化の仕組み' }
+          ] as { key: MegaTabKey; zh: string; en: string; ja: string }[])"
           :key="tab.key"
           type="button"
           role="tab"
@@ -360,15 +360,15 @@ onBeforeUnmount(() => {
           :class="{ active: megaTab === tab.key }"
           @click="megaDetail = ''; megaTab = tab.key"
         >
-          <span v-if="megaDetail && megaTab === tab.key">← {{ tab.key === 'lookup' ? t('返回查询', 'Back to search') : t('返回进化规则', 'Back to rules') }}</span>
-          <span v-else>{{ t(tab.zh, tab.en) }}</span>
+          <span v-if="megaDetail && megaTab === tab.key">← {{ tab.key === 'lookup' ? t('返回查询', 'Back to search', '検索に戻る') : t('返回进化规则', 'Back to rules', '進化の仕組みに戻る') }}</span>
+          <span v-else>{{ t(tab.zh, tab.en, tab.ja) }}</span>
         </button>
       </div>
     </template>
 
     <!-- 游戏城：顶栏切换 老虎机省钱 / 地区奖品 / 弹珠机保底 -->
     <template v-else-if="pageKind === 'casino'">
-      <div class="ctx-group" role="tablist" :aria-label="t('切换游戏城板块', 'Select Game Corner Section')">
+      <div class="ctx-group" role="tablist" :aria-label="t('切换游戏城板块', 'Select Game Corner Section', 'ゲームコーナーの項目を選択')">
         <button
           type="button"
           role="tab"
@@ -377,7 +377,7 @@ onBeforeUnmount(() => {
           :class="{ active: casinoTab === 'slots' }"
           @click="casinoTab = 'slots'"
         >
-          {{ t('老虎机省钱', 'Slot EV') }}
+          {{ t('老虎机省钱', 'Slot EV', 'スロットの期待値') }}
         </button>
         <button
           type="button"
@@ -387,7 +387,7 @@ onBeforeUnmount(() => {
           :class="{ active: casinoTab === 'prizes' }"
           @click="casinoTab = 'prizes'"
         >
-          {{ t('地区奖品', 'Prize Guide') }}
+          {{ t('地区奖品', 'Prize Guide', '地方別の景品') }}
         </button>
         <button
           type="button"
@@ -397,22 +397,22 @@ onBeforeUnmount(() => {
           :class="{ active: casinoTab === 'pachi' }"
           @click="casinoTab = 'pachi'"
         >
-          {{ t('弹珠机保底', 'Pachinko Pity') }}
+          {{ t('弹珠机保底', 'Pachinko Pity', 'パチンコの天井') }}
         </button>
       </div>
     </template>
 
     <!-- 解密方法：顶栏按解密类型筛选 -->
     <template v-else-if="pageKind === 'secrets'">
-      <div class="ctx-group secret-tabs" role="tablist" :aria-label="t('按解密类型筛选', 'Filter Secret Category')">
+      <div class="ctx-group secret-tabs" role="tablist" :aria-label="t('按解密类型筛选', 'Filter Secret Category', '謎解きの種類で絞り込む')">
         <button
           v-for="c in ([
-            { key: 'all', zh: '全部', en: 'All' },
-            { key: 'riddles', zh: '石碑谜题', en: 'Tablets' },
-            { key: 'mechanics', zh: '隐藏机关', en: 'Mechanics' },
-            { key: 'collection', zh: '特殊收集', en: 'Collections' },
-            { key: 'easter', zh: '彩蛋机制', en: 'Easter Eggs' }
-          ] as { key: SecretCategoryKey; zh: string; en: string }[])"
+            { key: 'all', zh: '全部', en: 'All', ja: 'すべて' },
+            { key: 'riddles', zh: '石碑谜题', en: 'Tablets', ja: '石碑の謎' },
+            { key: 'mechanics', zh: '隐藏机关', en: 'Mechanics', ja: '隠し仕掛け' },
+            { key: 'collection', zh: '特殊收集', en: 'Collections', ja: '収集要素' },
+            { key: 'easter', zh: '彩蛋机制', en: 'Easter Eggs', ja: '小ネタ' }
+          ] as { key: SecretCategoryKey; zh: string; en: string; ja: string }[])"
           :key="c.key"
           type="button"
           role="tab"
@@ -421,7 +421,7 @@ onBeforeUnmount(() => {
           :class="{ active: secretCategory === c.key }"
           @click="secretCategory = c.key"
         >
-          {{ t(c.zh, c.en) }}
+          {{ t(c.zh, c.en, c.ja) }}
         </button>
       </div>
     </template>
@@ -529,7 +529,7 @@ onBeforeUnmount(() => {
   .farming-tabs .ctx-btn { height:auto; min-height:38px; justify-content:center; white-space:normal; line-height:1.25; }
   .dex-tabs { width: 100%; flex-wrap: wrap; }
   .dex-tabs .ctx-btn { flex: 1 0 auto; justify-content: center; padding-inline: 3px; }
-  .dex-tabs:lang(en) .ctx-btn { flex-basis: 22%; }
+  .dex-tabs:is(:lang(en), :lang(ja)) .ctx-btn { flex-basis: 22%; }
   .secret-tabs { min-width: 0; flex-wrap: wrap; }
   .secret-tabs .ctx-btn { flex: 1 0 auto; justify-content: center; }
   .ctx-btn {

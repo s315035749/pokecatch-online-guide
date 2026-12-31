@@ -2,6 +2,10 @@ import data from '../../data/win-targets.json' with {type:'json'};
 import db from '../../data/win-rules.json' with {type:'json'};
 import { parkMiller } from './winFloors.mjs';
 
+export function shieldFactor(id,type,bonus=data.world.typeBonus){
+  return bonus&&type&&db.stats[id].types.some(t=>db.chart[t]?.[type]>1)?bonus:1;
+}
+
 function shield(model){
   const c=data.world,q=model.condition;
   // Shield power is independent of natures, regional dex tiers and chosen moves.
@@ -15,7 +19,7 @@ function shield(model){
     // The original driver creates two state IDs, then a UID for each party member.
     for(let i=0;i<2+power.length;i++)random();
     const spread=1+c.spread*(2*random()-1);
-    const damage=power.map(n=>Math.round(n*c.dps*seconds*spread*q.boost));
+    const damage=power.map((n,i)=>Math.round(n*c.dps*seconds*spread*q.boost*shieldFactor(q.team[i].id,q.shieldType)));
     return {win:damage.reduce((s,n)=>s+n,0)>=q.targetDmg,turns:seconds,damage,
       alive:damage.map(()=>true),stage:0,cleared:0,failure:q.target};
   };

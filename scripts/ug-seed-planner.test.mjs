@@ -1,3 +1,4 @@
+import {seedRules} from '../docs/.vitepress/theme/utils/ugSeedExport.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pickBox} from '../docs/.vitepress/theme/utils/box.mjs';
@@ -56,7 +57,7 @@ test('keep matching ordinary wave, exclude stale, busy, away and already sent me
 
 test('guests are optional with enough owners and always have distinct physical sources',async()=>{
   const state={...input(),friendship:80,borrowTier:4};
-  const seed={...state,version:1,game:'0.6.354',build:'94ea9c5723',n:0,plates:[],
+  const seed={...state,version:1,game:seedRules.game,build:seedRules.build,script:seedRules.script,n:0,plates:[],
     rows:Array.from({length:10},(_,n)=>({n}))};
   const pool=guestPool(state);
   assert.ok(pool.length>0);

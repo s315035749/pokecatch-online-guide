@@ -27,7 +27,7 @@ export function dexRequirements(data, team) {
     if(!m.shiny) continue;
     const region=data.regions[m.id];
     if(m.eliteGuest) loan={region,pct:m.shinyBonus};
-    else owned.set(region,m.shinyBonus);
+    else owned.set(region,Math.max(owned.get(region)??0,m.shinyBonus));
   }
   const byBonus = new Map();
   for(const [region,pct] of owned) {

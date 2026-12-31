@@ -1,3 +1,4 @@
+import {checkedCombat} from '../ugBoxCombat.mjs';
 import {undergroundClock} from '../winFloors.mjs';
 import {simulateBatch} from '../winRate.mjs';
 import {boxMatchups} from '../undergroundBoxMatchups.mjs';
@@ -27,7 +28,7 @@ export function computeBlock(data,send,formation){
       if(now-last<100)return;
       last=now;
       send({jobId,revision,block,partial});
-    },formation);
+    },formation,input.mode==='underground'?checkedCombat():undefined);
     if(timed){
       // Send only the joint (duration, terminal floor) observations. Last
       // cleared floor is 0..1000, so radix 1024 is lossless without bit ops.

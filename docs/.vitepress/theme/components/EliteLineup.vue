@@ -19,10 +19,10 @@ const mark=(i,key)=>props.changes?.[i]?.includes(key)?'el-changed':undefined;
     <li v-for="(m,i) in team" :key="i" class="el-member" :class="{loan:m.eliteGuest}">
       <div class="el-flags">
         <span class="el-position" :class="mark(i,'position')">{{ i+1 }}</span>
-        <b v-if="leads?.includes(i)" class="el-lead">{{ t('先发','Lead') }} {{ leads.flatMap((n,j)=>n===i?[j+1]:[]).join('·') }}</b>
-        <b v-else-if="!leads && lead===i" class="el-lead">{{ t('先发','Lead') }}</b>
-        <TrainingGuest v-if="m.eliteGuest" :label="t('借入','Loan')" :class="mark(i,'role')" />
-        <b v-else-if="mark(i,'role')" class="el-changed">{{ t('自有','Owned') }}</b>
+        <b v-if="leads?.includes(i)" class="el-lead">{{ t('先发','Lead', '先発') }} {{ leads.flatMap((n,j)=>n===i?[j+1]:[]).join('·') }}</b>
+        <b v-else-if="!leads && lead===i" class="el-lead">{{ t('先发','Lead', '先発') }}</b>
+        <TrainingGuest v-if="m.eliteGuest" :label="t('借入','Loan', '借用')" :class="mark(i,'role')" />
+        <b v-else-if="mark(i,'role')" class="el-changed">{{ t('自有','Owned', '自前') }}</b>
         <TrainingRank :rank="m.rank" :class="mark(i,'rank')" />
       </div>
       <button type="button" class="el-profile" @click="openQuickDex(m.id)">
@@ -31,11 +31,11 @@ const mark=(i,key)=>props.changes?.[i]?.includes(key)?'el-changed':undefined;
           <TrainingShiny v-if="m.shiny" :bonus="m.shinyBonus" :fixed-bonus="shield ? rules.shinyFoe * 100 : undefined" :class="mark(i,'dex')" />
         </strong>
       </button>
-      <span v-if="m.shiny === false" :class="mark(i,'dex')">{{ t('普通色','Regular') }}</span>
+      <span v-if="m.shiny === false" :class="mark(i,'dex')">{{ t('普通色','Regular', '通常色') }}</span>
       <TrainingDetails :member="m" :changes="changes?.[i]" :hide-taste="shield"
-        :off-label="compact ? t('口味未开','Taste off') : t('无口味','No flavor')" />
+        :off-label="compact ? t('口味未开','Taste off', '味の好み未解放') : t('无口味','No flavor', '味の好みなし')" />
       <BoxMoveSettings v-if="!shield && !m.eliteGuest && m.ban?.length" :ban="m.ban" :class="mark(i,'ban')" />
-      <b v-else-if="!shield && mark(i,'ban')" class="el-changed">{{ t('无禁招','No moves disabled') }}</b>
+      <b v-else-if="!shield && mark(i,'ban')" class="el-changed">{{ t('无禁招','No moves disabled', '禁止技なし') }}</b>
     </li>
   </ol>
 </template>

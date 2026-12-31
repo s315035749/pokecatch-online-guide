@@ -9,14 +9,14 @@ const chart = computed(() => floorChart(props.stats));
 </script>
 
 <template>
-  <figure class="floor-chart" :aria-label="t('到达层分布','Distribution of floors reached')">
+  <figure class="floor-chart" :aria-label="t('到达层分布','Distribution of floors reached', '到達階の分布')">
     <div class="peak-row">
       <span v-for="peak in chart.peaks" :key="peak.floor" class="peak-label">
         <b>F{{ peak.floor }}</b><span>{{ peak.share }}</span>
       </span>
     </div>
     <div class="plot">
-      <span class="y-label">{{ t('占比','Share') }}</span>
+      <span class="y-label">{{ t('占比','Share', '割合') }}</span>
       <span v-for="(tick,i) in chart.yTicks" :key="i" class="grid-line" :style="{top:i*25+'%'}"><span>{{ tick }}%</span></span>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <polyline :points="chart.points" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -29,7 +29,7 @@ const chart = computed(() => floorChart(props.stats));
         :style="{left:peak.x+'%',top:peak.y+'%'}" aria-hidden="true"></i>
       <span v-for="tick in chart.xTicks" :key="tick.floor" class="x-tick" :style="{left:tick.at+'%'}">{{ tick.floor }}</span>
     </div>
-    <figcaption>{{ t('到达层','Floor reached') }}</figcaption>
+    <figcaption>{{ t('到达层','Floor reached', '到達階') }}</figcaption>
   </figure>
 </template>
 

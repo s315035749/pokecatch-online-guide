@@ -13,11 +13,11 @@ const older = computed(() => version.value &&
 
 <template>
   <div class="box-bookmark-version">
-    <span v-if="saved">{{ t('Box 来源', 'Box source') }} <b>{{ t('游戏存档', 'Game save') }}</b></span>
-    <span v-else>{{ t('Box 来源书签版本', 'Box bookmark') }}
-      <b :class="{ older }">{{ version ? 'v' + version : t('未知', 'Unknown') }}</b>
+    <span v-if="saved">{{ t('Box 来源', 'Box source','ボックスの取込元') }} <b>{{ t('游戏存档', 'Game save','ゲームのセーブデータ') }}</b></span>
+    <span v-else>{{ t('Box 来源书签版本', 'Box bookmark','使用したブックマーク') }}
+      <b :class="{ older }">{{ version ? 'v' + version : t('未知', 'Unknown','不明') }}</b>
     </span>
-    <span>{{ t('最新书签版本', 'Latest bookmark') }} <b>v{{ bookmarkVersion }}</b></span>
+    <span>{{ t('最新书签版本', 'Latest bookmark','最新のブックマーク') }} <b>v{{ bookmarkVersion }}</b></span>
   </div>
 </template>
 

@@ -4,6 +4,7 @@ import chaptersData from '../../data/chapters.json';
 import { getTypeTextColor } from '../utils/typeColor';
 import { openQuickDex } from '../utils/quickDex';
 import { useLocale, isMegaPokemon } from '../utils/i18n';
+import { routeJapanese } from '../utils/ja-route.mjs';
 import { useDomainI18n } from '../utils/domainI18n';
 import { pokemonSpriteUrl } from '../utils/sprite';
 import {
@@ -14,8 +15,9 @@ import PokemonSlot from './PokemonSlot.vue';
 import TrainingLevel from './TrainingLevel.vue';
 import TeamAvatarStrip from './TeamAvatarStrip.vue';
 
-const { isEn, t, tf, pokeName, typeName, regionName } = useLocale();
+const { isEn, isJa, t, tf, pokeName, typeName, regionName } = useLocale();
 const { trTerm, trProgressionRestriction } = useDomainI18n();
+const { jaRouteTerm, jaRoutePath } = routeJapanese(trTerm);
 
 type TeamEntry = {
   rank: number;
@@ -136,12 +138,13 @@ function monName(id: number) {
   return pokeName(id);
 }
 
-const chName = (ch: ChapterEntry) => (isEn.value ? ch.nameEn || ch.nameZh : ch.nameZh);
-const chRoute = (ch: ChapterEntry) => (isEn.value ? ch.routeSummaryEn || ch.routeSummaryZh : ch.routeSummaryZh);
+const chName = (ch: ChapterEntry) => (t(ch.nameZh, ch.nameEn || ch.nameZh, jaRouteTerm(ch.nameZh)));
+const chRoute = (ch: ChapterEntry) => (t(ch.routeSummaryZh, ch.routeSummaryEn || ch.routeSummaryZh, jaRoutePath(ch.routeSummaryZh)));
 const chLeader = (br?: BranchData | null) =>
-  br ? (isEn.value ? br.leaderEn || trTerm(br.leaderZh) : br.leaderZh) : '';
+  br ? (t(br.leaderZh, br.leaderEn || trTerm(br.leaderZh), jaRouteTerm(br.leaderZh))) : '';
 const teamRestrictedTags = (tm: TeamEntry) => {
   const tags = tm.restrictedTags || [];
+  if (isJa?.value) return tags.map(tag => trProgressionRestriction(tag));
   if (!isEn.value) return tags;
   return tags.map((tag, index) => {
     if (tag.includes('进化')) return trProgressionRestriction(tag);
@@ -244,7 +247,7 @@ const currentSecondStarterId = computed(() => selectedSecondStarters.value[activ
 const secondStarterLocationTitle = computed(() => {
   const starter = currentRegionMeta.value?.secondStarter;
   if (!starter) return '';
-  return `Ch.${starter.chapterNo} ${trTerm(starter.locationZh)} · ${t('附赠对应超级石', 'Includes the matching Mega Stone')}`;
+  return `Ch.${starter.chapterNo} ${trTerm(starter.locationZh)} · ${t('附赠对应超级石', 'Includes the matching Mega Stone', '対応するメガストーン付き')}`;
 });
 const currentStarterId = computed(
   () => selectedStarters.value[activeRegion.value] ?? currentRegionMeta.value?.starters?.[0]?.id ?? 1
@@ -253,20 +256,21 @@ const starterGroupTitle = computed(() =>
   activeRegion.value === 'kalos'
     ? t(
         '从 v0.6.21 起，Ch.85 可遇到稀有的野生御三家：哈力栗（2 号道路，白天）、火狐狸（白檀森林，晴天）、呱呱泡蛙（3 号道路，雨天）。高门槛池关闭时只含所选御三家，开启后可跨分支共用。',
-        'Since v0.6.21, all Kalos starters are rare wild encounters in Ch.85: Chespin (Route 2, daytime), Fennekin (Santalune Forest, sun) and Froakie (Route 3, rain). With the high-barrier pool off, only your chosen starter is included. With it on, all three are available across branches.'
+        'Since v0.6.21, all Kalos starters are rare wild encounters in Ch.85: Chespin (Route 2, daytime), Fennekin (Santalune Forest, sun) and Froakie (Route 3, rain). With the high-barrier pool off, only your chosen starter is included. With it on, all three are available across branches.',
+        'v0.6.21以降、Ch.85では野生のハリマロン（2番道路・昼）、フォッコ（ハクダンの森・晴れ）、ケロマツ（3番道路・雨）がまれに出現します。入手困難なポケモンを除くと、選んだ最初のパートナーだけが候補になります。含めると他の分岐でも使えます。'
       )
     : undefined
 );
 function starterOptionTitle(st: { id: number; noteZh?: string }) {
-  if (st.noteZh) return t('选御三家界面按 Esc 键触发隐藏领取', 'Press Esc on starter selection to unlock');
+  if (st.noteZh) return t('选御三家界面按 Esc 键触发隐藏领取', 'Press Esc on starter selection to unlock', '最初のパートナーを選ぶ画面でEscを押すと受け取れます');
   if (activeRegion.value === 'kalos') {
-    const wildHint: Record<number, [string, string]> = {
-      650: ['Ch.85 2号道路白天野生（稀有，开启高门槛池可跨分支共用）', 'Ch.85 Route 2 Day wild (Rare; shared when High-Barrier is On)'],
-      653: ['Ch.85 白檀森林晴天野生（稀有，开启高门槛池可跨分支共用）', 'Ch.85 Santalune Forest Sun wild (Rare; shared when High-Barrier is On)'],
-      656: ['Ch.85 3号道路雨天野生（稀有，开启高门槛池可跨分支共用）', 'Ch.85 Route 3 Rain wild (Rare; shared when High-Barrier is On)'],
+    const wildHint: Record<number, [string, string, string]> = {
+      650: ['Ch.85 2号道路白天野生（稀有，开启高门槛池可跨分支共用）', 'Ch.85 Route 2 Day wild (Rare; shared when High-Barrier is On)', 'Ch.85 2番道路・昼にまれに出現（入手困難なポケモンを含めると他の分岐でも使用可）'],
+      653: ['Ch.85 白檀森林晴天野生（稀有，开启高门槛池可跨分支共用）', 'Ch.85 Santalune Forest Sun wild (Rare; shared when High-Barrier is On)', 'Ch.85 ハクダンの森・晴れにまれに出現（入手困難なポケモンを含めると他の分岐でも使用可）'],
+      656: ['Ch.85 3号道路雨天野生（稀有，开启高门槛池可跨分支共用）', 'Ch.85 Route 3 Rain wild (Rare; shared when High-Barrier is On)', 'Ch.85 3番道路・雨にまれに出現（入手困難なポケモンを含めると他の分岐でも使用可）'],
     };
     const h = wildHint[st.id];
-    if (h) return `${monName(st.id)} · ${t(h[0], h[1])}`;
+    if (h) return `${monName(st.id)} · ${t(h[0], h[1], h[2])}`;
   }
   return monName(st.id);
 }
@@ -283,7 +287,7 @@ const fossilLocationTitle = computed(() => {
   return location + tf(' · Ch.{ch} {loc}复活', ' · Revive Ch.{ch} {loc}', {
     ch: fossil.reviveChapterNo,
     loc: trTerm(fossil.reviveLocationZh || '')
-  });
+  }, ' · Ch.{ch} {loc}で復元');
 });
 
 const currentFossil = computed(() =>
@@ -293,7 +297,7 @@ const currentFossil = computed(() =>
 function fossilChoiceTitle(choice: FossilChoice) {
   const detail = `${trTerm(choice.itemZh)} → ${monName(choice.finalId)}`;
   const summary = currentRegionMeta.value?.branchSummary?.[makeBranchKey(currentStarterId.value, choice.item)];
-  return summary ? `${detail} · ${t('联盟 Lv.100', 'League Lv.100')} ${summary.leagueLv100WinRate}%` : detail;
+  return summary ? `${detail} · ${t('联盟 Lv.100', 'League Lv.100', 'リーグ Lv.100')} ${summary.leagueLv100WinRate}%` : detail;
 }
 
 function moveRadio(event: KeyboardEvent) {
@@ -319,7 +323,7 @@ function secondStarterMegaName(choice: SecondStarterChoice) {
   if (choice.megaIds.length === 1) return monName(choice.megaIds[0]);
   const lockedMega = currentRegionMeta.value?.branchSummary[currentBranchKey.value]?.lockedBranchForms?.[choice.id];
   if (currentSecondStarterId.value === choice.id && lockedMega) return monName(lockedMega);
-  return t('超级喷火龙 X/Y', 'Mega Charizard X/Y');
+  return t('超级喷火龙 X/Y', 'Mega Charizard X/Y', 'メガリザードンX・Y');
 }
 
 function getChapterBranch(ch: ChapterEntry, bKey = currentBranchKey.value): BranchData | null {
@@ -337,11 +341,11 @@ function chapterKind(ch: ChapterEntry) {
 }
 
 const kindLabel = computed(() => ({
-  gym: t('道馆', 'Gym'),
-  story: t('剧情', 'Story'),
-  league: t('联盟', 'League'),
-  champion: t('冠军', 'Champion'),
-  post: t('终局', 'Post-League')
+  gym: t('道馆', 'Gym', 'ジム'),
+  story: t('剧情', 'Story', 'ストーリー'),
+  league: t('联盟', 'League', 'リーグ'),
+  champion: t('冠军', 'Champion', 'チャンピオン'),
+  post: t('终局', 'Post-League', 'クリア後')
 }));
 
 const regionChapters = computed(() =>
@@ -429,7 +433,7 @@ const displayTeams = computed(() => {
   }
   allTeams.value.forEach((tm, i) => {
     const label = currentItem.value?.ch.isLeague
-      ? tf('单章 #{n}', 'Single chapter #{n}', { n: i + 1 })
+      ? tf('单章 #{n}', 'Single chapter #{n}', { n: i + 1 }, '単章 #{n}')
       : `#${i + 1}`;
     list.push({ tm, selKey: tm.rank, isDefault: false, label });
   });
@@ -502,16 +506,16 @@ function buddyPlanForTeam(tm: TeamEntry) {
   const pool = (chaptersData as unknown as { buddyPool?: { r: (number | null)[]; t: string[] }[] }).buddyPool;
   const entry = tm.bIdx != null ? pool?.[tm.bIdx] : null;
   if (entry?.r?.length === tm.ids.length) {
-    if (!isEn.value) return { ranks: entry.r, tips: entry.t || tm.ids.map(() => '') };
-    const tipsEn = entry.r.map((rk, i) =>
+    if (!isEn.value && !isJa?.value) return { ranks: entry.r, tips: entry.t || tm.ids.map(() => '') };
+    const localizedTips = entry.r.map((rk, i) =>
       rk
         ? tf('Buddy #{rank} (Lv.{lv}, +30% Exp & candy drops)', 'Buddy #{rank} (Lv.{lv}, +30% Exp & candy drops)', {
             rank: rk,
             lv: memberLevel(tm, i)
-          })
-        : t('Lv.5 挂件位，无需设为伙伴', 'Lv.5 filler slot — no Buddy needed')
+          }, '相棒優先度 {rank}位（Lv.{lv}、経験値+30%・アメを獲得）')
+        : t('Lv.5 挂件位，无需设为伙伴', 'Lv.5 filler slot — no Buddy needed', 'Lv.5の補助枠。相棒にする必要はありません')
     );
-    return { ranks: entry.r, tips: tipsEn };
+    return { ranks: entry.r, tips: localizedTips };
   }
 
   const chNo = currentItem.value?.ch.chapterNo ?? 1;
@@ -523,7 +527,7 @@ function buddyPlanForTeam(tm: TeamEntry) {
   tm.ids.forEach((pid, idx) => {
     const lv = memberLevel(tm, idx);
     if (lv <= 5) {
-      tips[idx] = t('Lv.5 挂件位，无需设为伙伴', 'Lv.5 filler slot — no Buddy needed');
+      tips[idx] = t('Lv.5 挂件位，无需设为伙伴', 'Lv.5 filler slot — no Buddy needed', 'Lv.5の補助枠。相棒にする必要はありません');
       return;
     }
     const status = tm.diff?.s?.[idx];
@@ -533,17 +537,17 @@ function buddyPlanForTeam(tm: TeamEntry) {
 
     if (status === 'new' && chNo > 1) {
       score += 35;
-      reasonParts.push(tf('新入队急需补级至 Lv.{lv}', 'New slot needs Lv.{lv}', { lv }));
+      reasonParts.push(tf('新入队急需补级至 Lv.{lv}', 'New slot needs Lv.{lv}', { lv }, '新加入のためLv.{lv}まで優先して育成'));
     } else if (status === 'evolved' || status === 'starter-evolved') {
       score += 20;
-      reasonParts.push(tf('需升至 Lv.{lv} 完成进化', 'Evolves by Lv.{lv}', { lv }));
+      reasonParts.push(tf('需升至 Lv.{lv} 完成进化', 'Evolves by Lv.{lv}', { lv }, 'Lv.{lv}まで育てて進化'));
     } else if (status === 'starter') {
       score += 15;
-      reasonParts.push(tf('御三家核心需升至 Lv.{lv}', 'Starter core Lv.{lv}', { lv }));
+      reasonParts.push(tf('御三家核心需升至 Lv.{lv}', 'Starter core Lv.{lv}', { lv }, '最初のパートナーをLv.{lv}まで育成'));
     } else {
-      reasonParts.push(tf('目标 Lv.{lv}', 'Target Lv.{lv}', { lv }));
+      reasonParts.push(tf('目标 Lv.{lv}', 'Target Lv.{lv}', { lv }, '目標 Lv.{lv}'));
     }
-    if (future > 0) reasonParts.push(tf('后续同区沿用 {n} 章', 'Reused {n} more ch.', { n: future }));
+    if (future > 0) reasonParts.push(tf('后续同区沿用 {n} 章', 'Reused {n} more ch.', { n: future }, 'この地方でさらに{n}章使用'));
 
     scored.push({ idx, score, reasonParts });
   });
@@ -555,7 +559,8 @@ function buddyPlanForTeam(tm: TeamEntry) {
     tips[item.idx] = tf(
       '第 {rank} 顺位设伙伴（{reasons}；伙伴享 +30% 经验与定期送糖）',
       'Buddy #{rank} ({reasons}; +30% Exp & candy drops)',
-      { rank, reasons: item.reasonParts.join(' · ') }
+      { rank, reasons: item.reasonParts.join(' · ') },
+      '相棒優先度 {rank}位（{reasons}。相棒は経験値+30%で、定期的にアメももらえます）'
     );
   });
 
@@ -572,19 +577,19 @@ const firstBuddy = computed(() => {
 function rankLabel(tm: TeamEntry) {
   return tf('联盟全程（{n} 章）', 'Full League ({n} chapters)', {
     n: tm.leagueChapterCount || 5
-  });
+  }, 'リーグ通し（全{n}章）');
 }
 
 // 队伍头部的短标签：随时可抓 / 限时 N 只 / 限制 N 只，完整清单放 title
 function restrictShortText(tm: TeamEntry) {
-  if (tm.isEasyObtain) return t('随时可抓', 'Anytime');
+  if (tm.isEasyObtain) return t('随时可抓', 'Anytime', 'いつでも捕獲可');
   const n = teamRestrictedTags(tm).length;
   if (!n) return '';
-  return tm.hasSeasonOrWeather ? tf('限时 {n} 只', '{n} timed', { n }) : tf('限制 {n} 只', '{n} restricted', { n });
+  return tm.hasSeasonOrWeather ? tf('限时 {n} 只', '{n} timed', { n }, '時間限定 {n}匹') : tf('限制 {n} 只', '{n} restricted', { n }, '条件あり {n}匹');
 }
 
 function restrictFullText(tm: TeamEntry) {
-  return teamRestrictedTags(tm).join(isEn.value ? ', ' : '、');
+  return teamRestrictedTags(tm).join(t('、', ', ', '、'));
 }
 
 function selectChapter(chapterNo: number) {
@@ -604,19 +609,19 @@ function selectSecondStarter(id: number) {
 }
 
 function slotBadgeText(tm: TeamEntry, idx: number, isPostLeague: boolean) {
-  const form = isMegaPokemon(tm.ids[idx]) ? t('超级进化', 'Mega') : '';
+  const form = isMegaPokemon(tm.ids[idx]) ? t('超级进化', 'Mega', 'メガシンカ') : '';
   if (isPostLeague) return form;
   const status = tm.diff?.s?.[idx];
   switch (status) {
     case 'starter':
     case 'starter-evolved':
-      return [form, t('御三家', 'Starter')].filter(Boolean).join(' ');
+      return [form, t('御三家', 'Starter', '最初のパートナー')].filter(Boolean).join(' ');
     case 'evolved':
-      return [form, t('进化', 'Evo')].filter(Boolean).join(' ');
+      return [form, t('进化', 'Evo', '進化')].filter(Boolean).join(' ');
     case 'kept':
-      return [form, t('沿用', 'Kept')].filter(Boolean).join(' ');
+      return [form, t('沿用', 'Kept', '続投')].filter(Boolean).join(' ');
     case 'new':
-      return [form, t('新入队', 'New')].filter(Boolean).join(' ');
+      return [form, t('新入队', 'New', '新加入')].filter(Boolean).join(' ');
     default:
       return form;
   }
@@ -637,7 +642,7 @@ function slotBadgeTone(status?: string): 'ok' | 'warn' | 'neutral' | 'brand' {
   }
 }
 
-const copyFailureText = computed(() => t('复制失败，请检查剪贴板权限。', 'Copy failed. Check clipboard permissions.'));
+const copyFailureText = computed(() => t('复制失败，请检查剪贴板权限。', 'Copy failed. Check clipboard permissions.', 'コピーできませんでした。クリップボードの権限を確認してください。'));
 
 function teamKey(selKey: number) {
   return `${selectedChapterNo.value}-${currentBranchKey.value}-${selKey}`;
@@ -648,9 +653,9 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
   const buddy = buddyPlanForTeam(tm).ranks.indexOf(1);
   const text = [
     `Ch.${selectedChapterNo.value} · ${regionName(activeRegion.value)}`,
-    currentItem.value?.ch.isLeague && (tm === leagueDefaultTeam.value ? rankLabel(tm) : t('仅本章参考，联盟中途不能换队', 'Single chapter only. No swaps during the League.')),
+    currentItem.value?.ch.isLeague && (tm === leagueDefaultTeam.value ? rankLabel(tm) : t('仅本章参考，联盟中途不能换队', 'Single chapter only. No swaps during the League.', 'この章のみの参考例。リーグの途中で交代はできません')),
     tm.ids.map((id, i) => `${monName(id)} Lv.${memberLevel(tm, i)}`).join(' → '),
-    buddy >= 0 && tf('首选伙伴 {name}', 'First buddy {name}', { name: monName(tm.ids[buddy]) }),
+    buddy >= 0 && tf('首选伙伴 {name}', 'First buddy {name}', { name: monName(tm.ids[buddy]) }, '相棒の第一候補 {name}'),
     restrictFullText(tm)
   ].filter(Boolean).join('\n');
   copiedKey.value = '';
@@ -672,7 +677,7 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
     <details v-if="currentRegionMeta" class="pc-setup-bar">
       <summary>
         <span class="setup-summary">
-          <strong>{{ t('调整开荒配置', 'Edit setup') }}</strong>
+          <strong>{{ t('调整开荒配置', 'Edit setup', '攻略条件を変更') }}</strong>
           <span><img :src="spriteUrl(currentStarterId)" width="32" height="32" alt="" />{{ monName(currentStarterId) }}</span>
           <span v-if="currentFossil">
             <img :src="spriteUrl(currentFossil.finalId)" width="32" height="32" alt="" />{{ trTerm(currentFossil.itemZh) }}
@@ -680,11 +685,11 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
           <span v-if="currentRegionMeta.secondStarter && currentSecondStarterId">
             <img :src="spriteUrl(currentSecondStarterId)" width="32" height="32" alt="" />{{ monName(currentSecondStarterId) }}
           </span>
-          <span>{{ allowHardMons ? t('高门槛池已开启', 'High-barrier pool on') : t('高门槛池已关闭', 'High-barrier pool off') }}</span>
+          <span>{{ allowHardMons ? t('高门槛池已开启', 'High-barrier pool on', '入手困難なポケモンを含む') : t('高门槛池已关闭', 'High-barrier pool off', '入手困難なポケモンを除く') }}</span>
         </span>
       </summary>
       <div class="setup-group">
-        <span id="pc-starter-label" class="setup-label" :title="starterGroupTitle">{{ t('选择御三家', 'Starter') }}</span>
+        <span id="pc-starter-label" class="setup-label" :title="starterGroupTitle">{{ t('选择御三家', 'Starter', '最初のパートナー') }}</span>
         <div class="setup-options" role="radiogroup" aria-labelledby="pc-starter-label" @keydown="moveRadio">
           <button
             v-for="st in currentRegionMeta.starters"
@@ -708,7 +713,7 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
       </div>
 
       <div v-if="currentRegionMeta.fossil" class="setup-group">
-        <span id="pc-fossil-label" class="setup-label" :title="fossilLocationTitle">{{ t('选择化石', 'Fossil') }}</span>
+        <span id="pc-fossil-label" class="setup-label" :title="fossilLocationTitle">{{ t('选择化石', 'Fossil', 'カセキを選択') }}</span>
         <div class="setup-options" role="radiogroup" aria-labelledby="pc-fossil-label" @keydown="moveRadio">
           <button
             v-for="fc in currentRegionMeta.fossil.choices"
@@ -734,7 +739,7 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
 
       <div v-if="currentRegionMeta.secondStarter" class="setup-group">
         <span id="pc-second-starter-label" class="setup-label" :title="secondStarterLocationTitle">
-          {{ tf('Ch.{n} 关都御三家', 'Ch.{n} Kanto starter', { n: currentRegionMeta.secondStarter.chapterNo }) }}
+          {{ tf('Ch.{n} 关都御三家', 'Ch.{n} Kanto starter', { n: currentRegionMeta.secondStarter.chapterNo }, 'Ch.{n} カントーのパートナー') }}
         </span>
         <div class="setup-options" role="radiogroup" aria-labelledby="pc-second-starter-label" @keydown="moveRadio">
           <button
@@ -759,12 +764,12 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
       </div>
 
       <div class="setup-group">
-        <span class="setup-label">{{ t('高门槛池', 'High-barrier pool') }}</span>
+        <span class="setup-label">{{ t('高门槛池', 'High-barrier pool', '入手困難なポケモン') }}</span>
         <label class="hard-toggle">
-          <input v-model="allowHardMons" type="checkbox" role="switch" class="hard-checkbox" :aria-label="t('高门槛池', 'High-barrier pool')" />
+          <input v-model="allowHardMons" type="checkbox" role="switch" class="hard-checkbox" :aria-label="t('高门槛池', 'High-barrier pool', '入手困難なポケモン')" />
           <span class="setup-copy">
-            <strong>{{ allowHardMons ? t('已开启', 'On') : t('已关闭', 'Off') }}</strong>
-            <small>{{ allowHardMons ? t('含稀有捕捉、联系绳、游戏城和交换', 'Includes rare catches, Link Cord, casino and trades') : t('不含稀有捕捉，仅含常规野生、赠送和商店', 'Regular wild encounters, gifts and shops only. No rare catches.') }}</small>
+            <strong>{{ allowHardMons ? t('已开启', 'On', '含める') : t('已关闭', 'Off', '除外') }}</strong>
+            <small>{{ allowHardMons ? t('含稀有捕捉、联系绳、游戏城和交换', 'Includes rare catches, Link Cord, casino and trades', 'レア出現・つながりのヒモ・ゲームコーナー・交換を含む') : t('不含稀有捕捉，仅含常规野生、赠送和商店', 'Regular wild encounters, gifts and shops only. No rare catches.', '通常の野生・プレゼント・ショップのみ') }}</small>
           </span>
         </label>
       </div>
@@ -772,12 +777,12 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
 
     <div class="pc-layout">
       <aside class="pc-side">
-        <h2 class="map-heading">{{ tf('{reg}路线图', '{reg} route map', { reg: regionName(activeRegion) }) }}</h2>
+        <h2 class="map-heading">{{ tf('{reg}路线图', '{reg} route map', { reg: regionName(activeRegion) }, '{reg}地方のルート') }}</h2>
         <div
           ref="chapterListEl"
           class="pc-ch-list"
           role="radiogroup"
-          :aria-label="t('选择章节', 'Choose a chapter')"
+          :aria-label="t('选择章节', 'Choose a chapter', '章を選択')"
           :aria-orientation="isNarrow ? 'horizontal' : 'vertical'"
           @keydown="moveRadio"
         >
@@ -839,24 +844,24 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
               <span>Ch.{{ currentItem.ch.chapterNo }}</span> {{ chName(currentItem.ch) }}
               <span v-if="showLeaderSuffix">· {{ chLeader(currentItem.br) }}</span>
             </h2>
-            <span>{{ t('等级上限', 'Level cap') }} Lv.{{ currentItem.br.chapterCap ?? currentItem.ch.chapterCap ?? 100 }}</span>
+            <span>{{ t('等级上限', 'Level cap', 'レベル上限') }} Lv.{{ currentItem.br.chapterCap ?? currentItem.ch.chapterCap ?? 100 }}</span>
           </header>
 
           <div v-if="currentItem.ch.isLeague || currentItem.ch.isPostLeague || activeRegion !== 'kanto'" class="pc-meta">
-            <strong v-if="currentItem.ch.isLeague">{{ t('联盟连打不能换队，请在首战前配齐全队。', 'Set the full team before the first League battle. No swaps during the run.') }}</strong>
-            <span v-if="currentItem.ch.isPostLeague">{{ t('联盟后可跨区配队和使用背包。', 'Post-League teams and Bag items can come from other regions.') }}</span>
-            <span v-else-if="activeRegion !== 'kanto'">{{ t('通关本区联盟前，糖果和进化道具只能用本区库存。', 'Use local candies and evolution items until you clear this League.') }}</span>
+            <strong v-if="currentItem.ch.isLeague">{{ t('联盟连打不能换队，请在首战前配齐全队。', 'Set the full team before the first League battle. No swaps during the run.', 'リーグ連戦中はメンバーを変更できません。初戦前に全員をそろえましょう。') }}</strong>
+            <span v-if="currentItem.ch.isPostLeague">{{ t('联盟后可跨区配队和使用背包。', 'Post-League teams and Bag items can come from other regions.', 'リーグ制覇後は地方をまたいで編成でき、バッグも共用できます。') }}</span>
+            <span v-else-if="activeRegion !== 'kanto'">{{ t('通关本区联盟前，糖果和进化道具只能用本区库存。', 'Use local candies and evolution items until you clear this League.', 'この地方のリーグを制覇するまでは、アメと進化アイテムは現地の在庫のみ使えます。') }}</span>
           </div>
 
           <div class="schemes-toolbar">
             <span v-if="rawTeams.length" class="subtle">
               {{ onlyEasyObtain
-                ? tf('单章方案 {n}/{total} 套', '{n} of {total} single-chapter teams', { n: allTeams.length, total: rawTeams.length })
-                : tf('单章方案 {n} 套', '{n} single-chapter teams', { n: rawTeams.length }) }}
+                ? tf('单章方案 {n}/{total} 套', '{n} of {total} single-chapter teams', { n: allTeams.length, total: rawTeams.length }, '単章編成 {n}/{total}組')
+                : tf('单章方案 {n} 套', '{n} single-chapter teams', { n: rawTeams.length }, '単章編成 {n}組') }}
             </span>
             <label v-if="rawTeams.length" class="ease-filter">
               <input v-model="onlyEasyObtain" type="checkbox" />
-              {{ t('仅无季节或天气限制', 'No season or weather restrictions') }}
+              {{ t('仅无季节或天气限制', 'No season or weather restrictions', '季節・天候の制限なし') }}
             </label>
           </div>
 
@@ -865,21 +870,21 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
               <h3 ref="activeTeamHeading" tabindex="-1" aria-live="polite">
                 {{ activeRow.label }}
                 <strong :class="activeRow.tm.winRate >= 80 ? 'rate-ok' : 'rate-warn'">
-                  {{ tf('通关率 {r}%', 'Win rate: {r}%', { r: activeRow.tm.winRate }) }}
+                  {{ tf('通关率 {r}%', 'Win rate: {r}%', { r: activeRow.tm.winRate }, 'クリア率 {r}%') }}
                 </strong>
               </h3>
               <button type="button" class="copy-main" @click="copyTeam(activeRow.selKey, activeRow.tm)">
-                {{ copiedKey === teamKey(activeRow.selKey) ? t('已复制', 'Copied') : t('复制阵容', 'Copy team') }}
+                {{ copiedKey === teamKey(activeRow.selKey) ? t('已复制', 'Copied', 'コピーしました') : t('复制阵容', 'Copy team', '編成をコピー') }}
               </button>
             </div>
             <span v-if="copyError === teamKey(activeRow.selKey)" role="alert">{{ copyFailureText }}</span>
             <div class="team-notes">
               <span v-if="firstBuddy">
-                {{ tf('首选伙伴：{name}', 'First buddy: {name}', { name: monName(firstBuddy) }) }}
-                <span class="subtle">{{ t('（♥ 表示伙伴顺位）', '(♥ marks buddy priority)') }}</span>
+                {{ tf('首选伙伴：{name}', 'First buddy: {name}', { name: monName(firstBuddy) }, '相棒の第一候補は{name}') }}
+                <span class="subtle">{{ t('（♥ 表示伙伴顺位）', '(♥ marks buddy priority)', '（♥は相棒の優先順位）') }}</span>
               </span>
               <details v-if="restrictFullText(activeRow.tm)" :key="teamKey(activeRow.selKey)">
-                <summary>{{ t('查看获取条件', 'Acquisition details') }} · {{ restrictShortText(activeRow.tm) }}</summary>
+                <summary>{{ t('查看获取条件', 'Acquisition details', '入手条件を見る') }} · {{ restrictShortText(activeRow.tm) }}</summary>
                 {{ restrictFullText(activeRow.tm) }}
               </details>
               <span v-else-if="restrictShortText(activeRow.tm)">{{ restrictShortText(activeRow.tm) }}</span>
@@ -905,26 +910,26 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
           </section>
 
           <div v-if="onlyEasyObtain && rawTeams.length && !allTeams.length" class="empty-schemes">
-            <span>{{ tf('这 {n} 套单章方案均含季节或天气限定宝可梦。', 'All {n} single-chapter teams use seasonal or weather-locked Pokémon.', { n: rawTeams.length }) }}</span>
-            <button type="button" class="pc-btn" @click="onlyEasyObtain = false">{{ t('显示全部方案', 'Show all teams') }}</button>
+            <span>{{ tf('这 {n} 套单章方案均含季节或天气限定宝可梦。', 'All {n} single-chapter teams use seasonal or weather-locked Pokémon.', { n: rawTeams.length }, '単章編成{n}組すべてに、季節や天候が限られるポケモンが含まれます。') }}</span>
+            <button type="button" class="pc-btn" @click="onlyEasyObtain = false">{{ t('显示全部方案', 'Show all teams', 'すべて表示') }}</button>
           </div>
-          <span v-else-if="!activeRow">{{ t('本章没有配队数据，请选择其他章节。', 'No team data for this chapter. Choose another chapter.') }}</span>
+          <span v-else-if="!activeRow">{{ t('本章没有配队数据，请选择其他章节。', 'No team data for this chapter. Choose another chapter.', 'この章には編成データがありません。別の章を選んでください。') }}</span>
 
           <details v-if="alternatives.length" ref="teamPicker" class="team-picker">
-            <summary>{{ tf('切换配队（另有 {n} 套）', 'Switch teams ({n} more)', { n: alternatives.length }) }}</summary>
+            <summary>{{ tf('切换配队（另有 {n} 套）', 'Switch teams ({n} more)', { n: alternatives.length }, '編成を変更（ほか{n}組）') }}</summary>
             <div v-for="row in alternatives" :key="teamKey(row.selKey)" class="alternative">
               <div class="scheme-head">
                 <button type="button" class="choose-team" @click="selectTeam(row.selKey)">
-                  {{ tf('选择 {label}', 'Select {label}', { label: row.label }) }}
+                  {{ tf('选择 {label}', 'Select {label}', { label: row.label }, '{label}を選択') }}
                   <strong :class="row.tm.winRate >= 80 ? 'rate-ok' : 'rate-warn'">
-                    {{ tf('通关率 {r}%', 'Win rate: {r}%', { r: row.tm.winRate }) }}
+                    {{ tf('通关率 {r}%', 'Win rate: {r}%', { r: row.tm.winRate }, 'クリア率 {r}%') }}
                   </strong>
                   <span v-if="restrictShortText(row.tm)" class="subtle" :title="restrictFullText(row.tm) || undefined">
                     {{ restrictShortText(row.tm) }}
                   </span>
                 </button>
                 <button type="button" class="pc-btn" @click="copyTeam(row.selKey, row.tm)">
-                  {{ copiedKey === teamKey(row.selKey) ? t('已复制', 'Copied') : t('复制', 'Copy') }}
+                  {{ copiedKey === teamKey(row.selKey) ? t('已复制', 'Copied', 'コピーしました') : t('复制', 'Copy', 'コピー') }}
                 </button>
               </div>
               <span v-if="copyError === teamKey(row.selKey)" role="alert">{{ copyFailureText }}</span>
@@ -942,17 +947,17 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
           </details>
 
           <details class="encounter">
-            <summary>{{ t('查看路线、对手和弱点', 'Route, opponents and weaknesses') }}</summary>
-            <div class="pc-meta">{{ t('配队数据', 'Team data') }} v{{ chaptersData.gameVersion }}</div>
+            <summary>{{ t('查看路线、对手和弱点', 'Route, opponents and weaknesses', 'ルート・対戦相手・弱点を見る') }}</summary>
+            <div class="pc-meta">{{ t('配队数据', 'Team data', '編成データ') }} v{{ chaptersData.gameVersion }}</div>
             <div v-if="chRoute(currentItem.ch)">{{ chRoute(currentItem.ch) }}</div>
             <div v-if="currentItem.ch.isLeague">
-              {{ t('从 v0.6.29 起，首次击败每名联盟训练家时，立即按基础金币的 1.8 倍结算。即使还没通关联盟，再次击败同一名训练家也只按 0.5 倍结算。', 'As of v0.6.29, your first win against each League trainer immediately pays 1.8× the base trainer gold. Repeat wins pay 0.5×, even before you clear the League.') }}
+              {{ t('从 v0.6.29 起，首次击败每名联盟训练家时，立即按基础金币的 1.8 倍结算。即使还没通关联盟，再次击败同一名训练家也只按 0.5 倍结算。', 'As of v0.6.29, your first win against each League trainer immediately pays 1.8× the base trainer gold. Repeat wins pay 0.5×, even before you clear the League.', 'v0.6.29以降、リーグの各トレーナーに初めて勝つと、すぐに基本賞金の1.8倍を獲得します。リーグ制覇前でも、同じ相手への2勝目以降は0.5倍です。') }}
             </div>
             <div v-if="activeRegion === 'kalos' && currentItem.ch.isLeague">
-              {{ t('从 v0.6.2 起，卡洛斯联盟训练家经验倍率从 1.5× 提高到 2.0×，与合众相同。', 'Since v0.6.2, the Kalos League trainer XP multiplier has risen from 1.5× to 2.0×, matching Unova.') }}
+              {{ t('从 v0.6.2 起，卡洛斯联盟训练家经验倍率从 1.5× 提高到 2.0×，与合众相同。', 'Since v0.6.2, the Kalos League trainer XP multiplier has risen from 1.5× to 2.0×, matching Unova.', 'v0.6.2以降、カロスリーグのトレーナー戦の経験値倍率は1.5倍からイッシュと同じ2倍になりました。') }}
             </div>
             <div v-if="currentItem.br.weaknesses?.length" class="hero-weak">
-              <span>{{ t('弱点', 'Weaknesses') }}</span>
+              <span>{{ t('弱点', 'Weaknesses', '弱点') }}</span>
               <span
                 v-for="w in currentItem.br.weaknesses"
                 :key="w.type"
@@ -965,14 +970,14 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
             </div>
 
             <div v-if="currentItem.br.enemyTeam?.length" class="hero-foes-band">
-              <span class="pc-meta">{{ t('关底首领', 'Boss Lineup') }}</span>
+              <span class="pc-meta">{{ t('关底首领', 'Boss Lineup', 'ボスの手持ち') }}</span>
               <div class="foe-list">
                 <button
                   v-for="(foe, index) in currentItem.br.enemyTeam"
                   :key="`${index}-${foe.id}`"
                   type="button"
                   class="foe-card"
-                  :title="tf('点击查看 {name} 临时图鉴', 'Inspect {name} in Quick Pokédex', { name: monName(foe.id) })"
+                  :title="tf('点击查看 {name} 临时图鉴', 'Inspect {name} in Quick Pokédex', { name: monName(foe.id) }, '{name}の図鑑を開く')"
                   @click="openQuickDex(foe.id)"
                 >
                   <img :src="spriteUrl(foe.id)" alt="" width="42" height="42" />
@@ -986,7 +991,7 @@ async function copyTeam(selKey: number, tm: TeamEntry) {
           </details>
         </template>
         <div v-else class="empty-schemes">
-          {{ t('当前配置没有本章数据，请调整开荒配置或选择其他章节。', 'No data for this setup. Change the setup or choose another chapter.') }}
+          {{ t('当前配置没有本章数据，请调整开荒配置或选择其他章节。', 'No data for this setup. Change the setup or choose another chapter.', 'この条件のデータがありません。攻略条件を変えるか、別の章を選んでください。') }}
         </div>
       </section>
     </div>

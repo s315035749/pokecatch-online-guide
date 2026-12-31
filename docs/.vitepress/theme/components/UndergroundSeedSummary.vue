@@ -16,35 +16,34 @@ const cumulative=ref(false);
 watch(()=>props.rows,()=>{cumulative.value=false;});
 
 const status=computed(()=>{
-  if(props.pricing)return t('正在重算本波','Updating this wave');
-  if(final.value)return tf('共 {n} 队','{n} teams',{n:current.value.count});
+  if(props.pricing)return t('正在重算本波','Updating this wave', '今回の編成を再計算中');
+  if(final.value)return tf('共 {n} 队','{n} teams',{n:current.value.count}, '全{n}チーム');
   const range=props.range;
-  if(range?.failed || range?.finished&&!totals.value.length)return t('暂无完整路线','No full route available');
-  if(range?.finished)return tf('{n} 条刷新样本范围','Range · {n} refresh samples',{n:totals.value.length});
-  if(range)return tf('估算中 {n}/{m}','Sampling {n}/{m}',{n:range.done,m:sampleCount});
-  return props.loading?t('正在准备备选','Preparing guests'):t('等待本波结果','Awaiting teams');
+  if(range?.failed || range?.finished&&!totals.value.length)return t('暂无完整路线','No full route available', '完了したルートがありません');
+  if(range?.finished)return tf('{n} 条刷新样本范围','Range · {n} refresh samples',{n:totals.value.length}, '洞窟更新{n}例の範囲');
+  if(range)return tf('估算中 {n}/{m}','Sampling {n}/{m}',{n:range.done,m:sampleCount}, '見積もり中 {n}/{m}');
+  return props.loading?t('正在准备备选','Preparing guests', '交代候補を準備中'):t('等待本波结果','Awaiting teams', '今回の結果を待っています');
 });
 const cards=computed(()=>{
   const list=[];
-  const accumulated=props.sent?t('导入后累计','Since import'):t('累计预计','Running total');
+  const accumulated=props.sent?t('导入后累计','Since import', '読み込み後の累計'):t('累计预计','Running total', '累計の見込み');
   if(wave.value.count || final.value)list.push({
-    id:'day', name:props.sent?t('导入后资源预估','Since import'):t('全天资源预估','Daily forecast'), samples:totals.value
+    id:'day', name:props.sent?t('导入后资源预估','Since import', '読み込み後の報酬見込み'):t('全天资源预估','Daily forecast', '1日の報酬見込み'), samples:totals.value
   });
   if(wave.value.count || !final.value){
     const showTotal=cumulative.value || !wave.value.count;
-    list.push({id:showTotal?'total':'wave',name:showTotal?accumulated:t('本波预计','Wave estimate'),
+    list.push({id:showTotal?'total':'wave',name:showTotal?accumulated:t('本波预计','Wave estimate', '今回の見込み'),
       samples:[showTotal?current.value:wave.value]});
   }
   return list;
 });
 const kinds=computed(()=>[
-  [4,t('至尊','Supreme')],[3,t('传说','Legendary')],[2,t('稀有','Rare')],
-  [1,t('少见','Uncommon')],[0,t('普通','Common')],
-  ['candy',t('神奇糖果','Rare Candy')],['shards',t('真碎片','Shards')]
+  [4,t('至尊','Supreme', '至高')],[3,t('传说','Legendary', '伝説')],[2,t('稀有','Rare', 'めずらしい')],
+  [1,t('少见','Uncommon', 'ややめずらしい')],[0,t('普通','Common', 'ふつう')],
+  ['candy',t('神奇糖果','Rare Candy', 'ふしぎなアメ')],['shards',t('真碎片','Shards', '直接入手するかけら')]
 ]);
 const number=new Intl.NumberFormat(undefined,{maximumFractionDigits:2,useGrouping:false});
 function span(samples,get,format=number.format){
-  if(!samples.length)return '—';
   const values=samples.map(get);
   const lo=format(Math.min(...values)),hi=format(Math.max(...values));
   return lo===hi?lo:lo+'–'+hi;
@@ -59,18 +58,18 @@ const oneDigit=n=>n.toFixed(1);
       <header>
         <strong>{{ card.name }}</strong>
         <small v-if="card.id==='day'" role="status"
-          :title="range?.finished && !final?t('按完整刷新样本逐项取最低和最高，实际结果可能超出范围。','Each range covers the completed refresh samples. Actual results may fall outside it.'):undefined">
+          :title="range?.finished && !final?t('按完整刷新样本逐项取最低和最高，实际结果可能超出范围。','Each range covers the completed refresh samples. Actual results may fall outside it.', '最後まで進んだ更新例の最小値と最大値を項目別に示します。実際の結果が範囲外になることもあります。'):undefined">
           {{ status }}
         </small>
         <button v-else-if="history.length && rows.length && !final" type="button" @click="cumulative=!cumulative">
-          {{ cumulative?t('看本波','Show wave'):t('看累计','Show total') }}
+          {{ cumulative?t('看本波','Show wave', '今回を見る'):t('看累计','Show total', '累計を見る') }}
         </button>
         <div v-if="card.samples.length" class="metrics">
-          <span>{{ t('均层','Avg. floor') }} <b>F{{ span(card.samples,floor,oneDigit) }}</b></span>
-          <span>{{ t('用时','Time') }} <b>{{ span(card.samples,w=>w.ms,duration) }}</b></span>
+          <span>{{ t('均层','Avg. floor', '平均到達階') }} <b>F{{ span(card.samples,floor,oneDigit) }}</b></span>
+          <span>{{ t('用时','Time', '所要時間') }} <b>{{ span(card.samples,w=>w.ms,duration) }}</b></span>
         </div>
       </header>
-      <div class="rewards">
+      <div v-if="card.samples.length" class="rewards">
         <div v-for="[tier,label] in kinds" :key="tier" class="reward" :data-resource="tier">
           <span><UndergroundResourceIcon :tier="tier" :label="label" /><span>{{ label }}</span></span>
           <b :data-ug="tier===4 && card.id==='day'?'seed-bound':undefined">{{ span(card.samples,w=>typeof tier==='number'?w.geodes[tier]:w[tier]) }}</b>

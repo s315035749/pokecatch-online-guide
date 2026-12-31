@@ -1,10 +1,10 @@
 <script>
 const flavors = {
-  atk: ['spicy', '辣', 'Spicy', '物攻', 'Attack'],
-  spa: ['dry', '涩', 'Dry', '特攻', 'Sp. Atk'],
-  def: ['sour', '酸', 'Sour', '物防', 'Defense'],
-  spd: ['bitter', '苦', 'Bitter', '特防', 'Sp. Def'],
-  spe: ['sweet', '甜', 'Sweet', '速度', 'Speed']
+  atk: ['spicy', '辣', 'Spicy', '物攻', 'Attack', 'からい', 'こうげき'],
+  spa: ['dry', '涩', 'Dry', '特攻', 'Sp. Atk', 'しぶい', 'とくこう'],
+  def: ['sour', '酸', 'Sour', '物防', 'Defense', 'すっぱい', 'ぼうぎょ'],
+  spd: ['bitter', '苦', 'Bitter', '特防', 'Sp. Def', 'にがい', 'とくぼう'],
+  spe: ['sweet', '甜', 'Sweet', '速度', 'Speed', 'あまい', 'すばやさ']
 };
 // Some older reference tables store flavor names instead of stat keys.
 export const flavorStat = Object.fromEntries(Object.entries(flavors).map(([key, [, zh]]) => [zh, key]));
@@ -22,10 +22,10 @@ const { t } = useLocale();
 const items = computed(() => {
   const parts = props.parts ?? [[props.pair[0], props.boost], [props.pair[1], null]];
   return parts.filter(([stat]) => Object.hasOwn(flavors, stat)).map(([key, amount]) => {
-    const [icon, zh, en, statZh, statEn] = flavors[key];
-    const flavor = t(zh, en);
-    const value = amount ?? (key === props.pair?.[0] ? t('喜', 'Likes') : t('忌', 'Avoid'));
-    return { key, icon, value, flavor, label: t(statZh, statEn) + ' ' + value + ' · ' + flavor };
+    const [icon, zh, en, statZh, statEn, ja, statJa] = flavors[key];
+    const flavor = t(zh, en, ja);
+    const value = amount ?? (key === props.pair?.[0] ? t('喜', 'Likes','好き') : t('忌', 'Avoid','苦手'));
+    return { key, icon, value, flavor, label: t(statZh, statEn, statJa) + ' ' + value + ' · ' + flavor };
   });
 });
 </script>

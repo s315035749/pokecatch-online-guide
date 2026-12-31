@@ -5,6 +5,7 @@ import rules from '../../data/win-rules.json' with {type:'json'};
 import data from '../../data/win-targets.json' with {type:'json'};
 import dex from '../../data/pokemon-index.json' with {type:'json'};
 import ref from '../../data/win-reference.json' with {type:'json'};
+import box from '../../data/box-rules.json' with {type:'json'};
 
 export const tastePenalty={atk:'spa',spa:'atk',def:'spa',spd:'atk',spe:'atk'};
 export const modes=['zone','elite','chroma','mega','chapterRaid','roam','league','gym','chapter','tower','candy','underground','bloc','worldboss','worldCatch','event','raid','duel'];
@@ -24,8 +25,18 @@ export function challengeStage(boss, stage) {
   return boss.tiers ? {mode:'elite',tier:stage} : null;
 }
 // Hotfixes can keep the same version and build while changing the battle tables.
-export const sameBuild=[ref,rules].every(table=>table.version===data.version &&
-  table.build===data.build && table.sha256===data.sha256);
+export function compatibleTables(targets,combat,reference,party){
+  const current=targets.version==='0.6.401';
+  if(current&&(targets.build!=='facbf5cb7b'||targets.sha256!=='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'||
+    !combat?.powerHp||combat.rageTeam!==true||combat.battle?.activeRage!==true))return false;
+  const tables=combat?.powerHp?[combat,reference,party]:[combat,reference];
+  return tables.every(table=>table?.version===targets.version&&table.build===targets.build&&table.sha256===targets.sha256);
+}
+export const sameBuild=compatibleTables(data,rules,ref,box);
+// The approach depends on the return chapter, time and field. A region's
+// first chapter cannot stand in for the player's actual pre-boss fights.
+export const bossOnly=data.version==='0.6.401';
+export const winModel=sameBuild?['win/1',data.version,data.build,data.sha256,rules.battle?.activeRage?'active':'fixed'].join(':'):null;
 export const gyms=data.gyms.filter(g=>sameBuild && ref.hp[g.id]?.length===g.team.length);
 export const available={
   zone:data.zones,elite:zones.filter(z=>challengeStage(z,1)),chroma:zones.filter(z=>data.shinyTargets.includes(z.id)),
@@ -39,8 +50,24 @@ export const available={
 export function modeLimit(mode){return ({bloc:data.bloc.size,raid:data.raid.size,underground:data.underground.size,tower:data.tower.teamSize})[mode]??6;}
 const int=(x,lo,hi)=>Number.isInteger(x)&&x>=lo&&x<=hi;
 const pct=(x,hi)=>Number.isFinite(x)&&x>=0&&x<=hi;
+// List only deployable alternatives from the same owner, never another
+// team slot or a borrower. Availability and link-side checks belong upstream.
+export function validFaces(m,rule=rules.arceus){
+  if(m.arceusFaces===undefined)return true;
+  if(!rule?.ids.includes(m.id)||m.source==='loan'||m.eliteGuest||!Array.isArray(m.arceusFaces)||
+    !Number.isInteger(m.arceusR5))return false;
+  const ids=new Set([m.id]);
+  for(const f of m.arceusFaces){
+    if(!f||f.arceusFaces!==undefined||!rule.ids.includes(f.id)||f.shiny!==m.shiny||
+      f.away||f.source==='loan'||f.eliteGuest||ids.has(f.id)||!validMember(f))return false;
+    ids.add(f.id);
+  }
+  return m.arceusR5>=[m,...m.arceusFaces].filter(f=>f.rank===rules.maxRank).length;
+}
+
 export function validMember(m){
-  return !!m && int(m.id,1,999999) && !!dex[m.id] && int(m.level,1,100) && int(m.rank,0,5) && typeof m.shiny==='boolean' &&
+  return !!m && validFaces(m) && (m.arceusR5===undefined||rules.arceus?.ids.includes(m.id)&&
+    int(m.arceusR5,m.rank===rules.maxRank?1:0,rules.arceus.ids.length)) && int(m.id,1,999999) && !!dex[m.id] && int(m.level,1,100) && int(m.rank,0,5) && typeof m.shiny==='boolean' &&
     (!m.shiny || (canBeShiny(m.id) && pct(m.shinyBonus??0,data.dexMax) && (m.shinyBonus??0)%(data.dexMax/data.dexSteps)===0)) && pct(m.tastePct??20,data.tasteCap) && pct(m.penaltyPct??20,20) &&
     (m.taste==='' || (Object.hasOwn(tastePenalty,m.taste) && (!m.penalty || (m.penalty!==m.taste && Object.hasOwn(tastePenalty,m.penalty)))));
 }
@@ -99,7 +126,11 @@ export function battlePlan(q,variant=0){
     let {hp,power}=row;
     if(drive)({hp,power}=available.chroma.find(x=>x.id===649).chroma);
     else if(tier)({hp,power}=mode==='chroma'?row.chroma:row.tiers[tier-1]);
-    if(forme!==undefined)[hp,power]=deoxys.get(forme)[mode];
+    if(forme!==undefined){
+      const form=row.forms?.[forme];
+      if(form)({hp,power}=mode==='chroma'?form.chroma:tier?form.tiers[tier-1]:form);
+      else [hp,power]=deoxys.get(forme)[mode];
+    }
     const shiny=mode==='chroma'||mode==='raid'||(mode==='chapterRaid'&&!!(row.shinyOnly||q.shinyFoe));
     if(!tier&&['worldCatch','chapterRaid','zone','raid'].includes(mode)){
       // Raid helpers each contribute one, even when ranked. Only HP scales in raids.
@@ -116,7 +147,8 @@ export function battlePlan(q,variant=0){
     if(mode==='worldCatch')plan.catchRate=data.world.catch;
     Object.assign(plan,{zone,boss:true,weatherDamage:row.damage,counter:row.counter,burst:row.burst});
     plan.groups.push({kind:wild?'wild':'static',power,team:[{
-      id:forme??(tier?row.eliteId:row.id),rank:tier,level:row.level||100,shiny,hpPower:hp??power
+      id:forme??(tier?row.eliteId:row.id),
+      ...(mode==='chroma'&&rules.chromaStat!=null?{shinyBonus:rules.chromaStat*100}:{}),rank:tier,level:row.level||100,shiny,hpPower:hp??power
     }]});
   }else if(mode==='gym'||mode==='league'){
     const bosses=mode==='gym'?[row]:row.chapters.map(id=>data.gyms.find(g=>g.id===id));
@@ -151,6 +183,7 @@ export function battlePlan(q,variant=0){
     plan.timed=true;
   }else if(mode==='worldboss'){
     check(int(q.targetDmg,1,1e9)&&[1,1.5,2].includes(q.boost));
+    if(q.shieldType!==undefined)check(data.world.typeBonus&&data.types.includes(q.shieldType));
     plan.timed=true;
   }else if(mode==='duel'){
     check(Array.isArray(q.enemies)&&int(q.enemies.length,1,6)&&q.enemies.every(validMember));

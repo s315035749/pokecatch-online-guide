@@ -3,7 +3,7 @@ import {computed} from 'vue';
 import {useLocale} from '../utils/i18n';
 const {t}=useLocale();
 const props=defineProps({borrowed:Boolean, label:String});
-const title=computed(()=>props.label || (props.borrowed?t('已借','Borrowed'):t('建议借','Suggested loan')));
+const title=computed(()=>props.label || (props.borrowed?t('已借','Borrowed','レンタル中'):t('建议借','Suggested loan','レンタル推奨')));
 </script>
 
 <template>

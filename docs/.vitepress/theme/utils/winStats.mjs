@@ -17,11 +17,28 @@ function tasteMultiplier(m,key){
   return 1+boost-(key===m.h?box.taste.dislike:0);
 }
 
-export function statsOf(m,tier=0,enemy=false){
+// Supplied by the owner context, counting distinct R5 forms across colors.
+// A loan, NPC or the enemy cannot inherit the owner's collection.
+export function formBonus(m,enemy,rule=db.arceus){
+  if(!rule||enemy||m.source==='loan'||m.eliteGuest||!rule.ids.includes(m.id))return 0;
+  const count=m.arceusR5??(m.rank===db.maxRank?1:0);
+  return count>=rule.ids.length?rule.all:count*rule.perForm;
+}
+
+// Tower uses the entire roster. Repeated copies of a form contribute once.
+export function withFormCount(team,rule=db.arceus){
+  if(!rule||!team.some(m=>rule.ids.includes(m.id)))return team;
+  const owned=m=>rule.ids.includes(m.id)&&m.source!=='loan'&&!m.eliteGuest;
+  const count=new Set(team.filter(m=>owned(m)&&m.rank===db.maxRank).map(m=>m.id)).size;
+  return team.map(m=>owned(m)?{...m,arceusR5:m.arceusR5??count}:m);
+}
+
+const standardRules=db;
+export function statsOf(m,tier=0,enemy=false,db=standardRules){
   const {id,level,rank=0,taste='',penalty=tastePenalty[taste]}=m;
   const effective=tier&&rank>tier?tier+(rank-tier)*db.over:rank;
   const shiny=m.shiny?(m.shinyBonus!=null?m.shinyBonus/100:enemy?db.shinyFoe:0):0;
-  const multiplier=(1+shiny)*(m.statMult??1)*db.rank**effective;
+  const multiplier=(1+shiny)*(1+formBonus(m,enemy,db.arceus??null))*(m.statMult??1)*db.rank**effective;
   const stats={};
   for(const [key,value] of Object.entries(db.stats[id].base)){
     const raw=Math.floor(2*value*level/100)+(key==='hp'?level+10:5);

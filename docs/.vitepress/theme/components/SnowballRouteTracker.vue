@@ -6,11 +6,14 @@ import pokedexFull from '../../data/pokedex-full.json';
 import challengesData from '../../data/legend-challenges.json';
 import { openQuickDex } from '../utils/quickDex';
 import { useLocale } from '../utils/i18n';
+import { useDomainI18n } from '../utils/domainI18n';
+import { routeJapanese, jaSpawnCondition } from '../utils/ja-route.mjs';
 import { pokemonSpriteUrl } from '../utils/sprite';
 import PokemonSlot from './PokemonSlot.vue';
 import TeamAvatarStrip from './TeamAvatarStrip.vue';
 
 const { isEn, t, tf, localePath, pokeName, regionName } = useLocale();
+const { jaSpawnPlace, jaRouteTerm } = routeJapanese(useDomainI18n().trTerm);
 
 type LegendSpawnInfo = {
   place: string;
@@ -36,16 +39,16 @@ function getSpawnInfo(foeId: number): LegendSpawnInfo | null {
 }
 
 function spawnPlace(info: LegendSpawnInfo) {
-  return isEn.value ? info.placeEn || info.place : info.place;
+  return t(info.place, info.placeEn || info.place, jaSpawnPlace(info.place));
 }
 function spawnRoam(info: LegendSpawnInfo) {
   return isEn.value ? info.roamChaptersEn || info.roamChapters : info.roamChapters;
 }
 function spawnEnv(info: LegendSpawnInfo) {
-  return isEn.value ? info.envEn || info.env : info.env;
+  return t(info.env, info.envEn || info.env, jaRouteTerm(info.env));
 }
 function spawnCond(info: LegendSpawnInfo) {
-  return isEn.value ? info.condEn || info.cond : info.cond;
+  return t(info.cond, info.condEn || info.cond, jaSpawnCondition(info.cond, info.condEn));
 }
 
 function hasEnvLimit(info: LegendSpawnInfo | null): boolean {
@@ -130,16 +133,16 @@ const planPrereqs = computed(() =>
     const tiers = eliteTierKeys.filter((key) => typeof saved?.tiers[key] === 'number');
     const tier = planStep?.minTierKey || tiers.find((key) => saved!.tiers[key] >= 80) || tiers[tiers.length - 1];
     const steadyCost = tier === 'raw_R0'
-      ? t('裸面板 R0', 'Bare R0')
-      : tier ? tf('闪光+2项满口味 {rank}', 'Shiny + 2 Max Tastes {rank}', { rank: tier.split('_').pop()! }) : '-';
-    const unlockName = isEn.value ? spec.unlockItemEn || pokeName(spec.unlockId) : spec.unlockNameZh;
+      ? t('裸面板 R0', 'Bare R0', '未強化 R0')
+      : tier ? tf('闪光+2项满口味 {rank}', 'Shiny + 2 Max Tastes {rank}', { rank: tier.split('_').pop()! }, '色違い・味の好み2種最大 {rank}') : '-';
+    const unlockName = t(spec.unlockNameZh, spec.unlockItemEn || pokeName(spec.unlockId), spec.unlockItemEn ? jaRouteTerm(spec.unlockNameZh) : pokeName(spec.unlockId));
     return {
       ...spec,
-      diffLabel: isEn.value ? spec.diffLabelEn : spec.diffLabelZh,
+      diffLabel: t(spec.diffLabelZh, spec.diffLabelEn, spec.diff === '0' ? '高ステータス必須' : spec.diffLabelZh.replace('精英', 'エリート')),
       bossName: pokeName(spec.foeId, spec.bossNameZh),
       unlockText: spec.diff === '0'
-        ? t(`解锁 ${spec.unlockNameZh}`, spec.unlockItemEn)
-        : tf('解锁 {u}', 'Unlocks {u}', { u: unlockName }),
+        ? t(`解锁 ${spec.unlockNameZh}`, spec.unlockItemEn, `${unlockName}を解放`)
+        : tf('解锁 {u}', 'Unlocks {u}', { u: unlockName }, '{u}を解放'),
       minCost: steadyCost,
       winRate: planStep?.winRate ?? (tier ? saved!.tiers[tier] : null),
       avgTurns: planStep?.avgTurns ?? null,
@@ -174,15 +177,15 @@ type PlanEntry = {
 };
 
 function stepLabel(n: number) {
-  return tf('第 {n} 步', 'Step {n}', { n });
+  return tf('第 {n} 步', 'Step {n}', { n }, 'ステップ{n}');
 }
 
 function specialPrereqLabel(step: RouteStep) {
   const gate = planPrereqs.value.find(item => item.unlockId === step.foeId)!;
   return gate.diff === '0'
-    ? tf('捕获队需要 {build}', 'Catch team needs {build}', { build: gate.minCost })
+    ? tf('捕获队需要 {build}', 'Catch team needs {build}', { build: gate.minCost }, '捕獲チームに必要な育成 {build}')
     : tf('先通关 {name} · {tier}（{build}）', 'First clear {name} · {tier} ({build})',
-        { name: gate.bossName, tier: gate.diffLabel, build: gate.minCost });
+        { name: gate.bossName, tier: gate.diffLabel, build: gate.minCost }, '先に{name}・{tier}をクリア（{build}）');
 }
 
 const plans = computed<PlanEntry[]>(() => {
@@ -416,9 +419,9 @@ const nextTarget = computed(() => sectionSteps.value.find(s => s.foeId === previ
 const targetLabel = computed(() => {
   const step = nextTarget.value;
   if (!step) return '';
-  if (isCaught(step.foeId)) return t('已捕获', 'Caught');
-  if (step.foeId === routeNext.value?.foeId) return t('下一只', 'Next catch');
-  return t('当前查看', 'Preview');
+  if (isCaught(step.foeId)) return t('已捕获', 'Caught', '捕獲済み');
+  if (step.foeId === routeNext.value?.foeId) return t('下一只', 'Next catch', '次の1匹');
+  return t('当前查看', 'Preview', '表示中');
 });
 watch([selectedSection, selectedPlanId, regionFilter, statusFilter, query, caughtSet], () => {
   previewId.value = null;
@@ -460,7 +463,7 @@ function missingMembers(step: RouteStep) {
   return [...new Set([...ids, ...step.teamIds])].filter(id => routeById.value.has(id) && !isCaught(id));
 }
 function memberNames(ids: number[]) {
-  return ids.map(id => pokeName(id)).join(t('、', ', '));
+  return ids.map(id => pokeName(id)).join(t('、', ', ', '、'));
 }
 
 // Compare planned catches in route order, even when filters hide the previous step.
@@ -472,10 +475,10 @@ const lineupChanges = computed(() => {
     const outgoing = previous.filter(id => !step.teamIds.includes(id));
     const moved = step.teamIds.some((id, pos) => previous[pos] !== id);
     const parts = [];
-    if (incoming.length) parts.push(tf('换上 {names}', 'In: {names}', { names: memberNames(incoming) }));
-    if (outgoing.length) parts.push(tf('换下 {names}', 'Out: {names}', { names: memberNames(outgoing) }));
-    if (!parts.length) parts.push(moved ? t('仅调整出战顺序', 'Same team, different order') : t('阵容和顺序不变', 'Same team and order'));
-    const source = index ? tf('对比第 {n} 步', 'Compared with step {n}', { n: routeSteps.value[index - 1].step }) : t('对比起步阵容', 'Compared with the starters');
+    if (incoming.length) parts.push(tf('换上 {names}', 'In: {names}', { names: memberNames(incoming) }, '{names}を入れる'));
+    if (outgoing.length) parts.push(tf('换下 {names}', 'Out: {names}', { names: memberNames(outgoing) }, '{names}を外す'));
+    if (!parts.length) parts.push(moved ? t('仅调整出战顺序', 'Same team, different order', '順番のみ変更') : t('阵容和顺序不变', 'Same team and order', '編成・順番ともに変更なし'));
+    const source = index ? tf('对比第 {n} 步', 'Compared with step {n}', { n: routeSteps.value[index - 1].step }, 'ステップ{n}と比較') : t('对比起步阵容', 'Compared with the starters', '初期編成と比較');
     changes.set(step.foeId, [source, ...parts].join(' · '));
     previous = step.teamIds;
   }
@@ -516,9 +519,9 @@ const nextSectionKey = computed(() =>
 );
 
 function sectionNavLabel(key: string) {
-  if (key === 'stage-3') return t('第三阶段 · 突破与特殊形态', 'Stage 3 · Finale');
+  if (key === 'stage-3') return t('第三阶段 · 突破与特殊形态', 'Stage 3 · Finale', '第3段階・強化と特殊フォルム');
   const w = Number(key.replace(/^w-/, ''));
-  return tf('第 {w} 波', 'Wave {w}', { w });
+  return tf('第 {w} 波', 'Wave {w}', { w }, '第{w}波');
 }
 
 async function revealTask() {
@@ -558,7 +561,7 @@ function resetProgress() {
   <div class="snowball-wrap">
     <section class="sn-route-head">
       <div v-if="plans.length > 1" class="plan-switcher">
-        <div class="pc-seg" role="group" :aria-label="t('选择起步方案', 'Select Starter Plan')">
+        <div class="pc-seg" role="group" :aria-label="t('选择起步方案', 'Select Starter Plan', '開始プランを選択')">
           <button
             v-for="p in plans"
             :key="p.id"
@@ -568,33 +571,33 @@ function resetProgress() {
             :class="{ active: selectedPlanId === p.id }"
             @click="selectedPlanId = p.id"
           >
-            <strong>{{ p.id === 'no-escavalier' ? t('全季节起步', 'All seasons') : t('有骑士蜗牛', 'With Escavalier') }}</strong>
-            <span>{{ tf('{n} 只起步 · {w} 波', '{n} starters · {w} waves', { n: p.starters.ids.length, w: new Set(p.mainSteps.map(s => s.wave)).size }) }}</span>
+            <strong>{{ p.id === 'no-escavalier' ? t('全季节起步', 'All seasons', '全季節対応') : t('有骑士蜗牛', 'With Escavalier', 'シュバルゴあり') }}</strong>
+            <span>{{ tf('{n} 只起步 · {w} 波', '{n} starters · {w} waves', { n: p.starters.ids.length, w: new Set(p.mainSteps.map(s => s.wave)).size }, '最初の{n}匹・全{w}波') }}</span>
           </button>
         </div>
       </div>
 
       <div class="sn-opening">
-        <strong>{{ t('先备齐', 'Prepare') }}</strong>
+        <strong>{{ t('先备齐', 'Prepare', '最初にそろえる') }}</strong>
         <button v-for="id in currentPlan.starters.ids" :key="id" type="button" @click="openQuickDex(id)">
           <img :src="pokemonSpriteUrl(id)" width="32" height="32" alt="" />{{ pokeName(id) }}
         </button>
       </div>
       <details class="sn-starters sn-rules">
-        <summary>{{ t('常规战用普通色 Lv.100 · R0 · 无口味、无树果加成', 'Regular Lv. 100 · R0 · no flavor or Berry buffs') }} · v{{ snowballData.gameVersion }}</summary>
-        <div>{{ isEn ? currentPlan.noteEn || currentPlan.note : currentPlan.note }}</div>
-        <div>{{ t('按下方阵容从左到右上阵，第一只首发。收官阶段按每场列出的进阶和口味准备。胜率只看对战，抓到后再标记。', 'Field the team in the order shown, leading with the first Pokémon. Follow the listed ranks and flavors for the finale. Win rates cover battles only. Mark a target after the catch.') }}</div>
-        <div>{{ t('两种方案共用本机捕获标记。切换方案后，请重新核对队员、地点、天气和解锁条件。', 'Both plans share your catch marks in this browser. Recheck teammates, location, weather and unlocks when switching plans.') }}</div>
+        <summary>{{ t('常规战用普通色 Lv.100 · R0 · 无口味、无树果加成', 'Regular Lv. 100 · R0 · no flavor or Berry buffs', '通常戦は通常色Lv.100・R0・味の好みときのみの補正なし') }} · v{{ snowballData.gameVersion }}</summary>
+        <div>{{ t(currentPlan.note, currentPlan.noteEn || currentPlan.note, currentPlan.id === 'no-escavalier' ? '季節限定のシュバルゴやクエスト限定のポケモンは使いません。初期メンバーはどの季節でも捕まえられます。' : '従来のプランです。シュバルゴは秋限定なので、ほかの季節には全季節対応プランに切り替えてください。') }}</div>
+        <div>{{ t('按下方阵容从左到右上阵，第一只首发。收官阶段按每场列出的进阶和口味准备。胜率只看对战，抓到后再标记。', 'Field the team in the order shown, leading with the first Pokémon. Follow the listed ranks and flavors for the finale. Win rates cover battles only. Mark a target after the catch.', '下の編成を左から順に並べ、1匹目を先頭にします。最終段階は各戦闘に記載のランクと味の好みを準備してください。勝率はバトルのみの数値です。捕まえてからチェックしましょう。') }}</div>
+        <div>{{ t('两种方案共用本机捕获标记。切换方案后，请重新核对队员、地点、天气和解锁条件。', 'Both plans share your catch marks in this browser. Recheck teammates, location, weather and unlocks when switching plans.', '両プランでこの端末の捕獲記録を共有します。切り替え後はメンバー、場所、天候、解放条件を再確認してください。') }}</div>
       </details>
-      <div v-if="!progressSaved" class="sn-requirement" role="status">{{ t('无法读写本机进度。请在关闭页面前另行记录已捕获的目标。', 'Local progress is unavailable. Save a copy of your catches before closing the page.') }}</div>
+      <div v-if="!progressSaved" class="sn-requirement" role="status">{{ t('无法读写本机进度。请在关闭页面前另行记录已捕获的目标。', 'Local progress is unavailable. Save a copy of your catches before closing the page.', 'この端末で進捗を保存・読み込みできません。ページを閉じる前に捕獲済みの対象を別途記録してください。') }}</div>
       <div class="sn-route-status">
-        <strong>{{ tf('已捕获 {c} / {tot}', '{c} / {tot} caught', { c: caughtCount, tot: totalTargets }) }}</strong>
-        <div class="progress-track" role="progressbar" :aria-label="t('捕获进度', 'Catch progress')" :aria-valuenow="progressPct" aria-valuemin="0" aria-valuemax="100">
+        <strong>{{ tf('已捕获 {c} / {tot}', '{c} / {tot} caught', { c: caughtCount, tot: totalTargets }, '捕獲済み {c} / {tot}') }}</strong>
+        <div class="progress-track" role="progressbar" :aria-label="t('捕获进度', 'Catch progress', '捕獲状況')" :aria-valuenow="progressPct" aria-valuemin="0" aria-valuemax="100">
           <div class="progress-fill" :style="{ width: `${progressPct}%` }" />
         </div>
         <span>{{ progressPct }}%</span>
         <button v-if="lastMarked !== null" type="button" class="sn-text-action" @click="toggleCaught(lastMarked)">
-          {{ tf('撤销标记：{name}', 'Undo: {name}', { name: pokeName(lastMarked) }) }}
+          {{ tf('撤销标记：{name}', 'Undo: {name}', { name: pokeName(lastMarked) }, '{name}のチェックを外す') }}
         </button>
       </div>
       <div ref="taskPanel" class="sn-focus" tabindex="-1">
@@ -602,36 +605,36 @@ function resetProgress() {
           <div class="sn-wave-heading">
             <div class="sn-wave-picker">
               <span v-if="activeWaveGroup" class="sn-wave-title" aria-hidden="true">
-                {{ t('第', 'Wave') }} <b>{{ activeWaveGroup.wave }}</b><template v-if="!isEn"> 波</template>
+                {{ t('第', 'Wave', '第') }} <b>{{ activeWaveGroup.wave }}</b><template v-if="!isEn"> 波</template>
               </span>
-              <span v-else aria-hidden="true">{{ selectedSection === 'stage-3' ? t('收官阶段', 'Stage 3 · Finale') : t('全部匹配结果', 'All matches') }}</span>
-              <select v-model="selectedSection" class="sn-wave-select" :aria-label="t('选择波次或阶段', 'Choose wave or stage')">
-                <option v-if="isFiltering" value="filtered-all">{{ tf('全部匹配结果（{n}）', 'All matches ({n})', { n: totalFilteredCount }) }}</option>
+              <span v-else aria-hidden="true">{{ selectedSection === 'stage-3' ? t('收官阶段', 'Stage 3 · Finale', '最終段階') : t('全部匹配结果', 'All matches', 'すべての検索結果') }}</span>
+              <select v-model="selectedSection" class="sn-wave-select" :aria-label="t('选择波次或阶段', 'Choose wave or stage', '波または段階を選択')">
+                <option v-if="isFiltering" value="filtered-all">{{ tf('全部匹配结果（{n}）', 'All matches ({n})', { n: totalFilteredCount }, 'すべての検索結果（{n}）') }}</option>
                 <option v-for="grp in waveGroups" :key="grp.key" :value="grp.key">
                   {{ sectionNavLabel(grp.key) }} · {{ grp.caught }}/{{ grp.steps.length }}
                 </option>
                 <option v-if="orderedNavKeys.includes('stage-3')" value="stage-3">{{ sectionNavLabel('stage-3') }} · {{ specialCaughtCount }}/{{ filteredSpecialSteps.length }}</option>
               </select>
             </div>
-            <span class="pc-meta" v-if="selectedSection === 'filtered-all'">{{ tf('共 {n} 项', '{n} total', { n: totalFilteredCount }) }}</span>
-            <span class="pc-meta" v-else>{{ tf('{c} / {tot} 已捕获', '{c} / {tot} caught', { c: activeWaveGroup?.caught ?? specialCaughtCount, tot: sectionSteps.length }) }}</span>
+            <span class="pc-meta" v-if="selectedSection === 'filtered-all'">{{ tf('共 {n} 项', '{n} total', { n: totalFilteredCount }, '全{n}件') }}</span>
+            <span class="pc-meta" v-else>{{ tf('{c} / {tot} 已捕获', '{c} / {tot} caught', { c: activeWaveGroup?.caught ?? specialCaughtCount, tot: sectionSteps.length }, '{c} / {tot} 捕獲済み') }}</span>
           </div>
           <button v-if="routeNext && (isFiltering || routeNext.foeId !== nextTarget?.foeId)"
             class="sn-text-action" type="button" @click="resumeRoute">
-            {{ tf('回到主线：{name}', 'Resume: {name}', { name: pokeName(routeNext.foeId) }) }}
+            {{ tf('回到主线：{name}', 'Resume: {name}', { name: pokeName(routeNext.foeId) }, '本筋に戻る・{name}') }}
           </button>
         </div>
-        <div v-if="selectedSection !== 'filtered-all' && sectionSteps.length > 1" ref="targetStrip" class="sn-targets" role="group" :aria-label="t('查看本波目标', 'Preview a target')">
+        <div v-if="selectedSection !== 'filtered-all' && sectionSteps.length > 1" ref="targetStrip" class="sn-targets" role="group" :aria-label="t('查看本波目标', 'Preview a target', 'この波の対象を見る')">
           <button v-for="step in sectionSteps" :key="step.foeId" type="button" :aria-pressed="step.foeId === nextTarget?.foeId"
             :class="{ 'is-caught': isCaught(step.foeId) }" @click="previewId = step.foeId">
             <img :src="pokemonSpriteUrl(step.foeId)" width="44" height="44" alt="" />
             <span>{{ pokeName(step.foeId, step.nameZh) }}</span>
-            <span v-if="isCaught(step.foeId)" class="sn-check" :aria-label="t('已捕获', 'Caught')">✓</span>
+            <span v-if="isCaught(step.foeId)" class="sn-check" :aria-label="t('已捕获', 'Caught', '捕獲済み')">✓</span>
           </button>
         </div>
       <div v-if="nextTarget" class="sn-task">
         <div class="sn-task-head">
-          <button type="button" class="sn-portrait" :style="{ backgroundImage: `url(${withBase('/home/' + (landscape[nextTarget.region] || 'forest') + '.png')})` }" :aria-label="tf('查看 {name} 图鉴', 'View {name} in the Pokédex', { name: pokeName(nextTarget.foeId) })" @click="openQuickDex(nextTarget.foeId)">
+          <button type="button" class="sn-portrait" :style="{ backgroundImage: `url(${withBase('/home/' + (landscape[nextTarget.region] || 'forest') + '.png')})` }" :aria-label="tf('查看 {name} 图鉴', 'View {name} in the Pokédex', { name: pokeName(nextTarget.foeId) }, '{name}の図鑑を見る')" @click="openQuickDex(nextTarget.foeId)">
             <img :src="pokemonSpriteUrl(nextTarget.foeId)" alt="" width="100" height="100" />
           </button>
           <div aria-live="polite">
@@ -641,48 +644,48 @@ function resetProgress() {
             </h2>
             <div class="sn-task-meta">
               {{ stepLabel(nextTarget.step) }} · {{ regionName(nextTarget.region) }} ·
-              {{ tf('对战胜率 {r}%', 'Battle win rate {r}%', { r: nextTarget.winRate }) }}
+              {{ tf('对战胜率 {r}%', 'Battle win rate {r}%', { r: nextTarget.winRate }, 'バトル勝率 {r}%') }}
             </div>
           </div>
           <div class="sn-task-actions">
             <button v-if="!isCaught(nextTarget.foeId)" type="button" class="sn-mark" @click="toggleCaught(nextTarget.foeId)"
-              :aria-label="tf('标记 {name} 为已捕获', 'Mark {name} as caught', { name: pokeName(nextTarget.foeId) })">
-              {{ t('标记已捕获', 'Mark as caught') }}
+              :aria-label="tf('标记 {name} 为已捕获', 'Mark {name} as caught', { name: pokeName(nextTarget.foeId) }, '{name}を捕獲済みにする')">
+              {{ t('标记已捕获', 'Mark as caught', '捕獲済みにする') }}
             </button>
             <button type="button" class="sn-text-action" @click="locateTarget(nextTarget.foeId)">
-              {{ t('定位到清单', 'Locate in list') }}
+              {{ t('定位到清单', 'Locate in list', 'リストに移動') }}
             </button>
           </div>
         </div>
         <div v-if="missingForTask.length" class="sn-requirement sn-missing">
-          <span>{{ t('前置或队员未标记，点名称查看获取步骤', 'Unmarked requirements or teammates. Choose one to see its catch step.') }}</span>
+          <span>{{ t('前置或队员未标记，点名称查看获取步骤', 'Unmarked requirements or teammates. Choose one to see its catch step.', '前提条件やメンバーが未チェックです。名前を押すと入手手順を確認できます') }}</span>
           <button v-for="id in missingForTask" :key="id" type="button" @click="showRequired(id)">{{ pokeName(id) }} →</button>
         </div>
         <div v-if="nextGate" class="sn-requirement">
           {{ specialPrereqLabel(nextTarget) }}
-          <a v-if="nextGate.hasChallengeData" :href="challengeHref(nextGate.foeId, nextGate.diff)">{{ t('查看首通配队', 'First-clear teams') }}</a>
+          <a v-if="nextGate.hasChallengeData" :href="challengeHref(nextGate.foeId, nextGate.diff)">{{ t('查看首通配队', 'First-clear teams', '初クリア編成を見る') }}</a>
         </div>
         <div v-else-if="!('wave' in nextTarget)" class="sn-requirement">{{ specialPrereqLabel(nextTarget) }}</div>
         <details v-if="nextGate?.ids.length" :key="nextGate.key" class="sn-starters">
-          <summary>{{ t('前置挑战阵容', 'Prerequisite team') }}</summary>
+          <summary>{{ t('前置挑战阵容', 'Prerequisite team', '前提となるチャレンジの編成') }}</summary>
           <TeamAvatarStrip :ids="nextGate.ids" :names="nextGate.ids.map((id, i) => pokeName(id, nextGate!.namesZh[i]))" show-order />
         </details>
         <div v-if="nextSpawn" class="sn-encounter">
-          <strong>{{ t('地点', 'Location') }}</strong>
+          <strong>{{ t('地点', 'Location', '場所') }}</strong>
           <span>{{ spawnPlace(nextSpawn) }}</span>
           <span v-if="showRoamChapters(nextSpawn)">{{ spawnRoam(nextSpawn) }}</span>
           <span v-if="hasEnvLimit(nextSpawn)">{{ spawnEnv(nextSpawn) }}</span>
           <span v-if="hasCondLimit(nextSpawn)">{{ spawnCond(nextSpawn) }}</span>
         </div>
         <div class="sn-shift">
-          <strong>{{ t('捕获阵容 · 1 号首发', 'Catch team · Lead with #1') }}</strong>
+          <strong>{{ t('捕获阵容 · 1 号首发', 'Catch team · Lead with #1', '捕獲編成・1匹目が先頭') }}</strong>
           <span>{{ lineupChanges.get(nextTarget.foeId) }}</span>
         </div>
         <TeamAvatarStrip :ids="nextTarget.teamIds" :names="nextTarget.teamIds.map((id, i) => pokeName(id, nextTarget!.teamNamesZh[i]))" show-order size="md" />
       </div>
       <div v-else-if="sectionSteps.length" class="sn-completed" role="status">
-        {{ !routeNext ? tf('全部 {n} 只已捕获', 'All {n} targets caught', { n: totalTargets })
-          : isFiltering ? t('匹配的目标均已捕获', 'All matching targets caught') : t('本组目标已全部捕获', 'All targets in this group caught') }}
+        {{ !routeNext ? tf('全部 {n} 只已捕获', 'All {n} targets caught', { n: totalTargets }, '全{n}匹を捕獲済み')
+          : isFiltering ? t('匹配的目标均已捕获', 'All matching targets caught', '該当する対象はすべて捕獲済み') : t('本组目标已全部捕获', 'All targets in this group caught', 'このグループはすべて捕獲済み') }}
       </div>
       </div>
     </section>
@@ -690,16 +693,16 @@ function resetProgress() {
     <!-- 进度条与左栏分波索引 + 右栏详情（仿精英挑战双栏结构） -->
     <div class="sn-layout">
       <!-- 左栏：波次与阶段分级导航 -->
-      <aside class="pc-panel sn-side" :aria-label="t('波次与阶段导航', 'Wave & Stage Navigation')">
+      <aside class="pc-panel sn-side" :aria-label="t('波次与阶段导航', 'Wave & Stage Navigation', '波と段階を選択')">
         <input
           v-model="query"
           class="pc-input sn-search"
           type="search"
-          :placeholder="t('搜索神兽或队员名', 'Search boss or member')"
-          :aria-label="t('搜索神兽或队员名', 'Search boss or member')"
+          :placeholder="t('搜索神兽或队员名', 'Search boss or member', '伝説のポケモンやメンバーを検索')"
+          :aria-label="t('搜索神兽或队员名', 'Search boss or member', '伝説のポケモンやメンバーを検索')"
         />
-        <select v-model="regionFilter" class="pc-select sn-region-select" :aria-label="t('按地区筛选', 'Filter by Region')">
-          <option value="all">{{ t('全部地区', 'All Regions') }}</option>
+        <select v-model="regionFilter" class="pc-select sn-region-select" :aria-label="t('按地区筛选', 'Filter by Region', '地方で絞り込む')">
+          <option value="all">{{ t('全部地区', 'All Regions', 'すべての地方') }}</option>
           <option v-for="key in REGION_KEYS" :key="key" :value="key">
             {{ regionName(key) }}
           </option>
@@ -715,14 +718,14 @@ function resetProgress() {
             @click="selectSection('filtered-all')"
           >
             <div class="sn-nav-main">
-              <span class="sn-nav-title">{{ t('全部匹配结果', 'All Matches') }}</span>
-              <span class="sn-nav-sub">{{ tf('跨波次共 {n} 项', '{n} total', { n: totalFilteredCount }) }}</span>
+              <span class="sn-nav-title">{{ t('全部匹配结果', 'All Matches', 'すべての検索結果') }}</span>
+              <span class="sn-nav-sub">{{ tf('跨波次共 {n} 项', '{n} total', { n: totalFilteredCount }, '全波で{n}件') }}</span>
             </div>
             <span class="sn-nav-pill">{{ totalFilteredCount }}</span>
           </button>
 
-          <div v-if="waveGroups.length" class="sn-nav-group" role="group" :aria-label="t('第二阶段 · 裸面板路线', 'Stage 2 · Bare Route')">
-            <div class="sn-group-title" aria-hidden="true">{{ tf('第二阶段 · 裸面板（{n} 波）', 'Stage 2 · Bare ({n} Waves)', { n: waveGroups.length }) }}</div>
+          <div v-if="waveGroups.length" class="sn-nav-group" role="group" :aria-label="t('第二阶段 · 裸面板路线', 'Stage 2 · Bare Route', '第2段階・未強化ルート')">
+            <div class="sn-group-title" aria-hidden="true">{{ tf('第二阶段 · 裸面板（{n} 波）', 'Stage 2 · Bare ({n} Waves)', { n: waveGroups.length }, '第2段階・未強化（全{n}波）') }}</div>
             <div class="sn-group-items">
               <button
                 v-for="grp in waveGroups"
@@ -734,7 +737,7 @@ function resetProgress() {
                 @click="selectSection(grp.key)"
               >
                 <div class="sn-nav-main">
-                  <span class="sn-nav-title">{{ tf('第 {w} 波', 'Wave {w}', { w: grp.wave }) }}</span>
+                  <span class="sn-nav-title">{{ tf('第 {w} 波', 'Wave {w}', { w: grp.wave }, '第{w}波') }}</span>
                   <span v-if="!grp.allDone" class="sn-nav-sub">{{ pokeName(grp.steps.find(step => !isCaught(step.foeId))!.foeId) }}</span>
                 </div>
                 <span class="sn-nav-pill" :class="{ ok: grp.allDone }">{{ grp.caught }}/{{ grp.steps.length }}</span>
@@ -746,9 +749,9 @@ function resetProgress() {
             v-if="filteredSpecialSteps.length > 0 || !isFiltering"
             class="sn-nav-group"
             role="group"
-            :aria-label="t('第三阶段 · 高门槛与精英前置', 'Stage 3 · Finale')"
+            :aria-label="t('第三阶段 · 高门槛与精英前置', 'Stage 3 · Finale', '第3段階・高難度とエリートの前提条件')"
           >
-            <div class="sn-group-title" aria-hidden="true">{{ t('第三阶段 · 收官突破', 'Stage 3 · Finale') }}</div>
+            <div class="sn-group-title" aria-hidden="true">{{ t('第三阶段 · 收官突破', 'Stage 3 · Finale', '第3段階・最終強化') }}</div>
             <div class="sn-group-items">
               <button
                 type="button"
@@ -761,7 +764,7 @@ function resetProgress() {
                 @click="selectSection('stage-3')"
               >
                 <div class="sn-nav-main">
-                  <span class="sn-nav-title">{{ t('高门槛与精英前置', 'Barriers & Elites') }}</span>
+                  <span class="sn-nav-title">{{ t('高门槛与精英前置', 'Barriers & Elites', '高難度とエリートの前提条件') }}</span>
                 </div>
                 <span class="sn-nav-pill" :class="{ ok: filteredSpecialSteps.length > 0 && specialCaughtCount === filteredSpecialSteps.length }">
                   {{ specialCaughtCount }}/{{ filteredSpecialSteps.length }}
@@ -771,7 +774,7 @@ function resetProgress() {
           </div>
 
           <div v-if="!waveGroups.length && !filteredSpecialSteps.length" class="sn-nav-empty">
-            {{ t('没有匹配的波次。', 'No matching waves.') }}
+            {{ t('没有匹配的波次。', 'No matching waves.', '該当する波がありません。') }}
           </div>
         </div>
       </aside>
@@ -781,8 +784,8 @@ function resetProgress() {
         <div class="pc-panel">
           <div class="progress-head">
             <div class="progress-kpi">
-              <span class="progress-main">{{ t('捕获清单', 'Catch checklist') }}</span>
-              <span class="pc-meta">{{ t('抓到再勾选，切换方案共用进度', 'Tick after catching. Both plans share progress.') }}</span>
+              <span class="progress-main">{{ t('捕获清单', 'Catch checklist', '捕獲リスト') }}</span>
+              <span class="pc-meta">{{ t('抓到再勾选，切换方案共用进度', 'Tick after catching. Both plans share progress.', '捕まえたらチェック。進捗はプラン間で共有します') }}</span>
             </div>
 
             <div class="reset-box">
@@ -793,23 +796,23 @@ function resetProgress() {
                   :disabled="caughtCount === 0"
                   @click="confirmReset = true"
                 >
-                  {{ t('重置进度', 'Reset Progress') }}
+                  {{ t('重置进度', 'Reset Progress', '進捗をリセット') }}
                 </button>
               </template>
               <template v-else>
-                <span class="reset-warn">{{ t('清空本地捕获记录，无法恢复', 'Clears local progress — cannot undo') }}</span>
+                <span class="reset-warn">{{ t('清空本地捕获记录，无法恢复', 'Clears local progress — cannot undo', 'この端末の捕獲記録を消去します。元に戻せません') }}</span>
                 <button type="button" class="pc-btn pc-btn-sm pc-btn-danger" @click="resetProgress">
-                  {{ t('确认重置', 'Confirm Reset') }}
+                  {{ t('确认重置', 'Confirm Reset', 'リセットする') }}
                 </button>
                 <button type="button" class="pc-btn pc-btn-sm" @click="confirmReset = false">
-                  {{ t('取消', 'Cancel') }}
+                  {{ t('取消', 'Cancel', 'キャンセル') }}
                 </button>
               </template>
             </div>
           </div>
 
           <div class="filter-bar">
-            <div class="pc-seg" role="group" :aria-label="t('按捕获状态筛选', 'Filter by Catch Status')">
+            <div class="pc-seg" role="group" :aria-label="t('按捕获状态筛选', 'Filter by Catch Status', '捕獲状況で絞り込む')">
               <button
                 type="button"
                 :aria-pressed="statusFilter === 'all'"
@@ -817,7 +820,7 @@ function resetProgress() {
                 :class="{ active: statusFilter === 'all' }"
                 @click="statusFilter = 'all'"
               >
-                {{ tf('全部 {n}', 'All {n}', { n: totalTargets }) }}
+                {{ tf('全部 {n}', 'All {n}', { n: totalTargets }, 'すべて {n}') }}
               </button>
               <button
                 type="button"
@@ -826,7 +829,7 @@ function resetProgress() {
                 :class="{ active: statusFilter === 'ready' }"
                 @click="statusFilter = 'ready'"
               >
-                {{ tf('前置已齐（{n}）', 'Prereqs met ({n})', { n: readyNowCount }) }}
+                {{ tf('前置已齐（{n}）', 'Prereqs met ({n})', { n: readyNowCount }, '前提達成（{n}）') }}
               </button>
               <button
                 type="button"
@@ -835,21 +838,21 @@ function resetProgress() {
                 :class="{ active: statusFilter === 'uncaught' }"
                 @click="statusFilter = 'uncaught'"
               >
-                {{ tf('未捕获（{n}）', 'Uncaught ({n})', { n: totalTargets - caughtCount }) }}
+                {{ tf('未捕获（{n}）', 'Uncaught ({n})', { n: totalTargets - caughtCount }, '未捕獲（{n}）') }}
               </button>
             </div>
 
             <button v-if="isFiltering" type="button" class="pc-btn" @click="clearFilters">
-              {{ t('清空筛选', 'Clear') }}
+              {{ t('清空筛选', 'Clear', '絞り込みを解除') }}
             </button>
           </div>
 
           <div v-if="statusFilter === 'ready'" class="pc-meta">
-            {{ t('只检查常规路线中的前置捕获标记。出发前还要核对队员、道具和出现条件。', 'This checks prerequisite catch marks on the regular route only. Check your team, items and encounter conditions before leaving.') }}
+            {{ t('只检查常规路线中的前置捕获标记。出发前还要核对队员、道具和出现条件。', 'This checks prerequisite catch marks on the regular route only. Check your team, items and encounter conditions before leaving.', '通常ルートの前提となる捕獲記録だけを確認します。出発前にメンバー、道具、出現条件も確認してください。') }}
           </div>
           <!-- 空态 -->
           <div v-if="!visibleWaveGroups.length && !showStage3Detail" class="pc-empty" style="margin-top: 14px;">
-            {{ tf('没有符合条件的神兽步骤。清空筛选条件后可查看全部 {n} 步路线。', 'No matching steps. Clear filters to view all {n} steps.', { n: totalTargets }) }}
+            {{ tf('没有符合条件的神兽步骤。清空筛选条件后可查看全部 {n} 步路线。', 'No matching steps. Clear filters to view all {n} steps.', { n: totalTargets }, '該当する伝説のポケモンがいません。絞り込みを解除すると全{n}ステップが表示されます。') }}
           </div>
 
           <!-- 第二阶段：选中波次（或筛选态跨波次匹配） -->
@@ -859,9 +862,9 @@ function resetProgress() {
                 <div class="wave-detail-head">
                   <div class="wave-detail-left">
                     <span class="wave-name wave-number">{{ sectionNavLabel(grp.key) }}</span>
-                    <span class="pc-meta">{{ tf('{c} / {tot} 已捕获', '{c} / {tot} caught', { c: grp.caught, tot: grp.steps.length }) }}</span>
-                    <span v-if="grp.allDone" class="pc-badge pc-badge-ok">{{ t('本波完成', 'Complete') }}</span>
-                    <span v-else-if="grp.ready > 0" class="pc-badge pc-badge-ok">{{ tf('前置已齐 {n} 项', '{n} meet prerequisites', { n: grp.ready }) }}</span>
+                    <span class="pc-meta">{{ tf('{c} / {tot} 已捕获', '{c} / {tot} caught', { c: grp.caught, tot: grp.steps.length }, '{c} / {tot} 捕獲済み') }}</span>
+                    <span v-if="grp.allDone" class="pc-badge pc-badge-ok">{{ t('本波完成', 'Complete', 'この波は完了') }}</span>
+                    <span v-else-if="grp.ready > 0" class="pc-badge pc-badge-ok">{{ tf('前置已齐 {n} 项', '{n} meet prerequisites', { n: grp.ready }, '前提達成 {n}件') }}</span>
                   </div>
                   <div v-if="selectedSection !== 'filtered-all'" class="wave-pager">
                     <button v-if="prevSectionKey" type="button" class="pc-btn pc-btn-sm" @click="selectSection(prevSectionKey)">
@@ -895,9 +898,9 @@ function resetProgress() {
                       @change="toggleCaught(s.foeId)"
                     />
                     <span class="caught-name">{{ stepLabel(s.step) }} {{ pokeName(s.foeId, s.nameZh) }}</span>
-                    <span class="pc-badge pc-badge-ok">{{ t('已捕获', 'Caught') }}</span>
+                    <span class="pc-badge pc-badge-ok">{{ t('已捕获', 'Caught', '捕獲済み') }}</span>
                     <span class="pc-meta">
-                      {{ regionName(s.region) }}{{ s.kind === 'roam' ? t(' · 游走', ' · Roaming') : '' }} · {{ tf('胜率 {r}%', 'Win {r}%', { r: s.winRate }) }}
+                      {{ regionName(s.region) }}{{ s.kind === 'roam' ? t(' · 游走', ' · Roaming', '・徘徊') : '' }} · {{ tf('胜率 {r}%', 'Win {r}%', { r: s.winRate }, '勝率 {r}%') }}
                     </span>
                   </label>
                 </template>
@@ -909,14 +912,14 @@ function resetProgress() {
                       <input
                         type="checkbox"
                         class="step-checkbox"
-                        :aria-label="tf('标记 {name} 为已捕获', 'Mark {name} as caught', { name: pokeName(s.foeId, s.nameZh) })"
+                        :aria-label="tf('标记 {name} 为已捕获', 'Mark {name} as caught', { name: pokeName(s.foeId, s.nameZh) }, '{name}を捕獲済みにする')"
                         :checked="false"
                         @change="toggleCaught(s.foeId)"
                       />
                       <PokemonSlot
                         :id="s.foeId"
                         :name="pokeName(s.foeId, s.nameZh)"
-                        :sub-text="`${stepLabel(s.step)} · ${regionName(s.region)}${s.kind === 'roam' ? t(' · 游走', ' · Roaming') : ''}`"
+                        :sub-text="`${stepLabel(s.step)} · ${regionName(s.region)}${s.kind === 'roam' ? t(' · 游走', ' · Roaming', '・徘徊') : ''}`"
                         variant="inline"
                       />
                     </div>
@@ -926,9 +929,9 @@ function resetProgress() {
                         class="pc-badge"
                         :class="s.winRate >= 90 ? 'pc-badge-ok' : 'pc-badge-warn'"
                       >
-                        {{ tf('胜率 {r}%', 'Win {r}%', { r: s.winRate }) }}
+                        {{ tf('胜率 {r}%', 'Win {r}%', { r: s.winRate }, '勝率 {r}%') }}
                       </span>
-                      <span class="pc-meta">{{ tf('平均 {n} 回合', '{n} turns on average', { n: s.avgTurns }) }}</span>
+                      <span class="pc-meta">{{ tf('平均 {n} 回合', '{n} turns on average', { n: s.avgTurns }, '平均{n}ターン') }}</span>
                     </div>
 
                     <div
@@ -937,34 +940,34 @@ function resetProgress() {
                       :class="{ 'has-rule': hasExtraSpawnRule(getSpawnInfo(s.foeId)) }"
                     >
                       <span class="spawn-chip loc">
-                        <span class="spawn-chip-k">{{ t('地点', 'Location') }}</span>
+                        <span class="spawn-chip-k">{{ t('地点', 'Location', '場所') }}</span>
                         <strong>{{ spawnPlace(getSpawnInfo(s.foeId)!) }}</strong>
                       </span>
                       <span v-if="showRoamChapters(getSpawnInfo(s.foeId))" class="spawn-chip loc">
-                        <span class="spawn-chip-k">{{ t('游走刷新', 'Roam Ch.') }}</span>
+                        <span class="spawn-chip-k">{{ t('游走刷新', 'Roam Ch.', '徘徊の更新') }}</span>
                         <strong>{{ spawnRoam(getSpawnInfo(s.foeId)!) }}</strong>
                       </span>
                       <span v-if="hasEnvLimit(getSpawnInfo(s.foeId))" class="spawn-chip env">
-                        <span class="spawn-chip-k">{{ t('天气/时段', 'Weather/Time') }}</span>
+                        <span class="spawn-chip-k">{{ t('天气/时段', 'Weather/Time', '天候・時間帯') }}</span>
                         <strong>{{ spawnEnv(getSpawnInfo(s.foeId)!) }}</strong>
                       </span>
                       <span v-if="hasCondLimit(getSpawnInfo(s.foeId))" class="spawn-chip cond">
-                        <span class="spawn-chip-k">{{ t('出现条件', 'Unlock') }}</span>
+                        <span class="spawn-chip-k">{{ t('出现条件', 'Unlock', '出現条件') }}</span>
                         <strong>{{ spawnCond(getSpawnInfo(s.foeId)!) }}</strong>
                       </span>
                       <span v-else-if="!hasEnvLimit(getSpawnInfo(s.foeId))" class="spawn-chip open">
-                        {{ t('到达地点即可遇敌', 'Available on arrival') }}
+                        {{ t('到达地点即可遇敌', 'Available on arrival', '現地に着くと遭遇できます') }}
                       </span>
                     </div>
                   </div>
 
                   <div v-if="missingMembers(s).length" class="sn-requirement">
-                    {{ tf('前置或队员尚未标记捕获：{names}', 'Prerequisites or teammates not marked as caught: {names}', { names: memberNames(missingMembers(s)) }) }}
+                    {{ tf('前置或队员尚未标记捕获：{names}', 'Prerequisites or teammates not marked as caught: {names}', { names: memberNames(missingMembers(s)) }, '前提のポケモンまたはメンバーが未チェックです（{names}）') }}
                   </div>
                   <details class="sn-lineup" :open="!!normalizedQuery">
                     <summary>
-                      <span class="sn-show-team">{{ t('查看阵容', 'View team') }}</span>
-                      <span class="sn-hide-team">{{ t('收起阵容', 'Hide team') }}</span>
+                      <span class="sn-show-team">{{ t('查看阵容', 'View team', '編成を表示') }}</span>
+                      <span class="sn-hide-team">{{ t('收起阵容', 'Hide team', '編成を閉じる') }}</span>
                     </summary>
                     <div class="sn-shift">{{ lineupChanges.get(s.foeId) }}</div>
                   <div class="step-team-row">
@@ -977,7 +980,7 @@ function resetProgress() {
                         size="md"
                       />
                     </div>
-                    <a :href="challengeHref(s.foeId)" class="spawn-link primary team-challenge-link">{{ t('挑战配队 →', 'Teams →') }}</a>
+                    <a :href="challengeHref(s.foeId)" class="spawn-link primary team-challenge-link">{{ t('挑战配队 →', 'Teams →', 'チャレンジ編成 →') }}</a>
                   </div>
                   </details>
                 </template>
@@ -992,8 +995,8 @@ function resetProgress() {
         <div class="wave-group">
           <div class="wave-detail-head">
             <div class="wave-detail-left">
-              <span class="wave-name">{{ tf('第三阶段 · 高门槛与精英前置目标（{n} 个）', 'Stage 3 · Stat Barriers & Elite-Gated Forms ({n} Targets)', { n: currentPlan.specialSteps.length }) }}</span>
-              <span class="pc-meta">{{ tf('{c} / {tot} 已捕获', '{c} / {tot} caught', { c: specialCaughtCount, tot: filteredSpecialSteps.length }) }}</span>
+              <span class="wave-name">{{ tf('第三阶段 · 高门槛与精英前置目标（{n} 个）', 'Stage 3 · Stat Barriers & Elite-Gated Forms ({n} Targets)', { n: currentPlan.specialSteps.length }, '第3段階・高難度とエリートの前提条件（{n}件）') }}</span>
+              <span class="pc-meta">{{ tf('{c} / {tot} 已捕获', '{c} / {tot} caught', { c: specialCaughtCount, tot: filteredSpecialSteps.length }, '{c} / {tot} 捕獲済み') }}</span>
             </div>
             <div v-if="selectedSection === 'stage-3' && prevSectionKey" class="wave-pager">
               <button type="button" class="pc-btn pc-btn-sm" @click="selectSection(prevSectionKey)">
@@ -1004,7 +1007,7 @@ function resetProgress() {
 
           <div class="stage3-body">
             <div v-if="!filteredSpecialSteps.length" class="pc-empty">
-              {{ tf('没有符合条件的第 3 阶段目标。清空筛选条件后可查看全部 {n} 个目标。', 'No matching Stage 3 entries. Clear filters to view all {n} targets.', { n: currentPlan.specialSteps.length }) }}
+              {{ tf('没有符合条件的第 3 阶段目标。清空筛选条件后可查看全部 {n} 个目标。', 'No matching Stage 3 entries. Clear filters to view all {n} targets.', { n: currentPlan.specialSteps.length }, '第3段階に該当する対象がありません。絞り込みを解除すると全{n}件が表示されます。') }}
             </div>
 
             <div v-else class="wave-rows">
@@ -1025,8 +1028,8 @@ function resetProgress() {
                       @change="toggleCaught(s.foeId)"
                     />
                     <span class="caught-name">{{ stepLabel(s.step) }} {{ pokeName(s.foeId, s.nameZh) }}</span>
-                    <span class="pc-badge pc-badge-ok">{{ t('已捕获', 'Caught') }}</span>
-                    <span class="pc-meta">{{ regionName(s.region) }} · {{ tf('胜率 {r}%', 'Win {r}%', { r: s.winRate }) }}</span>
+                    <span class="pc-badge pc-badge-ok">{{ t('已捕获', 'Caught', '捕獲済み') }}</span>
+                    <span class="pc-meta">{{ regionName(s.region) }} · {{ tf('胜率 {r}%', 'Win {r}%', { r: s.winRate }, '勝率 {r}%') }}</span>
                   </label>
                 </template>
                 <template v-else>
@@ -1035,7 +1038,7 @@ function resetProgress() {
                       <input
                         type="checkbox"
                         class="step-checkbox"
-                        :aria-label="tf('标记 {name} 为已捕获', 'Mark {name} as caught', { name: pokeName(s.foeId, s.nameZh) })"
+                        :aria-label="tf('标记 {name} 为已捕获', 'Mark {name} as caught', { name: pokeName(s.foeId, s.nameZh) }, '{name}を捕獲済みにする')"
                         :checked="false"
                         @change="toggleCaught(s.foeId)"
                       />
@@ -1047,8 +1050,8 @@ function resetProgress() {
                       />
                     </div>
                     <div class="col-stat">
-                      <span class="pc-badge pc-badge-ok">{{ tf('胜率 {r}%', 'Win {r}%', { r: s.winRate }) }}</span>
-                      <span class="pc-meta">{{ tf('平均 {n} 回合', '{n} turns on average', { n: s.avgTurns }) }}</span>
+                      <span class="pc-badge pc-badge-ok">{{ tf('胜率 {r}%', 'Win {r}%', { r: s.winRate }, '勝率 {r}%') }}</span>
+                      <span class="pc-meta">{{ tf('平均 {n} 回合', '{n} turns on average', { n: s.avgTurns }, '平均{n}ターン') }}</span>
                     </div>
                     <div
                       v-if="getSpawnInfo(s.foeId)"
@@ -1056,47 +1059,47 @@ function resetProgress() {
                       :class="{ 'has-rule': hasExtraSpawnRule(getSpawnInfo(s.foeId)) }"
                     >
                       <span class="spawn-chip loc">
-                        <span class="spawn-chip-k">{{ t('地点', 'Location') }}</span>
+                        <span class="spawn-chip-k">{{ t('地点', 'Location', '場所') }}</span>
                         <strong>{{ spawnPlace(getSpawnInfo(s.foeId)!) }}</strong>
                       </span>
                       <span v-if="hasEnvLimit(getSpawnInfo(s.foeId))" class="spawn-chip env">
-                        <span class="spawn-chip-k">{{ t('天气/时段', 'Weather/Time') }}</span>
+                        <span class="spawn-chip-k">{{ t('天气/时段', 'Weather/Time', '天候・時間帯') }}</span>
                         <strong>{{ spawnEnv(getSpawnInfo(s.foeId)!) }}</strong>
                       </span>
                       <span v-if="hasCondLimit(getSpawnInfo(s.foeId))" class="spawn-chip cond">
-                        <span class="spawn-chip-k">{{ t('出现条件', 'Unlock') }}</span>
+                        <span class="spawn-chip-k">{{ t('出现条件', 'Unlock', '出現条件') }}</span>
                         <strong>{{ spawnCond(getSpawnInfo(s.foeId)!) }}</strong>
                       </span>
                     </div>
                   </div>
 
                   <div v-if="missingMembers(s).length" class="sn-requirement">
-                    {{ tf('前置或队员尚未标记捕获：{names}', 'Prerequisites or teammates not marked as caught: {names}', { names: memberNames(missingMembers(s)) }) }}
+                    {{ tf('前置或队员尚未标记捕获：{names}', 'Prerequisites or teammates not marked as caught: {names}', { names: memberNames(missingMembers(s)) }, '前提のポケモンまたはメンバーが未チェックです（{names}）') }}
                   </div>
                   <div class="sn-requirement">{{ specialPrereqLabel(s) }}</div>
                   <details class="sn-lineup" :open="!!normalizedQuery">
                     <summary>
-                      <span class="sn-show-team">{{ t('查看阵容', 'View team') }}</span>
-                      <span class="sn-hide-team">{{ t('收起阵容', 'Hide team') }}</span>
+                      <span class="sn-show-team">{{ t('查看阵容', 'View team', '編成を表示') }}</span>
+                      <span class="sn-hide-team">{{ t('收起阵容', 'Hide team', '編成を閉じる') }}</span>
                     </summary>
                     <div class="sn-shift">{{ lineupChanges.get(s.foeId) }}</div>
                   <div class="step-team-row">
                     <div class="col-team">
                       <TeamAvatarStrip :ids="s.teamIds" :names="s.teamIds.map((id, i) => pokeName(id, s.teamNamesZh[i]))" show-order size="md" />
                     </div>
-                    <a :href="challengeHref(s.foeId)" class="spawn-link primary team-challenge-link">{{ t('挑战配队 →', 'Teams →') }}</a>
+                    <a :href="challengeHref(s.foeId)" class="spawn-link primary team-challenge-link">{{ t('挑战配队 →', 'Teams →', 'チャレンジ編成 →') }}</a>
                   </div>
                   </details>
                 </template>
                 <details v-for="e in planPrereqs.filter(item => item.unlockId === s.foeId && item.diff !== '0')" :key="e.key" class="elite-prereq-block">
-                  <summary>{{ e.diffLabel }} · {{ e.bossName }} · {{ t('查看前置阵容', 'Prerequisite team') }}</summary>
+                  <summary>{{ e.diffLabel }} · {{ e.bossName }} · {{ t('查看前置阵容', 'Prerequisite team', '前提編成を見る') }}</summary>
                   <div class="ep-meta">
                     <span>{{ e.unlockText }}</span>
                     <strong>{{ e.minCost }}</strong>
-                    <span v-if="e.winRate !== null">{{ tf('胜率 {r}%', 'Win rate {r}%', { r: e.winRate }) }}</span>
-                    <span v-if="e.avgTurns !== null">{{ tf('平均 {n} 回合', '{n} turns on average', { n: e.avgTurns }) }}</span>
+                    <span v-if="e.winRate !== null">{{ tf('胜率 {r}%', 'Win rate {r}%', { r: e.winRate }, '勝率 {r}%') }}</span>
+                    <span v-if="e.avgTurns !== null">{{ tf('平均 {n} 回合', '{n} turns on average', { n: e.avgTurns }, '平均{n}ターン') }}</span>
                     <a v-if="e.hasChallengeData" :href="challengeHref(e.foeId, e.diff)" class="spawn-link primary">
-                      {{ t('查看首通配队', 'First-clear teams') }}
+                      {{ t('查看首通配队', 'First-clear teams', '初クリア編成を見る') }}
                     </a>
                   </div>
                   <TeamAvatarStrip :ids="e.ids" :names="e.ids.map((id, i) => pokeName(id, e.namesZh[i]))" :captions="e.captions" show-order size="md" />

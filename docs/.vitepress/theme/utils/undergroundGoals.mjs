@@ -1,5 +1,6 @@
 // Input shards are already credited (or expected after friendship).
 // Indices 0..4 follow Underground.gemTier. No shop or save mutation.
+import {candyBands,checkedLoot} from './undergroundLootTables.mjs'
 const all = Object.freeze([0,1,2,3,4])
 const upgrades = Object.freeze([.10,.06,.03])
 const buys = Object.freeze([100,170,340,1000,null])
@@ -98,37 +99,19 @@ export function comparePairs(pairs,scale=2) {
   return {n,delta,margins,index,decision:index<0?0:Math.sign(delta[index])}
 }
 
-// Pure, version-bound to 0.6.332 e2057e16bb. Counts only 'rare-candy'.
-// Profile names follow the F17 Box reward model. Default is the fully open pool.
-const startFactor = new Map([[1,1],[25,1],[50,1.05],[75,1.1],[100,1.15],[150,1.3]])
-const floors = [1,25,50,75,100,150,200]
-const candy = [2,2,6,6,12,12,12]
-const walls = [866.8,840.25,815.55,791.5,758.9,725.6,725.8]
-const guards = [46.8,55.25,65.55,62,85.9,88.6,88.8]
-const optional = {
-  stone:[3,3,1.5,1.5,.5,.5,.5], stone2:[0,2,2,2,.7,.7,.7],
-  evo:[0,0,.25,.75,1,1,1], sinnoh:[0,.3,1.4,2.6,3,3,3],
-  plate:[0,.15,.6,.6,1.2,1.2,1.2], fossil:[0,0,0,2,3,4,4], geo4:[0,0,0,0,0,.1,.3]
-}
-function bands(profile={}) {
-  return floors.map((from,i)=>{
-    let excluded=0
-    for (const [flag,weights] of Object.entries(optional)) if (profile[flag]===false) excluded+=weights[i]
-    return {from,to:(floors[i+1]??1001)-1,weight:candy[i],wall:walls[i]-excluded,guard:guards[i]-excluded}
-  })
-}
+// A rare candy uses the selected wall or guardian pool, after unlock filters.
 const friendship = points => points>=80 ? .15 : points>=40 ? .10 : points>=15 ? .06 : points>=1 ? .03 : 0
 
 // 'counts' is a histogram of absolute last credited floors. Include zero-clear runs.
 // Do not pass an average floor or a count of cleared floors.
 export function tripCandy({start,through,counts,n,loan,profile}) {
-  if (!startFactor.has(start)) throw new RangeError('Invalid underground start')
+  if (![1,25,50,75,100,150].includes(start)) throw new RangeError('Invalid underground start')
   if ((through===undefined)===(counts===undefined)) throw new TypeError('Supply through or counts')
   const rows = counts===undefined?[[through,1]]:Object.entries(counts).map(([f,k])=>[Number(f),k])
   const total=rows.reduce((s,[,k])=>s+k,0)
   if (total<=0 || (n!==undefined && n!==total)) throw new RangeError('Inconsistent trial count')
-  const pool=bands(profile)
-  const multiplier=2*1.2*startFactor.get(start)
+  const pool=candyBands(profile), loot=checkedLoot()
+  const multiplier=loot.base*(loot.startBonus[start]??1)
   let wall=0,guard=0
   for (const [end,k] of rows) {
     if (!Number.isInteger(k)||k<0||!Number.isInteger(end)||end<0||end>1000)
@@ -136,9 +119,9 @@ export function tripCandy({start,through,counts,n,loan,profile}) {
     for (const r of pool) {
       const a=Math.max(start,r.from),b=Math.min(end,r.to)
       if (a>b) continue
-      const v=k*multiplier*r.weight
-      wall+=v*(b-a+1)/r.wall
-      guard+=v*(Math.floor(b/10)-Math.floor((a-1)/10))/r.guard
+      const v=k*multiplier
+      wall+=v*(b-a+1)*r.wall
+      guard+=v*(Math.floor(b/10)-Math.floor((a-1)/10))*r.guard
     }
   }
   wall/=total;guard/=total

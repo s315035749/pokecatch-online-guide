@@ -30,7 +30,7 @@
 [data-atlas='guide/core-growth'] .VPDoc,
 [data-atlas='guide/shiny-trade'] .VPDoc,
 [data-atlas='guide/growth-route'] .VPDoc,
-#VPSidebarNav .level-0:has(a[href$='/guide/growth-route']) {
+#VPSidebarNav .level-0:has(a[href$='/guide/core-growth']) {
   --ink: #086353;
   --trim: #6cd99b;
   --night-ink: #72dbb7;

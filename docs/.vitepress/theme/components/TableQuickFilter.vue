@@ -15,7 +15,7 @@ const props = withDefaults(
   }
 );
 
-const effectivePlaceholder = computed(() => props.placeholder || t('搜索表格内容', 'Search table'));
+const effectivePlaceholder = computed(() => props.placeholder || t('搜索表格内容', 'Search table', '表内を検索'));
 
 const rootEl = ref<HTMLElement | null>(null);
 const query = ref('');
@@ -57,8 +57,8 @@ function indexPage(panel: HTMLElement) {
       notes.push(node);
     } else if (group && node instanceof HTMLTableElement) {
       const fields = Array.from(node.querySelectorAll('thead th'), th => th.textContent || '');
-      const primary = fields.findIndex(field => ['宝可梦', 'Pokémon', '游走宝可梦', 'Roaming Pokémon', '目标神兽', 'Target', '基础宝可梦', 'Base Pokémon'].includes(field));
-      const formId = fields[0] === '形态ID' || fields[0] === 'Form ID';
+      const primary = fields.findIndex(field => ['宝可梦', 'Pokémon', '游走宝可梦', 'Roaming Pokémon', '目标神兽', 'Target', '基础宝可梦', 'Base Pokémon', 'ポケモン', '徘徊ポケモン', '移動するポケモン', '対象', '対象の伝説ポケモン', '進化前のポケモン', '基本ポケモン'].includes(field));
+      const formId = fields[0] === '形态ID' || fields[0] === 'Form ID' || /^フォルム\s*ID$/.test(fields[0]);
       const rows = Array.from(node.querySelectorAll<HTMLTableRowElement>('tbody tr'), element => {
         const cells = Array.from(element.cells, (cell, i) => {
           cell.dataset.field = fields[i];
@@ -169,7 +169,7 @@ onBeforeUnmount(() => {
       />
       <span v-if="totalCount > 0" class="pc-meta tqf-count" role="status">
         <strong v-if="singleSection">{{ sections[0].label }} · </strong>
-        {{ visibleCount === totalCount ? tf('共 {n} 条', '{n} entries', { n: totalCount }) : tf('匹配 {n} 条', 'Matches: {n}', { n: visibleCount }) }}
+        {{ visibleCount === totalCount ? tf('共 {n} 条', '{n} entries', { n: totalCount }, '全{n}件') : tf('匹配 {n} 条', 'Matches: {n}', { n: visibleCount }, '{n}件が一致') }}
       </span>
       <button
         v-if="query || activePreset"
@@ -177,7 +177,7 @@ onBeforeUnmount(() => {
         class="pc-btn pc-btn-sm"
         @click="clearFilter"
       >
-        {{ t('清空筛选', 'Clear') }}
+        {{ t('清空筛选', 'Clear', 'クリア') }}
       </button>
     </div>
 
@@ -197,20 +197,20 @@ onBeforeUnmount(() => {
 
     <div v-if="sections.length > 1 || rates.length" class="tqf-tools">
       <details v-if="sections.length > 1">
-        <summary>{{ t('跳到分组', 'Jump to section') }}</summary>
-        <nav class="tqf-sections" :aria-label="t('匹配的分组', 'Matching sections')">
+        <summary>{{ t('跳到分组', 'Jump to section', '項目へ移動') }}</summary>
+        <nav class="tqf-sections" :aria-label="t('匹配的分组', 'Matching sections', '一致する項目')">
           <a v-for="section in sections" :key="section.id" :href="`#${section.id}`">
             {{ section.label }} <span>{{ section.count }}</span>
           </a>
         </nav>
       </details>
       <details v-if="rates.length">
-        <summary>{{ t('野生出现与捕获参数', 'Spawn and catch rates') }}</summary>
+        <summary>{{ t('野生出现与捕获参数', 'Spawn and catch rates', '野生の出現率と捕獲率') }}</summary>
         <ul><li v-for="rate in rates" :key="rate">{{ rate }}</li></ul>
       </details>
     </div>
     <div v-if="(query || activePreset) && visibleCount === 0" class="pc-empty tqf-empty">
-      {{ t('没有匹配的记录。清空筛选条件后可查看全部条目。', 'No matching rows. Clear filters to view all entries.') }}
+      {{ t('没有匹配的记录。清空筛选条件后可查看全部条目。', 'No matching rows. Clear filters to view all entries.', '一致する項目がありません。絞り込みを解除するとすべて表示されます。') }}
     </div>
   </div>
 </template>

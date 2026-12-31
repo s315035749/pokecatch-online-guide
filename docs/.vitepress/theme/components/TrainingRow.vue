@@ -17,7 +17,7 @@ const { t, pokeName } = useLocale();
     <slot name="sprite" />
     <div class="body">
       <div class="title">
-        <TrainingGuest v-if="guest" :label="t('好友借员', 'Guest')" data-guest-icon />
+        <TrainingGuest v-if="guest" :label="t('好友借员', 'Guest','フレンドからレンタル')" data-guest-icon />
         <b>{{ pokeName(member.id) }}</b>
         <TrainingShiny v-if="member.shiny" :bonus="member.shinyBonus" :fixed-bonus="fixedBonus" />
         <TrainingRank :rank="member.rank" />

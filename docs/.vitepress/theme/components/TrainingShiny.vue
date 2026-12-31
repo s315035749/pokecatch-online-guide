@@ -11,7 +11,7 @@ const value = computed(() => {
   return Number.isFinite(n) ? '+' + n + '%' : '—';
 });
 const label = computed(() => (props.fixedBonus != null
-  ? t('异色固定', 'Fixed shiny bonus') : t('异色图鉴', 'Shiny Dex')) + ' ' + value.value);
+  ? t('异色固定', 'Fixed shiny bonus','色違い固定ボーナス') : t('异色图鉴', 'Shiny Dex','色違い図鑑')) + ' ' + value.value);
 </script>
 
 <template>

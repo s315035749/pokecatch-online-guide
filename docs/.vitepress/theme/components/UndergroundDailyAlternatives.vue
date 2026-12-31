@@ -13,7 +13,7 @@ type Metrics = { min:number; floor:number; eq:number };
 type Option = { code:number; token:string; stats?:Metrics };
 const props = defineProps<{ teamId: string; fromFloor: number; selections: Record<string,string> }>();
 const emit = defineEmits<{ choose: [key: string] }>();
-const { t, tf, pokeName, isEn } = useLocale();
+const { t, tf, pokeName } = useLocale();
 const members = rules.members as Record<string,{flavor:string;hate:string;pool:string;legend:boolean}>;
 const index = dex as Record<string,{nameZh:string}>;
 const name = (id: number) => pokeName(Math.abs(id), index[Math.abs(id)].nameZh);
@@ -51,31 +51,31 @@ function apply(key:string) {
   emit('choose',key);
   editing.value=-1;
 }
-const number = (n:number) => Math.round(n).toLocaleString(isEn.value ? 'en-US' : 'zh-CN');
+const number = (n:number) => Math.round(n).toLocaleString(t('zh-CN', 'en-US', 'ja-JP'));
 function difference(eq:number) {
   const diff = Math.round(eq) - Math.round(team.value.eq);
-  return tf('比原配 {delta}', 'vs. original: {delta}', {delta:(diff>0 ? '+' : '')+number(diff)});
+  return tf('比原配 {delta}', 'vs. original: {delta}', {delta:(diff>0 ? '+' : '')+number(diff)}, '元の編成との差 {delta}');
 }
 function duration(min:number) {
   const n = Math.ceil(min);
-  return tf('{h} 小时 {m} 分','{h}h {m}m',{ h:Math.floor(n/60), m:String(n%60).padStart(2,'0') });
+  return tf('{h} 小时 {m} 分','{h}h {m}m',{ h:Math.floor(n/60), m:String(n%60).padStart(2,'0') }, '{h}時間{m}分');
 }
 function badge(code:number) {
-  if (code < 0) return t('普通色','Regular');
-  return members[code].pool === '1A' ? t('异色','Shiny') : `${t('异色','Shiny')} · ${members[code].pool}`;
+  if (code < 0) return t('普通色','Regular', '通常色');
+  return members[code].pool === '1A' ? t('异色','Shiny', '色違い') : `${t('异色','Shiny', '色違い')} · ${members[code].pool}`;
 }
 </script>
 
 <template>
-  <section class="ua" :aria-label="tf('{id} 队配队','Team {id} lineup',{id:teamId})">
+  <section class="ua" :aria-label="tf('{id} 队配队','Team {id} lineup',{id:teamId}, 'チーム{id}の編成')">
     <header aria-live="polite">
       <template v-if="stats">
-        <strong>{{ tf('预计通过 {n} 层','Est. {n} floors cleared',{n:(stats.floor-fromFloor+1).toFixed(1)}) }}</strong>
-        <b>{{ tf('约 {v} 碎片等值','≈ {v} shard value',{v:number(stats.eq)}) }}</b>
+        <strong>{{ tf('预计通过 {n} 层','Est. {n} floors cleared',{n:(stats.floor-fromFloor+1).toFixed(1)}, '{n}階分を突破する見込み') }}</strong>
+        <b>{{ tf('约 {v} 碎片等值','≈ {v} shard value',{v:number(stats.eq)}, 'かけら換算で約{v}') }}</b>
         <span v-if="selections[teamId]">{{ difference(stats.eq) }}</span>
-        <span>{{ tf('平均通关至 F{f}','Avg. last cleared F{f}',{f:stats.floor.toFixed(1)}) }} · {{ duration(stats.min) }} · {{ tf('模拟 {n} 场','{n} simulations',{n:data.runs}) }}</span>
+        <span>{{ tf('平均通关至 F{f}','Avg. last cleared F{f}',{f:stats.floor.toFixed(1)}, '平均でF{f}まで突破') }} · {{ duration(stats.min) }} · {{ tf('模拟 {n} 场','{n} simulations',{n:data.runs}, 'シミュレーション{n}戦') }}</span>
       </template>
-      <strong v-else>{{ t('这套组合尚未实测，暂无收益数据','This lineup has no measured yield yet.') }}</strong>
+      <strong v-else>{{ t('这套组合尚未实测，暂无收益数据','This lineup has no measured yield yet.', 'この組み合わせは未検証のため、報酬データがありません') }}</strong>
     </header>
     <div class="ua-members">
       <div v-for="(code,i) in ids" :key="i" class="ua-member" :class="{'ua-changed':code!==team.ids[i]}">
@@ -86,35 +86,35 @@ function badge(code:number) {
             <div class="ps-sub">
               <TrainingFlavors v-if="members[code].flavor" boost="+20%"
                 :pair="[flavorStat[members[code].flavor], flavorStat[members[code].hate]]" />
-              <template v-else>{{ t('无口味','No flavor') }}</template>
+              <template v-else>{{ t('无口味','No flavor', '味の補正なし') }}</template>
             </div>
           </template>
         </PokemonSlot>
         <div v-if="slots.includes(i)" class="ua-actions">
           <button v-if="Math.abs(code)===team.ids[i] && members[code].legend" type="button" :disabled="!allowed(i,-code)"
-            :aria-label="tf('{name}：{action}','{name}: {action}',{name:name(code),action:code>0?t('换普通色','Use regular'):t('换异色','Use Shiny')})"
-            @click="apply(tokenAt(i,-code))">{{ !allowed(i,-code) ? t('已被占用','In use') : code>0 ? t('换普通色','Use regular') : t('换异色','Use Shiny') }}</button>
-          <button v-if="Math.abs(code)!==team.ids[i]" type="button" :disabled="!allowed(i,team.ids[i])" @click="apply(tokenAt(i,team.ids[i]))">{{ t('恢复原成员','Restore') }}</button>
-          <button type="button" :aria-expanded="editing===i" :aria-label="tf('第 {n} 位：换成员','Slot {n}: replace member',{n:i+1})" @click="toggle(i)">{{ editing===i ? t('收起','Close') : t('换成员','Replace') }}</button>
+            :aria-label="tf('{name}：{action}','{name}: {action}',{name:name(code),action:code>0?t('换普通色','Use regular', '通常色に変更'):t('换异色','Use Shiny', '色違いに変更')}, '{name}を{action}')"
+            @click="apply(tokenAt(i,-code))">{{ !allowed(i,-code) ? t('已被占用','In use', '使用中') : code>0 ? t('换普通色','Use regular', '通常色に変更') : t('换异色','Use Shiny', '色違いに変更') }}</button>
+          <button v-if="Math.abs(code)!==team.ids[i]" type="button" :disabled="!allowed(i,team.ids[i])" @click="apply(tokenAt(i,team.ids[i]))">{{ t('恢复原成员','Restore', '元のメンバーに戻す') }}</button>
+          <button type="button" :aria-expanded="editing===i" :aria-label="tf('第 {n} 位：换成员','Slot {n}: replace member',{n:i+1}, '{n}番目のメンバーを交代')" @click="toggle(i)">{{ editing===i ? t('收起','Close', '閉じる') : t('换成员','Replace', '交代') }}</button>
         </div>
       </div>
     </div>
     <div v-if="editing>=0" class="ua-options">
-      <label>{{ tf('替换第 {n} 位的{name}', 'Replace {name} in slot {n}', {n:editing+1,name:name(ids[editing])}) }}
-        <input v-model="filter" type="search" :placeholder="t('搜索成员','Search members')" @input="limit=5" />
+      <label>{{ tf('替换第 {n} 位的{name}', 'Replace {name} in slot {n}', {n:editing+1,name:name(ids[editing])}, '{n}番目の{name}を交代') }}
+        <input v-model="filter" type="search" :placeholder="t('搜索成员','Search members', 'メンバーを検索')" @input="limit=5" />
       </label>
-      <p>{{ options.some(o=>o.stats) ? t('保留另外两位，按整队实测收益排序。','The other two stay. Sorted by measured team yield.') : t('保留另外两位。以下组合均未实测，按图鉴编号排列。','The other two stay. These lineups have no measurements and are listed by Pokédex ID.') }}</p>
+      <p>{{ options.some(o=>o.stats) ? t('保留另外两位，按整队实测收益排序。','The other two stay. Sorted by measured team yield.', 'ほかの2匹は固定し、チームの実測報酬順に表示します。') : t('保留另外两位。以下组合均未实测，按图鉴编号排列。','The other two stay. These lineups have no measurements and are listed by Pokédex ID.', 'ほかの2匹は固定です。以下の編成はすべて未検証のため、図鑑番号順に表示します。') }}</p>
       <button v-for="o in filtered.slice(0,limit)" :key="o.code" type="button" class="ua-option" @click="apply(o.token)">
         <span>{{ name(o.code) }} <small>{{ badge(o.code) }}</small></span>
-        <span>{{ o.stats ? tf('{v} 碎片等值','{v} shard value',{v:number(o.stats.eq)}) : t('未实测','Not tested') }}</span>
+        <span>{{ o.stats ? tf('{v} 碎片等值','{v} shard value',{v:number(o.stats.eq)}, 'かけら換算 {v}') : t('未实测','Not tested', '未検証') }}</span>
       </button>
-      <p v-if="!filtered.length">{{ t('没有符合条件的成员。可更改搜索词或检查其他队的占用。','No matches. Change the search or check other teams.') }}</p>
-      <button v-if="filtered.length>limit" type="button" class="ua-more" @click="limit+=8">{{ tf('查看更多（还有 {n} 只）','Show more ({n} left)',{n:filtered.length-limit}) }}</button>
+      <p v-if="!filtered.length">{{ t('没有符合条件的成员。可更改搜索词或检查其他队的占用。','No matches. Change the search or check other teams.', '該当するポケモンがいません。検索語を変えるか、ほかのチームでの使用状況を確認してください。') }}</p>
+      <button v-if="filtered.length>limit" type="button" class="ua-more" @click="limit+=8">{{ tf('查看更多（还有 {n} 只）','Show more ({n} left)',{n:filtered.length-limit}, 'もっと見る（残り{n}匹）') }}</button>
     </div>
     <footer v-if="canSwitchTogether || selections[teamId]">
-      <button v-if="canSwitchTogether" type="button" @click="apply(regularToken)">{{ t('本队传说都用普通色','Use regular Legendaries in this team') }}</button>
-      <span v-if="selections[teamId]">{{ t('已记入今日配队','Saved for today') }}</span>
-      <button v-if="selections[teamId]" type="button" @click="apply('')">{{ t('恢复本队原配','Reset this team') }}</button>
+      <button v-if="canSwitchTogether" type="button" @click="apply(regularToken)">{{ t('本队传说都用普通色','Use regular Legendaries in this team', 'このチームの伝説をすべて通常色にする') }}</button>
+      <span v-if="selections[teamId]">{{ t('已记入今日配队','Saved for today', '今日の編成に反映済み') }}</span>
+      <button v-if="selections[teamId]" type="button" @click="apply('')">{{ t('恢复本队原配','Reset this team', 'このチームを元に戻す') }}</button>
     </footer>
   </section>
 </template>

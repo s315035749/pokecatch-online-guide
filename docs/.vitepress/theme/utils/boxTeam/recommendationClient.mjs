@@ -1,12 +1,15 @@
 import {boxKey} from '../box.mjs';
 
-const spawn=()=>new Worker(new URL('./recommend.worker.mjs',import.meta.url),{type:'module'});
+// The bulk earnings page also sends mode=elite, using its own historical results.
+const spawn=eliteModel=>eliteModel
+  ?new Worker(new URL('./eliteRecommend.worker.mjs',import.meta.url),{type:'module'})
+  :new Worker(new URL('./recommend.worker.mjs',import.meta.url),{type:'module'});
 
 // Keep one warm solver per active page. Terminating the owner on cancellation
 // also interrupts a synchronous pilot and its nested compute worker.
 export function createRecommendationClient({workerFactory=spawn,events=globalThis.window,
   page=globalThis.document,device=globalThis.navigator,limit=2}={}){
-  let worker,active,revision,mode,serial=0;
+  let worker,active,revision,mode,eliteModel,serial=0;
   const hints={hardwareConcurrency:device?.hardwareConcurrency,deviceMemory:device?.deviceMemory,
     mobile:device?.userAgentData?.mobile,connection:{saveData:device?.connection?.saveData}};
   function stop(reason){
@@ -28,14 +31,16 @@ export function createRecommendationClient({workerFactory=spawn,events=globalThi
     for(const [target,key,fn] of hooks)target?.removeEventListener(key,fn);
   }
   function start(request,progress=()=>{},requested=limit){
-    if(active||request.revision!==revision||request.mode!==mode)clear();
+    const model=request.mode==='elite'?request.context?.eliteModel:undefined;
+    if(active||request.revision!==revision||request.mode!==mode||model!==eliteModel)clear();
+    eliteModel=model;
     revision=request.revision;mode=request.mode;
     const id=++serial;
     const result=new Promise(resolve=>{
       active={id,resolve,progress};
       try{
         if(!worker){
-          const current=worker=workerFactory();
+          const current=worker=workerFactory(eliteModel);
           current.onmessage=({data})=>{
             if(worker!==current||active?.id!==data.id)return;
             if(data.progress)return active.progress(data.progress);

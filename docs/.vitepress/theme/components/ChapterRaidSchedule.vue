@@ -4,10 +4,13 @@ import { withBase } from 'vitepress';
 import megaGuide from '../../data/mega-guide.json';
 import { chapterRaidSchedule } from '../utils/chapterRaidSchedule';
 import { useLocale } from '../utils/i18n';
+import { useDomainI18n } from '../utils/domainI18n';
+import { routeJapanese } from '../utils/ja-route.mjs';
 import { openQuickDex } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
 
-const { t, tf, localePath } = useLocale();
+const { t, tf, localePath, pokeName } = useLocale();
+const { jaRaidPlace, jaRouteTerm } = routeJapanese(useDomainI18n().trTerm);
 const week = ref(false);
 const showPast = ref(false);
 const now = ref<number | null>(null);
@@ -29,9 +32,9 @@ const spotlight = computed(() => {
     const active = current.start === schedule.value.currentHour;
     return {
       ...current, time: featured.value.time,
-      label: active ? t('进行中', 'In progress') : t('下一场', 'Up next'),
-      jumpLabel: active ? t('章节团战进行中', 'Chapter raid live') :
-        tf('章节团战 {time}', 'Chapter raids {time}', { time: featured.value.time })
+      label: active ? t('进行中', 'In progress', '開催中') : t('下一场', 'Up next', '次の開催'),
+      jumpLabel: active ? t('章节团战进行中', 'Chapter raid live', 'チャプターレイド開催中') :
+        tf('章节团战 {time}', 'Chapter raids {time}', { time: featured.value.time }, 'チャプターレイド {time}')
     };
   }
   const tomorrow = new Date(now.value);
@@ -39,8 +42,8 @@ const spotlight = computed(() => {
   const first = chapterRaidSchedule(megaGuide.chapterRaids, megaGuide.mechanics.chapterWindowThreshold, tomorrow.getTime(), 1).rows[0];
   if (!first?.cells[0]) return null;
   return {
-    ...first.cells[0], time: first.time, label: t('明天首场', 'Tomorrow'),
-    jumpLabel: tf('明日团战 {time}', 'Raids tomorrow {time}', { time: first.time })
+    ...first.cells[0], time: first.time, label: t('明天首场', 'Tomorrow', '明日の初回'),
+    jumpLabel: tf('明日团战 {time}', 'Raids tomorrow {time}', { time: first.time }, '明日のレイド {time}')
   };
 });
 defineExpose({ jumpLabel: computed(() => spotlight.value?.jumpLabel) });
@@ -49,12 +52,12 @@ const showLucarioNote = computed(() => {
   const rows = week.value ? schedule.value?.rows : agenda.value;
   return spotlight.value?.raids.some(hasLucario) || rows?.some(row => row.cells.some(cell => cell?.raids.some(hasLucario)));
 });
-const dateFormat = computed(() => new Intl.DateTimeFormat(t('zh-CN', 'en-US'), {
+const dateFormat = computed(() => new Intl.DateTimeFormat(t('zh-CN', 'en-US', 'ja-JP'), {
   month: 'numeric', day: 'numeric', weekday: 'short'
 }));
 
 function chapterLabel(chapter: number) {
-  return tf('第 {n} 章', 'Ch. {n}', { n: chapter });
+  return tf('第 {n} 章', 'Ch. {n}', { n: chapter }, '第{n}章');
 }
 function teamLink(id: number) {
   return withBase(localePath(`/guide/legendary-challenges?mode=chapter-mega-raid&boss=${id}`));
@@ -84,18 +87,18 @@ onUnmounted(() => {
   <section class="chapter-raids" aria-labelledby="chapter-raid-title">
     <div class="raid-header">
       <div>
-        <h2 id="chapter-raid-title" tabindex="-1">{{ t('章节团体战', 'Chapter Mega Raids') }}<FeatureVersion feature="home/chapter" :label="t('章节团体战', 'Chapter Mega Raids')"/></h2>
-        <div class="raid-meta">{{ t('本地时间 · 按小时列出，可连开 · 需通关卡洛斯联盟', 'Local time · Hourly slots may run back to back · Clear the Kalos League first') }}</div>
+        <h2 id="chapter-raid-title" tabindex="-1">{{ t('章节团体战', 'Chapter Mega Raids', 'チャプターレイド') }}<FeatureVersion feature="home/chapter" :label="t('章节团体战', 'Chapter Mega Raids', 'チャプターレイド')"/></h2>
+        <div class="raid-meta">{{ t('本地时间 · 按小时列出，可连开 · 需通关卡洛斯联盟', 'Local time · Hourly slots may run back to back · Clear the Kalos League first', '現地時間・1時間ごと（連続開催あり）・カロスリーグ制覇後に解放') }}</div>
       </div>
-      <div class="raid-range" role="group" :aria-label="t('显示范围', 'Date range')">
-        <button type="button" :aria-pressed="!week" @click="week = false">{{ t('今天', 'Today') }}</button>
-        <button type="button" :aria-pressed="week" @click="week = true">{{ t('未来七天', 'Next 7 days') }}</button>
+      <div class="raid-range" role="group" :aria-label="t('显示范围', 'Date range', '表示期間')">
+        <button type="button" :aria-pressed="!week" @click="week = false">{{ t('今天', 'Today', '今日') }}</button>
+        <button type="button" :aria-pressed="week" @click="week = true">{{ t('未来七天', 'Next 7 days', '今後7日間') }}</button>
       </div>
     </div>
 
     <p class="raid-note conditions">
       {{ t('表内含自然雨天的超级呆壳兽、超级巨牙鲨和雪天的超级冰鬼护。雾莲果在表内时段生效过，该场可延续到下一小时，延长时段不列入表内。',
-        'Includes Mega Slowbro and Mega Sharpedo in natural rain and Mega Glalie in snow. A Rowap Berry active during a listed hour can extend that raid through the next hour. Personal extensions are not shown.') }}
+        'Includes Mega Slowbro and Mega Sharpedo in natural rain and Mega Glalie in snow. A Rowap Berry active during a listed hour can extend that raid through the next hour. Personal extensions are not shown.', '自然に雨が降ると出現するメガヤドラン・メガサメハダーと、雪で出現するメガオニゴーリも含みます。開催中にレンブのみが有効になると次の時間帯まで続く場合があります。延長分は表に含みません。') }}
     </p>
     <div v-if="spotlight" class="raid-summit" :style="{ '--ridge': ridge }">
       <div class="summit-clock">
@@ -104,43 +107,43 @@ onUnmounted(() => {
       </div>
       <div class="summit-stage">
         <div v-for="raid in spotlight.raids" :key="raid.key" class="summit-boss">
-          <button type="button" :title="t(raid.placeZh, raid.placeEn)" @click="openQuickDex(raid.megaId)">
+          <button type="button" :title="t(raid.placeZh, raid.placeEn, jaRaidPlace(raid.placeZh))" @click="openQuickDex(raid.megaId)">
             <img :src="pokemonSpriteUrl(raid.megaId)" width="96" height="96" alt="" />
-            <span>{{ t(raid.nameZh, raid.nameEn) }}</span>
+            <span>{{ t(raid.nameZh, raid.nameEn, pokeName(raid.megaId)) }}</span>
           </button>
           <a :href="teamLink(raid.megaId)"
-            :aria-label="tf('查看{name}配队', 'Teams for {name}', { name: t(raid.nameZh, raid.nameEn) })">
-            {{ chapterLabel(raid.chapter) }} · {{ t('配队', 'Teams') }} <span class="vpi-arrow-right" aria-hidden="true" />
+            :aria-label="tf('查看{name}配队', 'Teams for {name}', { name: t(raid.nameZh, raid.nameEn, pokeName(raid.megaId)) }, '{name}の編成を見る')">
+            {{ chapterLabel(raid.chapter) }} · {{ t('配队', 'Teams', '編成') }} <span class="vpi-arrow-right" aria-hidden="true" />
           </a>
         </div>
       </div>
     </div>
     <div v-if="!week && schedule?.rows.length" class="agenda-options">
-      <strong>{{ remainingRows.length ? tf('今日还剩 {n} 个时段', 'Slots left today · {n}', { n: remainingRows.length }) : t('今日表内时段已结束', 'No more listed hours today') }}</strong>
+      <strong>{{ remainingRows.length ? tf('今日还剩 {n} 个时段', 'Slots left today · {n}', { n: remainingRows.length }, '今日は残り{n}枠') : t('今日表内时段已结束', 'No more listed hours today', '本日の予定は終了しました') }}</strong>
       <button v-if="pastCount" type="button" :aria-pressed="showPast" @click="showPast = !showPast">
-        {{ showPast ? t('隐藏已结束时段', 'Hide past slots') : tf('查看已结束时段 ({n})', 'Show past slots ({n})', { n: pastCount }) }}
+        {{ showPast ? t('隐藏已结束时段', 'Hide past slots', '終了した時間帯を隠す') : tf('查看已结束时段 ({n})', 'Show past slots ({n})', { n: pastCount }, '終了した時間帯を表示（{n}）') }}
       </button>
     </div>
-    <ol v-if="!week && schedule?.rows.length" class="raid-agenda" :aria-label="t('今日刷新时间表', 'Today’s schedule')">
+    <ol v-if="!week && schedule?.rows.length" class="raid-agenda" :aria-label="t('今日刷新时间表', 'Today’s schedule', '今日の出現時刻')">
       <li v-for="row in agenda" :key="row.time + row.repeated" :class="{ 'is-featured': row === featured }">
-        <time :datetime="row.time">{{ row.time }}<small v-if="row.repeated">{{ t('第二次', 'Second') }}</small></time>
+        <time :datetime="row.time">{{ row.time }}<small v-if="row.repeated">{{ t('第二次', 'Second', '2回目') }}</small></time>
         <div>
           <button v-for="raid in row.cells[0]?.raids" :key="raid.key" type="button" class="raid-mon"
-            :title="t(raid.placeZh, raid.placeEn) + ' · ' + t(raid.weatherZh, raid.weatherEn)" @click="openQuickDex(raid.megaId)">
+            :title="t(raid.placeZh, raid.placeEn, jaRaidPlace(raid.placeZh)) + ' · ' + t(raid.weatherZh, raid.weatherEn, jaRouteTerm(raid.weatherZh))" @click="openQuickDex(raid.megaId)">
             <img :src="pokemonSpriteUrl(raid.megaId)" width="40" height="40" alt="" loading="lazy" decoding="async" />
             <span>
-              <b>{{ t(raid.nameZh, raid.nameEn) }}</b>
-              <small>{{ chapterLabel(raid.chapter) }} · {{ t(raid.placeZh, raid.placeEn) }} · {{ t(raid.weatherZh, raid.weatherEn) }}</small>
+              <b>{{ t(raid.nameZh, raid.nameEn, pokeName(raid.megaId)) }}</b>
+              <small>{{ chapterLabel(raid.chapter) }} · {{ t(raid.placeZh, raid.placeEn, jaRaidPlace(raid.placeZh)) }} · {{ t(raid.weatherZh, raid.weatherEn, jaRouteTerm(raid.weatherZh)) }}</small>
             </span>
           </button>
         </div>
       </li>
     </ol>
-    <div v-else-if="schedule?.rows.length" class="raid-scroll is-week" tabindex="0" role="region" :aria-label="t('七天刷新时间表', 'Seven-day schedule')">
+    <div v-else-if="schedule?.rows.length" class="raid-scroll is-week" tabindex="0" role="region" :aria-label="t('七天刷新时间表', 'Seven-day schedule', '7日間の出現時刻')">
       <table aria-labelledby="chapter-raid-title">
         <thead>
           <tr>
-            <th scope="col">{{ t('时段', 'Hour') }}</th>
+            <th scope="col">{{ t('时段', 'Hour', '時間帯') }}</th>
             <th v-for="(day, index) in schedule.days" :key="day.getTime()" scope="col" :class="{ 'is-today': index === 0 }">
               <time :datetime="day.toLocaleDateString('en-CA')">{{ dateFormat.format(day) }}</time>
             </th>
@@ -150,18 +153,18 @@ onUnmounted(() => {
           <tr v-for="row in schedule.rows" :key="row.time + row.repeated">
             <th scope="row" :class="{ 'is-featured': row === featured }">
               {{ row.time }}
-              <small v-if="row.repeated">{{ t('第二次', 'Second') }}</small>
-              <small v-if="row === featured">{{ row.cells[0]?.start === schedule.currentHour ? t('进行中', 'Now') : t('下一场', 'Next') }}</small>
+              <small v-if="row.repeated">{{ t('第二次', 'Second', '2回目') }}</small>
+              <small v-if="row === featured">{{ row.cells[0]?.start === schedule.currentHour ? t('进行中', 'Now', '開催中') : t('下一场', 'Next', '次の開催') }}</small>
             </th>
             <td v-for="(cell, index) in row.cells" :key="index"
               :class="{ 'is-featured': index === 0 && row === featured, 'is-past': cell && cell.start < schedule.currentHour }">
               <div v-if="cell" class="raid-list">
                 <button v-for="raid in cell.raids" :key="raid.key" type="button" class="raid-mon"
-                  :title="t(raid.placeZh, raid.placeEn) + ' · ' + t(raid.weatherZh, raid.weatherEn)"
+                  :title="t(raid.placeZh, raid.placeEn, jaRaidPlace(raid.placeZh)) + ' · ' + t(raid.weatherZh, raid.weatherEn, jaRouteTerm(raid.weatherZh))"
                   @click="openQuickDex(raid.megaId)">
                   <img :src="pokemonSpriteUrl(raid.megaId)" width="40" height="40" alt="" loading="lazy" decoding="async" />
                   <span>
-                    <b>{{ t(raid.nameZh, raid.nameEn) }}</b>
+                    <b>{{ t(raid.nameZh, raid.nameEn, pokeName(raid.megaId)) }}</b>
                     <small>{{ chapterLabel(raid.chapter) }}</small>
                   </span>
                 </button>
@@ -171,9 +174,9 @@ onUnmounted(() => {
         </tbody>
       </table>
     </div>
-    <p v-else-if="schedule">{{ t('这段时间没有章节团体战。', 'No chapter raids in this period.') }}</p>
+    <p v-else-if="schedule">{{ t('这段时间没有章节团体战。', 'No chapter raids in this period.', 'この期間にチャプターレイドはありません。') }}</p>
     <p v-if="showLucarioNote" class="raid-note">
-      {{ t('获得路卡利欧的闪光进化石后，超级路卡利欧不再出现。', 'Mega Lucario stops appearing once you obtain Shiny Lucarionite.') }}
+      {{ t('获得路卡利欧的闪光进化石后，超级路卡利欧不再出现。', 'Mega Lucario stops appearing once you obtain Shiny Lucarionite.', 'ルカリオの色違いメガストーンを入手すると、メガルカリオは出現しなくなります。') }}
     </p>
   </section>
 </template>
@@ -347,6 +350,7 @@ onUnmounted(() => {
   border-spacing: 0;
 }
 .is-week table { min-width: 980px; }
+.is-week:lang(ja) table { min-width: 1170px; }
 .raid-scroll :is(th, td) {
   padding: 4px 8px;
   border: 0;

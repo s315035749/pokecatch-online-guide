@@ -23,19 +23,19 @@ const signs = {
 <template>
   <div class="home-shell" :style="signs">
     <DailyShinyRaidBanner>
-      <nav class="home-links" :aria-label="t('常用攻略', 'Quick links')">
+      <nav class="home-links" :aria-label="t('常用攻略', 'Quick links', 'よく使う攻略情報')">
         <!-- Native hash links move keyboard focus to the section as well as scrolling. -->
         <a class="vp-raw" href="#trade-market-title">
-          {{ market?.jumpLabel || t('交易市场', 'Trade market') }}<span class="vpi-arrow-down" aria-hidden="true" />
+          {{ market?.jumpLabel || t('交易市场', 'Trade market', '取引市場') }}<span class="vpi-arrow-down" aria-hidden="true" />
         </a>
         <a class="vp-raw" href="#chapter-raid-title">
-          {{ chapter?.jumpLabel || t('章节时间表', 'Chapter raids') }}<span class="vpi-arrow-down" aria-hidden="true" />
+          {{ chapter?.jumpLabel || t('章节时间表', 'Chapter raids', 'チャプターレイド') }}<span class="vpi-arrow-down" aria-hidden="true" />
         </a>
         <a :href="withBase(localePath('/guide/progression-teams'))">
-          {{ t('地区开荒', 'Progression') }}<span class="vpi-arrow-right" aria-hidden="true" />
+          {{ t('地区开荒', 'Progression', '地方別攻略') }}<span class="vpi-arrow-right" aria-hidden="true" />
         </a>
         <a :href="withBase(localePath('/reference/pokedex'))">
-          {{ t('宝可梦图鉴', 'Pokédex') }}<span class="vpi-arrow-right" aria-hidden="true" />
+          {{ t('宝可梦图鉴', 'Pokédex', 'ポケモン図鑑') }}<span class="vpi-arrow-right" aria-hidden="true" />
         </a>
       </nav>
     </DailyShinyRaidBanner>
@@ -164,6 +164,7 @@ const signs = {
 }
 @media (max-width: 359px) {
   .home-shell :deep(:is(h1, h2)) { font-size: 17px; }
+  .home-shell:lang(ja) :deep(h1) { font-size: 16px; gap: 3px; }
   .home-shell :deep(:is(h1, h2)::before) { width: 26px; height: 26px; }
 }
 </style>

@@ -1031,6 +1031,12 @@ img:is([src$="/pokemon/10029.png"], [src$="/pokemon/10032.png"]) { scale: 1.36; 
   white-space: nowrap;
 }
 
+/* The roster's final column contains full sentences about unlock conditions. */
+html:lang(ja) [data-atlas="guide/core-pokemon-pools"] .vp-doc table:not(.pc-table) td:last-child {
+  white-space: normal;
+  min-width: 12em;
+}
+
 .vp-doc table.ref-table-zones td:nth-child(1),
 .vp-doc table.ref-table-zones td:nth-child(2),
 .vp-doc table.ref-table-zones td:nth-child(3),

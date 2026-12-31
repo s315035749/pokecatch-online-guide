@@ -6,7 +6,11 @@ import {isGenesectDrive} from './challengeForms.mjs';
 // Both the rule digest and the target table must refer to the audited release.
 export function auditedBuild({version,build,sha256},table){
   if(table.version!==version||table.build!==build)return false;
-  return (build==='34d9d7d808'&&version==='0.6.292')||
+  return (build==='facbf5cb7b'&&version==='0.6.401'&&table.sha256===sha256&&
+      sha256==='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336')||
+    (build==='4e68b45bee'&&version==='0.6.40'&&table.sha256===sha256&&
+      sha256==='279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b')||
+    (build==='34d9d7d808'&&version==='0.6.292')||
     (build==='3414d6b575'&&version==='0.6.31')||
     (build==='3d4b31f6fd'&&version==='0.6.311')||
     (build==='9e78ef7b17'&&version==='0.6.313')||
@@ -24,20 +28,30 @@ export function auditedBuild({version,build,sha256},table){
 }
 const supported=auditedBuild(rules,targets);
 
-const hasLegendPity=['0.6.33','0.6.332','0.6.341','0.6.342'].includes(rules.version);
+const hasMegaPity=['0.6.40','0.6.401'].includes(rules.version);
+const hasLegendPity=hasMegaPity||['0.6.33','0.6.332','0.6.341','0.6.342'].includes(rules.version);
+
+// The three stores are disjoint. In particular a shiny Mega does not inherit
+// the misses from the preceding non-shiny catch, even for the same species.
+export function pityCounter(mode,id){
+  if(!supported)return null;
+  if(mode==='zone'&&hasLegendPity&&available.zone.some(z=>z.id===id))return 'legTries';
+  if(!hasMegaPity||!available.mega.some(z=>z.id===id))return null;
+  return mode==='mega'?'mc':mode==='chroma'?'cx':null;
+}
 
 // LEGEND_PITY uses failed throws on the actual form, never battles.
-// Unboosted normal static bosses only. Start at zero without an explicit count.
+// MegaRaid.odds caps at 1. Normal static catches cap at .6 without boosts.
 // E[k] = 1 + (1 - p[k]) E[k+1], with a geometric tail at the cap.
-function throwsToCatch(mode,p,misses){
-  if(mode!=='zone'||!hasLegendPity)return 1/p;
+export function throwBudget(counter,p,misses){
+  if(!counter)return {expectedThrows:1/p,nextRate:p};
   if(!Number.isSafeInteger(misses)||misses<0)throw new RangeError('Invalid failed throw count');
-  const cap=.6,step=.001,from=250;
+  const cap=counter==='legTries'?0.6:1,step=.001,from=250;
   let mean=1/cap;
   for(let k=from+Math.ceil((cap-p)/step)-2;k>=misses;k--){
     mean=1+(1-p-Math.max(0,k-from+1)*step)*mean;
   }
-  return mean;
+  return {expectedThrows:mean,nextRate:Math.min(cap,p+Math.max(0,misses-from+1)*step)};
 }
 
 // A normal area has four wild nodes before the boss. Elite captures skip them.
@@ -79,9 +93,7 @@ export function captureClock(condition,stats,{speed=1,misses=0}={}){
     battleSeconds:seconds(avgSteps),battleElapsedSeconds:seconds(avgSteps-1)};
   if(mode==='chapterRaid')return {...out,status:'no-throw'};
   if(!(catchRate>0&&catchRate<=1))return {...out,status:'no-probability'};
-  const expectedThrows=throwsToCatch(mode,catchRate,misses);
-  const nextRate=mode==='zone'&&hasLegendPity?
-    Math.min(.6,catchRate+Math.max(0,misses-249)*.001):catchRate;
+  const {expectedThrows,nextRate}=throwBudget(pityCounter(mode,target),catchRate,misses);
   const ball={...out,catchChance:rate*nextRate,expectedThrows,expectedRuns:rate?expectedThrows/rate:null};
   if(!rate)return {...ball,status:'zero-wins'};
   if(mode==='roam')return {...ball,status:'roaming'};
@@ -90,11 +102,10 @@ export function captureClock(condition,stats,{speed=1,misses=0}={}){
   // Static wipe and missed ball each cost one zoneLoop. A ranked stall
   // returning defeat restarts directly. Old averages may omit that split.
   if(mode!=='zone'&&rate<1&&directDefeats==null){
-    const q=rate*catchRate;
     // All losses reset immediately vs all losses consume a loop. This is
     // a bound on missing retry costs, not an interval for the win rate.
     return {...ball,status:'unknown-retries',
-      retryBoundsSeconds:[seconds((avgSteps+rate-q)/q),seconds((avgSteps+1-q)/q)]};
+      retryBoundsSeconds:[seconds((avgSteps+rate)*ball.expectedRuns-1),seconds((avgSteps+1)*ball.expectedRuns-1)]};
   }
   const loops=Math.max(0,ball.expectedRuns*(1-(directDefeats??0)/n)-1);
   const expectedSteps=avgSteps*ball.expectedRuns+loops;
@@ -128,7 +139,8 @@ export function captureMetrics(condition,stats,{misses=0}={}){
   if(battleSeconds==null){
     // A legacy simulation can still have a measured win rate without steps.
     const {n,rate,catchRate}=stats??{};
-    const attempts=n>0&&rate>0&&rate<=1&&catchRate>0&&catchRate<=1?throwsToCatch(mode,catchRate,misses)/rate:null;
+    const attempts=n>0&&rate>0&&rate<=1&&catchRate>0&&catchRate<=1?
+      throwBudget(pityCounter(mode,condition.target),catchRate,misses).expectedThrows/rate:null;
     return {...empty,baseRate,attempts};
   }
   if(clock.status==='continuous'){

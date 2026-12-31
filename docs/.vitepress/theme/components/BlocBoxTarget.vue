@@ -6,8 +6,8 @@ const { t } = useLocale();
 const boss = defineModel<number>('boss');
 const flavor = defineModel<string>('flavor', { required: true });
 const options = [
-  ['atk','辣','Spicy','#f06156'], ['def','酸','Sour','#e7b62c'], ['spa','涩','Dry','#4a8ee5'],
-  ['spd','苦','Bitter','#47ad79'], ['spe','甜','Sweet','#ec77ad'], ['all','周末全色','Weekend mix','']
+  ['atk','辣','Spicy','からい','#f06156'], ['def','酸','Sour','すっぱい','#e7b62c'], ['spa','涩','Dry','しぶい','#4a8ee5'],
+  ['spd','苦','Bitter','にがい','#47ad79'], ['spe','甜','Sweet','あまい','#ec77ad'], ['all','周末全色','Weekend mix','週末・全色','']
 ];
 </script>
 
@@ -15,11 +15,11 @@ const options = [
   <div class="bloc-target">
     <BlocBossPicker :selected-boss-id="boss" @select="boss = $event" />
     <fieldset>
-      <legend>{{ t('选择口味','Choose a flavor') }}</legend>
+      <legend>{{ t('选择口味','Choose a flavor', '味を選択') }}</legend>
       <div class="bloc-flavors">
-        <label v-for="[key,zh,en,color] in options" :key="key">
+        <label v-for="[key,zh,en,ja,color] in options" :key="key">
           <input v-model="flavor" type="radio" name="bloc-flavor" :value="key" />
-          <i :style="{ backgroundColor:color }" aria-hidden="true"></i>{{ t(zh,en) }}
+          <i :style="{ backgroundColor:color }" aria-hidden="true"></i>{{ t(zh,en,ja) }}
         </label>
       </div>
     </fieldset>

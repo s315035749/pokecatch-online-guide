@@ -83,8 +83,8 @@ test('My Box shows available progress and leaves missing Underground settings to
         if(id==='vitepress'||id==='../utils/useBox')return '\0'+id;
       },
       load(id){
-        if(id==='\0vitepress')return "export const withBase=p=>p,useData=()=>({lang:{value:globalThis.testBoxLang}})";
-        if(id==='\0../utils/useBox')return "import {ref} from 'vue';export const useBox=()=>({box:ref(globalThis.testBox),members:ref([])})";
+        if(id==='\0vitepress')return "export const withBase=p=>p,useData=()=>({lang:{value:globalThis.testBoxLang},site:{value:{base:'/'}}})";
+        if(id==='\0../utils/useBox')return "import {ref} from 'vue';export const useBox=()=>({box:ref(globalThis.testBox),members:ref([]),error:ref('')})";
       }
     }]
   });

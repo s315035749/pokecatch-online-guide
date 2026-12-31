@@ -53,7 +53,7 @@ try{
   Result=await component('EliteBoxResult');
 }finally{hook.deregister();}
 
-const element=(tag,text='')=>({tag,text,children:[],props:{},options:[],addEventListener(){}});
+const element=(tag,text='')=>({tag,text,children:[],props:{},style:{display:''},options:[],addEventListener(){}});
 function remove(child){
   if(child.parent)child.parent.children.splice(child.parent.children.indexOf(child),1);
   child.parent=null;

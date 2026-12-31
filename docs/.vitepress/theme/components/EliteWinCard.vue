@@ -5,6 +5,7 @@ import { winBand } from '../utils/eliteWinBands.mjs';
 import { trainingChanges } from '../utils/eliteTraining.mjs';
 import { moveName } from './BoxMoveSettings.vue';
 import EliteLineup from './EliteLineup.vue';
+import loanOptions from '../../data/elite-loan-options.json';
 
 const props=defineProps({card:Object,number:Number});
 const locale=useLocale();
@@ -17,6 +18,20 @@ const active=shallowRef(tier.value?.options[0]);
 const changes=shallowRef();
 const bands=computed(()=>variant.value?.bands??[]);
 const current=computed(()=>bands.value.find(b=>b.index===winBand(tier.value)));
+// A different loan card is an independent measurement, never a step on the upgrade chain.
+const loanChoices=computed(()=>{
+  const row=loanOptions.choices[props.card.key];
+  if(!row || variant.value?.version!==loanOptions.version || variant.value.slot!==row.slot ||
+    variant.value.needsOwn || variant.value.extra.length!==row.extra.length ||
+    !variant.value.extra.every((m,i)=>m.shiny && m.id===row.extra[i]) ||
+    current.value.anchor.build.id!==row.base || props.card.night!==row.night ||
+    !row.team.every((m,i)=>m.id===props.card.ids[i]))return;
+  const {id,wins,n,turns,cost,lead,night,slot}=row;
+  const team=row.team.map((m,i)=>({...m,level:100,shiny:true,...(i===slot?{eliteGuest:true,source:'loan'}:{})}));
+  const build={id,wins,n,turns,cost,lead,night,measured:loanOptions.version,training:true,request:{team}};
+  const alternative={tier:{wins,n,options:[build],label:Number((wins*100/n).toFixed(2))+'%'},build};
+  return [current.value.anchor,alternative];
+});
 const ranges=['<20%','20–<50%','50–<80%','≥80%'];
 const required=computed(()=>variant.value?variant.value.extra.filter(m=>!variant.value.needsOwn||
   m.id!==props.card.condition.id||m.shiny!==props.card.condition.shiny):[]);
@@ -32,12 +47,12 @@ function setOwned(checked){
   if(!available.value.includes(variant.value))selectVariant(available.value[0]);
 }
 function source(v){
-  const title=v.guest?t('借入 ','Loan · ')+pokeName(v.guest):t('全自有','All owned');
+  const title=v.guest?t('借入 ','Loan · ', '借用・')+pokeName(v.guest):t('全自有','All owned', 'すべて自前');
   const same=available.value.filter(o=>o.guest===v.guest);
   if(same.length===1)return title;
   const orders=same.filter(o=>o.version===v.version);
   const version=same.length>orders.length?' · '+v.version:'';
-  const order=orders.length>1?' · '+tf('队序 {n}','Order {n}',{n:orders.indexOf(v)+1}):'';
+  const order=orders.length>1?' · '+tf('队序 {n}','Order {n}',{n:orders.indexOf(v)+1}, '編成順 {n}'):'';
   return title+version+order;
 }
 function selectBand(band){
@@ -54,51 +69,51 @@ function pick(tab,build){
 }
 function preference(row){
   const others=tier.value.options.filter(b=>b!==row);
-  const benefits=[t('省图鉴','Less Dex'),t('省至尊石','Fewer Supreme gems'),t('少开味','Fewer unlocks'),
-    t('少喂食','Less feeding'),t('少进阶','Fewer gems'),t('省经验','Less XP')];
+  const benefits=[t('省图鉴','Less Dex', '図鑑を節約'),t('省至尊石','Fewer Supreme gems', '至高のジュエルを節約'),t('少开味','Fewer unlocks', '味の解放が少ない'),
+    t('少喂食','Less feeding', '餌やりが少ない'),t('少进阶','Fewer gems', 'ランク強化少なめ'),t('省经验','Less XP', '経験値を節約')];
   const benefit=row.cost&&benefits.find((_,i)=>others.every(b=>b.cost&&row.cost[i]<b.cost[i]));
   const bonus=row.request.team.find(m=>m.eliteGuest)?.shinyBonus;
   const different=others.some(b=>b.request.team.find(m=>m.eliteGuest)?.shinyBonus!==bonus);
-  return [benefit,different&&bonus!=null&&t('借卡','Loan')+' +'+bonus+'%'].filter(Boolean).join(' · ');
+  return [benefit,different&&bonus!=null&&t('借卡','Loan', 'フレンド枠')+' +'+bonus+'%'].filter(Boolean).join(' · ');
 }
 const options=computed(()=>{
   const labels=tier.value.options.map(preference);
   return labels.map((label,i)=>label&&labels.indexOf(label)===labels.lastIndexOf(label)
-    ?label:tf('配法 {n}','Build {n}',{n:i+1}));
+    ?label:tf('配法 {n}','Build {n}',{n:i+1}, '育成例 {n}'));
 });
 </script>
 
 <template>
   <article class="ec-card" :data-group="card.group">
     <header>
-      <strong class="ec-heading">{{ t('队伍','Team') }} {{ String(number).padStart(2,'0') }}</strong>
+      <strong class="ec-heading">{{ t('队伍','Team', 'チーム') }} {{ String(number).padStart(2,'0') }}</strong>
       <span v-if="available.length===1" class="ec-source">{{ source(variant) }}</span>
-      <span v-if="!card.variants.length" class="ec-record">{{ t('暂无合格实测','No qualifying results') }}</span>
-      <span v-if="active" class="ec-record" aria-live="polite">{{ active.wins }}/{{ active.n }} {{ t('胜','wins') }}</span>
+      <span v-if="!card.variants.length" class="ec-record">{{ t('暂无合格实测','No qualifying results', '条件を満たす実測なし') }}</span>
+      <span v-if="active" class="ec-record" aria-live="polite">{{ active.wins }}/{{ active.n }} {{ t('胜','wins', '勝') }}</span>
     </header>
     <div v-if="required.length||card.condition||available.length>1" class="ec-choices">
       <span v-if="required.length" class="ec-required">
-        {{ t('另需自备','Also own') }} {{ required.map(m=>pokeName(m.id)+(m.shiny?' ✦':'')).join(t('、',', ')) }}
+        {{ t('另需自备','Also own', '別途自前で必要') }} {{ required.map(m=>pokeName(m.id)+(m.shiny?' ✦':'')).join(t('、',', ', '、')) }}
       </span>
       <label v-if="card.condition" class="ec-owned">
         <input type="checkbox" :checked="owned" @change="setOwned($event.target.checked)" />
         {{ card.condition.shiny
-          ?tf('已有异色{name}','I own Shiny {name}',{name:pokeName(card.condition.id)})
-          :tf('已有普通色{name}','I own regular {name}',{name:pokeName(card.condition.id)}) }}
+          ?tf('已有异色{name}','I own Shiny {name}',{name:pokeName(card.condition.id)}, '色違いの{name}を所持')
+          :tf('已有普通色{name}','I own regular {name}',{name:pokeName(card.condition.id)}, '通常色の{name}を所持') }}
       </label>
-      <div v-if="available.length>1" class="ec-paths" role="group" :aria-label="t('借员选择','Loan choice')">
+      <div v-if="available.length>1" class="ec-paths" role="group" :aria-label="t('借员选择','Loan choice', '借りるポケモン')">
         <button v-for="v in available" :key="v.key" type="button" :aria-pressed="v===variant"
           @click="selectVariant(v)">{{ source(v) }}</button>
       </div>
     </div>
     <template v-if="active">
       <div class="ec-rates">
-        <span class="ec-label">{{ t('击败率','Win rate') }}</span>
-        <div v-if="bands.length>1" class="ec-bands" role="group" :aria-label="t('击败率区间','Win rate range')">
+        <span class="ec-label">{{ t('击败率','Win rate', '撃破率') }}</span>
+        <div v-if="bands.length>1" class="ec-bands" role="group" :aria-label="t('击败率区间','Win rate range', '撃破率の範囲')">
           <button v-for="band in bands" :key="band.index" type="button" :aria-pressed="band===current"
             @click="selectBand(band)">{{ ranges[band.index] }}</button>
         </div>
-        <div class="ec-points" role="group" :aria-label="t('实测击败率','Tested win rates')" aria-live="polite">
+        <div class="ec-points" role="group" :aria-label="t('实测击败率','Tested win rates', '実測撃破率')" aria-live="polite">
           <strong v-if="current.points.length===1" class="ec-single">{{ tier.label }}</strong>
           <template v-else>
             <button v-for="point in current.points" :key="point.tier.label" type="button" class="ec-rate"
@@ -106,14 +121,22 @@ const options=computed(()=>{
           </template>
         </div>
       </div>
-      <div v-if="tier.options.length>1" class="ec-ties" role="group" :aria-label="t('同胜率练度','Training at this win rate')">
+      <div v-if="loanChoices" class="ec-ties ec-loan" role="group"
+        :aria-label="t('好友卡图鉴','Loan card Dex','フレンドの図鑑ボーナス')">
+        <span class="ec-label">{{ t('好友卡图鉴','Loan card Dex','フレンドの図鑑ボーナス') }}</span>
+        <button v-for="point in loanChoices" :key="point.build.id" type="button"
+          :aria-pressed="active.id===point.build.id" @click="pick(point.tier,point.build)">
+          +{{ point.build.request.team[variant.slot].shinyBonus }}%
+        </button>
+      </div>
+      <div v-if="tier.options.length>1" class="ec-ties" role="group" :aria-label="t('同胜率练度','Training at this win rate', '同じ勝率の育成例')">
         <button v-for="(row,i) in tier.options" type="button" :key="row.id" :aria-pressed="active===row"
           @click="pick(tier,row)">{{ options[i] }}</button>
       </div>
       <EliteLineup compact :team="active.request.team" :changes="changes" />
     </template>
     <p v-else class="ec-roster">
-      {{ t('全异色','All Shiny') }} · {{ card.ids.map(id=>pokeName(id)).join(t('、',', ')) }}
+      {{ t('全异色','All Shiny', '全員色違い') }} · {{ card.ids.map(id=>pokeName(id)).join(t('、',', ', '、')) }}
     </p>
   </article>
 </template>

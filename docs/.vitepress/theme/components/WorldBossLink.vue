@@ -3,17 +3,17 @@ import { useLocale } from '../utils/i18n';
 import TeamSimulationLink from './TeamSimulationLink.vue';
 
 defineProps({ request:Object });
-const { t, isEn } = useLocale();
+const { t } = useLocale();
 </script>
 
 <template>
   <div class="world-link">
     <template v-if="request">
-      <span v-if="request.mode==='worldboss'">{{ t('模拟目标','Damage goal') }}
-        {{ request.targetDmg.toLocaleString(isEn?'en-US':'zh-CN') }}</span>
+      <span v-if="request.mode==='worldboss'">{{ t('模拟目标','Damage goal', 'シミュレーション対象') }}
+        {{ request.targetDmg.toLocaleString(t('zh-CN', 'en-US', 'ja-JP')) }}</span>
       <TeamSimulationLink :request="request" />
     </template>
-    <span v-else>{{ t('模拟器不支持这组出战配置。','The simulator does not support this lineup.') }}</span>
+    <span v-else>{{ t('模拟器不支持这组出战配置。','The simulator does not support this lineup.', 'この出場設定にはシミュレーターが対応していません。') }}</span>
   </div>
 </template>
 

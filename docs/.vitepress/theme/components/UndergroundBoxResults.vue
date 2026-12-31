@@ -97,21 +97,21 @@ function withChoices(){
   return {...plan.value,trips:plan.value.trips.map(t=>rows.value.current.includes(t)?shown.value.find(x=>x.slot===t.slot):t)};
 }
 const num = v => v.toFixed(2);
-const labels = computed(() => t(['普通','少见','稀有','传说','至尊'],['Common','Uncommon','Rare','Legendary','Supreme']));
+const labels = computed(() => t(['普通','少见','稀有','传说','至尊'],['Common','Uncommon','Rare','Legendary','Supreme'], ['ふつう','ややめずらしい','めずらしい','伝説','至高']));
 function yieldsFor(totals){
-  if(!goals.value)return [{tier:'eq',name:t('碎片等值','Shard value'),amount:num(totals.eq??totals.scores[0])}];
+  if(!goals.value)return [{tier:'eq',name:t('碎片等值','Shard value', 'かけら換算'),amount:num(totals.eq??totals.scores[0])}];
   const items=[];
-  if(goals.value.stones.length===5)items.push([t('碎片等值','Shard value'),totals.scores[0]]);
+  if(goals.value.stones.length===5)items.push([t('碎片等值','Shard value', 'かけら換算'),totals.scores[0]]);
   else if(goals.value.stones.length){
     const stones=goals.value.stones;
     const exchange=totals.geodes ? evaluate(totals,stones).exchange : null;
     totals.scores.forEach((v,i)=>{
       const tier=stones.at(-1-i);
-      const note=exchange?.[tier]>0 ? t('（含折算）',' (incl. exchange)') : '';
+      const note=exchange?.[tier]>0 ? t('（含折算）',' (incl. exchange)', '（交換分込み）') : '';
       items.push([labels.value[tier],v,note,tier]);
     });
   }
-  if(goals.value.candy)items.push([t('神奇糖果','Rare Candy'),totals.candy,null,'candy']);
+  if(goals.value.candy)items.push([t('神奇糖果','Rare Candy', 'ふしぎなアメ'),totals.candy,null,'candy']);
   return items.map(([name,v,note,icon])=>({name,note,tier:icon??'eq',amount:v>0&&v<.01?'<0.01':num(v)}));
 }
 const stock = computed(() => ({ mons: boxMembers(props.box) }));
@@ -145,7 +145,7 @@ function openingFor(id){
 const openings=computed(()=>Object.fromEntries(choices.value.map(id=>[id,openingFor(id)])));
 const chosenOpening=computed(()=>openings.value[selected.value]);
 function estimateTitle(n){
-  return tf('开局 {n} 趟预估',n===1?'Opening estimate · 1 trip':'Opening estimate · {n} trips',{n});
+  return tf('开局 {n} 趟预估',n===1?'Opening estimate · 1 trip':'Opening estimate · {n} trips',{n}, '初期予想（{n}回分）');
 }
 // Plan identity survives a tab switch or wave change in the session cache.
 // A different calculation (including a cold read) gets its own measurement.
@@ -194,11 +194,11 @@ const groups = computed(() => {
   return list;
 });
 const label = id => trUgTheme(caveNames[id]);
-const minutes = v => tf('{n} 分钟','{n} min',{n:v.toFixed(1)});
+const minutes = v => tf('{n} 分钟','{n} min',{n:v.toFixed(1)}, '{n}分');
 const time = v => '+'+Math.ceil(v);
 const names = computed(() => ({
-  current:t('本轮可派','Dispatch now'), later:t('后续条件预案','Conditional later trips'),
-  protected:t('已派出 · 成员已保留','Already sent · members reserved')
+  current:t('本轮可派','Dispatch now', '今回派遣できるチーム'), later:t('后续条件预案','Conditional later trips', '次回以降の仮の編成'),
+  protected:t('已派出 · 成员已保留','Already sent · members reserved', '派遣済み · メンバー確保済み')
 }));
 function record() {
   emit('record',commitWave(withChoices(), props.target.themes, props.revision, now.value, props.resume, replay.value));
@@ -206,14 +206,14 @@ function record() {
 </script>
 
 <template>
-  <section class="ug-plans" data-ug="results" :aria-label="t('我的派遣计划','My dispatch plan')">
+  <section class="ug-plans" data-ug="results" :aria-label="t('我的派遣计划','My dispatch plan', '自分の派遣プラン')">
     <p v-if="resume && report.pool?.shortfall" class="ug-warning" data-ug="short">
-      {{ tf('派满还缺 {n} 只，先列可排趟次。', 'Short by {n} members for a full day. Showing feasible trips.', {n:report.pool.shortfall}) }}
+      {{ tf('派满还缺 {n} 只，先列可排趟次。', 'Short by {n} members for a full day. Showing feasible trips.', {n:report.pool.shortfall}, 'すべて派遣するにはあと{n}匹必要です。今組めるチームを表示します。') }}
     </p>
-    <div class="ug-choices" :class="{'ug-only':choices.length===1}" role="group" :aria-label="t('选择方案','Choose a plan')">
+    <div class="ug-choices" :class="{'ug-only':choices.length===1}" role="group" :aria-label="t('选择方案','Choose a plan', 'プランを選ぶ')">
       <button v-for="id in choices" :key="id" type="button" :data-plan="id" :aria-pressed="selected === id" @click="selected=id">
         <span class="ug-line">
-          <b><i class="ug-pick" aria-hidden="true">{{ selected===id?'✓':'' }}</i>{{ id==='income'?t('总收益优先','Yield first'):t('省操作优先','Fewer visits') }}</b>
+          <b><i class="ug-pick" aria-hidden="true">{{ selected===id?'✓':'' }}</i>{{ id==='income'?t('总收益优先','Yield first', '総報酬優先'):t('省操作优先','Fewer visits', '手間を減らす') }}</b>
           <strong v-if="openings[id]" class="ug-scope" data-ug="estimate-scope">{{ estimateTitle(openings[id].count) }}</strong>
         </span>
         <span v-if="openings[id]" class="ug-resources" data-ug="resources">
@@ -227,128 +227,128 @@ function record() {
             </span>
           </span>
         </span>
-        <span v-else>{{t('暂无开局预估','Opening estimate unavailable')}}</span>
+        <span v-else>{{t('暂无开局预估','Opening estimate unavailable', '開始時の見込みなし')}}</span>
         <span v-if="openings[id]" class="ug-metrics">
           <span v-if="depths[id]" class="ug-depth" data-ug="depth">
-            <span>{{ t('期望均层','Expected avg. floor') }} <b>F{{ depths[id].mean.toFixed(1) }}</b></span>
-            <span>{{ t('刷新范围','Refresh range') }} P10–P90 <b>F{{ depths[id].low.toFixed(1) }}–F{{ depths[id].high.toFixed(1) }}</b></span>
-            <span v-if="depths[id].estimated">{{ t('旧记录估算','Estimated from legacy data') }}</span>
+            <span>{{ t('期望均层','Expected avg. floor', '平均到達階') }} <b>F{{ depths[id].mean.toFixed(1) }}</b></span>
+            <span>{{ t('刷新范围','Refresh range', '洞窟更新による幅') }} P10–P90 <b>F{{ depths[id].low.toFixed(1) }}–F{{ depths[id].high.toFixed(1) }}</b></span>
+            <span v-if="depths[id].estimated">{{ t('旧记录估算','Estimated from legacy data', '旧記録から推定') }}</span>
           </span>
-          <span v-else-if="depths[id]===undefined" class="ug-depth">{{t('正在统计均层…','Calculating average floor…')}}</span>
+          <span v-else-if="depths[id]===undefined" class="ug-depth">{{t('正在统计均层…','Calculating average floor…', '平均到達階を集計中…')}}</span>
           <span v-if="openings[id].limited" class="ug-warning">
-            {{tf('24 小时内预计收回 {n} 趟','Est. {n} trips within 24 hours',{n:num(openings[id].paidCount)})}}
+            {{tf('24 小时内预计收回 {n} 趟','Est. {n} trips within 24 hours',{n:num(openings[id].paidCount)}, '24時間以内に{n}回分を回収予定')}}
           </span>
           <span class="ug-duration">
-            <span v-if="openings[id].sizes" class="ug-flow" role="img" :aria-label="tf('各波趟数 {n}','Trips by wave · {n}',{n:openings[id].sizes.join(' + ')})">
+            <span v-if="openings[id].sizes" class="ug-flow" role="img" :aria-label="tf('各波趟数 {n}','Trips by wave · {n}',{n:openings[id].sizes.join(' + ')}, '各陣の派遣数 {n}')">
               <span v-for="(size,i) in openings[id].sizes" :key="i">{{ size }}</span>
             </span>
-            <span v-else-if="dynamic">{{t('随刷新调整','Adaptive')}}</span>
-            <span v-if="openings[id].minutes!=null" class="ug-elapsed">{{ t('用时','Duration') }} <b>{{ minutes(openings[id].minutes) }}</b></span>
+            <span v-else-if="dynamic">{{t('随刷新调整','Adaptive', '洞窟の更新に応じて調整')}}</span>
+            <span v-if="openings[id].minutes!=null" class="ug-elapsed">{{ t('用时','Duration', '所要時間') }} <b>{{ minutes(openings[id].minutes) }}</b></span>
           </span>
         </span>
       </button>
     </div>
     <p v-if="chosenOpening?.limited && chosenOpening.full" class="ug-full">
-      {{t('开局 · 全部领取预期','Opening · All collections')}} ·
+      {{t('开局 · 全部领取预期','Opening · All collections', '開始時の見込み · 全回収時')}} ·
       <span v-for="item in yieldsFor(chosenOpening.full)" :key="item.name"><UndergroundResourceIcon :tier="item.tier" :label="item.name" /> {{item.name}}{{item.note}} <b>{{item.amount}}</b> </span>
     </p>
-    <p v-if="(branch || dynamic) && plan.count<left" class="ug-warning">{{tf('本方案可派 {n} 趟，尚缺 {x} 趟。','This plan covers {n} trips, {x} short of the limit.',{n:plan.count,x:left-plan.count})}}</p>
+    <p v-if="(branch || dynamic) && plan.count<left" class="ug-warning">{{tf('本方案可派 {n} 趟，尚缺 {x} 趟。','This plan covers {n} trips, {x} short of the limit.',{n:plan.count,x:left-plan.count}, 'このプランでは{n}回派遣できます。残り{x}回分は未編成です。')}}</p>
     <UndergroundBranchBar v-if="branch" :state="state" :view="branch" :count="plan.count" @change="changeBranch" />
-    <p v-if="!continuation && plan.goalTotals?.excluded" class="ug-warning">{{ tf('有 {n} 趟旧记录缺少逐层分布，已保留队伍，收益不含这些趟次。','Excluded {n} earlier trips without floor distributions. Their teams stay reserved.',{n:plan.goalTotals.excluded}) }}</p>
+    <p v-if="!continuation && plan.goalTotals?.excluded" class="ug-warning">{{ tf('有 {n} 趟旧记录缺少逐层分布，已保留队伍，收益不含这些趟次。','Excluded {n} earlier trips without floor distributions. Their teams stay reserved.',{n:plan.goalTotals.excluded}, '旧記録のうち{n}回分は階ごとの分布がないため、チームだけを残し、報酬の集計から除外しました。') }}</p>
     <div v-if="suggestions.length" class="ug-advice" data-ug="borrow-result" aria-live="polite">
-      <strong>{{ branch||dynamic?t('本波借员','Guests this wave'):t('建议借','Borrow') }}</strong>
+      <strong>{{ branch||dynamic?t('本波借员','Guests this wave', '今回のレンタル'):t('建议借','Borrow', 'おすすめのレンタル') }}</strong>
       <div v-for="{key,id,shiny,count} in suggestions" :key="key" class="ug-borrow-member">
         <PokemonSlot variant="avatar" size="sm" :id="id" :name="pokeName(id)" :shiny="shiny" />
         <b>{{ pokeName(id) }}</b>
-        <span>{{ shiny?t('异色','Shiny'):t('普通色','Regular') }}</span>
+        <span>{{ shiny?t('异色','Shiny', '色違い'):t('普通色','Regular', '通常色') }}</span>
         <b v-if="count>1" class="ug-quantity">×{{ count }}</b>
       </div>
     </div>
-    <p v-if="!branch && !fixed && plan.conditional" class="ug-warning">{{ t('后续洞窟仅为假设，收队后请按实际洞窟续排。','Future caves are estimates. Replan with the caves revealed after collection.') }}</p>
+    <p v-if="!branch && !fixed && plan.conditional" class="ug-warning">{{ t('后续洞窟仅为假设，收队后请按实际洞窟续排。','Future caves are estimates. Replan with the caves revealed after collection.', '次回以降の洞窟は仮のものです。全チームが戻ったら、実際の洞窟で続きを組んでください。') }}</p>
     <div v-if="phase" class="ug-switch-status" role="status" data-ug="loan-status">
       <template v-if="phase==='pending'">
-        {{ t('正在准备本波备选借员','Preparing alternate guests for this wave') }} · {{percent}}%
-        <button type="button" @click="cancel">{{t('取消','Cancel')}}</button>
+        {{ t('正在准备本波备选借员','Preparing alternate guests for this wave', '今回のレンタル候補を準備中') }} · {{percent}}%
+        <button type="button" @click="cancel">{{t('取消','Cancel', 'キャンセル')}}</button>
       </template>
       <template v-else-if="phase!=='ready'">
-        {{phase==='failed'?t('备选评估失败，保留原队。','Could not evaluate alternates. Original teams kept.'):t('已取消备选评估。','Alternate evaluation cancelled.')}}
-        <button type="button" @click="retry">{{t('重新准备','Retry')}}</button>
+        {{phase==='failed'?t('备选评估失败，保留原队。','Could not evaluate alternates. Original teams kept.', '候補を評価できませんでした。元の編成を維持します。'):t('已取消备选评估。','Alternate evaluation cancelled.', '候補の評価をキャンセルしました。')}}
+        <button type="button" @click="retry">{{t('重新准备','Retry', '準備をやり直す')}}</button>
       </template>
-      <template v-else-if="changed">{{t('点借员卡切换。每趟按当前队伍显示，开局预估保留原方案。','Tap a guest to cycle. Trip results follow the selected teams. Opening estimates keep the original plan.')}}</template>
-      <template v-else-if="shown.some(size)">{{t('当前为全天方案推荐，点借员卡切换。','Showing the day plan. Tap a guest to cycle.')}}</template>
+      <template v-else-if="changed">{{t('点借员卡切换。每趟按当前队伍显示，开局预估保留原方案。','Tap a guest to cycle. Trip results follow the selected teams. Opening estimates keep the original plan.', 'レンタル枠をタップして交代。各回の表示は今の編成に合わせて変わります。開始時の見込みは元のプランのままです。')}}</template>
+      <template v-else-if="shown.some(size)">{{t('当前为全天方案推荐，点借员卡切换。','Showing the day plan. Tap a guest to cycle.', '1日分のおすすめ編成です。レンタル枠をタップすると交代できます。')}}</template>
     </div>
     <template v-for="{type,start,claim,wave,trips} in groups" :key="wave??type">
       <component :is="type==='wave'||type==='current'?'section':'details'" :data-section="type">
         <h3 v-if="type==='wave'" :data-wave="wave" tabindex="-1" class="ug-section ug-wave">
-          <span v-if="branch">{{tf('本波 {n} 队','Teams this wave · {n}',{n:trips.length})}}</span>
-          <span v-else>{{ tf('第 {n} 波 · {count} 趟','Wave {n} · Trips {count}',{n:wave+1,count:trips.length}) }}</span>
-          <small>{{ t('整波预计','Wave estimate') }} {{ minutes(claim-start) }}</small>
+          <span v-if="branch">{{tf('本波 {n} 队','Teams this wave · {n}',{n:trips.length}, '今回は{n}チーム')}}</span>
+          <span v-else>{{ tf('第 {n} 波 · {count} 趟','Wave {n} · Trips {count}',{n:wave+1,count:trips.length}, '第{n}陣 · {count}回') }}</span>
+          <small>{{ t('整波预计','Wave estimate', '今回の見込み') }} {{ minutes(claim-start) }}</small>
         </h3>
         <component v-else :is="type==='current'?'div':'summary'" class="ug-section">
           {{ names[type] }} · {{ trips.length }}
-          <small v-if="type==='later'">{{ t('收队后按实际洞窟续排，暂勿派出。','Wait for collection and replan with the revealed caves.') }}</small>
+          <small v-if="type==='later'">{{ t('收队后按实际洞窟续排，暂勿派出。','Wait for collection and replan with the revealed caves.', 'まだ派遣せず、全チームが戻ってから実際の洞窟で続きを組んでください。') }}</small>
         </component>
         <p v-if="type==='current' && !trips.length">{{ rows.protected.some(trip=>trip.claim>now)
-          ? t('先收队，再按实际主题续排。','Collect first, then replan with the revealed caves.')
-          : t('本次未排出新队伍。','No new teams were scheduled.') }}</p>
+          ? t('先收队，再按实际主题续排。','Collect first, then replan with the revealed caves.', '帰還後、実際の洞窟で続きを組んでください。')
+          : t('本次未排出新队伍。','No new teams were scheduled.', '今回は新しいチームを組めませんでした。') }}</p>
         <div class="ug-trips">
           <article v-for="trip in trips" :key="type==='protected'||type==='later'?trip.order.join():trip.slot+'-'+trip.theme" :data-trip="trip.slot">
             <header>
               <div class="ug-cave-title">
-                <b><template v-if="branch || dynamic || type!=='wave' || rows.current.includes(trip)">{{ tf('坑 {n}', 'Bay {n}', {n:trip.slot+1}) }} · </template>{{ label(trip.theme) }}</b>
+                <b><template v-if="branch || dynamic || type!=='wave' || rows.current.includes(trip)">{{ tf('坑 {n}', 'Bay {n}', {n:trip.slot+1}, '枠{n}') }} · </template>{{ label(trip.theme) }}</b>
                 <span><UndergroundTypes :types="caveTypes[trip.theme]" /></span>
               </div>
               <span v-if="type!=='wave'" class="ug-timing">
-                <span>{{ t('派出','Send') }} {{ time(trip.start) }}</span>
-                <span>{{ t('结束','End') }} {{ time(trip.end) }}</span>
-                <span>{{ t('收队','Collect') }} {{ time(trip.claim) }}</span>
+                <span>{{ t('派出','Send', '出発') }} {{ time(trip.start) }}</span>
+                <span>{{ t('结束','End', '終了') }} {{ time(trip.end) }}</span>
+                <span>{{ t('收队','Collect', '回収') }} {{ time(trip.claim) }}</span>
               </span>
             </header>
             <UndergroundTripStats :start="trip.fromFloor" :floor="trip.meanFloor" :terminal="trip.terminal"
               :minutes="trip.minutes" :value="trip.eq" />
-            <strong v-if="trip.meanFloor<=trip.fromFloor-1" class="ug-warning">{{ t('未通过起层','Starting floor not cleared') }}</strong>
+            <strong v-if="trip.meanFloor<=trip.fromFloor-1" class="ug-warning">{{ t('未通过起层','Starting floor not cleared', '開始階で敗退') }}</strong>
             <p v-if="trip.loan && trip.borrowTier!==undefined && !trip.protected && !trip.conditional && trip.terminal" class="ug-trip-yield" data-ug="trip-yield">
               <span v-for="item in tripRewards(trip)" :key="item.name">{{item.name}}{{item.note}} <b>{{item.amount}}</b></span>
             </p>
-            <ol :aria-label="t('编队顺序','Team slots')">
+            <ol :aria-label="t('编队顺序','Team slots', '編成順')">
               <li v-for="(m,i) in lineup(trip)" :key="i" :data-member="m.index" :class="{'ug-guest':m.source==='loan'}">
                 <UndergroundTraining :member="m" :name="pokeName(m.id)" :slot-no="i+1" :borrowed="!!trip.protected" :separate-dex="m.source==='loan' && !!size(trip)" />
                 <div v-if="m.source==='loan' && size(trip)" class="ug-cycle">
-                  <button type="button" class="ug-next-guest" :aria-label="tf('更换借员 {name}，当前 {i}/{n}','Change guest {name}, current {i}/{n}',{name:pokeName(m.id),i:indices[trip.slot]||t('首选','Top pick'),n:size(trip)})"
+                  <button type="button" class="ug-next-guest" :aria-label="tf('更换借员 {name}，当前 {i}/{n}','Change guest {name}, current {i}/{n}',{name:pokeName(m.id),i:indices[trip.slot]||t('首选','Top pick', '第一候補'),n:size(trip)}, 'レンタルの{name}を交代、現在 {i}/{n}')"
                     @click="advance(trip)">
-                    <span aria-hidden="true">↻</span> {{indices[trip.slot]||t('首选','Top pick')}} / {{size(trip)}}
+                    <span aria-hidden="true">↻</span> {{indices[trip.slot]||t('首选','Top pick', '第一候補')}} / {{size(trip)}}
                   </button>
-                  <button type="button" class="ug-guest-dex" :aria-label="tf('查看 {name} 图鉴','View {name} in the Pokédex',{name:pokeName(m.id)})" @click.stop="openQuickDex(m.id)">{{t('图鉴','Dex')}} ↗</button>
+                  <button type="button" class="ug-guest-dex" :aria-label="tf('查看 {name} 图鉴','View {name} in the Pokédex',{name:pokeName(m.id)}, '{name}の図鑑を見る')" @click.stop="openQuickDex(m.id)">{{t('图鉴','Dex', '図鑑')}} ↗</button>
                 </div>
-                <small v-else-if="m.source==='loan' && !trip.protected && !trip.conditional && phase==='ready' && visible.some(v=>v.slot===trip.slot && v.theme===trip.theme && v.wave===trip.wave)">{{t('暂无其他借员','No alternates')}}</small>
+                <small v-else-if="m.source==='loan' && !trip.protected && !trip.conditional && phase==='ready' && visible.some(v=>v.slot===trip.slot && v.theme===trip.theme && v.wave===trip.wave)">{{t('暂无其他借员','No alternates', 'ほかのレンタル候補なし')}}</small>
               </li>
             </ol>
             <div class="ug-trip-actions">
               <details class="ug-breakdown">
-                <summary>{{ t('收益明细','Yield details') }}</summary>
-                <p><UndergroundResourceIcon tier="shards" :label="t('真碎片','Shards')" /> {{ t('预计真碎片','Est. shards') }} {{ num(trip.shards) }} · {{ t('晶洞折价','Geode value') }} {{ num(trip.geodeEq) }} · {{ t('合计等值','Value') }} {{ num(trip.eq) }} · {{ tf('模拟 {n} 场','{n} simulations',{n:trip.trials}) }}</p>
-                <p v-if="trip.changes?.length && !trip.gainUnit">{{ tf('其中招式调整约增加 {n} 碎片等值','Includes an estimated gain of {n} in shard value from move changes',{n:num(trip.acceptedGain)}) }}</p>
+                <summary>{{ t('收益明细','Yield details', '報酬の内訳') }}</summary>
+                <p><UndergroundResourceIcon tier="shards" :label="t('真碎片','Shards', '直接入手するかけら')" /> {{ t('预计真碎片','Est. shards', 'かけらの入手見込み') }} {{ num(trip.shards) }} · {{ t('晶洞折价','Geode value', 'ジオード換算分') }} {{ num(trip.geodeEq) }} · {{ t('合计等值','Value', '換算合計') }} {{ num(trip.eq) }} · {{ tf('模拟 {n} 场','{n} simulations',{n:trip.trials}, 'シミュレーション{n}戦') }}</p>
+                <p v-if="trip.changes?.length && !trip.gainUnit">{{ tf('其中招式调整约增加 {n} 碎片等值','Includes an estimated gain of {n} in shard value from move changes',{n:num(trip.acceptedGain)}, 'うち、わざの調整による増加分はかけら換算で約{n}') }}</p>
               </details>
-              <small v-if="trip.protected && trip.replay">{{ trip.replay.night?t('派出时为夜间','Sent at night'):t('派出时为白天','Sent by day') }}</small>
+              <small v-if="trip.protected && trip.replay">{{ trip.replay.night?t('派出时为夜间','Sent at night', '夜に出発'):t('派出时为白天','Sent by day', '昼に出発') }}</small>
               <TeamSimulationLink v-if="!trip.protected || trip.replay" :request="boxTripRequest(roster(trip), trip, replay)" />
-              <small v-else>{{ t('这趟旧记录缺少派出时段，无法准确带入模拟。','This earlier dispatch has no time of day recorded for replay.') }}</small>
+              <small v-else>{{ t('这趟旧记录缺少派出时段，无法准确带入模拟。','This earlier dispatch has no time of day recorded for replay.', '旧記録に出発時間帯がないため、正確にシミュレーションできません。') }}</small>
             </div>
           </article>
         </div>
         <button v-if="type==='current' && rows.later.length" :disabled="late" class="ug-next" type="button" data-ug="record" @click="record">
-          {{ rows.current.length ? t('本轮已派出，记录并准备收队','Record this dispatch and prepare to collect') : t('登记收队和新主题','Record returns and new caves') }}
+          {{ rows.current.length ? t('本轮已派出，记录并准备收队','Record this dispatch and prepare to collect', '今回の派遣を記録し、回収の準備へ') : t('登记收队和新主题','Record returns and new caves', '回収と新しい洞窟を登録') }}
         </button>
       </component>
     </template>
-    <p v-if="late" class="ug-warning">{{t('本波预计无法在 24 小时内收齐。','This wave would reach the 24-hour limit before collection.')}}</p>
+    <p v-if="late" class="ug-warning">{{t('本波预计无法在 24 小时内收齐。','This wave would reach the 24-hour limit before collection.', '今回は24時間以内に全チームを回収できない見込みです。')}}</p>
     <UndergroundBranchBar v-if="branch && !late" actions :state="state" :view="branch" @change="changeBranch" />
     <div v-if="dynamic" class="ug-sent">
-      <strong>{{t('实际派出','Teams sent')}}</strong>
+      <strong>{{t('实际派出','Teams sent', '実際に派遣したチーム')}}</strong>
       <label v-for="trip in dispatches" :key="trip.slot"><input type="checkbox" v-model="picked" :value="trip.slot" />
-        {{tf('坑 {n}','Bay {n}',{n:trip.slot+1})}} · {{label(trip.theme)}}</label>
-      <small v-if="sendRows.length!==dispatches.length">{{t('只锁定已勾选的队伍。上方期望按原推荐计算。','Only checked teams are locked. Estimates above use the original plan.')}}</small>
-      <small v-if="overLimit" class="ug-warning">{{t('所选队伍预计无法在 24 小时内收齐。','The selected teams would reach the 24-hour limit before collection.')}}</small>
-      <button type="button" class="ug-next" data-ug="send" :disabled="overLimit || !sendRows.length" @click="emit('send',sendRows)">{{tf('记录已派出 {n} 队',sendRows.length===1?'Record 1 team sent':'Record {n} teams sent',{n:sendRows.length})}}</button>
+        {{tf('坑 {n}','Bay {n}',{n:trip.slot+1}, '枠{n}')}} · {{label(trip.theme)}}</label>
+      <small v-if="sendRows.length!==dispatches.length">{{t('只锁定已勾选的队伍。上方期望按原推荐计算。','Only checked teams are locked. Estimates above use the original plan.', 'チェックしたチームだけを確定します。上の見込みは元のおすすめに基づきます。')}}</small>
+      <small v-if="overLimit" class="ug-warning">{{t('所选队伍预计无法在 24 小时内收齐。','The selected teams would reach the 24-hour limit before collection.', '選択したチームは24時間以内にすべて回収できない見込みです。')}}</small>
+      <button type="button" class="ug-next" data-ug="send" :disabled="overLimit || !sendRows.length" @click="emit('send',sendRows)">{{tf('记录已派出 {n} 队',sendRows.length===1?'Record 1 team sent':'Record {n} teams sent',{n:sendRows.length}, '{n}チームの派遣を記録')}}</button>
     </div>
   </section>
 </template>

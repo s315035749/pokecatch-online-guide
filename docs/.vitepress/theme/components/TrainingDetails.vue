@@ -21,8 +21,8 @@ const parts = computed(() => {
       (!Number.isFinite(m.tastePct) || !Number.isFinite(m.penaltyPct) || !m.penalty)) {
     // Legacy profiles may record just the liked/disliked stats. Don't invent
     // either a boost or a penalty by passing a partial build to the simulator.
-    return [[m.taste, Number.isFinite(m.tastePct) ? '+' + m.tastePct + '%' : t('喜', 'Likes')],
-      [m.penalty, Number.isFinite(m.penaltyPct) ? '−' + m.penaltyPct + '%' : t('忌', 'Avoid')]];
+    return [[m.taste, Number.isFinite(m.tastePct) ? '+' + m.tastePct + '%' : t('喜', 'Likes','好き')],
+      [m.penalty, Number.isFinite(m.penaltyPct) ? '−' + m.penaltyPct + '%' : t('忌', 'Avoid','苦手')]];
   }
   const text = (props.simulator ? simulatorText : tasteText)(m, key => key);
   return text ? text.split(' / ').map(item => item.split(' ')) : [];
@@ -34,7 +34,7 @@ const parts = computed(() => {
     <TrainingLevel :level="member.level" :class="{ 'training-changed': changes?.includes('level') }" />
     <span v-if="parts" class="flavors" :class="{ 'training-changed': changes?.includes('taste') }">
       <TrainingFlavors v-if="parts.length" :parts="parts" />
-      <span v-else class="plain">{{ offLabel || t('无口味', 'No taste') }}</span>
+      <span v-else class="plain">{{ offLabel || t('无口味', 'No taste','味未設定') }}</span>
     </span>
   </span>
 </template>

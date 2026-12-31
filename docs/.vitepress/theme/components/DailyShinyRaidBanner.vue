@@ -27,13 +27,13 @@ const mainDay = computed(() => archive.value?.days[parisToday.value]);
 const historyDates = computed(() => Object.keys(archive.value?.days || {}).sort().reverse());
 const visibleDates = computed(() => showAll.value ? historyDates.value : historyDates.value.slice(0, recentLimit));
 const rarities = {
-  common: ['普通档', 'Common'], uncommon: ['不常见档', 'Uncommon'],
-  rare: ['稀有档', 'Rare'], soughtAfter: ['热门稀有档', 'Sought-after']
+  common: ['普通档', 'Common', 'よくいる'], uncommon: ['不常见档', 'Uncommon', 'ややめずらしい'],
+  rare: ['稀有档', 'Rare', 'めずらしい'], soughtAfter: ['热门稀有档', 'Sought-after', '人気のレアポケモン']
 } as const;
 const weeklyTiers = ['soughtAfter', 'common', 'common', 'uncommon', 'common', 'uncommon', 'rare'] as const;
 const rarity = (date: string) => weeklyTiers[new Date(`${date}T00:00:00Z`).getUTCDay()];
 const rarityLabel = (date: string) => t(...rarities[rarity(date)]);
-const dateFormat = computed(() => new Intl.DateTimeFormat(t('zh-CN', 'en-US'), {
+const dateFormat = computed(() => new Intl.DateTimeFormat(t('zh-CN', 'en-US', 'ja-JP'), {
   month: 'short', day: 'numeric', weekday: 'short', timeZone: 'UTC'
 }));
 const dateLabel = (date: string) => dateFormat.value.format(new Date(date + 'T00:00:00Z'));
@@ -49,7 +49,7 @@ function useRegularSprite(event: Event, id: number) {
 function dexLabel(region: Region, id: number) {
   return tf('打开{region}首领 {name} 的临时图鉴', 'Open Quick Pokédex for {region} boss {name}', {
     region: regionName(region), name: pokeName(id)
-  });
+  }, '{region}のボス「{name}」をクイック図鑑で見る');
 }
 
 const sync = createRaidSync({
@@ -83,24 +83,24 @@ onUnmounted(() => {
 <template>
   <section class="daily-raids" aria-labelledby="daily-raids-title">
     <div class="raid-header">
-      <h1 id="daily-raids-title">{{ t('每日异色团体战', 'Daily Shiny Raids') }}<FeatureVersion feature="home/daily" :label="t('每日异色团体战', 'Daily Shiny Raids')"/></h1>
+      <h1 id="daily-raids-title">{{ t('每日异色团体战', 'Daily Shiny Raids', '今日の色違いレイド') }}<FeatureVersion feature="home/daily" :label="t('每日异色团体战', 'Daily Shiny Raids', '今日の色違いレイド')"/></h1>
       <slot />
     </div>
     <div v-if="parisToday" class="raid-status">
-      <time :datetime="parisToday">{{ dateLabel(parisToday) }} · {{ t('巴黎时间', 'Paris time') }}</time>
+      <time :datetime="parisToday">{{ dateLabel(parisToday) }} · {{ t('巴黎时间', 'Paris time', 'パリ時間') }}</time>
       <strong :data-tier="rarity(parisToday)">{{ rarityLabel(parisToday) }}</strong>
       <time v-if="mainDay && resetAt" :datetime="resetAt.toISOString()" class="raid-reset">
-        {{ tf('本地 {time} 换榜', 'Resets at {time} local', { time: resetAt.toTimeString().slice(0, 5) }) }}
+        {{ tf('本地 {time} 换榜', 'Resets at {time} local', { time: resetAt.toTimeString().slice(0, 5) }, '端末時刻 {time} に更新') }}
       </time>
       <button v-if="historyDates.length" type="button" class="raid-history-toggle" :aria-expanded="historyOpen"
         aria-controls="daily-raids-history" @click="historyOpen = !historyOpen">
-        {{ t('历史记录', 'History') }}<span class="vpi-chevron-down" aria-hidden="true" />
+        {{ t('历史记录', 'History', '履歴') }}<span class="vpi-chevron-down" aria-hidden="true" />
       </button>
     </div>
-    <p v-if="loadFailed" role="status">{{ t('暂时无法加载团体战记录，1 分钟后自动重试。', 'Could not load raid records. Retrying in 1 minute.') }}</p>
-    <p v-else-if="!archive" class="loading" role="status">{{ t('正在加载首领…', 'Loading bosses…') }}</p>
+    <p v-if="loadFailed" role="status">{{ t('暂时无法加载团体战记录，1 分钟后自动重试。', 'Could not load raid records. Retrying in 1 minute.', 'レイド履歴を読み込めません。1分後に自動で再試行します。') }}</p>
+    <p v-else-if="!archive" class="loading" role="status">{{ t('正在加载首领…', 'Loading bosses…', 'ボスを読み込み中…') }}</p>
     <p v-else-if="!mainDay" role="status">
-      {{ tf('今日名单待更新，每分钟自动重试。历史记录已收录至 {date}。', 'Today’s raids are pending. Retrying every minute. History runs through {date}.', { date: archive.latestDate }) }}
+      {{ tf('今日名单待更新，每分钟自动重试。历史记录已收录至 {date}。', 'Today’s raids are pending. Retrying every minute. History runs through {date}.', { date: archive.latestDate }, '今日のボスは更新待ちです。1分ごとに再確認します。履歴は{date}まで確認できます。') }}
     </p>
     <template v-else>
       <div class="raid-bosses" :style="{ '--meadow': meadow }">
@@ -134,7 +134,7 @@ onUnmounted(() => {
         </div>
       </div>
       <button v-if="historyDates.length > recentLimit" type="button" class="history-more" @click="showAll = !showAll">
-        {{ showAll ? tf('只看最近 {count} 天', 'Show latest {count} days', { count: recentLimit }) : tf('展开全部 {count} 天', 'Show all {count} days', { count: historyDates.length }) }}
+        {{ showAll ? tf('只看最近 {count} 天', 'Show latest {count} days', { count: recentLimit }, '直近{count}日分だけ表示') : tf('展开全部 {count} 天', 'Show all {count} days', { count: historyDates.length }, '全{count}日分を表示') }}
       </button>
     </div>
   </section>

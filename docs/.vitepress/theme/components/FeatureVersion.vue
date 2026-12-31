@@ -6,8 +6,10 @@ import {releases} from '../../../../shared/feature-releases.mjs';
 
 const props=defineProps({feature:String,label:String});
 const {page}=useData();
-const {t}=useLocale();
-const id=computed(()=>props.feature || page.value.relativePath.replace(/^en\//,'').replace(/\.md$/,''));
+const {t,isJa}=useLocale();
+const historyJa=ref(null);
+const failed=ref(false);
+const id=computed(()=>props.feature || page.value.relativePath.replace(/^(?:en|ja)\//,'').replace(/\.md$/,''));
 const name=computed(()=>props.label || page.value.title);
 const entries=computed(()=>releases[id.value]);
 const dialog=ref(null);
@@ -16,37 +18,49 @@ async function show(){
   open.value=true;
   await nextTick();
   dialog.value.showModal();
+  if (isJa.value) {
+    failed.value=false;
+    try {
+      const {releasesJa}=await import('../../../../shared/feature-releases-ja.mjs');
+      historyJa.value=releasesJa[id.value] ?? {};
+    } catch (error) {
+      failed.value=true;
+      console.error(error);
+    }
+  }
 }
 </script>
 
 <template>
   <button v-if="entries" type="button" class="feature-version" :data-feature="id"
     :class="{'version-home':id.startsWith('home/')}" aria-haspopup="dialog"
-    :title="t('查看更新记录','View release history')"
-    :aria-label="name+' v'+entries[0].version+' · '+t('查看更新记录','View release history')" @click="show">
+    :title="t('查看更新记录','View release history', '更新履歴を見る')"
+    :aria-label="name+' v'+entries[0].version+' · '+t('查看更新记录','View release history', '更新履歴を見る')" @click="show">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/>
     </svg>v{{ entries[0].version }}
   </button>
   <Teleport v-if="open" to="body">
-    <dialog class="pc-feature-dialog" ref="dialog" :aria-label="name+' · '+t('更新记录','Release history')"
+    <dialog class="pc-feature-dialog" ref="dialog" :aria-label="name+' · '+t('更新记录','Release history', '更新履歴')"
       @close="open=false" @click.self="dialog.close()">
       <div>
         <header>
-          <div><small>{{ t('功能更新记录','Feature history') }}</small><h2>{{ name }}</h2></div>
-          <button type="button" :aria-label="t('关闭','Close')" autofocus @click="dialog.close()">
+          <div><small>{{ t('功能更新记录','Feature history', '機能の更新履歴') }}</small><h2>{{ name }}</h2></div>
+          <button type="button" :aria-label="t('关闭','Close', '閉じる')" autofocus @click="dialog.close()">
             <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 4 12 12M4 16 16 4"/></svg>
           </button>
         </header>
-        <ol>
+        <p v-if="failed" role="alert">更新履歴を読み込めませんでした。閉じてもう一度お試しください。</p>
+        <p v-else-if="isJa && !historyJa" role="status">読み込み中…</p>
+        <ol v-else>
           <li v-for="(r,i) in entries" :key="r.version">
             <div class="release-line">
               <b>v{{ r.version }}</b>
-              <span v-if="!i">{{ t('当前','Current') }}</span>
-              <time :datetime="r.date">{{ r.baseline?t('开始记录 · ','Tracked since '):'' }}{{ r.date }}</time>
+              <span v-if="!i">{{ t('当前','Current', '最新版') }}</span>
+              <time :datetime="r.date">{{ r.baseline?t('开始记录 · ','Tracked since ', '記録開始日 '):'' }}{{ r.date }}</time>
             </div>
-            <p>{{ t(r.zh,r.en) }}</p>
+            <p>{{ t(r.zh,r.en,historyJa?.[r.version]) }}</p>
           </li>
         </ol>
       </div>

@@ -34,8 +34,8 @@ const effectiveSize = computed<TeamIconSizeKey>(() => props.size ?? 'md');
 <template>
   <div v-if="ids.length" class="team-strip" :class="`ts-${effectiveSize}`">
     <div class="ts-lineup" :style="{ '--lanes': lanes }" role="list"
-      :aria-label="showOrder ? tf('出战顺序，共 {n} 只', 'Battle order, {n} members', { n: ids.length })
-        : tf('出战阵容，共 {n} 只', 'Team, {n} members', { n: ids.length })">
+      :aria-label="showOrder ? tf('出战顺序，共 {n} 只', 'Battle order, {n} members', { n: ids.length }, '出場順、全{n}匹')
+        : tf('出战阵容，共 {n} 只', 'Team, {n} members', { n: ids.length }, '出場チーム、全{n}匹')">
       <PokemonSlot
         v-for="(id, idx) in props.ids"
         :key="`${id}-${idx}`"

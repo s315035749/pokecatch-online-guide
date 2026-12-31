@@ -4,17 +4,17 @@ import { useLocale } from '../utils/i18n';
 import { rewards } from '../utils/undergroundPublic.mjs';
 
 const props = defineProps({goal:Object,loot:Object,compact:Boolean});
-const { t, isEn } = useLocale();
+const { t } = useLocale();
 const lines=computed(()=>rewards(props.goal,props.loot));
-const names=computed(()=>t(['普通','少见','稀有','传说','至尊'],['Common','Uncommon','Rare','Legendary','Supreme']));
-const label=k=>k==='eq'?t('碎片等值','Shard value'):k==='candy'?t('神奇糖果','Rare Candy'):names.value[k];
-const number=(n,k)=>n.toLocaleString(isEn.value?'en-US':'zh-CN',{maximumFractionDigits:k==='eq'?0:2});
+const names=computed(()=>t(['普通','少见','稀有','传说','至尊'],['Common','Uncommon','Rare','Legendary','Supreme'], ['ふつう','ややめずらしい','めずらしい','伝説','至高']));
+const label=k=>k==='eq'?t('碎片等值','Shard value', 'かけら換算'):k==='candy'?t('神奇糖果','Rare Candy', 'ふしぎなアメ'):names.value[k];
+const number=(n,k)=>n.toLocaleString(t('zh-CN', 'en-US', 'ja-JP'),{maximumFractionDigits:k==='eq'?0:2});
 </script>
 
 <template>
   <span class="ug-yields" :class="{compact}">
     <span v-for="r in lines" :key="r.tier" :data-tier="r.tier">
-      <b>{{ number(r.n,r.tier) }}</b> {{ label(r.tier) }}<span v-if="r.credit>0" class="exchange">{{ t('含折算','incl. exchange') }}</span>
+      <b>{{ number(r.n,r.tier) }}</b> {{ label(r.tier) }}<span v-if="r.credit>0" class="exchange">{{ t('含折算','incl. exchange', '交換分込み') }}</span>
     </span>
   </span>
 </template>

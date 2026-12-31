@@ -78,3 +78,11 @@ export function recommendationReport(request,result){
   }
   return result;
 }
+
+export function withOpenMoves(solver){
+  function start(input,progress){
+    const job=solver.start(input.box?openRequest(input):input,progress);
+    return {...job,result:job.result.then(result=>recommendationReport(input,result))};
+  }
+  return {...solver,start};
+}

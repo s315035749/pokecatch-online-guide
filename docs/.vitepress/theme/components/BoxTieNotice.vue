@@ -23,7 +23,7 @@ const team = computed(() => alternative.value?.order.map(key => {
 <template>
   <div v-if="impact.state !== 'stable'" class="tie-notice" :data-ties="impact.state">
     <details v-if="alternative">
-      <summary>{{ t('同速时，出手顺序可能改变推荐。查看备选编队', 'Speed ties may change the preferred team. View the alternative') }}</summary>
+      <summary>{{ t('同速时，出手顺序可能改变推荐。查看备选编队', 'Speed ties may change the preferred team. View the alternative','同速時は行動順でおすすめが変わることがあります。別の編成を見る') }}</summary>
       <BoxDayCareNotice :box="box" :order="alternative.order" />
       <ol>
         <li v-for="{ key, member, ban, restore } in team" :key="key">
@@ -31,7 +31,7 @@ const team = computed(() => alternative.value?.order.map(key => {
         </li>
       </ol>
     </details>
-    <span v-else>{{ t('有多只宝可梦同速，出手顺序可能影响结果。', 'Several Pokémon tie on Speed. The turn order may affect the result.') }}</span>
+    <span v-else>{{ t('有多只宝可梦同速，出手顺序可能影响结果。', 'Several Pokémon tie on Speed. The turn order may affect the result.','同速のポケモンが複数います。行動順で結果が変わることがあります。') }}</span>
   </div>
 </template>
 

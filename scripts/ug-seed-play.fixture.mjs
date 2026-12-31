@@ -1,4 +1,5 @@
 // Synthetic UI fixtures only. The rows deliberately contain no prediction material.
+import {seedRules} from '../docs/.vitepress/theme/utils/ugSeedExport.mjs';
 import { parseBox } from '../docs/.vitepress/theme/utils/box.mjs';
 import { seedDay } from '../docs/.vitepress/theme/utils/ugSeedUi.mjs';
 
@@ -13,7 +14,7 @@ export function sample(sent = 0, revision = 77) {
     }))
   }));
   const seed = {
-    version:1, game:'0.6.354', build:'94ea9c5723', day:seedDay(), n:1201 + sent, sent,
+    version:1, game:seedRules.game,build:seedRules.build,script:seedRules.script, day:seedDay(), n:1201 + sent, sent,
     shown:['volcanic', 'dark', 'flooded', 'ancient'],
     used:Array.from({length:sent*3}, (_,i) => i), plates:['fire'],
     rows:Array.from({length:10-sent}, (_,i) => ({ n:1201+sent+i }))

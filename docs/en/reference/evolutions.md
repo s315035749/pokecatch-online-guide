@@ -351,7 +351,7 @@ aside: false
 | Doublade (#680) | Aegislash (Blade Forme) (#68101) | Item: Dawn Stone (`dawn-stone`) |
 | Spritzee (#682) | Aromatisse (#683) | Item: Sachet (Ch.87 drop, 10%, or ₽500,000 in shop) |
 | Swirlix (#684) | Slurpuff (#685) | Item: Whipped Dream (Ch.86 drop, 10%, or ₽500,000 in shop) |
-| Inkay (#686) | Malamar (#687) | Lv.30 · Turn device upside down |
+| Inkay (#686) | Malamar (#687) | Lv.30+ · Flip the card with ↻ (drag half a turn on desktop or follow the motion prompt on mobile), then select Evolve |
 | Binacle (#688) | Barbaracle (#689) | Level 39 |
 | Skrelp (#690) | Dragalge (#691) | Level 48 |
 | Clauncher (#692) | Clawitzer (#693) | Level 37 |

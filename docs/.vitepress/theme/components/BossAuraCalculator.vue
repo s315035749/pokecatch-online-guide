@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId } from 'vue';
 import { evaluate, fixed, modes, presets, rules, type Member, type Mode } from '../utils/bossAura';
-import { modeCopy, presetName } from '../utils/bossAuraText';
+import { modeCopy, presetName } from '../utils/ja-elite';
 
-const props = defineProps<{ en: boolean }>();
-const t = (zh: string, en: string) => props.en ? en : zh;
+const props = defineProps<{ en: boolean; ja?: boolean }>();
+const t = (zh: string, en: string, ja: string) => props.ja ? ja : props.en ? en : zh;
 const uid = useId();
 const mode = ref<Mode>('legend');
 const tier = ref(1);
 const tierNames = ['I', 'II', 'III', 'IV', 'V'];
 const chooseTier = computed(() => mode.value === 'elite' || mode.value === 'megaElite' || mode.value === 'leagueElite');
 const showStats = computed(() => chooseTier.value || mode.value === 'catch' || mode.value === 'shinyChallenge');
-const battle = computed(() => modeCopy(mode.value, props.en));
+const battle = computed(() => modeCopy(mode.value, props.en, props.ja));
 const ranks = Array.from({ length: rules.maxRank + 1 }, (_, rank) => rank);
-const colors = computed(() => [t('普通', 'Regular'), t('异色', 'Shiny')]);
+const colors = computed(() => [t('普通', 'Regular', '通常'), t('异色', 'Shiny', '色違い')]);
 
 // Keep the editable field separate from the numeric input to evaluate().
 // A blank field is possible while replacing a number with the keyboard.
@@ -31,7 +31,7 @@ const currentPreset = computed(() => presets.findIndex(preset => preset.length =
 const bulkLevel = ref<Field>(rules.levelCap);
 const bulkRank = ref(0);
 const bulkShiny = ref(false);
-const levelHint = computed(() => t(`请输入 1 至 ${rules.levelCap} 的整数。`, `Enter a whole number from 1 to ${rules.levelCap}.`));
+const levelHint = computed(() => t(`请输入 1 至 ${rules.levelCap} 的整数。`, `Enter a whole number from 1 to ${rules.levelCap}.`, `1～${rules.levelCap} の整数を入力してください。`));
 
 function levelFor(value: Field) {
   return value === '' || !Number.isFinite(value) ? rules.levelCap : Math.max(1, Math.min(rules.levelCap, Math.trunc(value)));
@@ -72,10 +72,10 @@ const result = computed(() => evaluate(
 ));
 // Disabled slots have no entry in the engine's result. Keep the original row numbers.
 const members = computed(() => team.value.map((_, i) => result.value.members.find(m => m.index === i)));
-const leaders = computed(() => result.value.top.map(i => `#${i + 1}`).join(t('、', ', ')));
+const leaders = computed(() => result.value.top.map(i => `#${i + 1}`).join(t('、', ', ', '、')));
 const metrics = computed(() => [
-  { key: 'hp', name: t('首领血量', 'Boss HP'), value: result.value.hp },
-  { key: 'damage', name: t('伤害系数', 'Damage coefficient'), value: result.value.damage },
+  { key: 'hp', name: t('首领血量', 'Boss HP', 'ボスのHP'), value: result.value.hp },
+  { key: 'damage', name: t('伤害系数', 'Damage coefficient', 'ダメージ係数'), value: result.value.damage },
 ]);
 // Both tracks start at zero and use the same full-R5 ceiling across all battles.
 const scale = evaluate(presets[4], 'legend').damage;
@@ -93,35 +93,35 @@ function estimate(value: Field, multiplier: number) {
   <div class="aura-calc">
     <div class="battle">
       <label class="field">
-        {{ t('战斗类型', 'Battle type') }}
+        {{ t('战斗类型', 'Battle type', 'バトルの種類') }}
         <select v-model="mode" class="pc-select">
-          <option v-for="key in modes" :key="key" :value="key">{{ modeCopy(key, en).name }}</option>
+          <option v-for="key in modes" :key="key" :value="key">{{ modeCopy(key, en, ja).name }}</option>
         </select>
       </label>
       <label v-if="chooseTier" class="field">
-        {{ t('精英阶段', 'Elite tier') }}
+        {{ t('精英阶段', 'Elite tier', 'エリートの段階') }}
         <select v-model="tier" class="pc-select">
-          <option v-for="(name, i) in tierNames" :key="name" :value="i + 1">{{ t(`精英 ${name}`, `Elite ${name}`) }}</option>
+          <option v-for="(name, i) in tierNames" :key="name" :value="i + 1">{{ t(`精英 ${name}`, `Elite ${name}`, `エリート ${name}`) }}</option>
         </select>
       </label>
-      <strong v-else-if="mode === 'catch'">{{ t('固定按精英Ⅰ计算', 'Fixed at Elite I') }}</strong>
+      <strong v-else-if="mode === 'catch'">{{ t('固定按精英Ⅰ计算', 'Fixed at Elite I', 'エリートⅠの設定で計算') }}</strong>
     </div>
 
     <div class="readout" aria-live="polite" aria-atomic="true">
       <div class="rule">
         <strong :class="{ active: result.active }">
-          {{ result.active ? t('已启用首领光环', 'Boss Aura is active') : t('本场战斗不启用首领光环', 'Boss Aura is off for this battle') }}
+          {{ result.active ? t('已启用首领光环', 'Boss Aura is active', 'ボスのオーラ発動中') : t('本场战斗不启用首领光环', 'Boss Aura is off for this battle', 'このバトルではボスのオーラは発動しません') }}
         </strong>
         <span>{{ battle.rule }}</span>
       </div>
       <div class="team-source">
-        <strong>{{ currentPreset < 0 ? t('自定义队伍', 'Custom team') : t('预设队伍', 'Preset team') }}</strong>
-        <span v-if="currentPreset >= 0">Lv.{{ rules.levelCap }} · {{ presetName(currentPreset, en) }}</span>
-        <span v-else>{{ t('按下方勾选的队员计算', 'Uses the members checked below') }}</span>
+        <strong>{{ currentPreset < 0 ? t('自定义队伍', 'Custom team', 'カスタムチーム') : t('预设队伍', 'Preset team', 'プリセット') }}</strong>
+        <span v-if="currentPreset >= 0">Lv.{{ rules.levelCap }} · {{ presetName(currentPreset, en, ja) }}</span>
+        <span v-else>{{ t('按下方勾选的队员计算', 'Uses the members checked below', '下でチェックしたポケモンを対象に計算') }}</span>
       </div>
       <div class="comparison">
         <div class="total">
-          <span>{{ t('队伍光环倍率', 'Team aura') }}</span>
+          <span>{{ t('队伍光环倍率', 'Team aura', 'チームのオーラ倍率') }}</span>
           <strong>×{{ fixed(result.aura) }}</strong>
         </div>
         <div class="bars">
@@ -139,139 +139,139 @@ function estimate(value: Field, multiplier: number) {
         </div>
       </div>
       <div v-if="!result.members.length" class="empty">
-        {{ t('没有队员参战。启用至少 1 名队员即可查看光环贡献值。', 'No Pokémon are in battle. Enable a team member to see its aura contribution.') }}
+        {{ t('没有队员参战。启用至少 1 名队员即可查看光环贡献值。', 'No Pokémon are in battle. Enable a team member to see its aura contribution.', '参加するポケモンがいません。1匹以上選ぶとオーラへの寄与値を確認できます。') }}
       </div>
       <div v-else class="impact">
-        <span>{{ t(`参战队员：${result.members.length} / ${team.length}`, `In battle: ${result.members.length} / ${team.length}`) }}</span>
+        <span>{{ t(`参战队员：${result.members.length} / ${team.length}`, `In battle: ${result.members.length} / ${team.length}`, `参加数：${result.members.length} / ${team.length}`) }}</span>
         <span v-if="leaders">
-          {{ result.top.length > 1 ? t('光环贡献值并列最高：', 'Tied for highest contribution: ') : t('光环贡献值最高：', 'Highest contribution: ') }}
+          {{ result.top.length > 1 ? t('光环贡献值并列最高：', 'Tied for highest contribution: ', 'オーラへの寄与値が最大（同率）') : t('光环贡献值最高：', 'Highest contribution: ', 'オーラへの寄与値が最大') }}
           <strong>{{ leaders }}</strong>
         </span>
-        <span v-else>{{ t('没有队员提高光环倍率。', 'No team member increases the aura.') }}</span>
+        <span v-else>{{ t('没有队员提高光环倍率。', 'No team member increases the aura.', 'オーラ倍率を上げるポケモンはいません。') }}</span>
       </div>
     </div>
 
     <details class="example">
-      <summary>{{ t('代入基础血量和伤害参考值（选填）', 'Try base HP and damage values (optional)') }}</summary>
+      <summary>{{ t('代入基础血量和伤害参考值（选填）', 'Try base HP and damage values (optional)', '基礎HPとダメージの基準値を入力（任意）') }}</summary>
       <div class="examples">
         <div v-for="metric in metrics" :key="metric.key">
           <label class="field">
-            {{ metric.key === 'hp' ? t('基础血量', 'Base HP') : t('基础伤害参考值', 'Base damage reference') }}
+            {{ metric.key === 'hp' ? t('基础血量', 'Base HP', '基礎HP') : t('基础伤害参考值', 'Base damage reference', 'ダメージの基準値') }}
             <input v-model.number="base[metric.key]" class="pc-input" type="number" inputmode="decimal" min="0"
               :max="baseLimit" step="any" :placeholder="metric.key === 'hp' ? '100000' : '1000'"
               :aria-invalid="base[metric.key] !== '' && !validBase(base[metric.key])" />
           </label>
           <span v-if="base[metric.key] !== '' && !validBase(base[metric.key])" class="error" role="alert">
-            {{ t('请输入 0 至 1 万亿之间的数值。', 'Enter a value from 0 to 1 trillion.') }}
+            {{ t('请输入 0 至 1 万亿之间的数值。', 'Enter a value from 0 to 1 trillion.', '0～1兆の数値を入力してください。') }}
           </span>
-          <output v-else>{{ t('计算结果：', 'Result: ') }}{{ estimate(base[metric.key], metric.value) }}</output>
+          <output v-else>{{ t('计算结果：', 'Result: ', '計算結果') }}{{ estimate(base[metric.key], metric.value) }}</output>
         </div>
       </div>
-      <div>{{ t('仅演示首领光环的影响。伤害参考值不代表最终受到的伤害。', 'This example isolates the aura’s effect. The damage reference is not the final damage taken.') }}</div>
+      <div>{{ t('仅演示首领光环的影响。伤害参考值不代表最终受到的伤害。', 'This example isolates the aura’s effect. The damage reference is not the final damage taken.', 'ボスのオーラによる変化だけを示します。ダメージの基準値は実際に受けるダメージとは異なります。') }}</div>
     </details>
 
     <div class="heading">
-      <strong>{{ t('载入队伍预设', 'Load a team preset') }}</strong>
-      <span>{{ t(`全员 ${rules.levelCap} 级`, `All at Lv. ${rules.levelCap}`) }}</span>
+      <strong>{{ t('载入队伍预设', 'Load a team preset', 'プリセットを読み込む') }}</strong>
+      <span>{{ t(`全员 ${rules.levelCap} 级`, `All at Lv. ${rules.levelCap}`, `全員 Lv.${rules.levelCap}`) }}</span>
     </div>
-    <div class="presets" role="radiogroup" :aria-label="t('队伍预设', 'Team presets')">
+    <div class="presets" role="radiogroup" :aria-label="t('队伍预设', 'Team presets', 'チームのプリセット')">
       <label v-for="(_, i) in presets" :key="i" :class="{ selected: currentPreset === i }">
         <input type="radio" :name="`${uid}-preset`" :value="i" :checked="currentPreset === i" @change="loadPreset(i)" />
-        {{ presetName(i, en) }}
+        {{ presetName(i, en, ja) }}
       </label>
     </div>
 
     <div class="heading">
-      <strong>{{ t('全队设置', 'Whole team') }}</strong>
-      <button type="button" class="pc-btn" @click="resetTeam">{{ t('重置全队', 'Reset team') }}</button>
+      <strong>{{ t('全队设置', 'Whole team', '一括設定') }}</strong>
+      <button type="button" class="pc-btn" @click="resetTeam">{{ t('重置全队', 'Reset team', '全員をリセット') }}</button>
     </div>
     <div class="bulk">
       <div>
         <label class="field">
-          {{ t('全队等级', 'Team level') }}
+          {{ t('全队等级', 'Team level', '全員のレベル') }}
           <input v-model.number="bulkLevel" type="number" inputmode="numeric" min="1" :max="rules.levelCap" step="1" required
             class="pc-input" :aria-invalid="bulkLevel !== levelFor(bulkLevel)" :aria-describedby="`${uid}-bulk-error`"
             @keydown.enter.prevent="bulkLevel === levelFor(bulkLevel) && applyToAll({ level: levelFor(bulkLevel) })" />
         </label>
-        <button type="button" class="pc-btn" :disabled="bulkLevel !== levelFor(bulkLevel)" :aria-label="t('应用全队等级', 'Apply team level')"
-          @click="applyToAll({ level: levelFor(bulkLevel) })">{{ t('应用', 'Apply') }}</button>
+        <button type="button" class="pc-btn" :disabled="bulkLevel !== levelFor(bulkLevel)" :aria-label="t('应用全队等级', 'Apply team level', '全員にレベルを適用')"
+          @click="applyToAll({ level: levelFor(bulkLevel) })">{{ t('应用', 'Apply', '適用') }}</button>
       </div>
       <div>
         <label class="field">
-          {{ t('全队阶级', 'Team rank') }}
+          {{ t('全队阶级', 'Team rank', '全員のランク') }}
           <select v-model="bulkRank" class="pc-select">
             <option v-for="rank in ranks" :key="rank" :value="rank">R{{ rank }}</option>
           </select>
         </label>
-        <button type="button" class="pc-btn" :aria-label="t('应用全队阶级', 'Apply team rank')"
-          @click="applyToAll({ rank: bulkRank })">{{ t('应用', 'Apply') }}</button>
+        <button type="button" class="pc-btn" :aria-label="t('应用全队阶级', 'Apply team rank', '全員にランクを適用')"
+          @click="applyToAll({ rank: bulkRank })">{{ t('应用', 'Apply', '適用') }}</button>
       </div>
       <div>
         <label class="field">
-          {{ t('全队颜色', 'Team color') }}
+          {{ t('全队颜色', 'Team color', '全員の色') }}
           <select v-model="bulkShiny" class="pc-select">
             <option v-for="(color, i) in colors" :key="i" :value="i === 1">{{ color }}</option>
           </select>
         </label>
-        <button type="button" class="pc-btn" :aria-label="t('应用全队颜色', 'Apply team color')"
-          @click="applyToAll({ shiny: bulkShiny })">{{ t('应用', 'Apply') }}</button>
+        <button type="button" class="pc-btn" :aria-label="t('应用全队颜色', 'Apply team color', '全員に色を適用')"
+          @click="applyToAll({ shiny: bulkShiny })">{{ t('应用', 'Apply', '適用') }}</button>
       </div>
     </div>
     <div v-show="bulkLevel !== levelFor(bulkLevel)" :id="`${uid}-bulk-error`" class="error" role="alert">{{ levelHint }}</div>
 
     <div class="heading">
-      <strong>{{ t(`队员 ${team.length} / 6`, `Team members ${team.length} / 6`) }}</strong>
-      <button type="button" class="pc-btn" :disabled="team.length >= 6" @click="resizeTeam()">{{ t('添加队员', 'Add member') }}</button>
+      <strong>{{ t(`队员 ${team.length} / 6`, `Team members ${team.length} / 6`, `メンバー ${team.length} / 6`) }}</strong>
+      <button type="button" class="pc-btn" :disabled="team.length >= 6" @click="resizeTeam()">{{ t('添加队员', 'Add member', 'ポケモンを追加') }}</button>
     </div>
     <div v-for="(row, i) in team" :key="row.id" class="member" role="group"
-      :aria-label="t(`队员 ${i + 1}`, `Member ${i + 1}`)" :class="{ top: result.top.includes(i), inactive: !row.enabled }">
+      :aria-label="t(`队员 ${i + 1}`, `Member ${i + 1}`, `メンバー ${i + 1}`)" :class="{ top: result.top.includes(i), inactive: !row.enabled }">
       <label class="enabled">
         <input :id="`${uid}-member-${row.id}`" v-model="row.enabled" type="checkbox"
-          :aria-label="t(`队员 ${i + 1} 参战`, `Member ${i + 1} in battle`)" />
+          :aria-label="t(`队员 ${i + 1} 参战`, `Member ${i + 1} in battle`, `メンバー ${i + 1} を参加させる`)" />
         <strong>#{{ i + 1 }}</strong>
-        <span>{{ row.enabled ? t('参战', 'In') : t('停用', 'Out') }}</span>
+        <span>{{ row.enabled ? t('参战', 'In', '参加') : t('停用', 'Out', '不参加') }}</span>
       </label>
       <div class="controls">
         <label class="field">
-          <span>{{ t('等级', 'Level') }}</span>
+          <span>{{ t('等级', 'Level', 'レベル') }}</span>
           <input v-model.number="row.level" type="number" inputmode="numeric" min="1" :max="rules.levelCap" step="1" required
-            :disabled="!row.enabled" class="pc-input" :aria-label="t(`队员 ${i + 1} 等级`, `Member ${i + 1} level`)"
+            :disabled="!row.enabled" class="pc-input" :aria-label="t(`队员 ${i + 1} 等级`, `Member ${i + 1} level`, `メンバー ${i + 1} のレベル`)"
             :aria-invalid="row.level !== levelFor(row.level)" :aria-describedby="row.level !== levelFor(row.level) ? `${uid}-error-${row.id}` : undefined"
             @change="row.level = levelFor(row.level)" />
         </label>
         <label class="field">
-          <span>{{ t('阶级', 'Rank') }}</span>
-          <select v-model="row.rank" :disabled="!row.enabled" class="pc-select" :aria-label="t(`队员 ${i + 1} 阶级`, `Member ${i + 1} rank`)">
+          <span>{{ t('阶级', 'Rank', 'ランク') }}</span>
+          <select v-model="row.rank" :disabled="!row.enabled" class="pc-select" :aria-label="t(`队员 ${i + 1} 阶级`, `Member ${i + 1} rank`, `メンバー ${i + 1} のランク`)">
             <option v-for="rank in ranks" :key="rank" :value="rank">R{{ rank }}</option>
           </select>
         </label>
         <label class="field">
-          <span>{{ t('颜色', 'Color') }}</span>
-          <select v-model="row.shiny" :disabled="!row.enabled" class="pc-select" :aria-label="t(`队员 ${i + 1} 颜色`, `Member ${i + 1} color`)">
+          <span>{{ t('颜色', 'Color', '色') }}</span>
+          <select v-model="row.shiny" :disabled="!row.enabled" class="pc-select" :aria-label="t(`队员 ${i + 1} 颜色`, `Member ${i + 1} color`, `メンバー ${i + 1} の色`)">
             <option v-for="(color, j) in colors" :key="j" :value="j === 1">{{ color }}</option>
           </select>
         </label>
       </div>
       <div class="contribution">
-        <span>{{ t('光环贡献值', 'Contribution') }}</span>
+        <span>{{ t('光环贡献值', 'Contribution', 'オーラへの寄与値') }}</span>
         <strong>{{ members[i] ? fixed(members[i].contribution) : '—' }}</strong>
       </div>
       <div class="actions">
-        <button type="button" :aria-label="t(`重置队员 ${i + 1}`, `Reset member ${i + 1}`)"
-          @click="Object.assign(row, presets[0][0])">{{ t('重置', 'Reset') }}</button>
-        <button type="button" :disabled="team.length <= 1" :aria-label="t(`移除队员 ${i + 1}`, `Remove member ${i + 1}`)"
-          @click="resizeTeam(i)">{{ t('移除', 'Remove') }}</button>
+        <button type="button" :aria-label="t(`重置队员 ${i + 1}`, `Reset member ${i + 1}`, `メンバー ${i + 1} をリセット`)"
+          @click="Object.assign(row, presets[0][0])">{{ t('重置', 'Reset', 'リセット') }}</button>
+        <button type="button" :disabled="team.length <= 1" :aria-label="t(`移除队员 ${i + 1}`, `Remove member ${i + 1}`, `メンバー ${i + 1} を外す`)"
+          @click="resizeTeam(i)">{{ t('移除', 'Remove', '外す') }}</button>
       </div>
       <div v-if="row.level !== levelFor(row.level)" :id="`${uid}-error-${row.id}`" class="error" role="alert">
-        {{ levelHint }} {{ t(`当前按 ${levelFor(row.level)} 级计算。`, `Using Lv. ${levelFor(row.level)} for now.`) }}
+        {{ levelHint }} {{ t(`当前按 ${levelFor(row.level)} 级计算。`, `Using Lv. ${levelFor(row.level)} for now.`, `現在は Lv.${levelFor(row.level)} で計算しています。`) }}
       </div>
       <div v-if="showStats && members[i]" class="stats">
-        <span>{{ t('实际生效阶级', 'Effective rank') }} <strong>R{{ fixed(members[i].effectiveRank, 1) }}</strong></span>
-        <span>{{ t('自身阶级属性倍率', 'Rank stat multiplier') }} <strong>×{{ fixed(members[i].stat) }}</strong></span>
+        <span>{{ t('实际生效阶级', 'Effective rank', '実効ランク') }} <strong>R{{ fixed(members[i].effectiveRank, 1) }}</strong></span>
+        <span>{{ t('自身阶级属性倍率', 'Rank stat multiplier', 'ランクによる能力倍率') }} <strong>×{{ fixed(members[i].stat) }}</strong></span>
       </div>
     </div>
     <div v-if="!showStats && !result.active" class="scope-note">
-      {{ t('这里只计算首领光环，不推算该玩法另设的等级或阶级限制。', 'These results cover Boss Aura only. Separate level or rank limits are not included.') }}
+      {{ t('这里只计算首领光环，不推算该玩法另设的等级或阶级限制。', 'These results cover Boss Aura only. Separate level or rank limits are not included.', 'ここではボスのオーラだけを計算します。各バトル固有のレベル制限やランク制限は反映しません。') }}
     </div>
   </div>
 </template>

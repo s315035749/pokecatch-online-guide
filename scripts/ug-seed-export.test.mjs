@@ -43,13 +43,39 @@ function download(s,{screen=true,build=seedRules.build,script=seedRules.script}=
   class LocalURL extends URL{static createObjectURL(blob){file=blob;return 'blob:test';}}
   runInNewContext(decodeURIComponent(bookmark.slice(11)),{
     location:{origin},window:win,document,alert:assert.fail,confirm:assert.fail,prompt:assert.fail,fetch:assert.fail,
-    Blob,URL:LocalURL,Date:class extends Date{static now(){return time;}},setTimeout(){},btoa,
+    Blob,URL:LocalURL,Date:class extends Date{static now(){return time;}},setTimeout(){},btoa,atob,
     localStorage:{getItem(k){assert.equal(k,'gachamon-save-v1');return JSON.stringify(s);}}
   });
   assert.equal(count,1);
   return {screenReads,file:file.text().then(JSON.parse)};
 }
 const read=b=>parseBox(JSON.stringify(b));
+test('0.6.401 keeps both ticket sets and never combines them with another build',async()=>{
+  const save=raw();
+  const newest={game:'0.6.401',build:'facbf5cb7b',script:'/bundle/app.95b6422fe0.js'};
+  const file=await download(pack(save),newest).file;
+  const parsed=read(file);
+  assert.equal(parsed.undergroundSeedIssue,undefined);
+  for(const key of ['game','build','script']){
+    assert.equal(parsed.undergroundSeed[key],newest[key]);
+    assert.equal(file.undergroundReserve[key],newest[key]);
+  }
+  assert.deepEqual(parsed.undergroundSeed.shown,save.under.next);
+  assert.equal(parsed.undergroundSeed.rows.length,2);
+  assert.equal(parsed.undergroundReserve.length,20);
+  const prior=await download(save).file;
+  assert.deepEqual(prior.undergroundSeed.rows,file.undergroundSeed.rows);
+  assert.deepEqual(prior.undergroundReserve.rows,file.undergroundReserve.rows);
+  for(const [a,b] of [[prior,file],[file,prior]]){
+    const mixed=read({...a,undergroundReserve:b.undergroundReserve});
+    assert.deepEqual(mixed.undergroundSeed,a.undergroundSeed);
+    assert.equal(mixed.undergroundReserve,undefined);
+    const declined=await download(save,{build:a.undergroundSeed.build,script:b.undergroundSeed.script}).file;
+    assert.equal(declined.undergroundSeedIssue,'VERSION');
+    assert.equal(declined.undergroundSeed,undefined);
+    assert.deepEqual(declined.mons,prior.mons);
+  }
+});
 test('one download keeps occupied and packed inventory and excludes loans and hidden refreshes',async()=>{
   assert.doesNotMatch(decodeURIComponent(bookmark.slice(11)),/\b(alert|confirm|prompt|showModal|checkbox|dialog)\b/);
   for(const count of [1,4]){
@@ -72,7 +98,7 @@ test('one download keeps occupied and packed inventory and excludes loans and hi
 test('unavailable Underground adds only an allowlisted reason, never a popup',async()=>{
   for(const [reason,edit,options] of [
     ['LOCKED',s=>delete s.under],['DATE',s=>s.under.day='2026-12-29'],['VERSION',()=>{},{build:'other'}],
-    ['VERSION',()=>{},{script:'/bundle/app.other.js'}],['UNAVAILABLE',()=>{},{build:null}],
+    ['VERSION',()=>{},{script:'/bundle/app.other.js'}],['VERSION',()=>{},{script:seedRules.script+'?stale'}],['UNAVAILABLE',()=>{},{build:null}],
     ['DONE',s=>s.under.sent=10],['COUNTER',s=>delete s.under.n],['POOL',s=>delete s.dex[696]],
     ['COUNTER',s=>delete s.trainer],['UNAVAILABLE',s=>s.under.next[1]=s.under.next[0]]
   ]){
@@ -126,7 +152,7 @@ test('one to ten remaining, no extra rows, no guesses for spent or missing entri
 test('bad or excessive fields are isolated from the ordinary import',()=>{
   const s=raw(),box=pickBox(s);
   const seed=seedForBox(s,box,parisDay(time),()=>s.under.next,seedRules,dayMaterial);
-  for(const mutate of [v=>v.version++,v=>v.game='other',v=>v.build='wrong',v=>v.day='2026-02-30',
+  for(const mutate of [v=>v.version++,v=>v.day='2026-02-30',
     v=>v.uid=1,v=>v.sent++,v=>v.n=-1,v=>v.n=2**53,v=>v.shown[1]=v.shown[0],v=>v.shown[2]='other',
     v=>v.plates.push('other'),v=>v.plates.push('fire'),v=>v.used.push(1),v=>v.used.push(9),v=>v.rows.reverse(),
     v=>v.rows.pop(),v=>v.rows[0].token='private',v=>v.rows[0].plan[1]=-1,v=>v.rows[1].fight[0]=2**32,
@@ -137,6 +163,13 @@ test('bad or excessive fields are isolated from the ordinary import',()=>{
     assert.equal(parsed.undergroundSeedIssue,'INVALID');
     assert.equal(parsed.undergroundSeed,undefined);
     assert.deepEqual(parsed.mons,box.mons);
+  }
+  for(const change of [{game:'other'},{build:'wrong'},{script:'/bundle/app.other.js'},{script:undefined},
+    {game:'0.6.354',build:'94ea9c5723',script:undefined}]){
+    const old=read({...box,undergroundSeed:{...seed,...change}});
+    assert.equal(old.undergroundSeedIssue,'VERSION');
+    assert.equal(old.undergroundSeed,undefined);
+    assert.deepEqual(old.mons,box.mons);
   }
   assert.throws(()=>read({...box,mons:[],undergroundSeed:seed}),/Invalid Box/);
 });

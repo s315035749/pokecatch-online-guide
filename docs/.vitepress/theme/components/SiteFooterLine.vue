@@ -8,7 +8,7 @@ import { useLocale } from '../utils/i18n';
 
 declare const __PC_LOCAL_GAME_VERSION__: string;
 const { page } = useData();
-const isFarming = computed(() => page.value.relativePath.replace(/^en\//, '') === 'guide/farming.md');
+const isFarming = computed(() => page.value.relativePath.replace(/^(?:en|ja)\//, '') === 'guide/farming.md');
 const gameVersion = computed(() => isFarming.value ? farmingRelease.version : __PC_LOCAL_GAME_VERSION__);
 const { tf } = useLocale();
 const syncedDate = computed(() => isFarming.value ? farmingRelease.updatedAt : (metaData.syncedAt || '').slice(0, 10));
@@ -16,9 +16,9 @@ const syncedDate = computed(() => isFarming.value ? farmingRelease.updatedAt : (
 
 <template>
   <footer class="site-footer-line">
-    <template v-if="isFarming">{{ tf('挂机模拟版本 v{ver} · 网站版本 v{site}', 'Farming engine v{ver} · Site v{site}', { ver: gameVersion, site: siteVersion }) }}</template>
-    <template v-else>{{ tf('游戏版本 v{ver} · 网站版本 v{site}', 'Game v{ver} · Site v{site}', { ver: gameVersion, site: siteVersion }) }}</template>
-    <template v-if="syncedDate"> · {{ tf('数据更新于 {date}', 'Data updated {date}', { date: syncedDate }) }}</template>
+    <template v-if="isFarming">{{ tf('挂机模拟版本 v{ver} · 网站版本 v{site}', 'Farming engine v{ver} · Site v{site}', { ver: gameVersion, site: siteVersion }, '周回シミュレーター v{ver} · サイト v{site}') }}</template>
+    <template v-else>{{ tf('游戏版本 v{ver} · 网站版本 v{site}', 'Game v{ver} · Site v{site}', { ver: gameVersion, site: siteVersion }, 'ゲーム v{ver} · サイト v{site}') }}</template>
+    <template v-if="syncedDate"> · {{ tf('数据更新于 {date}', 'Data updated {date}', { date: syncedDate }, 'データ更新日 {date}') }}</template>
   </footer>
 </template>
 

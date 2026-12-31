@@ -26,9 +26,9 @@ function simulate(){
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M4 20V10m5 10v-6m5 6v-9m5 9v-4M3 6l5 3 6-6 6 6m-5 0h5V4"/>
       </svg>
-      {{ t('带队去模拟','Simulate this team') }}
+      {{ t('带队去模拟','Simulate this team','このチームで試す') }}
     </button>
-    <span v-if="failed" role="alert">{{ t('无法暂存队伍，请允许浏览器使用网站存储后重试。','Allow site storage and try again to transfer this team.') }}</span>
+    <span v-if="failed" role="alert">{{ t('无法暂存队伍，请允许浏览器使用网站存储后重试。','Allow site storage and try again to transfer this team.','チームを一時保存できません。ブラウザでサイトのデータ保存を許可し、もう一度お試しください。') }}</span>
   </span>
 </template>
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createSeedPredictor,orderedAttack} from '../docs/.vitepress/theme/utils/ugSeedEngine.mjs';
 import {freePlates,seedDraw,decodeLoot,seedRewards} from '../docs/.vitepress/theme/utils/ugSeedEngineLoot.mjs';
 import {floorPlan,undergroundClock,randomStream} from '../docs/.vitepress/theme/utils/winFloors.mjs';
-import targets from '../docs/.vitepress/data/win-targets.json' with {type:'json'};
+import {targets} from '../docs/.vitepress/theme/utils/ugBoxModel.mjs';
 
 // No live combat. All timing observations below come from inert executors.
 const zero=Buffer.alloc(146300).toString('base64');
@@ -121,7 +121,8 @@ test('Reprice a prefix without another fight. Plates reserve a fallback, not a d
 test('Exhaustion changes same-floor consumption while the next floor starts fresh',()=>{
   // On F201 roll #5 is a candy pick if all plates were already held,
   // or a loop test after the plate type and fallback tier were drawn.
-  const sample=(floor,i)=>floor===201&&i===2 ? .9999 : floor===201&&i===5 ? 643/725.8 : .8;
+  // In 0.6.40 the F201 candy interval follows money and shards.
+  const sample=(floor,i)=>floor===201&&i===2 ? .9999 : floor===201&&i===5 ? (636.8+20+13.9/2)/725.8 : .8;
   const empty=seedRewards(sample,theme,150,202,[]);
   const full=seedRewards(sample,theme,150,202,['ice']);
   assert.equal(empty.plates.length,0);

@@ -1,4 +1,5 @@
 import enDictData from '../../data/en-dict.json';
+import * as ja from './ja-lex';
 import { useLocale } from './i18n';
 import { caveTranslations } from './undergroundNames.mjs';
 
@@ -92,14 +93,17 @@ const TERM_EXTRA_EN: Record<string, string> = {
 };
 
 export function useDomainI18n() {
-  const { isEn, pokeName } = useLocale();
+  const { lang, isEn, pokeName } = useLocale();
+  const isJapanese = () => lang.value.startsWith('ja');
 
   function trTerm(zh: string): string {
+    if (zh && isJapanese()) return ja.terms[zh] ?? TERM_EXTRA_EN[zh] ?? termMap[zh] ?? zh;
     if (!zh || !isEn.value) return zh;
     return TERM_EXTRA_EN[zh] || termMap[zh] || zh;
   }
 
   function trProgressionRestriction(tag: string, id?: number): string {
+    if (tag && isJapanese()) return ja.progression(tag, id);
     if (!isEn.value) return tag;
     const match = tag.match(/^(.+?)\((.*)\)$/);
     if (!match) return tag;
@@ -114,16 +118,19 @@ export function useDomainI18n() {
   }
 
   function trMove(zh: string): string {
+    if (zh && isJapanese()) return ja.moves[zh.normalize('NFKC')] ?? moveMap[zh] ?? trTerm(zh);
     if (!zh || !isEn.value) return zh;
     return moveMap[zh] || termMap[zh] || zh;
   }
 
   function trFlavor(zh: string): string {
+    if (zh && isJapanese()) return trTerm(zh);
     if (!zh || !isEn.value) return zh;
     return FLAVOR_EN[zh] || zh;
   }
 
   function trTasteExpr(zh: string): string {
+    if (zh && isJapanese()) return ja.taste(zh);
     if (!zh || !isEn.value) return zh;
     return zh
       .replace('辣（物攻 +20%）', 'Spicy (Atk +20%)')
@@ -139,31 +146,37 @@ export function useDomainI18n() {
   }
 
   function trCat(zh: string): string {
+    if (zh && isJapanese()) return ja.categories[zh] ?? trTerm(zh);
     if (!zh || !isEn.value) return zh;
     return CAT_EN[zh] || zh;
   }
 
   function trTierLabel(zh: string): string {
+    if (zh && isJapanese()) return ja.tier(zh);
     if (!zh || !isEn.value) return zh;
     return TIER_LABEL_EN[zh] || zh;
   }
 
   function trUgTheme(zh: string): string {
+    if (zh && isJapanese()) return ja.cavern(zh);
     if (!zh || !isEn.value) return zh;
     return UG_THEME_EN[zh] || zh;
   }
 
   function trGemTier(zh: string): string {
+    if (zh && isJapanese()) return trTerm(zh);
     if (!zh || !isEn.value) return zh;
     return GEM_TIER_EN[zh] || zh;
   }
 
   function trCandyItem(zh: string): string {
+    if (zh && isJapanese()) return trTerm(zh);
     if (!zh || !isEn.value) return zh;
     return CANDY_ITEM_EN[zh] || termMap[zh] || zh;
   }
 
   function trSpotName(zh: string): string {
+    if (zh && isJapanese()) return ja.spot(zh);
     if (!zh || !isEn.value) return zh;
     if (SPOT_PREFIX_EN[zh]) return SPOT_PREFIX_EN[zh];
     if (termMap[zh]) return termMap[zh];
@@ -175,6 +188,7 @@ export function useDomainI18n() {
   }
 
   function trBreedLabel(zh: string): string {
+    if (zh && isJapanese()) return ja.breedLabel(zh);
     if (!zh || !isEn.value) return zh;
     if (zh === '培育屋 1/8 孵蛋') return 'Day Care 1/8 Egg';
     if (zh === '任务后 1/8 孵蛋') return 'Quest-Unlock 1/8 Egg';
@@ -190,6 +204,7 @@ export function useDomainI18n() {
   }
 
   function trSceneTag(zh: string): string {
+    if (zh && isJapanese()) return ja.scene(zh);
     if (!zh || !isEn.value) return zh;
     return zh
       .replace(/^精英 Top1 需闪 (\d+) 场$/, 'Elite Top1 Shiny: $1')
@@ -212,6 +227,7 @@ export function useDomainI18n() {
   }
 
   function trTargetBuild(zh: string): string {
+    if (zh && isJapanese()) return ja.build(zh);
     if (!zh || !isEn.value) return zh;
     return zh
       .replace('异色（+10%）', 'Shiny (+10%)')
@@ -227,6 +243,7 @@ export function useDomainI18n() {
   }
 
   function trCostText(s?: string): string {
+    if (s && isJapanese()) return ja.cost(s);
     if (!s || !isEn.value) return s || '-';
     return s
       .replace('全员裸面板 R0', 'All Bare R0')
@@ -278,6 +295,7 @@ export function useDomainI18n() {
   }
 
   function trObtainTip(zh: string, monId?: number): string {
+    if (zh && isJapanese()) return ja.obtain(zh, monId);
     if (!zh || !isEn.value) return zh;
     let m = zh.match(/^抓捕初阶「(.+?)」放入培育屋，配异色亲代与靛莓果出闪$/);
     if (m) return `Catch base form "${termMap[m[1]] || m[1]}" and breed with Shiny parent + Bluk Berries (1/8).`;

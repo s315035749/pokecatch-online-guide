@@ -3,10 +3,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import farmingData from '../../data/farming-0.6.29.json';
 import { farmingTab, syncFarmingTabFromUrl } from '../utils/pageContext';
 import { useLocale } from '../utils/i18n';
+import { useDomainI18n } from '../utils/domainI18n';
+import { routeJapanese } from '../utils/ja-route.mjs';
 import { farmLabelColumn, farmingAxis, placeFarmLabels } from '../utils/farmingScatter';
 import { pokemonSpriteUrl } from '../utils/sprite';
 import PokemonSlot from './PokemonSlot.vue';
 const { t, tf, isEn, pokeName } = useLocale();
+const { jaRouteTerm } = routeJapanese(useDomainI18n().trTerm);
 const activeTab = farmingTab;
 const urlSynced = ref(false);
 function handlePopState() {
@@ -61,10 +64,10 @@ function leagueOpportunity(key:string, best:number) {
   if (!r || !r.available.includes(mode.value)) return '';
   const m=r[mode.value];
   const gap=Math.max(0, best-m.direct.mean);
-  return tf('联盟：到账 {cash}/h，单只经验 {xp}/h。','League: {cash} wallet gold/h, {xp} XP per trainee/h.', {cash:compact(m.direct.mean),xp:compact(m.xp.mean)}) + (gap>0 ? tf(' 比本区最高到账少 {gap}/h。',' {gap}/h below the best wallet rate.',{gap:compact(gap)}) : '');
+  return tf('联盟：到账 {cash}/h，单只经验 {xp}/h。','League: {cash} wallet gold/h, {xp} XP per trainee/h.', {cash:compact(m.direct.mean),xp:compact(m.xp.mean)}, 'リーグでは毎時{cash}コイン、1匹あたり経験値{xp}。') + (gap>0 ? tf(' 比本区最高到账少 {gap}/h。',' {gap}/h below the best wallet rate.',{gap:compact(gap)}, ' この地方の最高収入より毎時{gap}少なめ。') : '');
 }
 const firstPay = computed(() => farmingData.firstPay.filter(r => !region.value || r.region === region.value));
-const spot = (v:{label:string[],daytime:string,league:boolean}) => loc(v.label) + (v.league ? '' : ' · ' + (v.daytime === 'night' ? t('夜','Night') : t('昼','Day')));
+const spot = (v:{label:string[],daytime:string,league:boolean}) => loc(v.label) + (v.league ? '' : ' · ' + (v.daytime === 'night' ? t('夜','Night', '夜') : t('昼','Day', '昼')));
 const rank = ref('');
 // Batch training is the default. Selecting per-trainee XP can change the best team.
 const alt = ref(activeTab.value==='exp');
@@ -75,41 +78,41 @@ const gold = computed(() => activeTab.value === 'gold');
 const berry = computed(() => activeTab.value === 'belue');
 const ghosts = computed(() => activeTab.value === 'soul');
 const drops = computed(() => berry.value || ghosts.value);
-const loc = (names: string[]) => names[isEn.value ? 1 : 0];
+const loc = (names: string[]) => t(names[0], names[1], jaRouteTerm(names[0]));
 const area = (k: string) => loc(regions[k as keyof typeof regions]);
-const mon = (id: number) => id === 64602 ? t('焰白酋雷姆','White Kyurem') : pokeName(id);
-const tier = (r: Pick<Route,'tier'>) => r.tier === 'full' ? t('Rank 5 满口味','Rank 5, max taste') : 'Rank 0';
-const num = (v: number, digits = 0) => v.toLocaleString(isEn.value ? 'en-US' : 'zh-CN', {maximumFractionDigits:digits});
+const mon = (id: number) => id === 64602 ? t('焰白酋雷姆','White Kyurem', 'ホワイトキュレム') : pokeName(id);
+const tier = (r: Pick<Route,'tier'>) => r.tier === 'full' ? t('Rank 5 满口味','Rank 5, max taste', 'ランク5・味の好み最大') : 'Rank 0';
+const num = (v: number, digits = 0) => v.toLocaleString(t('zh-CN', 'en-US', 'ja-JP'), {maximumFractionDigits:digits});
 const compact = (v: number, digits = 1) => {
   if (v >= 10000 && !isEn.value) return num(v / 10000, digits) + '万';
   if (v >= 1000000) return num(v / 1000000, digits) + 'M';
   if (v >= 1000 && isEn.value) return num(v / 1000, digits) + 'k';
   return num(v,2);
 };
-const slots = (r: Route) => r.trainees.length ? tf('{a}带{b}','{a} + {b} trainees',{a:r.ids.length,b:r.trainees.length}) : t('六人队','Full team');
-const dayName = (r: Route) => r.daytime === 'night' ? t('夜','Night') : t('昼','Day');
+const slots = (r: Route) => r.trainees.length ? tf('{a}带{b}','{a} + {b} trainees',{a:r.ids.length,b:r.trainees.length}, '主力{a}匹＋育成{b}匹') : t('六人队','Full team', '6匹編成');
+const dayName = (r: Route) => r.daytime === 'night' ? t('夜','Night', '夜') : t('昼','Day', '昼');
 const locationLabel = (r: Route) => [area(r.region),loc(r.label)].join(' ');
 const mapName = (r: Route) => {
-  const branch = r.chapter === 84 ? (r.daytime==='night' ? t('黑色市','Black City') : t('白森林','White Forest')) : '';
+  const branch = r.chapter === 84 ? (r.daytime==='night' ? t('黑色市','Black City', 'ブラックシティ') : t('白森林','White Forest', 'ホワイトフォレスト')) : '';
   return [locationLabel(r),r.end===r.chapter ? dayName(r) : '',branch].filter(Boolean).join(' · ');
 };
 const name = (r: Route) => [mapName(r),r.ids.length===6 ? '' : r.ids.map(mon).join(' + '),slots(r),tier(r)].filter(Boolean).join(' · ');
-const money = computed(() => t('金币（含道具）','Gold incl. items'));
+const money = computed(() => t('金币（含道具）','Gold incl. items', 'コイン（売却分込み）'));
 const resource = computed(() => {
-  if (exp.value) return alt.value ? t('全队经验','Party XP') : t('单只经验','XP per trainee');
-  if (gold.value) return t('到账金币','Wallet gold');
-  return `${berry.value ? t('靛莓果','Belue') : t('灵魂','Souls')} · ${alt.value ? t('实掉','observed') : t('期望','expected')}`;
+  if (exp.value) return alt.value ? t('全队经验','Party XP', 'チーム経験値') : t('单只经验','XP per trainee', '1匹あたりの経験値');
+  if (gold.value) return t('到账金币','Wallet gold', '直接入手コイン');
+  return `${berry.value ? t('靛莓果','Belue', 'ベリブのみ') : t('灵魂','Souls', 'たましい')} · ${alt.value ? t('实掉','observed', '実測') : t('期望','expected', '期待値')}`;
 });
 const views = computed((): {id:View;label:string}[] => {
-  const short = exp.value ? t('经验','XP') : gold.value ? t('到账','Wallet') : berry.value ? t('靛莓果','Belue') : t('灵魂','Souls');
-  const only = (x:string) => t(`只看${x}`,`${x} only`);
+  const short = exp.value ? t('经验','XP', '経験値') : gold.value ? t('到账','Wallet', '直接入手') : berry.value ? t('靛莓果','Belue', 'ベリブのみ') : t('灵魂','Souls', 'たましい');
+  const only = (x:string) => t(`只看${x}`,`${x} only`, `${x}だけ`);
   if (gold.value) return [
-    {id:'both',label:t('金币对比','Compare gold')},
-    {id:'money',label:t('含道具','With items')},
-    {id:'resource',label:t('只看到账','Wallet only')},
+    {id:'both',label:t('金币对比','Compare gold', 'コインを比較')},
+    {id:'money',label:t('含道具','With items', '売却分込み')},
+    {id:'resource',label:t('只看到账','Wallet only', '直接入手のみ')},
   ];
-  return [{id:'both',label:short+' + '+t('金币','gold')},
-    {id:'resource',label:only(short)}, {id:'money',label:only(t('金币','Gold'))}];
+  return [{id:'both',label:short+' + '+t('金币','gold', 'コイン')},
+    {id:'resource',label:only(short)}, {id:'money',label:only(t('金币','Gold', 'コイン'))}];
 });
 const xMetric = (r: Route) => r[mode.value].total;
 function yMetric(r: Route): Range {
@@ -208,7 +211,7 @@ const rateText = (r: Route) => {
   return rate == null ? '—' : num(rate, 2) + '%';
 };
 const showRate = computed(() => compare.value.some(r => clearRate(r) != null));
-const rateLabel = computed(() => t('通关率','Clear rate'));
+const rateLabel = computed(() => t('通关率','Clear rate', 'クリア率'));
 const compareNote=computed(()=>{
   if(!(league.value || safari.value) || view.value==='money')return '';
   const solo=selected.value?.ids.length===1?selected.value:compare.value.find(r=>r.ids.length===1);
@@ -216,13 +219,13 @@ const compareNote=computed(()=>{
   if(!solo||!pair||!sameHours.value||selected.value?.ids.length===3)return '';
   const a=solo[mode.value],b=pair[mode.value];
   if(a.n!==b.n || a.seeds.join()!==b.seeds.join())return '';
-  if(a.leagueClears===0)return t('这组单带样本未通关。','This solo team recorded no clears.');
+  if(a.leagueClears===0)return t('这组单带样本未通关。','This solo team recorded no clears.', 'この主力1匹の編成は実測でクリアできませんでした。');
   if(!b.partyXp.mean||!a.xp.mean)return '';
   const gain=(ratio:number)=>num(Math.abs(ratio-1)*100,1)+'%';
   if(a.partyXp.mean<=0)return '';
   const total=a.partyXp.mean/b.partyXp.mean,each=b.xp.mean/a.xp.mean;
-  if(total>1 && each>1)return tf('{lead} 单带时全队经验多 {total}，双带时每只多 {each}。','Solo {lead} gives {total} more party XP. Two carries give {each} more XP per trainee.',{lead:mon(solo.ids[0]),total:gain(total),each:gain(each)});
-  if(total<=1 && each>1)return tf('双带的单只经验多 {each}，全队经验多 {total}。','Two carries give {each} more XP per trainee and {total} more party XP.',{each:gain(each),total:gain(1/total)});
+  if(total>1 && each>1)return tf('{lead} 单带时全队经验多 {total}，双带时每只多 {each}。','Solo {lead} gives {total} more party XP. Two carries give {each} more XP per trainee.',{lead:mon(solo.ids[0]),total:gain(total),each:gain(each)}, '{lead}単独ならチーム経験値が{total}多く、主力2匹なら1匹あたり{each}多くなります。');
+  if(total<=1 && each>1)return tf('双带的单只经验多 {each}，全队经验多 {total}。','Two carries give {each} more XP per trainee and {total} more party XP.',{each:gain(each),total:gain(1/total)}, '主力2匹なら1匹あたり{each}、チーム全体で{total}多くなります。');
   return '';
 });
 const stats = computed(() => selected.value?.[mode.value]);
@@ -354,10 +357,10 @@ const narrowAxis = computed(() => layout.value.right-layout.value.start < (xTick
 const showOtherTeam = (r:Route) => sameTeam.value && !whiteSolo(r);
 const allMatched = computed(() => sameTeam.value && featured.value.every(whiteSolo));
 const comparisonLabel = computed(() => {
-  if (!sameTeam.value) return exp.value ? t('联盟前','Pre-League') : t('每小时收益','Hourly yields');
-  if (!featured.value.some(whiteSolo)) return t('按各地点实测阵容比较','Teams shown by location');
-  if (!allMatched.value) return t('焰白酋雷姆 1 带 5，其他阵容单独标注','White Kyurem + 5 unless noted');
-  return t('满配焰白酋雷姆 1 带 5','Maxed White Kyurem + 5 trainees');
+  if (!sameTeam.value) return exp.value ? t('联盟前','Pre-League', 'リーグ制覇前') : t('每小时收益','Hourly yields', '1時間あたりの収入');
+  if (!featured.value.some(whiteSolo)) return t('按各地点实测阵容比较','Teams shown by location', '各場所で実測した編成を比較');
+  if (!allMatched.value) return t('焰白酋雷姆 1 带 5，其他阵容单独标注','White Kyurem + 5 unless noted', '基本はホワイトキュレム1匹で5匹を育成。ほかの編成は個別に表示');
+  return t('满配焰白酋雷姆 1 带 5','Maxed White Kyurem + 5 trainees', '育成済みホワイトキュレムで5匹を育成');
 });
 const markerTeam = (r:Route) => r.ids.map(mon).join(' + ');
 const teamHint = (r:Route) => [markerTeam(r),slots(r),tier(r)].join(' · ');
@@ -370,18 +373,18 @@ const displayAmount=(r:Route)=>compact(value(r),2);
 const displayLeader=computed(()=>sorted.value[0]);
 const preOdds=computed(()=>farmingData.routes.find(r=>r.preClear && r.region==='kanto' && r[mode.value].odds>0)?.[mode.value].odds);
 const endOdds=computed(()=>farmingData.routes.find(r=>!r.preClear && r.region==='kanto' && r[mode.value].odds>0)?.[mode.value].odds);
-const sampleSize = (r:Route) => tf('{n} 组 × 1 小时','{n} × 1 h',{n:r[mode.value].n});
+const sampleSize = (r:Route) => tf('{n} 组 × 1 小时','{n} × 1 h',{n:r[mode.value].n}, '{n}組 × 1時間');
 function teamSummary(r:Route) {
   const m = r[mode.value];
   return [
     name(r), sampleSize(r),
-    view.value==='money' ? '' : t('单只经验 /h','XP each /h') + ' ' + num(m.xp.mean),
-    view.value==='money' ? '' : t('全队经验 /h','Party XP /h') + ' ' + num(m.partyXp.mean),
+    view.value==='money' ? '' : t('单只经验 /h','XP each /h', '個別経験値/時') + ' ' + num(m.xp.mean),
+    view.value==='money' ? '' : t('全队经验 /h','Party XP /h', '合計経験値/時') + ' ' + num(m.partyXp.mean),
     view.value==='resource' ? '' : money.value + ' /h ' + num(x(r)),
     showRate.value ? rateLabel.value + ' ' + rateText(r) : ''
   ].filter(Boolean).join(' · ');
 }
-const chapterLabel = (r:Route) => tf('第 {ch} 章','Ch. {ch}',{ch:r.chapter===r.end?r.chapter:r.chapter+'–'+r.end});
+const chapterLabel = (r:Route) => tf('第 {ch} 章','Ch. {ch}',{ch:r.chapter===r.end?r.chapter:r.chapter+'–'+r.end}, '第{ch}章');
 const labelFor = (r:Route) => [name(r),view.value==='resource'?'':`${money.value} ${num(x(r))}`,view.value==='money'?'':`${resource.value} ${num(y(r),drops.value?2:0)}`].filter(Boolean).join(' · ');
 const extent = (v: Range) => `${num(v.min,2)}–${num(v.max,2)}`;
 const clockLabel=(n:number)=>`${String(n).padStart(2,'0')}:00`;
@@ -391,43 +394,43 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
 <template>
   <div class="farm-wrap">
     <div class="farm-controls">
-      <div class="switch" role="group" :aria-label="t('展示指标','Displayed metrics')">
+      <div class="switch" role="group" :aria-label="t('展示指标','Displayed metrics', '表示項目')">
         <button v-for="v in views" :key="v.id" type="button" :aria-pressed="view===v.id" @click="chooseView(v.id)">{{ v.label }}</button>
       </div>
-      <select v-model="mode" :aria-label="t('结算方式','Mode')">
-        <option value="standard">{{ t('在线模拟 · 1120 ms','Online model · 1120 ms') }}</option>
-        <option value="fast">{{ t('快速模拟 · 650 ms','Fast model · 650 ms') }}</option>
-        <option value="offline">{{ t('离线','Offline') }}</option>
+      <select v-model="mode" :aria-label="t('结算方式','Mode', '集計方法')">
+        <option value="standard">{{ t('在线模拟 · 1120 ms','Online model · 1120 ms', 'オンライン想定・1120 ms') }}</option>
+        <option value="fast">{{ t('快速模拟 · 650 ms','Fast model · 650 ms', '高速想定・650 ms') }}</option>
+        <option value="offline">{{ t('离线','Offline', 'オフライン') }}</option>
       </select>
       <details class="more-filters">
-        <summary>{{ t('筛选','Filters') }}{{ [region ? area(region) : '',pre?t('联盟前','Pre-League'):'',rank ? (rank==='full'?'R5':'R0'):''].filter(Boolean).map(v=>' · '+v).join('') }}</summary>
+        <summary>{{ t('筛选','Filters', '絞り込み') }}{{ [region ? area(region) : '',pre?t('联盟前','Pre-League', 'リーグ制覇前'):'',rank ? (rank==='full'?'R5':'R0'):''].filter(Boolean).map(v=>' · '+v).join('') }}</summary>
         <div class="filter-row">
-          <label v-if="!gold && view!=='money'">{{ t('指标','Metric') }}
-            <select v-model="alt" :aria-label="t('统计口径','Measure')">
-        <option :value="false">{{ exp ? t('单只经验','XP per trainee') : t('期望产量','Expected drops') }}</option>
-        <option :value="true">{{ exp ? t('全队经验','Party XP') : t('实际掉落','Observed drops') }}</option>
+          <label v-if="!gold && view!=='money'">{{ t('指标','Metric', '指標') }}
+            <select v-model="alt" :aria-label="t('统计口径','Measure', '集計基準')">
+        <option :value="false">{{ exp ? t('单只经验','XP per trainee', '1匹あたりの経験値') : t('期望产量','Expected drops', '期待獲得数') }}</option>
+        <option :value="true">{{ exp ? t('全队经验','Party XP', 'チーム経験値') : t('实际掉落','Observed drops', '実際のドロップ数') }}</option>
       </select>
           </label>
-          <label v-if="exp">{{ t('进度','Progress') }}<select v-model="pre"><option :value="false">{{ t('全区通关','All Leagues cleared') }}</option><option :value="true">{{ t('本区联盟前','Pre-League') }}</option></select></label>
-          <label v-if="!ghosts">{{ t('地区','Region') }}<select v-model="region"><option value="">{{ t('全部','All') }}</option><option v-for="k in choices" :key="k" :value="k">{{ area(k) }}</option></select></label>
-          <label>{{ t('培养','Investment') }}<select v-model="rank"><option value="">{{ t('全部','All') }}</option><option value="r0">Rank 0</option><option v-if="!pre" value="full">{{ t('Rank 5 满口味','Rank 5, max taste') }}</option></select></label>
-          <button type="button" class="text-link" @click="reset">{{ t('清除筛选','Reset filters') }}</button>
+          <label v-if="exp">{{ t('进度','Progress', '進行状況') }}<select v-model="pre"><option :value="false">{{ t('全区通关','All Leagues cleared', '全地方クリア') }}</option><option :value="true">{{ t('本区联盟前','Pre-League', 'この地方のリーグ制覇前') }}</option></select></label>
+          <label v-if="!ghosts">{{ t('地区','Region', '地方') }}<select v-model="region"><option value="">{{ t('全部','All', 'すべて') }}</option><option v-for="k in choices" :key="k" :value="k">{{ area(k) }}</option></select></label>
+          <label>{{ t('培养','Investment', '育成度') }}<select v-model="rank"><option value="">{{ t('全部','All', 'すべて') }}</option><option value="r0">Rank 0</option><option v-if="!pre" value="full">{{ t('Rank 5 满口味','Rank 5, max taste', 'ランク5・味の好み最大') }}</option></select></label>
+          <button type="button" class="text-link" @click="reset">{{ t('清除筛选','Reset filters', '絞り込みを解除') }}</button>
         </div>
       </details>
     </div>
     <div ref="chart" class="chart">
       <template v-if="selected && stats">
         <section ref="selection" class="pc-panel selection" tabindex="-1" aria-live="polite"
-          :aria-label="t('当前挂机方案','Selected farming route')">
+          :aria-label="t('当前挂机方案','Selected farming route', '選択中の周回プラン')">
           <div class="choice">
             <label class="map-picker">
               <strong>{{ mapName(selected) }}</strong>
-              <select :value="selected.chapter" :aria-label="t('切换地点','Choose map')" @change="chooseChapter">
+              <select :value="selected.chapter" :aria-label="t('切换地点','Choose map', '場所を変更')" @change="chooseChapter">
                 <option v-for="r in leaders" :key="r.chapter" :value="r.chapter">{{ chapterLabel(r) }} · {{ locationLabel(r) }}</option>
               </select>
             </label>
             <label v-if="alternatives.length>1" class="map-picker team-picker">
-              {{ t('切换方案','Change setup') }}
+              {{ t('切换方案','Change setup', 'プランを変更') }}
               <select :value="selected.id" @change="chooseAlternative">
                 <option v-for="r in alternatives" :key="r.id" :value="r.id">{{ teamLabel(r) }}</option>
               </select>
@@ -436,19 +439,19 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
           <div class="setup">
             <span>{{ chapterLabel(selected) }}</span>
             <span v-if="selected.chapter===selected.end">{{ selected.daytime==='night' ? night : day }}</span>
-            <span>{{ pre ? t('本区联盟前','Pre-League') : t('全区通关','All Leagues cleared') }}</span>
+            <span>{{ pre ? t('本区联盟前','Pre-League', 'この地方のリーグ制覇前') : t('全区通关','All Leagues cleared', '全地方クリア') }}</span>
             <span>Lv.{{ selected.level }} · {{ tier(selected) }}</span>
-            <span v-if="selected.trainees.length">{{ t('带练位','Trainees') }} Lv.5</span>
-            <span v-if="safari">{{ tf('{n} 种属性平均','Average over {n} types',{n:rules.safariTypes.length}) }}</span>
+            <span v-if="selected.trainees.length">{{ t('带练位','Trainees', '育成枠') }} Lv.5</span>
+            <span v-if="safari">{{ tf('{n} 种属性平均','Average over {n} types',{n:rules.safariTypes.length}, '{n}タイプの平均') }}</span>
             <span v-if="sameHours" class="sample">{{ sampleSize(selected) }}</span>
           </div>
           <template v-if="compare.length>1">
             <div class="team-grid" :class="[view, { 'no-rate': !showRate }]">
               <div class="team-head">
-                <span>{{ t('主力','Carries') }}</span>
-                <span v-if="view!=='money'">{{ t('单只经验 /h','XP each /h') }}</span>
-                <span v-if="view!=='money'">{{ t('全队经验 /h','Party XP /h') }}</span>
-                <span v-if="view!=='resource'">{{ t('含道具金币 /h','Gold incl. items /h') }}</span>
+                <span>{{ t('主力','Carries', '主力') }}</span>
+                <span v-if="view!=='money'">{{ t('单只经验 /h','XP each /h', '個別経験値/時') }}</span>
+                <span v-if="view!=='money'">{{ t('全队经验 /h','Party XP /h', '合計経験値/時') }}</span>
+                <span v-if="view!=='resource'">{{ t('含道具金币 /h','Gold incl. items /h', '売却込₽/時') }}</span>
                 <span v-if="showRate" class="clear-rate">{{ rateLabel }}</span>
               </div>
               <button v-for="r in compare" :key="r.id" type="button" :aria-pressed="selected.id===r.id" :title="name(r)" :aria-label="teamSummary(r)" @click="selectTeam(r)">
@@ -468,46 +471,46 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
             <div class="lineup"><span v-for="id in selected.ids" :key="id"><img :src="pokemonSpriteUrl(id)" alt="" width="32" height="32" />{{ mon(id) }}</span><small v-if="selected.trainees.length">{{ slots(selected) }}</small></div>
             <dl class="measures">
               <div v-if="view!=='money'"><dt>{{ resource }} /h</dt><dd>{{ compact(y(selected),2) }}</dd></div>
-              <div v-if="drops && view!=='money'"><dt>{{ alt?t('期望产量','Expected drops'):t('实际掉落','Observed drops') }} /h</dt><dd>{{ num(berry ? (alt?stats.berryExpected.mean:stats.berry.mean) : (alt?stats.soulExpected?.mean??0:stats.souls.mean),2) }}</dd></div>
+              <div v-if="drops && view!=='money'"><dt>{{ alt?t('期望产量','Expected drops', '期待獲得数'):t('实际掉落','Observed drops', '実際のドロップ数') }} /h</dt><dd>{{ num(berry ? (alt?stats.berryExpected.mean:stats.berry.mean) : (alt?stats.soulExpected?.mean??0:stats.souls.mean),2) }}</dd></div>
               <div v-if="view!=='resource'"><dt>{{ money }} /h</dt><dd>{{ compact(x(selected),2) }}</dd></div>
-              <div v-if="view!=='resource' && !(gold && view==='both') && stats.sales"><dt>{{ t('到账金币','Wallet gold') }} /h</dt><dd>{{ compact(stats.direct.mean,2) }}</dd></div>
-              <div v-if="view!=='resource' && stats.sales"><dt>{{ t('可售道具折价','Item resale value') }} /h</dt><dd>{{ compact(stats.sales,2) }}</dd></div>
+              <div v-if="view!=='resource' && !(gold && view==='both') && stats.sales"><dt>{{ t('到账金币','Wallet gold', '直接入手コイン') }} /h</dt><dd>{{ compact(stats.direct.mean,2) }}</dd></div>
+              <div v-if="view!=='resource' && stats.sales"><dt>{{ t('可售道具折价','Item resale value', '売却可能な道具の換金額') }} /h</dt><dd>{{ compact(stats.sales,2) }}</dd></div>
             </dl>
             <p v-if="(league || safari) && clearRate(selected) != null" class="condition">{{ rateLabel }} {{ rateText(selected) }}</p>
           </template>
           <div class="instructions">
-            <span v-if="mode==='fast'">{{ t('650 ms 仅用于模拟，游戏内没有此固定档位。','650 ms is a simulation setting only.') }}</span>
-            <span v-if="league && pre">{{ t('从联盟首章开始，只开联盟循环。仅统计已领首胜且整小时未首通的样本。','Start at the first League chapter and loop only the League. Samples cover full hours after first rewards and before a clear.') }}</span>
-            <span v-else-if="selected.end>selected.chapter">{{ t('从联盟首章开始，只开联盟循环。','Start at the first League chapter and loop only the League.') }}</span>
-            <span v-else-if="berry">{{ t('集齐本区 8 枚徽章后，循环本章刷城镇事件。','Collect all eight regional badges, then loop this chapter for town events.') }}</span>
-            <span v-else-if="ghosts">{{ tf('先收服指定的 {n} 种幽灵，再击败神奥野生幽灵。','Catch the {n} required Ghost types, then defeat wild Ghosts in Sinnoh.',{n:soul.caught.length}) }}</span>
-            <span v-else-if="!safari">{{ t('只勾选本章循环。','Loop only this chapter.') }}</span>
-            <span v-if="compare.length>1 && view!=='resource' && stats.sales">{{ tf('每小时到账 {cash}，道具折价 {items}。','Per hour you get {cash} wallet gold and {items} in item value.',{cash:compact(stats.direct.mean,2),items:compact(stats.sales,2)}) }}</span>
-            <span v-if="view!=='resource' && stats.sales">{{ t('道具出售后才到账。','Sell items to collect their value.') }}</span>
-            <span v-if="ghosts && view!=='money' && y(selected)>0">{{ tf('按此速度集齐 {n} 颗约需 {h} 小时。','At this rate, {n} souls take about {h} hours.',{n:soul.need,h:num(soul.need/y(selected),1)}) }}</span>
-            <span v-if="outsideChart">{{ t('下图未列出当前方案。','The chart below excludes this selection.') }}</span>
+            <span v-if="mode==='fast'">{{ t('650 ms 仅用于模拟，游戏内没有此固定档位。','650 ms is a simulation setting only.', '650 msはシミュレーション専用です。ゲーム内にこの固定速度はありません。') }}</span>
+            <span v-if="league && pre">{{ t('从联盟首章开始，只开联盟循环。仅统计已领首胜且整小时未首通的样本。','Start at the first League chapter and loop only the League. Samples cover full hours after first rewards and before a clear.', 'リーグ初章からリーグのみ周回。初勝利報酬を受け取り済みで、1時間の間に初制覇しなかった試行のみ集計。') }}</span>
+            <span v-else-if="selected.end>selected.chapter">{{ t('从联盟首章开始，只开联盟循环。','Start at the first League chapter and loop only the League.', 'リーグ初章からリーグのみ周回。') }}</span>
+            <span v-else-if="berry">{{ t('集齐本区 8 枚徽章后，循环本章刷城镇事件。','Collect all eight regional badges, then loop this chapter for town events.', 'この地方のバッジを8個集めてから、この章を周回して町のイベントを狙います。') }}</span>
+            <span v-else-if="ghosts">{{ tf('先收服指定的 {n} 种幽灵，再击败神奥野生幽灵。','Catch the {n} required Ghost types, then defeat wild Ghosts in Sinnoh.',{n:soul.caught.length}, '指定のゴーストタイプ{n}種を捕まえてから、シンオウの野生ゴーストタイプを倒します。') }}</span>
+            <span v-else-if="!safari">{{ t('只勾选本章循环。','Loop only this chapter.', 'この章だけ周回対象にします。') }}</span>
+            <span v-if="compare.length>1 && view!=='resource' && stats.sales">{{ tf('每小时到账 {cash}，道具折价 {items}。','Per hour you get {cash} wallet gold and {items} in item value.',{cash:compact(stats.direct.mean,2),items:compact(stats.sales,2)}, '毎時{cash}コインを直接入手、道具の換金額は{items}。') }}</span>
+            <span v-if="view!=='resource' && stats.sales">{{ t('道具出售后才到账。','Sell items to collect their value.', '道具の分は売却後に受け取れます。') }}</span>
+            <span v-if="ghosts && view!=='money' && y(selected)>0">{{ tf('按此速度集齐 {n} 颗约需 {h} 小时。','At this rate, {n} souls take about {h} hours.',{n:soul.need,h:num(soul.need/y(selected),1)}, 'このペースなら{n}個集めるのに約{h}時間。') }}</span>
+            <span v-if="outsideChart">{{ t('下图未列出当前方案。','The chart below excludes this selection.', '選択中のプランは下のグラフの対象外です。') }}</span>
           </div>
           <details v-if="ghosts" class="pc-details">
-            <summary>{{ t('前置图鉴与夜间捕获','Required catches and the night encounter') }}</summary>
-            <p>{{ tf('集齐 {n} 颗后，夜间（{time}）到灵魂之塔遇见 Lv.{lv} 花岩怪。满额或已领到花岩怪后停止掉落。','With {n} souls, visit Hallowed Tower at night ({time}) for Lv.{lv} Spiritomb. Drops stop at the cap or after claiming Spiritomb.',{n:soul.need,time:night,lv:soul.level}) }}</p>
+            <summary>{{ t('前置图鉴与夜间捕获','Required catches and the night encounter', '必要な図鑑登録と夜間の捕獲') }}</summary>
+            <p>{{ tf('集齐 {n} 颗后，夜间（{time}）到灵魂之塔遇见 Lv.{lv} 花岩怪。满额或已领到花岩怪后停止掉落。','With {n} souls, visit Hallowed Tower at night ({time}) for Lv.{lv} Spiritomb. Drops stop at the cap or after claiming Spiritomb.',{n:soul.need,time:night,lv:soul.level}, '{n}個集めて夜（{time}）にみたまのとうへ行くと、Lv.{lv}のミカルゲが出現します。上限に達するか、ミカルゲを入手するとドロップは止まります。') }}</p>
             <div class="lineup"><PokemonSlot v-for="id in soul.caught" :key="id" :id="id" :name="mon(id)" variant="avatar" size="sm" /></div>
           </details>
         </section>
         <p class="version-note">
-          {{ tf('实测版本 {version}','Measured in {version}',{version:source.version}) }}
-          <template v-if="exp"> · {{ t('0.6.292 已调整重复捕获经验，实际升级速度可能变化。','Duplicate XP changed in 0.6.292. Leveling speed may vary.') }}</template>
-          <template v-else-if="gold"> · {{ t('按重复挂机统计，不含一次性首胜奖励。','Repeat income excludes first-win bonuses.') }}</template>
+          {{ tf('实测版本 {version}','Measured in {version}',{version:source.version}, '実測バージョン {version}') }}
+          <template v-if="exp"> · {{ t('0.6.292 已调整重复捕获经验，实际升级速度可能变化。','Duplicate XP changed in 0.6.292. Leveling speed may vary.', '0.6.292で重複捕獲時の経験値が調整されたため、実際の育成速度は変わる場合があります。') }}</template>
+          <template v-else-if="gold"> · {{ t('按重复挂机统计，不含一次性首胜奖励。','Repeat income excludes first-win bonuses.', '繰り返し周回で集計。初勝利の一度きりの報酬は含みません。') }}</template>
         </p>
         <template v-if="showBoth">
           <div class="yield-map">
           <div class="scale-tools">
             <span>{{ comparisonLabel }}</span>
-            <div class="scale-switch" role="group" :aria-label="t('坐标比例','Axis scale')">
-              <button type="button" :aria-pressed="expanded" @click="expanded=true">{{ t('放大密集区','Spread points') }}</button>
-              <button type="button" :aria-pressed="!expanded" @click="expanded=false">{{ t('等距','Linear') }}</button>
+            <div class="scale-switch" role="group" :aria-label="t('坐标比例','Axis scale', '目盛り')">
+              <button type="button" :aria-pressed="expanded" @click="expanded=true">{{ t('放大密集区','Spread points', '密集部分を拡大') }}</button>
+              <button type="button" :aria-pressed="!expanded" @click="expanded=false">{{ t('等距','Linear', '等間隔') }}</button>
             </div>
           </div>
-          <div class="axis-label"><b><svg class="axis-icon" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M8 1h4v4h3v3h4v4h-4v3h-3v4H8v-4H5v-3H1V8h4V5h3z"/><path fill="#fff" d="M9 5h2v4h4v2h-4v4H9v-4H5V9h4z"/></svg>{{ resource }} /h ↑</b><span class="scale-note">{{ uneven ? t('非等距刻度','Uneven scale') : t('从零等距','Linear from zero') }}</span></div>
+          <div class="axis-label"><b><svg class="axis-icon" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M8 1h4v4h3v3h4v4h-4v3h-3v4H8v-4H5v-3H1V8h4V5h3z"/><path fill="#fff" d="M9 5h2v4h4v2h-4v4H9v-4H5V9h4z"/></svg>{{ resource }} /h ↑</b><span class="scale-note">{{ uneven ? t('非等距刻度','Uneven scale', '不等間隔') : t('从零等距','Linear from zero', '0から等間隔') }}</span></div>
           <div class="plot" :style="{height:chartHeight+'px'}" role="group" :aria-label="`${resource} × ${money}`">
             <svg :viewBox="`0 0 ${width} ${chartHeight}`" preserveAspectRatio="none" aria-hidden="true">
               <path class="axis-base" :d="`M${layout.start} ${inset}V${chartHeight-bottom}H${layout.right}`" />
@@ -547,89 +550,89 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
           </div>
         </template>
         <div v-else class="ranking">
-          <div class="axis-label"><b>{{ byMoney ? money : resource }} /h</b><span>{{ t('从高到低','Highest first') }}</span></div>
+          <div class="axis-label"><b>{{ byMoney ? money : resource }} /h</b><span>{{ t('从高到低','Highest first', '高い順') }}</span></div>
           <button v-for="r in sorted" :key="r.id" type="button" :aria-pressed="r.id===selected.id" :aria-label="labelFor(r)" @click="selectFromChart(r)">
             <span class="row-name">{{ mapName(r) }}<small>{{ r.ids.length === 1 ? mon(r.ids[0]) : slots(r) }} · {{ r.tier==='full' ? 'R5' : 'R0' }}</small></span>
             <span class="track"><i :style="{width:(100*value(r)/(value(displayLeader)||1))+'%'}"></i></span><b>{{ displayAmount(r) }}</b>
           </button>
         </div>
         <details class="pc-details notes">
-          <summary>{{ t('收益范围与计算规则','Yield ranges and calculation rules') }}</summary>
-          <p>{{ t('每小时实测范围','Observed range per hour') }}
+          <summary>{{ t('收益范围与计算规则','Yield ranges and calculation rules', '収入の範囲と計算方法') }}</summary>
+          <p>{{ t('每小时实测范围','Observed range per hour', '1時間あたりの実測範囲') }}
             <template v-if="view!=='money'"> · {{ resource }} {{ extent(yMetric(selected)) }}</template>
             <template v-if="view!=='resource'"> · {{ money }} {{ extent(xMetric(selected)) }}</template>
           </p>
-          <p v-if="exp">{{ t('单只经验取带练位平均实收，全队经验合计六只实收。0.6.292 中，已进阶成员不能靠高等级重复捕获直接追平。低等级重复捕获的家族经验可能减少，孵化不受此限制。','XP per trainee averages the trainee slots. Party XP sums all six. In 0.6.292, ranked Pokémon no longer match the level of higher-level duplicates. Low-level duplicates can award less family XP. Daycare hatches are exempt.') }}</p>
-          <p v-if="exp && view!=='money'">{{ t('带练位经验 /h','Trainee XP /h') }} · {{ selected.trainees.map((id,i)=>`${mon(id)} ${num(stats.slotXp[i])}`).join(' · ') }}</p>
-          <p v-if="drops">{{ t('期望按有效次数乘掉率计算，实掉按背包净增统计。','Expected drops use eligible events × probability. Observed drops are net bag gains.') }}</p>
-          <p v-if="ghosts">{{ tf('每小时有效判定 {n} 次，每次掉率 {p}%。','{n} eligible rolls per hour, {p}% chance each.',{n:num(stats.rolls??0,1),p:soul.rate*100}) }}</p>
-          <p v-if="berry">{{ tf('每小时 {n} 次城镇事件，单次掉率约 {p}%。','{n} town events per hour, {p}% chance each.',{n:num(stats.towns,1),p:num(stats.odds*100,2)}) }}</p>
-          <p v-if="showBoth">{{ t('图中先列主指标前 6 个地点，再按另一项补至 10 个。比较倍数时选等距刻度。','The chart shows up to six locations by the main metric, then fills up to ten by the other. Use Linear to compare ratios.') }}</p>
-          <p v-if="(league || safari) && clearRate(selected) != null">{{ t('通关率按已结束的轮次计算，整轮通关次数除以通关与败退次数之和。','Clear rate counts completed runs divided by completed runs plus retreats. Unfinished runs are excluded.') }}</p>
-          <p v-if="stats.winRate!=null">{{ tf('战斗胜率 {p}%，仅计已结束战斗。','Battle win rate is {p}% across finished battles.',{p:num(stats.winRate*100,2)}) }} <template v-if="stats.skips">{{ tf('共跳过首领 {n} 次。','Boss skips: {n}.',{n:stats.skips}) }}</template></p>
-          <p>{{ tf('每小时击败 {n} 只。','{n} KOs per hour.',{n:num(stats.ko)}) }} <template v-if="stats.battleMs!=null">{{ tf('战斗占用约 {min} 分钟/小时。','About {min} min/h spent in battle.',{min:num(stats.battleMs/60000,1)}) }}</template></p>
-          <p class="meta">{{ t('挂机模拟版本','Farming engine') }} {{ source.version }} · Build {{ source.build }}</p>
+          <p v-if="exp">{{ t('单只经验取带练位平均实收，全队经验合计六只实收。0.6.292 中，已进阶成员不能靠高等级重复捕获直接追平。低等级重复捕获的家族经验可能减少，孵化不受此限制。','XP per trainee averages the trainee slots. Party XP sums all six. In 0.6.292, ranked Pokémon no longer match the level of higher-level duplicates. Low-level duplicates can award less family XP. Daycare hatches are exempt.', '1匹あたりは育成枠の実獲得経験値の平均、チームは6匹の合計です。0.6.292ではランク強化済みのポケモンは、高レベルの同種を捕まえても同じレベルまで一気に上がりません。低レベルの重複捕獲では同系統への経験値が減る場合があります。孵化は対象外です。') }}</p>
+          <p v-if="exp && view!=='money'">{{ t('带练位经验 /h','Trainee XP /h', '育成枠の経験値/時') }} · {{ selected.trainees.map((id,i)=>`${mon(id)} ${num(stats.slotXp[i])}`).join(' · ') }}</p>
+          <p v-if="drops">{{ t('期望按有效次数乘掉率计算，实掉按背包净增统计。','Expected drops use eligible events × probability. Observed drops are net bag gains.', '期待値は有効な抽選回数×ドロップ率、実測はバッグの純増分です。') }}</p>
+          <p v-if="ghosts">{{ tf('每小时有效判定 {n} 次，每次掉率 {p}%。','{n} eligible rolls per hour, {p}% chance each.',{n:num(stats.rolls??0,1),p:soul.rate*100}, '毎時{n}回抽選、1回のドロップ率は{p}%。') }}</p>
+          <p v-if="berry">{{ tf('每小时 {n} 次城镇事件，单次掉率约 {p}%。','{n} town events per hour, {p}% chance each.',{n:num(stats.towns,1),p:num(stats.odds*100,2)}, '町のイベントが毎時{n}回、1回のドロップ率は約{p}%。') }}</p>
+          <p v-if="showBoth">{{ t('图中先列主指标前 6 个地点，再按另一项补至 10 个。比较倍数时选等距刻度。','The chart shows up to six locations by the main metric, then fills up to ten by the other. Use Linear to compare ratios.', '主指標の上位6か所に、もう一方の指標の上位を加え、最大10か所を表示します。倍率を比べるには等間隔を選びます。') }}</p>
+          <p v-if="(league || safari) && clearRate(selected) != null">{{ t('通关率按已结束的轮次计算，整轮通关次数除以通关与败退次数之和。','Clear rate counts completed runs divided by completed runs plus retreats. Unfinished runs are excluded.', 'クリア率は終了した周回が対象です。クリア回数をクリアと敗退の合計で割ります。') }}</p>
+          <p v-if="stats.winRate!=null">{{ tf('战斗胜率 {p}%，仅计已结束战斗。','Battle win rate is {p}% across finished battles.',{p:num(stats.winRate*100,2)}, '勝率{p}%。終了した戦闘のみ集計。') }} <template v-if="stats.skips">{{ tf('共跳过首领 {n} 次。','Boss skips: {n}.',{n:stats.skips}, 'ボスを合計{n}回スキップ。') }}</template></p>
+          <p>{{ tf('每小时击败 {n} 只。','{n} KOs per hour.',{n:num(stats.ko)}, '毎時{n}匹撃破。') }} <template v-if="stats.battleMs!=null">{{ tf('战斗占用约 {min} 分钟/小时。','About {min} min/h spent in battle.',{min:num(stats.battleMs/60000,1)}, '1時間のうち戦闘は約{min}分。') }}</template></p>
+          <p class="meta">{{ t('挂机模拟版本','Farming engine', '周回シミュレーションのバージョン') }} {{ source.version }} · Build {{ source.build }}</p>
         </details>
         <details v-if="(gold || exp) && mode!=='fast'" class="pc-details region-pay">
-          <summary>{{ t('各地区固定队伍的金币与带练经验','Gold and XP with fixed regional teams') }}</summary>
-          <label>{{ t('比较进度','Compare progress') }}
+          <summary>{{ t('各地区固定队伍的金币与带练经验','Gold and XP with fixed regional teams', '地方別の固定編成とコイン・育成経験値') }}</summary>
+          <label>{{ t('比较进度','Compare progress', '進行状況を比較') }}
             <select v-model="scope">
-              <option value="pre">{{ t('本区未通关 · R0','Before local clear · R0') }}</option>
-              <option value="local">{{ t('本区已通关 · R0','After local clear · R0') }}</option>
-              <option value="low100">{{ t('全区通关 · R0','All cleared · R0') }}</option>
-              <option value="end">{{ t('全区通关 · R5 六人队','All cleared · full team R5') }}</option>
+              <option value="pre">{{ t('本区未通关 · R0','Before local clear · R0', 'この地方の制覇前・R0') }}</option>
+              <option value="local">{{ t('本区已通关 · R0','After local clear · R0', 'この地方を制覇済み・R0') }}</option>
+              <option value="low100">{{ t('全区通关 · R0','All cleared · R0', '全地方クリア・R0') }}</option>
+              <option value="end">{{ t('全区通关 · R5 六人队','All cleared · full team R5', '全地方クリア・R5の6匹') }}</option>
             </select>
           </label>
-          <p>{{ scope==='end' ? t('满级六人队没有带练位。','The max-level team has no trainee slots.') : t('本表独立比较各区固定三带三队伍。前两档主力从 Lv.83 起，全区通关档从 Lv.100 起。','This table compares fixed regional teams of three carries and three trainees. Carries start at Lv.83 locally or Lv.100 after all clears.') }}</p>
+          <p>{{ scope==='end' ? t('满级六人队没有带练位。','The max-level team has no trainee slots.', '全員が最高レベルのため育成枠はありません。') : t('本表独立比较各区固定三带三队伍。前两档主力从 Lv.83 起，全区通关档从 Lv.100 起。','This table compares fixed regional teams of three carries and three trainees. Carries start at Lv.83 locally or Lv.100 after all clears.', '各地方の主力3匹＋育成3匹の固定編成を別枠で比較します。最初の2条件では主力はLv.83、全地方クリアではLv.100から開始します。') }}</p>
           <div class="regional-grid" v-for="row in ranking" :key="row.region">
             <strong>{{ area(row.region) }}</strong>
             <span v-for="v in row.winners" :key="v.metric">
-              <small>{{ v.metric==='direct' ? t('到账 /h','Wallet /h') : v.metric==='total' ? t('含道具 /h','With items /h') : t('全队经验 /h','Team XP /h') }}</small>
+              <small>{{ v.metric==='direct' ? t('到账 /h','Wallet /h', '直接入手/時') : v.metric==='total' ? t('含道具 /h','With items /h', '売却分込み/時') : t('全队经验 /h','Team XP /h', '合計経験値/時') }}</small>
               {{ spot(v) }} · <b>{{ compact(v.value) }}</b> <small>{{ v.n }} h</small>
             </span>
             <small v-if="scope==='pre'">{{ leagueOpportunity(row.region, row.winners.find(v=>v.metric==='direct')?.value ?? 0) }}</small>
-            <small>{{ row.ids.map(mon).join(t('、',', ')) }}</small>
+            <small>{{ row.ids.map(mon).join(t('、',', ', '、')) }}</small>
           </div>
-          <p>{{ t('按本表固定队伍和进度比较，不跟随图表培养筛选。在线按每步 1120 ms，离线用游戏原版结算。从联盟首章开始，仅勾联盟循环。仅计完整一小时，首通样本不参与排名。','These comparisons use fixed teams and progress, independent of chart investment filters. Online: 1120 ms per step. Offline: original settlement. League runs start in chapter one with only League looping. Only full hours without first clears qualify.') }}</p>
+          <p>{{ t('按本表固定队伍和进度比较，不跟随图表培养筛选。在线按每步 1120 ms，离线用游戏原版结算。从联盟首章开始，仅勾联盟循环。仅计完整一小时，首通样本不参与排名。','These comparisons use fixed teams and progress, independent of chart investment filters. Online: 1120 ms per step. Offline: original settlement. League runs start in chapter one with only League looping. Only full hours without first clears qualify.', 'この表は独自の固定編成と進行状況で比較し、グラフの育成条件には連動しません。オンラインは1ステップ1120 ms、オフラインはゲーム本来の計算です。リーグ初章からリーグのみを周回し、丸1時間の試行を集計。初制覇した試行は順位に含めません。') }}</p>
         </details>
         <details v-if="gold || exp" class="pc-details">
-          <summary>{{ t('联盟首胜奖励与重复挂机','First wins and repeat League rewards') }}</summary>
-          <p>{{ t('每章按训练家位置记录首胜。未通关时首胜 1.8 倍，此后 0.5 倍；通关后也为 0.5 倍。首领按独立记录结算：基础奖励先乘 1.25，首次全额，未通关重打取 50%，通关后重打取 10%。','First wins are tracked per trainer slot in each chapter. Before clearing, trainers pay 1.8× once, then 0.5×. After clearing they pay 0.5×. Bosses have separate records: base × 1.25, then 100% on first win, 50% on pre-clear repeats, 10% after clearing.') }}</p>
-          <p>{{ t('下列为各区联盟首章四位训练家合计，不含首领、增益或跨区折扣。只把首次多出的部分加到开荒预算一次。','Totals below cover the four trainers in the first League chapter, excluding bosses, buffs and regional discounts. Add only the extra amount once to a progression budget.') }}</p>
-          <p v-if="firstPay.length && firstPay.every(x=>x.first===firstPay[0].first && x.repeat===firstPay[0].repeat)">{{ tf('每区首章：首次 {first}，重复 {repeat}，一次性多得 {extra}。','First chapter in each region: {first} on first wins, {repeat} on repeats, {extra} extra once.',{first:num(firstPay[0].first),repeat:num(firstPay[0].repeat),extra:num(firstPay[0].first-firstPay[0].repeat)}) }}</p>
+          <summary>{{ t('联盟首胜奖励与重复挂机','First wins and repeat League rewards', 'リーグ初勝利報酬と周回') }}</summary>
+          <p>{{ t('每章按训练家位置记录首胜。未通关时首胜 1.8 倍，此后 0.5 倍；通关后也为 0.5 倍。首领按独立记录结算：基础奖励先乘 1.25，首次全额，未通关重打取 50%，通关后重打取 10%。','First wins are tracked per trainer slot in each chapter. Before clearing, trainers pay 1.8× once, then 0.5×. After clearing they pay 0.5×. Bosses have separate records: base × 1.25, then 100% on first win, 50% on pre-clear repeats, 10% after clearing.', '初勝利は章ごとにトレーナーの位置で記録されます。制覇前の初勝利は1.8倍、以降は制覇後も0.5倍。ボスは別集計で、基本報酬を1.25倍した額のうち初回は全額、制覇前の再戦は50%、制覇後は10%です。') }}</p>
+          <p>{{ t('下列为各区联盟首章四位训练家合计，不含首领、增益或跨区折扣。只把首次多出的部分加到开荒预算一次。','Totals below cover the four trainers in the first League chapter, excluding bosses, buffs and regional discounts. Add only the extra amount once to a progression budget.', '各地方のリーグ初章のトレーナー4人分の合計です。ボス、ボーナス、地方間の減額を除きます。攻略予算には初回の増額分だけを一度加えます。') }}</p>
+          <p v-if="firstPay.length && firstPay.every(x=>x.first===firstPay[0].first && x.repeat===firstPay[0].repeat)">{{ tf('每区首章：首次 {first}，重复 {repeat}，一次性多得 {extra}。','First chapter in each region: {first} on first wins, {repeat} on repeats, {extra} extra once.',{first:num(firstPay[0].first),repeat:num(firstPay[0].repeat),extra:num(firstPay[0].first-firstPay[0].repeat)}, '各地方の初章は初回{first}、再戦{repeat}、一度だけ{extra}増加。') }}</p>
           <template v-else>
-          <p v-for="row in firstPay" :key="row.region">{{ area(row.region) }} · {{ t('首次','First') }} {{ num(row.first) }} · {{ t('重复','Repeat') }} {{ num(row.repeat) }} · {{ t('一次性差额','One-time extra') }} +{{ num(row.first-row.repeat) }}</p>
+          <p v-for="row in firstPay" :key="row.region">{{ area(row.region) }} · {{ t('首次','First', '初回') }} {{ num(row.first) }} · {{ t('重复','Repeat', '再戦') }} {{ num(row.repeat) }} · {{ t('一次性差额','One-time extra', '初回の差額') }} +{{ num(row.first-row.repeat) }}</p>
           </template>
-          <p>{{ t('离线不会主动挑战首领。未通关且未开循环时，遇到首领会回当前章节；只勾联盟时，循环目标可能是联盟首章。另选普通章节会参与轮换。已通关则依次推进联盟各章。','Offline play skips boss challenges. Before clearing, meeting a boss without looping restarts the current chapter. League-only looping may target its first chapter. Adding a normal chapter enables rotation. After clearing, the League advances chapter by chapter.') }}</p>
+          <p>{{ t('离线不会主动挑战首领。未通关且未开循环时，遇到首领会回当前章节；只勾联盟时，循环目标可能是联盟首章。另选普通章节会参与轮换。已通关则依次推进联盟各章。','Offline play skips boss challenges. Before clearing, meeting a boss without looping restarts the current chapter. League-only looping may target its first chapter. Adding a normal chapter enables rotation. After clearing, the League advances chapter by chapter.', 'オフラインでは自動でボスに挑みません。制覇前で周回がオフならボス到達時に同じ章へ戻ります。リーグだけを選ぶと初章に戻る場合があります。通常の章も選ぶと順番に周回します。制覇後はリーグ各章を順に進みます。') }}</p>
         </details>
         <details v-if="exp && pre && mode==='offline' && offlineExamples.length" class="pc-details">
-          <summary>{{ t('从联盟中途离线，带练速度会变吗？','Does starting midway through a League change offline XP?') }}</summary>
-          <p>{{ t('想在未通关联盟的中间章节离线带练，先关闭循环。败退仍可能回到首章。','Turn looping off to train offline midway through an uncleared League. A loss can still reset you to the first chapter.') }}</p>
-          <p>{{ tf('Lv.83 满口味焰白酋雷姆一带五，关闭循环，每版各 10 组 × 1 小时。下列为 {a} → {b}。','Lv.83 White Kyurem with max taste and five trainees, looping off. 10 × 1 h per version, {a} → {b}.',{a:source.control,b:source.version}) }}</p>
-          <p v-for="row in offlineExamples" :key="row.region">{{ area(row.region) }} · {{ tf('第 {n} 章起步','Start in chapter {n}',{n:row.chapter}) }} · {{ t('单只经验 /h','XP each /h') }} {{ compact(row.before,2) }} → {{ compact(row.after,2) }} ({{ num(row.change,2) }}%)</p>
+          <summary>{{ t('从联盟中途离线，带练速度会变吗？','Does starting midway through a League change offline XP?', 'リーグの途中でオフラインにすると育成速度は変わる？') }}</summary>
+          <p>{{ t('想在未通关联盟的中间章节离线带练，先关闭循环。败退仍可能回到首章。','Turn looping off to train offline midway through an uncleared League. A loss can still reset you to the first chapter.', '制覇前にリーグ途中の章でオフライン育成するには、周回をオフにします。敗退すると初章に戻る場合があります。') }}</p>
+          <p>{{ tf('Lv.83 满口味焰白酋雷姆一带五，关闭循环，每版各 10 组 × 1 小时。下列为 {a} → {b}。','Lv.83 White Kyurem with max taste and five trainees, looping off. 10 × 1 h per version, {a} → {b}.',{a:source.control,b:source.version}, '味の好み最大のLv.83ホワイトキュレムで5匹を育成。周回オフで各バージョン10組×1時間。以下は{a} → {b}。') }}</p>
+          <p v-for="row in offlineExamples" :key="row.region">{{ area(row.region) }} · {{ tf('第 {n} 章起步','Start in chapter {n}',{n:row.chapter}, '第{n}章から開始') }} · {{ t('单只经验 /h','XP each /h', '個別経験値/時') }} {{ compact(row.before,2) }} → {{ compact(row.after,2) }} ({{ num(row.change,2) }}%)</p>
         </details>
         <details v-if="exp && pre" class="pc-details">
-          <summary>{{ t('首次挑战联盟的 15 分钟通关率','First League clears within 15 minutes') }}</summary>
-          <p>{{ t('在线每步 1,120 毫秒，每组最多 15 分钟。耗时、到账金币和单只经验取首通成功样本的平均值。到账金币含首胜奖励，不计入挂机时薪。','Online at 1,120 ms per step, up to 15 minutes per run. Time, wallet gold and XP per trainee are averages of successful first clears. Gold includes one-time rewards and is excluded from hourly rankings.') }}</p>
-          <p v-for="r in first" :key="r.id">{{ area(r.region) }} · {{ tier(r) }} · Lv.{{ r.level }} · {{ r.ids.map(mon).join(t('、',', ')) }} · {{ r.runs ? num(100*r.success/r.runs,2)+'%' : '—' }} ({{ r.success }}/{{ r.runs }})<template v-if="r.ms != null && r.xp != null"> · {{ num(r.ms/60000,1) }} min<template v-if="r.gold != null"> · {{ tf('到账 {gold} 金币','{gold} wallet gold',{gold:num(r.gold)}) }}</template> · {{ num(r.xp) }} XP</template></p>
+          <summary>{{ t('首次挑战联盟的 15 分钟通关率','First League clears within 15 minutes', 'リーグ初挑戦で15分以内に制覇した割合') }}</summary>
+          <p>{{ t('在线每步 1,120 毫秒，每组最多 15 分钟。耗时、到账金币和单只经验取首通成功样本的平均值。到账金币含首胜奖励，不计入挂机时薪。','Online at 1,120 ms per step, up to 15 minutes per run. Time, wallet gold and XP per trainee are averages of successful first clears. Gold includes one-time rewards and is excluded from hourly rankings.', 'オンラインで1ステップ1,120ミリ秒、各組最長15分。所要時間、コイン、1匹あたりの経験値は初制覇に成功した試行の平均です。コインは初勝利報酬込みで、周回時給には含めません。') }}</p>
+          <p v-for="r in first" :key="r.id">{{ area(r.region) }} · {{ tier(r) }} · Lv.{{ r.level }} · {{ r.ids.map(mon).join(t('、',', ', '、')) }} · {{ r.runs ? num(100*r.success/r.runs,2)+'%' : '—' }} ({{ r.success }}/{{ r.runs }})<template v-if="r.ms != null && r.xp != null"> · {{ num(r.ms/60000,1) }} min<template v-if="r.gold != null"> · {{ tf('到账 {gold} 金币','{gold} wallet gold',{gold:num(r.gold)}, '{gold}コイン獲得') }}</template> · {{ num(r.xp) }} XP</template></p>
         </details>
         <details v-if="activeTab === 'belue'" class="pc-details">
-          <summary>{{ t('靛莓果的用途和其他来源','Using Belue Berries and other sources') }}</summary>
-          <p>{{ tf('城镇事件最短刷新间隔 {s} 秒。昼夜和天气影响通关速度，掉率随道具池变化。','Town events have a {s} s cooldown. Time and weather can affect speed. Odds depend on the item pool.',{s:rules.townCooldown}) }}</p>
-          <p v-if="preOdds && endOdds">{{ tf('关都联盟前单次掉率约 {a}%，全区通关后约 {b}%。','Kanto: {a}% before the League and {b}% after clearing all regions.',{a:num(preOdds*100,2),b:num(endOdds*100,2)}) }}</p>
-          <p>{{ t('培育屋每颗蛋消耗 1 颗，异色概率翻倍，最多预存 4 颗。解锁合众且对战塔纪录达到 75 层后，商店每颗 250 BP。弹珠台第 4 档也可获得，权重 2.5。','The Day Care uses one berry per egg to double shiny odds. Store up to four. After unlocking Unova and reaching Battle Tower floor 75, pay 250 BP per berry. Pinball also offers it in tier 4 at weight 2.5.') }}</p>
+          <summary>{{ t('靛莓果的用途和其他来源','Using Belue Berries and other sources', 'ベリブのみの使い道とほかの入手方法') }}</summary>
+          <p>{{ tf('城镇事件最短刷新间隔 {s} 秒。昼夜和天气影响通关速度，掉率随道具池变化。','Town events have a {s} s cooldown. Time and weather can affect speed. Odds depend on the item pool.',{s:rules.townCooldown}, '町のイベントは最短{s}秒間隔です。昼夜と天候でクリア速度が変わり、ドロップ率は道具の抽選候補によって変わります。') }}</p>
+          <p v-if="preOdds && endOdds">{{ tf('关都联盟前单次掉率约 {a}%，全区通关后约 {b}%。','Kanto: {a}% before the League and {b}% after clearing all regions.',{a:num(preOdds*100,2),b:num(endOdds*100,2)}, '1回のドロップ率はカントーリーグ制覇前が約{a}%、全地方クリア後が約{b}%。') }}</p>
+          <p>{{ t('培育屋每颗蛋消耗 1 颗，异色概率翻倍，最多预存 4 颗。解锁合众且对战塔纪录达到 75 层后，商店每颗 250 BP。弹珠台第 4 档也可获得，权重 2.5。','The Day Care uses one berry per egg to double shiny odds. Store up to four. After unlocking Unova and reaching Battle Tower floor 75, pay 250 BP per berry. Pinball also offers it in tier 4 at weight 2.5.', '育て屋でタマゴ1個につき1個消費し、色違い確率が2倍になります。最大4個まで預けられます。イッシュ解放後、バトルタワーの最高記録が75階に達するとショップで1個250 BP。ピンボールの第4段階でも入手できます（抽選の重み2.5）。') }}</p>
         </details>
         <details class="pc-details">
-          <summary>{{ t('队伍、时段和离线结算','Teams, timing and offline rewards') }}</summary>
+          <summary>{{ t('队伍、时段和离线结算','Teams, timing and offline rewards', '編成・時間帯とオフライン計算') }}</summary>
           <ul>
-            <li>{{ tf('主力非异色，无伙伴或树果增益。满口味为 {n} 点，烈空坐和固拉多加物攻、减特攻，其余相反。','Non-shiny carries with no buddy or berry boosts. Max taste: {n}. Rayquaza and Groudon boost Atk at the cost of Sp. Atk. Others do the reverse.',{n:rules.taste}) }}</li>
-            <li>{{ tf('昼 {day}，夜 {night}，均按游戏当地时间。在线两档是固定步长模拟，实际速度受设备、页面和动画影响。','Day {day}, night {night}, in local game time. Online estimates use fixed step times. Actual speed depends on device, screen and animations.',{day,night}) }}</li>
-            <li>{{ tf('离线最多 {h} 小时，每步 {ms} 毫秒，每次捕捉事件多用 {s} 秒。经验和道具倍率均为 1。单次升级数不限，仍受地区和 Lv.100 上限约束。离线不会主动挑战首领。','Offline: up to {h} h, {ms} ms per step plus {s} s per capture event. XP and items both use 1×. No separate level-gain limit; regional caps and Lv.100 still apply. Offline play skips boss challenges.',{h:rules.offlineHours,ms:rules.stepMs.offline,s:rules.captureMs/1000}) }}</li>
-            <li>{{ tf('全区通关按卡洛斯进度。落后 1、2、3 个及以上地区的金币系数依次为 {rates}。朋友狩猎场取 {n} 种属性的等权均值。','Endgame uses Kalos progress. Gold multipliers for one, two or three or more regions behind: {rates}. Friend Safari averages all {n} types equally.',{rates:rules.behindMoney.join(' / '),n:rules.safariTypes.length}) }}</li>
+            <li>{{ tf('主力非异色，无伙伴或树果增益。满口味为 {n} 点，烈空坐和固拉多加物攻、减特攻，其余相反。','Non-shiny carries with no buddy or berry boosts. Max taste: {n}. Rayquaza and Groudon boost Atk at the cost of Sp. Atk. Others do the reverse.',{n:rules.taste}, '主力は通常色で、相棒やきのみの効果はありません。味の好みは最大{n}ポイント。レックウザとグラードンは攻撃を上げ特攻を下げ、ほかは逆です。') }}</li>
+            <li>{{ tf('昼 {day}，夜 {night}，均按游戏当地时间。在线两档是固定步长模拟，实际速度受设备、页面和动画影响。','Day {day}, night {night}, in local game time. Online estimates use fixed step times. Actual speed depends on device, screen and animations.',{day,night}, '昼は{day}、夜は{night}。ゲーム内の現地時刻です。オンライン2条件は固定間隔の試算で、実際の速度は端末やページ、演出によって変わります。') }}</li>
+            <li>{{ tf('离线最多 {h} 小时，每步 {ms} 毫秒，每次捕捉事件多用 {s} 秒。经验和道具倍率均为 1。单次升级数不限，仍受地区和 Lv.100 上限约束。离线不会主动挑战首领。','Offline: up to {h} h, {ms} ms per step plus {s} s per capture event. XP and items both use 1×. No separate level-gain limit; regional caps and Lv.100 still apply. Offline play skips boss challenges.',{h:rules.offlineHours,ms:rules.stepMs.offline,s:rules.captureMs/1000}, 'オフラインは最長{h}時間、1ステップ{ms}ミリ秒で捕獲イベントごとに{s}秒追加。経験値と道具の倍率はともに1倍です。一度に上がるレベル数に制限はありませんが、地方ごとの上限とLv.100の制限は残ります。') }}</li>
+            <li>{{ tf('全区通关按卡洛斯进度。落后 1、2、3 个及以上地区的金币系数依次为 {rates}。朋友狩猎场取 {n} 种属性的等权均值。','Endgame uses Kalos progress. Gold multipliers for one, two or three or more regions behind: {rates}. Friend Safari averages all {n} types equally.',{rates:rules.behindMoney.join(' / '),n:rules.safariTypes.length}, '全地方クリアはカロス基準です。1、2、3地方以上遅れている場合のコイン倍率は順に{rates}。フレンドサファリは{n}タイプを均等に平均しています。') }}</li>
           </ul>
         </details>
       </template>
-      <p v-else>{{ t('没有匹配的实测方案。','No matching samples.') }} <button type="button" class="text-link" @click="reset">{{ t('清除筛选','Reset filters') }}</button></p>
+      <p v-else>{{ t('没有匹配的实测方案。','No matching samples.', '条件に合う実測プランがありません。') }} <button type="button" class="text-link" @click="reset">{{ t('清除筛选','Reset filters', '絞り込みを解除') }}</button></p>
     </div>
   </div>
 </template>

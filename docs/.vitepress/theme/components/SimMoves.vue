@@ -19,12 +19,12 @@ const options=computed(()=>{
 
 <template>
   <details v-if="options.length" class="moves">
-    <summary>{{ t('招式设置','Move settings') }}</summary>
-    <p>{{ t('选中要禁用的招式，至少保留一个伤害招式。','Select moves to disable. Keep at least one damaging move.') }}</p>
+    <summary>{{ t('招式设置','Move settings','技の設定') }}</summary>
+    <p>{{ t('选中要禁用的招式，至少保留一个伤害招式。','Select moves to disable. Keep at least one damaging move.','無効にする技を選びます。攻撃技を必ず1つ以上残してください。') }}</p>
     <div>
       <button v-for="{key,off,next} in options" :key="key" type="button" :data-move="key"
         :aria-pressed="off" :disabled="!next" @click="emit('change',next)">
-        {{ off?t('禁用 · ','Disabled · '):'' }}{{ moveName(key,t,typeName) }}
+        {{ off?t('禁用 · ','Disabled · ','無効 · '):'' }}{{ moveName(key,t,typeName) }}
       </button>
     </div>
   </details>

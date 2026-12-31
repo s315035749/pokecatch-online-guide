@@ -1,15 +1,16 @@
 <script setup>
 import {computed,ref} from 'vue';
 import {useLocale} from '../utils/i18n';
-import {findMembers} from '../utils/winSearch.mjs';
+import {simMembers} from '../utils/ja-sim.mjs';
 import PokedexSprite from './PokedexSprite.vue';
 
-const {t,pokeName}=useLocale();
+const locale=useLocale();
+const {t,pokeName}=locale;
 const props=defineProps({opponent:Boolean,team:Array});
 const query=defineModel({type:String,required:true});
 const emit=defineEmits(['choose']);
 const input=ref(null);
-const matches=computed(()=>findMembers(query.value));
+const matches=computed(()=>simMembers(query.value,locale));
 const used=id=>props.team?.some(m=>m.id===id);
 function confirm(e){
   if(e.isComposing||matches.value.length!==1)return;
@@ -23,11 +24,11 @@ defineExpose({focus:()=>input.value.focus()});
   <div class="search">
     <slot/>
     <input ref="input" type="search" v-model="query" @keydown.enter="confirm"
-      :aria-label="opponent?t('搜索对手','Find opponent'):t('搜索宝可梦','Find Pokémon')"
-      :placeholder="opponent?t('输入对手名称或编号','Enter opponent name or ID'):t('搜索中文名、英文名或图鉴编号','Search by name or Pokédex number')"/>
+      :aria-label="opponent?t('搜索对手','Find opponent','相手を検索'):t('搜索宝可梦','Find Pokémon','ポケモンを検索')"
+      :placeholder="opponent?t('输入对手名称或编号','Enter opponent name or ID','相手の名前または番号'):t('搜索中文名、英文名或图鉴编号','Search by name or Pokédex number','名前または図鑑番号で検索')"/>
     <template v-if="query.trim()">
-      <small role="status">{{ matches.length?t('共 '+matches.length+' 个匹配结果',matches.length+(matches.length===1?' match':' matches')):
-        t('未找到宝可梦，请换个名称或编号。','No matches. Try another name or number.') }}</small>
+      <small role="status">{{ matches.length?t('共 '+matches.length+' 个匹配结果',matches.length+(matches.length===1?' match':' matches'),matches.length+'件見つかりました'):
+        t('未找到宝可梦，请换个名称或编号。','No matches. Try another name or number.','見つかりません。別の名前や番号をお試しください。') }}</small>
       <div v-if="matches.length" :key="query" class="matches">
         <button v-for="p in matches" :key="p.id" type="button" :disabled="used(p.id)" @click="emit('choose',p.id)">
           <PokedexSprite :mon-id="p.id" loading="lazy" alt=""/>{{ pokeName(p.id) }} <small>#{{ p.num }}</small>

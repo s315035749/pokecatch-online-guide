@@ -18,7 +18,9 @@ export function combatRules(g){
   const moves = Object.fromEntries(Object.entries(g.MOVES).map(([key,m])=>{
     const power=g.Game.movePower(key), effect=g.STATUS.MOVES[key];
     const hits=c.MULTI_HIT[key];
-    return [key,{type:m.type,cat:m.cat,power,accuracy:g.Game.moveAcc(key)/100,
+    const accuracy=g.Game.moveAcc(key);
+    return [key,{type:m.type,cat:m.cat,power,accuracy:accuracy/100,
+      ...(c.POWER_HP?{accuracyPct:accuracy}:{}),
       hits,perHit:hits?m.power:undefined,blacklisted:c.MOVE_BLACKLIST.includes(key)||undefined,
       effect:effect?.[0],chance:effect?Math.min(!power&&m.acc?m.acc:effect[1],g.STATUS.capOf(key))/100:undefined}];
   }));
@@ -29,8 +31,15 @@ export function combatRules(g){
     // 0.6.32 and 0.6.33 use the host sort. Keep old generated files
     // readable as historical snapshots with their legacy approximations.
     battle:{scopedNight:typeof g.WEATHER.nightHere==='function',
-      jointSwitch:['0.6.33','0.6.332','0.6.341','0.6.342'].includes(c.VERSION),trainerChance:c.COINS.trainerChance},
+      jointSwitch:['0.6.33','0.6.332','0.6.341','0.6.342','0.6.40','0.6.401'].includes(c.VERSION),trainerChance:c.COINS.trainerChance},
     signature:c.SIGNATURE_POWER,
+    // The mean is for the game's auto-team heuristic only, never a live hit.
+    ...(c.POWER_HP?{
+      powerHp:c.POWER_HP,powerIf:c.POWER_IF,powerHpMean:c.POWER_HP_MEAN,
+      arceus:{ids:dex.filter(p=>g.Game.isArceus(p.id)).map(p=>p.id),
+        perForm:c.ARCEUS_FORM_STAT,all:c.ARCEUS_ALL_STAT},
+      chromaStat:c.ELITE.CHROMA.STAT
+    }:{}),
     stats,moves,immunity,levelGap:c.LEVEL_GAP,enemyDamage:c.ENEMY_DAMAGE,shinyFoe:c.SHINY_STAT_BONUS,
     gymScale:c.GYM_HP_MULT,gymExp:c.GYM_TEAM_EXP,double:c.DOUBLE_CHANCE,triple:c.TRIPLE,hitOdds:c.MULTI_HIT_ODDS,
     statusFx:c.STATUS_FX,bossStatus:c.BOSS_STATUS,resist:c.STATUS_RESIST,eliteResist:c.ELITE.RESIST,
@@ -62,6 +71,13 @@ export function zoneRules(g,stats){
     if(!stats[z.id]) throw Error('Unknown opponent '+z.id);
     if(z.roam) {z.hp=c.LEGEND_ZONE.ROAM_HP;z.power=c.LEGEND_ZONE.ROAM_POWER;}
     const node=legends.get(z.id);
+    if(g.CONFIG.POWER_HP&&node.forms){
+      z.forms=Object.fromEntries(node.forms.map(id=>[id,{
+        ...legends.knobs(z.id,id),
+        tiers:c.ELITE.TIERS.map(n=>legends.eliteKnobs(z.id,id,n,0)),
+        chroma:legends.eliteKnobs(z.id,id,5,2)
+      }]));
+    }
     z.damage=node.weatherDamage;
     z.night=!!(node.night||node.when==='night'||node.moon);
     if(!node.chromaOf){
@@ -89,6 +105,57 @@ export function undergroundRules(g,stats){
   const loot={base:u.LOOT_MULT,startBonus:u.START_BONUS,bands:l.BANDS,fight:l.FIGHT,money:l.MONEY,
     shards:l.SHARDS,guardShards:l.GUARD_SHARDS,guardMult:l.GUARD_MULT,wallRolls:l.WALL_ROLLS,
     guardRolls:l.GUARD_ROLLS,plateTheme:l.PLATE_THEME,
-    items:l.ITEMS.map(({id,kind,guard,tier,w})=>({id,kind,guard,tier,w}))};
+    ...(l.PAST?{past:l.PAST,fossilAfter:l.FOSSIL_AFTER}:{}),
+    items:l.ITEMS.map(({id,kind,guard,tier,w,g})=>({id,kind,guard,tier,w,g}))};
   return {size:u.TEAM,starts:[1,...u.START_FLOORS],themes:ugThemes,extra:u.EXTRA_FIGHTS,start:u.LV0,step:u.STEP,guard:u.GUARD_EVERY,guardMult:u.GUARD_MULT,cap:u.FLOORS,camp:u.CAMP,ranks:u.FOE_RANKS,over:u.OVER,timing,loot};
+}
+
+// Extract all fixed encounter schedules without stepping an Adventure.
+export function scheduleRules(g,stats){
+  const c=g.CONFIG,t=c.TOWER,w=c.WORLDBOSS,types=g.Tower.TYPES;
+  const maxDex=g.Tower.maxDex(),wb=g.LegendZones.get(493);
+  const tower={shiny:t.SHINY,teamSize:c.TEAM_SIZE,margin:t.MARGIN,above:t.ABOVE,
+    trainers:g.STORY.arenaClasses().map(row=>[g.STORY.CLASS_TYPES[row.sprite]??null,
+      row.duo?(row.f?g.STORY.TRAINER_NAMES_F:g.STORY.TRAINER_NAMES).length:0]),
+    bp:t.BP_FLOOR,bossBp:t.BP_BOSS,pool:g.Tower.poolOf(types).map(p=>p.id),
+    themeFloors:t.THEME_FLOORS,top:t.BOSS_TOP,over:t.RANKS.OVER_PT,size:t.SIZE,start:t.LEVEL_START,
+    step:t.LEVEL_STEP,cap:t.LEVEL_MAX,curve:t.RANKS.CURVE,bossEvery:t.BOSS_EVERY,
+    bossRank:t.RANKS.BOSS,bossLevel:t.BOSS_LEVEL};
+  const world={typeBonus:w.TYPE_BONUS,id:493,hp:wb.hp,power:wb.power,burst:wb.burst,exp:w.RUN_EXP,
+    min:w.MIN_S,max:w.MAX_S,dps:w.DPS,size:w.TEAM,seconds:w.RUN_S,base:w.REF,minHp:w.MIN_HP,catch:w.CATCH,spread:w.SPREAD};
+  const candyPools=Object.fromEntries(types.map(type=>[type,g.CandyRun.poolOf(type,maxDex).map(m=>m.id)]));
+  return {tower,world,candyPools,types,underground:undergroundRules(g,stats)};
+}
+
+export function boxRules(g,identity,regions){
+  const c=g.CONFIG,dex=Object.values(g.Game.DEX);
+  // Unown letters are outside FORMS.LIST. Older builds credit only A for the Shiny Dex.
+  function shinyDexForms() {
+    const forms = Object.fromEntries(g.FORMS.LIST.map(f => [f.id, f.base]));
+    const { S } = g.Game;
+    const saved = S.dex;
+    try {
+      for (const id of g.UNOWN.ids) {
+        if (id === 201) continue;
+        S.dex = { [id]: { shiny: 1 } };
+        if (g.Game.shinyGot(201)) forms[id] = 201;
+      }
+    } finally {
+      S.dex = saved;
+    }
+    return forms;
+  }
+
+  // The Box uses the same form families and shiny completion pools as the game.
+  return {
+    build:identity.build,version:c.VERSION,
+    ...(c.POWER_HP?{sha256:identity.sha256}:{}),
+    pools:Object.fromEntries(regions.map(r=>[r.key,g.Game.shinyDexIds(r)])),
+    regions:Object.fromEntries(dex.map(({id})=>[id,g.Game.shinyRegion(id)])),
+    forms:shinyDexForms(),
+    unique:dex.filter(({id})=>g.Game.DEX[id].unique).map(p=>p.id).sort((a,b)=>a-b),
+    noShiny:dex.filter(({id})=>g.SPECIALS.noShiny(id)).map(p=>p.id).sort((a,b)=>a-b),
+    singles:Object.fromEntries(dex.filter(p=>g.Game.singleOf(p.id)).map(({id})=>[id,g.Game.singleOf(id)])),
+    taste:{max:c.TASTES.MAX,cap:c.TASTES.CAP,linear:c.TASTES.LIN,dislike:c.TASTES.DIS0,raised:c.TASTES.RAISED}
+  };
 }

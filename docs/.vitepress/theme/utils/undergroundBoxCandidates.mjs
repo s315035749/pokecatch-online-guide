@@ -1,5 +1,5 @@
-import db from '../../data/win-rules.json' with {type:'json'};
-import {unit} from './winCombat.mjs';
+import {rules as db} from './ugBoxModel.mjs';
+import {unit} from './ugBoxCombat.mjs';
 import {available} from './winModes.mjs';
 import {beingOf,moveOptions,partyIssue} from './boxTeam/party.mjs';
 
@@ -419,7 +419,7 @@ export function moveTrials(team,limit){
   const restore=[],disable=[];
   for(const m of team){
     if(m.source==='loan')continue;
-    const options=moveOptions(m);
+    const options=moveOptions(m,db);
     for(const k of options){
       const action=m.ban.includes(k)?'restore':'disable';
       const row={key:m.key,[action]:[k]};

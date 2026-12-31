@@ -1,10 +1,11 @@
-import targets from '../../data/win-targets.json' with {type:'json'};
-import db from '../../data/win-rules.json' with {type:'json'};
-import box from '../../data/box-rules.json' with {type:'json'};
+import {targets,rules as db,box,sameBuild} from './ugBoxModel.mjs';
 import dex from '../../data/pokemon-index.json' with {type:'json'};
+import {seedRules} from './ugSeedExport.mjs';
+import {arceus,hasFaces} from './ugSeedRules.mjs';
+import {formEncounters} from './ugSeedArceus.mjs';
 import {partyIssue} from './boxTeam/party.mjs';
-import {battlePlan,sameBuild,validMember} from './winModes.mjs';
-import {climbGroups,fight,unit} from './winCombat.mjs';
+import {battlePlan,validMember} from './winModes.mjs';
+import {climbGroups,fight,unit} from './ugBoxCombat.mjs';
 import {floorPlan,undergroundClock} from './winFloors.mjs';
 import {decodeLoot,freePlates,seedDraw,seedRewards} from './ugSeedEngineLoot.mjs';
 
@@ -40,7 +41,7 @@ function member(m){
   const {id,level,rank,shiny,shinyBonus,up,h,ban,source}=m;
   const out={id,level,rank,shiny,shinyBonus,up,h,ban,source,taste:''};
   if(!validMember(out)||!Number.isInteger(shinyBonus)||(!shiny&&shinyBonus!==0)||
-     !['box','daycare','under','loan',undefined].includes(source)||m.away||
+     !['box','loan',undefined].includes(source)||m.away||
      !(h===''||stats.includes(h))||!up||typeof up!=='object'||Array.isArray(up)||
      Object.keys(up).length>box.taste.raised||!Object.entries(up).every(([k,n])=>
        stats.includes(k)&&h!==k&&Number.isFinite(n)&&n>0&&n<=box.taste.max)||
@@ -53,14 +54,26 @@ function member(m){
 
 function run(model,rand){
   // Use the regular encounter path with a fresh matchup table per trip.
-  return fight(model,rand,climbGroups(model)(0));
+  const groups=model.faces?.length
+    ?formEncounters(model,model.allies.findIndex(arceus),model.faces,climbGroups)
+    :climbGroups(model)(0);
+  return fight(model,rand,groups);
 }
 
-function resolve(team,theme,fromFloor,night,row,execute){
+// Keep the reserve forms outside battlePlan's dispatch array. Their moves,
+// rank and taste belong to the physical alternate, not to the starter.
+export function seedUnits(team,forms){
+  // The roster bonus already includes the starting R5 form. Prevent the
+  // generic single-member estimate from counting that form a second time.
+  const ally=m=>unit(forms&&arceus(m)?{...m,arceusR5:0,statMult:1+forms.bonus}:m,0,db.hpBoost);
+  return {allies:team.map(ally),faces:forms?.faces.map(ally)};
+}
+
+function resolve(team,theme,fromFloor,night,row,execute,forms){
   const q={mode:'underground',target:theme.key,fromFloor,team,night,autoSwitch:true,underTiming:true,runs:1};
   const model=battlePlan(q);
   model.orderedAttack=orderedAttack;
-  model.allies=team.map(m=>unit(m,0,db.hpBoost));
+  Object.assign(model,seedUnits(team,forms));
   model.floors=()=>floorPlan(q,theme,0,seedDraw(row.plan));
   const trial=execute(model,seedDraw(row.fight));
   const cleared=fromFloor-1+trial.stage;
@@ -73,8 +86,8 @@ function resolve(team,theme,fromFloor,night,row,execute){
 // The caller owns unlocks, UID/day locks and the current visible prefix.
 export function createSeedPredictor(execute=run){
   const rows=new WeakMap();
-  function prepare({row,theme,fromFloor,team,night,friendship},cachedOnly=false){
-    if(!sameBuild||db.sha256!=='9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b')
+  function prepare({row,theme,fromFloor,team,night,friendship,forms},cachedOnly=false){
+    if(!sameBuild)
       throw new RangeError('UNSUPPORTED_SEED_RULES');
     const target=cave.themes.find(x=>x.key===theme);
     if(!target||!cave.starts.includes(fromFloor)||typeof night!=='boolean'||![0,1,15,40,80].includes(friendship))
@@ -87,6 +100,14 @@ export function createSeedPredictor(execute=run){
     const issue=partyIssue('underground',team);
     if(issue)throw new RangeError(issue);
 
+    let roster;
+    if(hasFaces(seedRules)&&party.some(arceus)){
+      if(!forms)throw new RangeError('MISSING_SEED_FORMS');
+      const starter=party.find(arceus);
+      if(!Array.isArray(forms.faces)||!forms.faces.every(m=>arceus(m)&&m.shiny===starter.shiny&&m.source==='box')||
+         !(forms.bonus>=0 && forms.bonus<=0.2))throw new RangeError('INVALID_SEED_FORMS');
+      roster={bonus:forms.bonus,faces:forms.faces.map(member)};
+    }
     const stamp=JSON.stringify([row.n,row.plan,row.fight]);
     let cache=rows.get(row);
     if(!cache||cache.stamp!==stamp||cache.encoded!==row.loot53){
@@ -94,10 +115,10 @@ export function createSeedPredictor(execute=run){
       cache={stamp,encoded:row.loot53,draw:decodeLoot(row.loot53),trips:new Map()};
       rows.set(row,cache);
     }
-    const key=JSON.stringify([theme,fromFloor,night,party]);
+    const key=JSON.stringify([theme,fromFloor,night,party,roster]);
     if(!cache.trips.has(key)){
       if(cachedOnly)throw new RangeError('MISSING_SEED_TRIP');
-      cache.trips.set(key,resolve(party,target,fromFloor,night,row,execute));
+      cache.trips.set(key,resolve(party,target,fromFloor,night,row,execute,roster));
     }
     const travel=cache.trips.get(key);
     // No friendship multiplier here. Collection handles eligible items

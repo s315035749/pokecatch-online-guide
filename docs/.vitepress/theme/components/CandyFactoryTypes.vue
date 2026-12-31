@@ -38,10 +38,10 @@ const marks: Record<string, string> = {
 <template>
   <div class="cf-types" role="group" :aria-labelledby="label">
     <div class="cf-label">
-      <b :id="label">{{ results ? t('选择属性主题', 'Select factory type') : t('今日工厂主题', 'Factory type today') }}</b>
+      <b :id="label">{{ results ? t('选择属性主题', 'Select factory type', 'タイプを選択') : t('今日工厂主题', 'Factory type today', '今日の工場のタイプ') }}</b>
       <span>{{ results
-        ? (historical ? t('历史平均通过层数 / 趟', 'Historical floors per run') : t('平均通过层数 / 趟', 'Average floors per run'))
-        : t('请选择游戏内显示的属性', 'Select the type shown in game') }}</span>
+        ? (historical ? t('历史平均通过层数 / 趟', 'Historical floors per run', '過去の平均クリア階数（1回あたり）') : t('平均通过层数 / 趟', 'Average floors per run', '平均クリア階数（1回あたり）'))
+        : t('请选择游戏内显示的属性', 'Select the type shown in game', 'ゲーム内のタイプを選んでください') }}</span>
     </div>
     <div class="cf-type-grid">
       <button v-for="row in types" :key="row.key" type="button" class="cf-type-btn"
@@ -56,7 +56,7 @@ const marks: Record<string, string> = {
           {{ typeName(row.key, row.zh) }}
         </span>
         <span v-if="results" class="cf-floor">{{ results[row.key]
-          ? average.format(results[row.key].avg) + t(' 层', 'F') : t('待验证', 'Pending') }}</span>
+          ? average.format(results[row.key].avg) + t(' 层', 'F', '階') : t('待验证', 'Pending', '検証待ち') }}</span>
       </button>
     </div>
   </div>
@@ -91,5 +91,14 @@ const marks: Record<string, string> = {
   .cf-type-name { gap: 4px; font-size: 13px; }
   .cf-mark { width: 20px; height: 20px; padding: 3px; }
   .cf-floor { margin: 0; font-size: 12px; }
+}
+@container factory-types (min-width: 990px) and (max-width: 1199px) {
+  .cf-type-btn:lang(ja) { padding-inline: 4px; }
+  .cf-type-name:lang(ja) { gap: 4px; font-size: 13px; }
+  .cf-mark:lang(ja) { width: 20px; height: 20px; }
+}
+@container factory-types (max-width: 310px) {
+  .cf-type-name:lang(ja) { gap: 2px; font-size: 12px; }
+  .cf-mark:lang(ja) { width: 18px; height: 18px; }
 }
 </style>

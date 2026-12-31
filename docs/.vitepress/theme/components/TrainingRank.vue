@@ -6,7 +6,7 @@ const { t } = useLocale();
 </script>
 
 <template>
-  <span v-if="rank != null" class="training-rank" :title="t('进阶 R', 'Rank R') + rank">R{{ rank }}</span>
+  <span v-if="rank != null" class="training-rank" :title="t('进阶 R', 'Rank R','ランク R') + rank">R{{ rank }}</span>
 </template>
 
 <style scoped>

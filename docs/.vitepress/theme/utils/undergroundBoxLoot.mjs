@@ -1,12 +1,13 @@
 // The optional friendship bonus is applied at collection
 // to money, shards and each ordinary item, never to the full geode value.
 // Weights stay in draw order for the offline event parity harness.
-import targets from '../../data/win-targets.json' with {type:'json'};
-import rules from '../../data/win-rules.json' with {type:'json'};
+import {targets,rules} from './ugBoxModel.mjs';
 
 import {undergroundStepCost,undergroundMultiplier} from './winFloors.mjs';
+import {loot640,completeLoot640,drawPool,checkedLoot} from './undergroundLootTables.mjs';
 
 const verified=[
+  loot640,
   ['0.6.35','4683d5b759','443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682'],
   ['0.6.35','4683d5b759','cd5ebdd3b78b6384e06f3e8f38a896509d54ea5cdfa9539d42524a17f7c6ebba'],
   ['0.6.342','89eb0ac82c','9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b'],
@@ -21,40 +22,18 @@ const verified=[
   ['0.6.332','e2057e16bb','6c8ff59690b3d37b59ad5ceb15d233ccaf3992e8e46c1346df2325d122954367']
 ];
 export const lootVersion=targets.build;
-export const bands=[1,25,50,75,100,150,200];
-export const shardUnits=[1,1,1,1,2,2,2],guardUnits=[1,1,1,1,2,3,3];
+const loot=targets.underground.loot;
+export const {bands,shards:shardUnits,guardShards:guardUnits}=loot;
 export const prices=[108.1388,181.388,359.8,1000,5000];
 const starts=[1,25,50,75,100,150];
 export function supportsLoot(data,combat){
   const ug=data.underground;
   return verified.some(([version,build,sha])=>data.version===version&&data.build===build&&
     combat.version===version&&combat.build===build&&combat.sha256===sha)&&
-    ug?.guard===10&&Array.isArray(ug.starts)&&ug.starts.length===starts.length&&
+    ug?.guard===10&&(data.version!==loot640[0]||(data.sha256===combat.sha256&&completeLoot640(ug.loot)))&&
+    Array.isArray(ug.starts)&&ug.starts.length===starts.length&&
     starts.every((f,i)=>ug.starts[i]===f);
 }
-const weights={
-  money:[800,765,730,709.5,653,617,617],
-  shards:[20,20,20,20,20,20,20],
-  rare:[2,2,6,6,12,12,12],
-  small:[30,15,5,0,0,0,0],
-  medium:[0,15,15,10,5,0,0],
-  xl:[0,0,10,15,15,15,15],
-  big:[0,0,0,0,10,15,15],
-  stone:[3,3,1.5,1.5,.5,.5,.5],
-  stone2:[0,2,2,2,.7,.7,.7],
-  evo:[0,0,.25,.75,1,1,1],
-  sinnoh:[0,.3,1.4,2.6,3,3,3],
-  berry:[8,8,8,4,4,2,2],
-  berry2:[0,5,10,10,20,20,20],
-  starf:[0,0,0,.75,3,4.5,4.5],
-  geo0:[3.2,2.8,2,2,1,1,1],
-  geo1:[.6,2,2.8,3.2,2.8,2.8,2.8],
-  geo2:[0,0,1,1.6,2.8,3.4,3.4],
-  geo3:[0,0,0,0,.9,2.4,2.4],
-  geo4:[0,0,0,0,0,.1,.3],
-  fossil:[0,0,0,2,3,4,4],
-  plate:[0,.15,.6,.6,1.2,1.2,1.2]
-};
 export const band=f=>bands.findLastIndex(start=>start<=f);
 export const multiplier=undergroundMultiplier;
 export const geodeValue=geodes=>geodes.reduce((v,n,i)=>v+n*prices[i],0);
@@ -77,13 +56,7 @@ export function withFriendBonus(value,fb){
   return {...value,shards,eq:shards+value.geodeEq};
 }
 export function poolFor(i,guard,profile){
-  const pool=[];
-  for(const [key,row] of Object.entries(weights)){
-    if(!row[i]||guard&&(key==='money'||key==='shards'))continue;
-    if(['plate','geo4','fossil','stone','stone2','evo','sinnoh'].includes(key)&&profile[key]===false)continue;
-    pool.push([key,row[i]]);
-  }
-  return pool;
+  return drawPool(checkedLoot(),i,guard,profile).map(({key,weight})=>[key,weight]);
 }
 export const stepCost=(start,alive,floor=start)=>undergroundStepCost(start,alive,floor);
 export const durationMs=(steps,extra)=>(Math.round(steps+extra)+1)*targets.underground.timing.stepMs;
@@ -95,8 +68,9 @@ export function lootModel(profile={}){
   function rates(i,guard){
     const pool=poolFor(i,guard,profile),w=Object.fromEntries(pool);
     const total=pool.reduce((s,[,p])=>s+p,0);
-    return [guard?guardUnits[i]:2*w.shards*shardUnits[i]/total,
-      ...prices.map((_,j)=>2*(w['geo'+j]??0)/total)];
+    const rolls=guard?loot.guardRolls:loot.wallRolls;
+    return [guard?guardUnits[i]:rolls*w.shards*shardUnits[i]/total,
+      ...prices.map((_,j)=>rolls*(w['geo'+j]??0)/total)];
   }
   const rows=bands.map((_,i)=>[rates(i,false),rates(i,true)]);
   const tables=new Map();

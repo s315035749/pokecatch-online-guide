@@ -7,12 +7,12 @@ const {t}=useLocale();
 
 <template>
   <label class="ug-loan-count">
-    {{ t('每队备选借员','Alternates per guest') }}
+    {{ t('每队备选借员','Alternates per guest', '各チームのレンタル候補数') }}
     <select v-model.number="count" :disabled="disabled" data-ug="loan-count">
-      <option :value="0">{{ t('0 · 关闭','0 · Off') }}</option>
+      <option :value="0">{{ t('0 · 关闭','0 · Off', '0 · オフ') }}</option>
       <option v-for="n in [1,3,5,10]" :key="n" :value="n">{{ n }}</option>
     </select>
-    <small v-if="count">{{t('仅影响可替换数量，不改变全天推荐。','Only the number of alternatives changes. Your day plan stays the same.')}}</small>
+    <small v-if="count">{{t('仅影响可替换数量，不改变全天推荐。','Only the number of alternatives changes. Your day plan stays the same.', '交代候補の数だけを変更します。1日分のおすすめは変わりません。')}}</small>
   </label>
 </template>
 

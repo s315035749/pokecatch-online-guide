@@ -15,16 +15,16 @@ const sort=ref('rate');
 watch(()=>props.plans,()=>{sort.value='rate'});
 function duration(seconds){
   if(seconds==null)return '—';
-  if(seconds<60)return seconds.toFixed(1)+t(' 秒',' s');
-  if(seconds<3600)return (seconds/60).toFixed(1)+t(' 分',' min');
-  return (seconds/3600).toFixed(1)+t(' 小时',' h');
+  if(seconds<60)return seconds.toFixed(1)+t(' 秒',' s', '秒');
+  if(seconds<3600)return (seconds/60).toFixed(1)+t(' 分',' min', '分');
+  return (seconds/3600).toFixed(1)+t(' 小时',' h', '時間');
 }
 const teams=computed(()=>rankTeams(props.plans,sort.value).map(({index,seconds})=>{
   const p=props.plans[index];
   const members=p.order.map(key=>{
     const guest=key===p.loan?.key;
     const m=guest?p.loan:props.box.mons[Number(key.split(':')[1])];
-    const label=(guest?t('借入 ','Guest '):'')+pokeName(m.id)+(m.shiny?' ★':'');
+    const label=(guest?t('借入 ','Guest ', '借りるポケモン '):'')+pokeName(m.id)+(m.shiny?' ★':'');
     const sprite=m.shiny&&shiny.has(pokemonSpriteId(m.id)+'.png')?shinySpriteUrl(m.id):null;
     return {id:m.id,guest,label,sprite};
   });
@@ -34,19 +34,19 @@ const teams=computed(()=>rankTeams(props.plans,sort.value).map(({index,seconds})
 
 <template>
   <section class="eb-rankings" v-if="plans.length>1">
-    <div class="eb-title"><strong>{{ t('推荐队伍','Teams') }} · {{ teams.length }}</strong>
-      <div class="eb-sort" role="group" :aria-label="t('队伍排序','Sort teams')">
+    <div class="eb-title"><strong>{{ t('推荐队伍','Teams', 'おすすめチーム') }} · {{ teams.length }}</strong>
+      <div class="eb-sort" role="group" :aria-label="t('队伍排序','Sort teams', '並び順')">
         <button type="button" data-team-sort="rate" :aria-pressed="sort==='rate'" @click="sort='rate'"
-          :aria-label="t('胜率从高到低','Win rate, highest first')">{{ t('胜率 ↓','Win rate ↓') }}</button>
+          :aria-label="t('胜率从高到低','Win rate, highest first', '勝率が高い順')">{{ t('胜率 ↓','Win rate ↓', '勝率 ↓') }}</button>
         <button type="button" data-team-sort="time" :aria-pressed="sort==='time'" @click="sort='time'"
-          :aria-label="t('期望用时从短到长','Time to win, shortest first')">{{ t('期望用时 ↑','Time to win ↑') }}</button>
+          :aria-label="t('期望用时从短到长','Time to win, shortest first', '予想時間が短い順')">{{ t('期望用时 ↑','Time to win ↑', '予想時間 ↑') }}</button>
       </div>
     </div>
     <p class="eb-clock">{{ t('按 4× 估算打赢一次的战斗用时，含失败重试，不计捕获、等待和页面计算。',
-      'Expected battle time per win at 4× includes failed attempts. It excludes catching, waiting and page calculations.') }}
-      <template v-if="teams.some(team=>team.seconds==null)">{{ t('— 表示零胜或缺少战斗步数。','— means no wins or missing battle steps.') }}</template>
+      'Expected battle time per win at 4× includes failed attempts. It excludes catching, waiting and page calculations.', '4倍速で1勝するまでのバトル時間の目安です。負けた後の再挑戦を含み、捕獲・待機・ページの計算時間は除きます。') }}
+      <template v-if="teams.some(team=>team.seconds==null)">{{ t('— 表示零胜或缺少战斗步数。','— means no wins or missing battle steps.', '勝利がない場合やバトルのステップ数が不明な場合は「—」と表示します。') }}</template>
     </p>
-    <div class="eb-list" role="group" :aria-label="t('选择队伍查看战报','Choose a team for its battle report')">
+    <div class="eb-list" role="group" :aria-label="t('选择队伍查看战报','Choose a team for its battle report', 'チームを選んでバトル結果を確認')">
       <button v-for="team in teams" :key="team.index" type="button" :data-team-rank="team.index+1"
         :aria-pressed="modelValue===team.index" @click="emit('update:modelValue',team.index)">
         <span class="num">{{ team.rank }}</span>
@@ -54,7 +54,7 @@ const teams=computed(()=>rankTeams(props.plans,sort.value).map(({index,seconds})
           <span v-for="(m,j) in team.members" :key="j" :class="{guest:m.guest}" :title="m.label">
             <img v-if="m.sprite" :src="m.sprite" :alt="m.label">
             <PokedexSprite v-else :mon-id="m.id" :alt="m.label" />
-            <b v-if="m.guest" aria-hidden="true">{{ t('借','G') }}</b>
+            <b v-if="m.guest" aria-hidden="true">{{ t('借','G', '借') }}</b>
           </span>
         </span>
         <span class="scores">

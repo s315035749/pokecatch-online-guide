@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { guideJa } from '../utils/ja-guide.locale.mjs';
 import { useLocale } from '../utils/i18n';
 import { openQuickDex } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
@@ -9,11 +10,11 @@ const { t } = useLocale();
 
 <template>
   <div v-if="members.length" class="official-tips">
-    <div class="pc-meta">{{ t('官方推荐的是可选宝可梦，本站实测阵容另行排名。', 'These official picks are individual Pokémon. Our tested teams are ranked separately.') }}</div>
+    <div class="pc-meta">{{ t('官方推荐的是可选宝可梦，本站实测阵容另行排名。', 'These official picks are individual Pokémon. Our tested teams are ranked separately.', '公式のおすすめは編成候補です。当サイトで検証した編成は別途ランキングに掲載しています。') }}</div>
     <div class="tip-grid">
       <button v-for="{ id, nameZh, nameEn } in members" :key="id" type="button" @click="openQuickDex(id)">
         <img :src="pokemonSpriteUrl(id)" alt="" width="44" height="44" loading="lazy" />
-        <span>{{ t(nameZh, nameEn) }}</span>
+        <span>{{ t(nameZh, nameEn, guideJa(nameZh)) }}</span>
       </button>
     </div>
   </div>

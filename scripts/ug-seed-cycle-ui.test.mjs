@@ -63,11 +63,12 @@ for (const settings of [{loanCount:0}, {friendship:null}, {guests:[]}]) {
   });
 }
 
-test('the top pick is usable while the raw departure-ordered menu is pending', async t => {
+test('a proposal waits for guest options and the final forecast before dispatch', async t => {
   const s = mount(t);
   const menu = s.hold('prepare');
+  const day = s.hold('range');
   await s.calculate();
-  assert.equal(s.running.value, false);
+  assert.equal(s.calculation.value.stage,'guests');
   assert.equal(s.cycle.phase.value,'loading');
   assert.deepEqual(s.rows.value.map(r=>r.slot),[2,0]);
   assert.deepEqual(s.guestsNow(),[448,448]);
@@ -78,9 +79,21 @@ test('the top pick is usable while the raw departure-ordered menu is pending', a
   assert.deepEqual(base[0].bans,[['ember'],[],[]]);
   assert.equal(s.storage.size,0);
   s.sendWave(2);
-  assert.ok(menu.args.signal.aborted);
+  assert.equal(s.state.value.sent,0);
   menu.resolve(menu.reply);
   await flush();
+  for (const done of [0,5,8]) {
+    day.args.onProgress({done,total:8});
+    assert.deepEqual(s.calculation.value,{stage:'day',progress:{done,total:8}});
+    await s.sendWave(2);
+    assert.equal(s.storage.size,0);
+    assert.equal(s.state.value.sent,0);
+  }
+  day.resolve(day.reply);
+  await flush();
+  assert.equal(s.calculation.value,null);
+  assert.equal(s.range.value.paths.length,8);
+  await s.sendWave(2);
   assert.equal(s.state.value.sent,2);
   assert.equal(s.filling.value,true);
   assert.equal(s.storage.get(spentKey),'77');
@@ -88,6 +101,79 @@ test('the top pick is usable while the raw departure-ordered menu is pending', a
   assert.equal(s.args('range').length,1);
   await s.cycle.advance(0);
   assert.equal(s.args('change').length,0);
+});
+
+for (const [kind,stage] of [['main','wave'],['prepare','guests'],['range','day']]) {
+  test('cancelling during ' + stage + ' drops the proposal and ignores late replies', async t => {
+    const s = mount(t,{loanCount:kind==='prepare'?3:0});
+    const stale = s.hold(kind);
+    const first = s.calculate();
+    await flush();
+    assert.equal(s.calculation.value.stage,stage);
+    s.cancel();
+    assert.ok(stale.args.signal.aborted);
+    assert.equal(s.calculation.value,null);
+    assert.deepEqual(s.rows.value,[]);
+    assert.equal(s.storage.size,0);
+    assert.equal(s.state.value.sent,0);
+    await s.calculate();
+    await flush();
+    const ready = s.range.value;
+    assert.ok(ready.finished);
+    stale.args.onProgress({done:5,total:8});
+    stale.resolve(stale.reply);
+    await first;
+    await flush();
+    assert.equal(s.range.value,ready);
+    assert.equal(s.calculation.value,null);
+  });
+}
+
+test('the final two teams need no forecast', async t => {
+  const s = mount(t,{sent:8,loanCount:0});
+  await s.calculate();
+  assert.equal(s.rows.value.length,2);
+  assert.equal(s.args('range').length,0);
+  assert.equal(s.calculation.value,null);
+});
+
+test('forecast failure ends the wait and a new attempt can finish', async t => {
+  const s = mount(t,{loanCount:0});
+  const day = s.hold('range');
+  await s.calculate();
+  day.reject(new Error('untrusted'));
+  await flush();
+  assert.equal(s.calculation.value,null);
+  assert.deepEqual(s.range.value,{failed:true});
+  await s.calculate();
+  await flush();
+  assert.ok(s.range.value.finished);
+});
+
+test('a new guest waits for its own daily totals; confirmed teams keep their bay inputs', async t => {
+  const s = mount(t);
+  await s.calculate();
+  await flush();
+  const day = s.hold('range');
+  await s.cycle.advance(0);
+  assert.equal(s.calculation.value.stage,'day');
+  day.resolve(day.reply);
+  await flush();
+  assert.equal(s.calculation.value,null);
+  const partial = s.hold('range');
+  await s.sendWave(1);
+  assert.equal(s.filling.value,true);
+  assert.equal(s.calculation.value,null);
+  s.draws.value[2]='industrial';
+  const next = s.hold('range');
+  await s.collect();
+  await flush();
+  assert.equal(s.history.value.length,1);
+  assert.ok(partial.args.signal.aborted);
+  assert.equal(s.calculation.value.stage,'day');
+  next.resolve(next.reply);
+  await flush();
+  assert.equal(s.calculation.value,null);
 });
 
 test('each array index cycles independently and a changed first plate reprices the unchanged second trip', async t => {

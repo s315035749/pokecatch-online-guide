@@ -10,19 +10,19 @@ const amount = (n: number) => Number(n.toFixed(4));
   <div class="payout">
     <div class="payout-heading">
       <strong>{{ label }}</strong>
-      <span>{{ tf('{n} 场模拟均值', 'Avg. of {n} simulations', { n: runs }) }}</span>
+      <span>{{ tf('{n} 场模拟均值', 'Avg. of {n} simulations', { n: runs }, 'シミュレーション{n}回の平均') }}</span>
     </div>
     <dl class="totals">
       <div>
-        <dt>{{ t('每趟合计', 'Total per run') }}</dt>
+        <dt>{{ t('每趟合计', 'Total per run', '1回の合計') }}</dt>
         <dd class="total-value">{{ amount(regular + rainbow) }}</dd>
       </div>
       <div>
-        <dt>{{ t('普通方块', 'Regular') }}</dt>
+        <dt>{{ t('普通方块', 'Regular', '通常ポロック') }}</dt>
         <dd class="regular">{{ amount(regular) }}</dd>
       </div>
       <div>
-        <dt><i aria-hidden="true"></i>{{ t('虹色方块', 'Rainbow') }}</dt>
+        <dt><i aria-hidden="true"></i>{{ t('虹色方块', 'Rainbow', 'にじいろポロック') }}</dt>
         <dd class="rainbow-value">{{ amount(rainbow) }}</dd>
       </div>
     </dl>
@@ -51,6 +51,7 @@ const amount = (n: number) => Number(n.toFixed(4));
   background: linear-gradient(135deg, #f06156, #f8cd4a, #47ad79, #4a8ee5, #cd63e4);
 }
 @container boss (max-width: 430px) {
+  .totals dt:lang(ja) { text-wrap: balance; }
   .totals dd { font-size: 18px; }
 }
 </style>

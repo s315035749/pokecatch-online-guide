@@ -6,6 +6,7 @@ const baseline=(zh,en)=>[{
 }];
 export const releases={
   'tools/elite-earnings':[
+    entry('1.3.0','2026-12-30','精英收益与战报支持日语。','Elite rewards and battle reports are available in Japanese.'),
     entry('1.2.5','2026-12-30','战报按队员显示实际禁用和需要恢复的招式。','Battle reports list disabled moves and moves to restore for each team member.'),
     entry('1.2.4','2026-12-30','战报和同分队伍沿用相同练度标记，方便核对借员和自有队员。','Battle reports and tied teams use matching training badges so you can identify loans and owned members.'),
     entry('1.2.3','2026-12-27','使用 Box 时可核对导出书签版本和最新版本。','When using your Box, compare the export bookmark version with the latest version.'),
@@ -16,6 +17,8 @@ export const releases={
     entry('1.0.0','2026-12-24','用我的 Box 检测 74 个精英目标的 370 个阶位，查看能连续推进到哪一阶、推荐编队和奖励记录。支持暂停和续算。','Check all 370 tiers across 74 Elite targets with My Box. See consecutive clears, suggested teams and recorded rewards. Pause and resume your scan.')
   ],
   'sim/tower':[
+    entry('1.2.1','2026-12-31','按游戏 v0.6.401 更新对战属性和招式。','Updated battle stats and moves for game v0.6.401.'),
+    entry('1.2.0','2026-12-30','对战设置和模拟结果支持日语。','Battle settings and simulation results are available in Japanese.'),
     entry('1.1.9','2026-12-30','编队和战报按队员显示实际禁用的招式。','Lineups and battle reports show disabled moves on the relevant team members.'),
     entry('1.1.8','2026-12-30','队员卡统一显示已有的练度信息，方便核对模拟配置。','Member cards use consistent training badges so you can check the simulation setup.'),
     entry('1.1.7','2026-12-27','Box 为空或读取失败时，可在队伍来源处直接切换到手动试队。','If your Box is missing or unreadable, switch to a manual team next to the Box status.'),
@@ -32,6 +35,8 @@ export const releases={
     entry('1.0.0','2026-12-21','可导入我的 Box，用整盒宝可梦模拟连续爬塔，查看通过层数分布和奖励。','Simulate a continuous climb using your full Box and review the distribution of floors cleared and rewards.')
   ],
   'sim/elite':[
+    entry('1.6.1','2026-12-31','首领怒气随场上存活人数变化。普通专区带队转入后可手动估算满血首领战。','Boss rage now follows the number of surviving team members. Run a boss-only estimate manually after importing a normal zone team.'),
+    entry('1.6.0','2026-12-30','对战设置和模拟结果支持日语。','Battle settings and simulation results are available in Japanese.'),
     entry('1.5.2','2026-12-30','编队和战报按队员显示实际禁用的招式。','Lineups and battle reports show disabled moves on the relevant team members.'),
     entry('1.5.1','2026-12-30','队员卡统一显示已有的练度信息，方便核对模拟配置。','Member cards use consistent training badges so you can check the simulation setup.'),
     entry('1.5.0','2026-12-27','带入推荐阵容时保留借员。需要先打四场野战的关卡会继承剩余体力和异常状态，胜率只统计进入首领战的场次。','Guided teams retain their loaned Pokémon. On routes with four wild battles, remaining HP and status carry over. Win rates count only attempts that reach the boss.'),
@@ -49,6 +54,8 @@ export const releases={
     ...baseline('按首领和难度估算队伍胜率。','Estimate win rates for a specific boss and tier.')
   ],
   'sim/mega':[
+    entry('1.6.1','2026-12-31','修正减员后的怒气增长，分开估算普通与异色超级进化形态的捕捉次数。','Fixed rage gain after a teammate faints and estimated normal and Shiny Mega catches separately.'),
+    entry('1.6.0','2026-12-30','对战设置和模拟结果支持日语。','Battle settings and simulation results are available in Japanese.'),
     entry('1.5.4','2026-12-30','编队和战报按队员显示实际禁用的招式。','Lineups and battle reports show disabled moves on the relevant team members.'),
     entry('1.5.3','2026-12-30','队员卡统一显示已有的练度信息，方便核对模拟配置。','Member cards use consistent training badges so you can check the simulation setup.'),
     entry('1.5.2','2026-12-27','更新八只异色传说超级团体战首领的生命值和威力，击败后每球基础捕获率仍为 1%。','Updated HP and power for eight Shiny Legendary Mega Raid bosses. The base catch chance after a win remains 1% per throw.'),
@@ -65,6 +72,8 @@ export const releases={
     ...baseline('分别查看超级团体战的击败和捕捉概率。','Compare victory and capture chances in a Mega Raid.')
   ],
   'sim/chapterRaid':[
+    entry('1.5.1','2026-12-31','按游戏 v0.6.401 更新章节首领的体力和伤害。','Updated chapter boss HP and damage for game v0.6.401.'),
+    entry('1.5.0','2026-12-30','对战设置和模拟结果支持日语。','Battle settings and simulation results are available in Japanese.'),
     entry('1.4.3','2026-12-30','编队和战报按队员显示实际禁用的招式。','Lineups and battle reports show disabled moves on the relevant team members.'),
     entry('1.4.2','2026-12-30','队员卡统一显示已有的练度信息，方便核对模拟配置。','Member cards use consistent training badges so you can check the simulation setup.'),
     entry('1.4.1','2026-12-26','章节超级团体战按实际天气和新版招式计算伤害。','Chapter Mega Raid damage uses the encounter weather and updated moves.'),
@@ -80,6 +89,8 @@ export const releases={
     ...baseline('选择章节超级团体战对手，模拟队伍表现。','Test a team against a Chapter Mega Raid opponent.')
   ],
   'sim/bloc':[
+    entry('1.3.1','2026-12-31','按游戏 v0.6.401 更新对战属性和招式。','Updated battle stats and moves for game v0.6.401.'),
+    entry('1.3.0','2026-12-30','对战设置和模拟结果支持日语。','Battle settings and simulation results are available in Japanese.'),
     entry('1.2.7','2026-12-30','编队和战报按队员显示实际禁用的招式。','Lineups and battle reports show disabled moves on the relevant team members.'),
     entry('1.2.6','2026-12-30','队员卡统一显示已有的练度信息，方便核对模拟配置。','Member cards use consistent training badges so you can check the simulation setup.'),
     entry('1.2.5','2026-12-27','方块首领奖励显示游戏内等级与阶数，周末半阶以加号标明。','Reward labels match in-game levels and ranks. A plus sign marks weekend half ranks.'),
@@ -94,6 +105,8 @@ export const releases={
     ...baseline('模拟整场计时战斗，查看奖励档位和普通、虹色方块收益。','Run the full timed battle and check reward tiers, regular blocks and rainbow blocks.')
   ],
   'sim/worldboss':[
+    entry('1.2.1','2026-12-31','按游戏 v0.6.401 更新对战属性和招式。','Updated battle stats and moves for game v0.6.401.'),
+    entry('1.2.0','2026-12-30','对战设置和模拟结果支持日语。','Battle settings and simulation results are available in Japanese.'),
     entry('1.1.1','2026-12-30','破盾队员卡用星标和百分比显示异色加成，固定规则可在提示中查看。','Shield team cards show the Shiny bonus as a star and percentage. The tooltip explains the fixed bonus.'),
     entry('1.1.0','2026-12-27','可从世界首领直接带入当天任一破盾队及对应伤害目标。','Import any daily shield team from World Boss with its damage goal.'),
     entry('1.0.3','2026-12-26','护盾战采用新版招式和自动替换判定。','Shield battles use updated moves and automatic switching.'),
@@ -102,6 +115,8 @@ export const releases={
     ...baseline('模拟世界首领护盾战，查看伤害与达标率。','Estimate damage and the chance of reaching the World Boss shield target.')
   ],
   'sim/worldCatch':[
+    entry('1.5.1','2026-12-31','按游戏 v0.6.401 更新对战属性和招式。','Updated battle stats and moves for game v0.6.401.'),
+    entry('1.5.0','2026-12-30','对战设置和模拟结果支持日语。','Battle settings and simulation results are available in Japanese.'),
     entry('1.4.2','2026-12-30','编队和战报按队员显示实际禁用的招式。','Lineups and battle reports show disabled moves on the relevant team members.'),
     entry('1.4.1','2026-12-30','队员卡统一显示已有的练度信息，方便核对模拟配置。','Member cards use consistent training badges so you can check the simulation setup.'),
     entry('1.4.0','2026-12-27','可从世界首领带入捕捉阵容，调整后与原方案对照。','Import a World Boss catch team, adjust its build and compare it with the original.'),
@@ -117,6 +132,8 @@ export const releases={
     ...baseline('估算世界首领捕捉战的表现。','Estimate the outcome of World Boss capture battles.')
   ],
   'sim/chapter':[
+    entry('1.2.1','2026-12-31','按游戏 v0.6.401 更新对战属性和招式。','Updated battle stats and moves for game v0.6.401.'),
+    entry('1.2.0','2026-12-30','对战设置和模拟结果支持日语。','Battle settings and simulation results are available in Japanese.'),
     entry('1.1.6','2026-12-30','编队和战报按队员显示实际禁用的招式。','Lineups and battle reports show disabled moves on the relevant team members.'),
     entry('1.1.5','2026-12-30','队员卡统一显示已有的练度信息，方便核对模拟配置。','Member cards use consistent training badges so you can check the simulation setup.'),
     entry('1.1.4','2026-12-26','开荒模拟按每场遭遇的昼夜、天气和新版招式计算。','Region simulations use encounter-specific time, weather and updated moves.'),
@@ -129,6 +146,8 @@ export const releases={
     ...baseline('模拟地区开荒，查看队伍在哪一战止步。','Find which battle stops a regional run.')
   ],
   'sim/league':[
+    entry('1.5.1','2026-12-31','按游戏 v0.6.401 更新对战属性和招式。','Updated battle stats and moves for game v0.6.401.'),
+    entry('1.5.0','2026-12-30','对战设置和模拟结果支持日语。','Battle settings and simulation results are available in Japanese.'),
     entry('1.4.3','2026-12-30','编队和战报按队员显示实际禁用的招式。','Lineups and battle reports show disabled moves on the relevant team members.'),
     entry('1.4.2','2026-12-30','队员卡统一显示已有的练度信息，方便核对模拟配置。','Member cards use consistent training badges so you can check the simulation setup.'),
     entry('1.4.1','2026-12-26','更新联盟战斗的换人判定与固定昼夜条件。','Updated Elite League switch decisions and fixed time-of-day conditions.'),
@@ -144,6 +163,8 @@ export const releases={
     ...baseline('模拟联盟连战，逐场检查队伍表现。','Review individual battles in a League run.')
   ],
   'sim/candy':[
+    entry('1.4.1','2026-12-31','按游戏 v0.6.401 更新对战属性和招式。','Updated battle stats and moves for game v0.6.401.'),
+    entry('1.4.0','2026-12-30','对战设置和模拟结果支持日语。','Battle settings and simulation results are available in Japanese.'),
     entry('1.3.2','2026-12-30','编队和战报按队员显示实际禁用的招式。','Lineups and battle reports show disabled moves on the relevant team members.'),
     entry('1.3.1','2026-12-30','队员卡统一显示已有的练度信息，方便核对模拟配置。','Member cards use consistent training badges so you can check the simulation setup.'),
     entry('1.3.0','2026-12-28','可带入 18 种属性的毕业队，保留队序、口味和禁用招式。调整配置后得到新的模拟估算，原队实收仍在工厂攻略中查看。','Import endgame teams for all 18 types with their lineup order, tastes and disabled moves. Edits produce a new estimate. The Factory guide keeps the original collected rewards.'),
@@ -158,6 +179,8 @@ export const releases={
     ...baseline('查看连续挑战的通过层数及糖果奖励。','See floors cleared and candy rewards in a continuous run.')
   ],
   'sim/underground':[
+    entry('1.6.1','2026-12-31','按游戏 v0.6.401 更新对战属性和招式。','Updated battle stats and moves for game v0.6.401.'),
+    entry('1.6.0','2026-12-30','对战设置和模拟结果支持日语。','Battle settings and simulation results are available in Japanese.'),
     entry('1.5.2','2026-12-30','编队和战报按队员显示实际禁用的招式。','Lineups and battle reports show disabled moves on the relevant team members.'),
     entry('1.5.1','2026-12-30','队员卡统一显示已有的练度信息，方便核对模拟配置。','Member cards use consistent training badges so you can check the simulation setup.'),
     entry('1.5.0','2026-12-28','支持 12 种洞穴。带队时保留借员位置，按每层结束时的实际存活人数计算破墙用时。','Simulate all 12 cave types. Imported teams keep the borrowed slot. Wall time uses the number of Pokémon still standing after each floor.'),
@@ -175,6 +198,8 @@ export const releases={
     ...baseline('模拟地下探索，回看最高与最低层数对应的战斗。','Replay the highest and lowest Underground runs.')
   ],
   'sim/duel':[
+    entry('1.2.1','2026-12-31','按游戏 v0.6.401 更新对战属性和招式。','Updated battle stats and moves for game v0.6.401.'),
+    entry('1.2.0','2026-12-30','对战设置和模拟结果支持日语。','Battle settings and simulation results are available in Japanese.'),
     entry('1.1.7','2026-12-30','编队和战报按队员显示实际禁用的招式。','Lineups and battle reports show disabled moves on the relevant team members.'),
     entry('1.1.6','2026-12-30','队员卡统一显示已有的练度信息，方便核对模拟配置。','Member cards use consistent training badges so you can check the simulation setup.'),
     entry('1.1.5','2026-12-26','自定义对战使用新版技能与多目标换人规则。达克莱伊在 28 级学会暗黑洞。','Custom battles use updated moves and multi-target switching. Darkrai learns Dark Void at level 28.'),
@@ -189,6 +214,9 @@ export const releases={
   ],
 
   'tools/box':[
+    entry('1.10.1','2026-12-31','修复游戏 v0.6.401 下只导出普通库存的问题。请将导出书签更新到 v1.2.1，收齐队伍后在游戏的地下通道探险页重新导出。','Bookmark v1.2.1 fixes missing Underground data in game v0.6.401. Replace your bookmark, collect all teams and export again from the Underground exploration screen.'),
+    entry('1.10.0','2026-12-31','导出书签更新至 v1.2.0。使用种子模式前，请先收齐队伍，在游戏的地下通道探险页使用新版书签。数据足够时，次日可填入昨日派遣趟数和今天的四个洞窟继续计算。','Export bookmark v1.2.0 supports multi-day planning. For seed mode, collect all teams and use the new bookmark on the Underground exploration screen in the game. If enough trip data remains, enter yesterday’s dispatch count and today’s four caves to continue.'),
+    entry('1.9.0','2026-12-30','支持用日语导入和查看 Box，核对宝可梦、招式和练度。','Import and review your Box in Japanese, including moves and training details.'),
     entry('1.8.0','2026-12-30','导出书签 v1.1.0 一键下载 Box，自动附带能核对的地下通道数据。队伍在外时也可更新普通 Box。收藏卡在口味下显示已禁用的招式。','Bookmark v1.1.0 downloads My Box in one click and includes available Underground data automatically. You can still update your Box while teams are out. Collection cards show disabled moves below flavors.'),
     entry('1.7.2','2026-12-30','宝可梦卡片集中显示等级、进阶、异色图鉴加成和口味数值，方便比较同种宝可梦。','Compare Pokémon of the same species with level, rank, Shiny Dex bonus and taste values together on each card.'),
     entry('1.7.1','2026-12-27','读取本机 Box 失败时，显示原因和重新导入入口。首次使用时仍可直接导入。','If your saved Box cannot be read, see what went wrong and import it again. First-time users still see the import option.'),
@@ -210,6 +238,8 @@ export const releases={
     ...baseline('在本机导入和管理 Box，保留个体练度和禁用招式。','Import a Box locally with individual training levels and disabled moves.')
   ],
   'tools/win-rate':[
+    entry('1.9.1','2026-12-31','适配游戏 v0.6.401。修正队员倒下后首领的怒气增长。普通专区按满血首领战估算，不含此前四场野战。','Updated for game v0.6.401. Fixed boss rage after a teammate faints. Normal zones start at the full-health boss and exclude the four wild encounters.'),
+    entry('1.9.0','2026-12-30','支持用日语选择对手、组队和查看战报。','Choose opponents, build teams and read battle reports in Japanese.'),
     entry('1.8.2','2026-12-30','模拟队伍和战报在对应成员下显示禁用招式，点选成员时也能核对。','Check disabled moves on the relevant team member in the simulator and battle reports.'),
     entry('1.8.1','2026-12-30','编队与战报使用同一套练度标记，便于对照进阶、异色加成和口味。','Team setup and battle reports use matching badges for rank, Shiny bonuses and tastes.'),
     entry('1.8.0','2026-12-28','编队时可选无口味、单项加成或连续转喂，包括同时提升攻击和特攻。模拟保留未舍入的加成和忌口，战报显示两项加成。换人或切换玩法时清除不再适用的借员标记。','Select no taste, a single bonus or a feeding sequence that switches flavors, including splits between Attack and Sp. Atk. Battles use unrounded bonuses and the original dislike. Reports show both bonuses. Replacing a Pokémon or changing modes clears obsolete loan markers.'),
@@ -232,6 +262,9 @@ export const releases={
     ...baseline('配置队伍与对战条件，比较多次模拟的结果。各玩法的更新记录在对战场景标题旁。','Configure teams and conditions and compare simulation results. Each mode has its own history beside the arena title.')
   ],
   'guide/underground':[
+    entry('2.4.1','2026-12-31','种子模式支持游戏 v0.6.401，保留对 v0.6.40 完整导出文件的支持。当天和跨日数据须来自同一游戏构建。','Seed mode accepts game v0.6.401 and still supports complete v0.6.40 exports. Daily and reserve data must come from the same game build.'),
+    entry('2.4.0','2026-12-31','我的 Box 适配游戏 v0.6.40 的战斗和掉落规则，包括第 250 层起的晶洞掉落。种子模式会比较出发顺序，进阶石优先还会比较已解锁的起始层。请按标注的起始层和顺序派队。全天预估可设置线程数，计算完成后一起显示资源和队伍。','My Box uses the battle and loot rules from game v0.6.40, including geode drops from floor 250. Seed mode compares launch orders. Gems first also compares unlocked starting floors. Match the starting floors and launch order shown. Choose a worker limit for the daily forecast and see rewards and teams together when it finishes.'),
+    entry('2.3.0','2026-12-30','大众推荐和我的 Box 均支持日语，包括种子模式的出发顺序和补洞提示。','Public and My Box plans now support Japanese, including the dispatch order and cave updates in seed mode.'),
     entry('2.2.0','2026-12-30','我的 Box 新增种子模式。查看本波配队与层数。全天和本波分行展示五档晶洞、神奇糖果和真碎片，刷新采样结束后一次显示预估范围。请按标注顺序在游戏中连续派出各队，换序可能改变结果。整波确认，收齐后填入新洞继续配队。两种模式均可为每队选择 1、3、5 或 10 个备选借员，默认关闭。点击借员卡轮换。种子模式保留两名自有队员与出发顺序，重新计算本波奖励和后续预估。队员卡集中显示禁用和恢复招式。','Seed mode in My Box shows teams and floors. Separate daily and wave rows show all five geode tiers, Rare Candy and shards. Daily ranges appear once refresh sampling finishes. Launch teams back to back in the order shown. Changing the order may change the results. Confirm the wave and enter new caves after collection. In either mode, select 1, 3, 5 or 10 alternates per team and tap a guest card to cycle through them. Alternates are off by default. Seed mode keeps both owned teammates and the launch order, then updates the wave rewards and forecast. Member cards show disabled moves and moves to restore.'),
     entry('2.1.0','2026-12-30','四坑我的 Box 首次算好后，按推荐整波派出并填入新洞，即可查看下一波。三奖偏进阶石沿用传说和至尊双石配队，另列神奇糖果。大众选洞时可继续操作。两种模式都保留开局预计奖励、均层、刷新波动范围和行程时间，默认展开分布图。','With four slots in My Box, follow the plan and fill in refreshed caves to see the next wave without recalculating. Prioritizing stones with all three rewards keeps the two-stone teams and shows Rare Candy too. Public cave selection stays responsive. Both views keep the opening estimates for rewards, average floors, refresh range and trip time, with charts open by default.'),
     entry('2.0.0','2026-12-28','从 12 种洞穴中填入当前坑位，每次刷新后补上新洞。大众推荐和我的 Box 会按剩余趟数、可用队员与借位重新安排。可选总收益优先或省操作优先。每波按最慢一队计时，从首派起累计 24 小时。旧版大众方案暂停，记录保留。','Enter the caves in your bays and fill in new ones after each refresh. Both public and My Box plans use the 12 cave types, remaining trips, available Pokémon and loans. Choose higher yield or fewer visits. The 24-hour budget starts with the first dispatch and each wave takes as long as its slowest team. Previous public plans are paused with their records saved.'),
@@ -266,6 +299,7 @@ export const releases={
     entry('1.0.0','2026-12-13','按波次查看全天派遣队伍。','View daily expeditions by wave.')
   ],
   'guide/candy-factory':[
+    entry('2.1.0','2026-12-30','新增日语。糖果用图标和数量显示，最多保留两位小数。我的 Box 以招式全开为对比基准，并标出需要恢复的招式。','Added Japanese. Candy rewards show icons and amounts with up to two decimals. My Box compares against all moves enabled and marks moves to restore.'),
     entry('2.0.2','2026-12-30','队员卡在口味下方列出禁用和需恢复的招式，保留原有复制内容。','Member cards list disabled moves and moves to restore below flavors. Copied teams keep their original format.'),
     entry('2.0.1','2026-12-30','推荐队伍和我的 Box 使用统一练度卡，标出进阶、异色加成和口味，保留招式恢复提示。','Guide and My Box teams share rank, Shiny and taste badges alongside move restoration reminders.'),
     entry('2.0.0','2026-12-28','大众推荐改为 18 种属性的满练 R5 毕业队。每队按 30 个主题日、每天两趟的实收统计奖励。经验糖折算值上调 35%，不宜用新旧经验差衡量换队收益。','Public picks now cover fully trained Rank 5 teams for all 18 types. Rewards use actual collections from two runs per day over 30 matching days per type. Candy XP values rose by 35%, so the difference from older totals cannot measure the effect of changing teams.'),
@@ -289,6 +323,8 @@ export const releases={
     entry('1.0.0','2026-12-14','提供 R0 和 R5 两档核心队伍。','Added core teams for R0 and R5.')
   ],
   'guide/legendary-challenges':[
+    entry('1.12.1','2026-12-31','我的 Box 使用与模拟器相同的 v0.6.401 战斗规则重新配队。普通专区只比较满血首领战，大众队伍保留历史结果。','My Box now builds teams with the same v0.6.401 rules as the simulator. Normal zones compare full-health boss fights. Public teams retain their historical results.'),
+    entry('1.12.0','2026-12-30','新增日语。7 支队伍可切换好友卡的异色图鉴加成，查看对应练度与实测胜率。','Added Japanese. Switch the loan’s Shiny Dex bonus on seven teams to compare builds and measured win rates.'),
     entry('1.11.1','2026-12-30','配队和战报按成员列出禁用与恢复招式，借员保留原有招式规则。','Lineups and battle reports show disabled moves and moves to restore per member. Guest move rules are unchanged.'),
     entry('1.11.0','2026-12-30','617 个场景按四个胜率区间展示 100 级阵容。切换同队配置可对照进阶、异色图鉴、口味和借员变化。我的 Box 可按胜率或打赢一次的预计战斗用时排序，用时包含失败重试。','Browse level 100 teams across 617 encounters in four win-rate bands. Switch builds to see changes to ranks, Shiny Dex bonuses, tastes and loans. Sort My Box teams by win rate or expected battle time per win, including retries.'),
     entry('1.10.0','2026-12-28','切换同一队伍的实测练度，查看各成员的投入变化和对应胜率。异色哲尔尼亚斯的队伍 01 还可在满练时分别调整自有和好友卡的异色图鉴加成，查看首个达标档、投球和实捕结果。','Switch between tested training levels for the same team to compare each member’s investment and the resulting win rate. For Shiny Xerneas team 01 at full training, vary your Shiny Dex bonus and the loan card’s bonus separately to see the first qualifying level, throws and catches.'),
@@ -316,6 +352,7 @@ export const releases={
     entry('1.0.1','2026-12-18','按捕捉队伍展示已实测的最低异色图鉴要求。','Show the lowest tested shiny Pokédex requirement for each capture team.')
   ],
   'guide/bloc-boss':[
+    entry('1.6.0','2026-12-30','方块首领的配队与奖励明细支持日语。','Team recommendations and reward details are now available in Japanese.'),
     entry('1.5.6','2026-12-30','我的 Box 配队把禁用及需恢复的招式列在对应成员的口味下方。','My Box lists disabled moves and moves to restore below each member’s flavors.'),
     entry('1.5.5','2026-12-30','大众推荐和我的 Box 使用统一练度卡，可直接核对队员进阶、异色加成和口味。','Check ranks, Shiny bonuses and tastes on matching cards in the guide and My Box.'),
     entry('1.5.4','2026-12-27','大众推荐在每只异色宝可梦下分开显示图鉴和口味加成。选择首领前不再显示库存中的前三只宝可梦。读取 Box 失败时可直接重新导入。','Guide teams show each Shiny Dex bonus separately from taste. The first three Pokémon in your Box no longer appear before you pick a boss. You can reimport an unreadable Box.'),
@@ -338,6 +375,7 @@ export const releases={
     entry('1.0.0','2026-12-14','按方块首领查看 R0 和 R5 核心阵容。','Compare R0 and R5 core teams for each Pokéblock boss.')
   ],
   'guide/core-growth':[
+    entry('1.4.0','2026-12-30','核心成员的养成建议支持日语。','Training advice for core team members is available in Japanese.'),
     entry('1.3.2','2026-12-30','阵容里的进阶、异色图鉴加成和借入身份改用统一标记。','Team cards now use consistent badges for ranks, Shiny Dex bonuses and loans.'),
     entry('1.3.1','2026-12-27','精英捕捉和地下派遣的阵容详情逐只显示异色图鉴加成，并标出借员。','Elite catch and Underground team details show each Shiny Dex bonus and identify borrowed Pokémon.'),
     entry('1.3.0','2026-12-27','新增 8 只起步、4 只补员方案。可查看 22 个异色目标的阵容和胜率，以及 15 种地下通道开局。','Start with eight Pokémon and add four more. Explore teams and win rates for 22 Shiny targets and 15 Underground openings.'),
@@ -346,6 +384,7 @@ export const releases={
     entry('1.0.0','2026-12-19','列出核心成员的出战形态、适用玩法与进阶要求。','Review forms, activities and rank requirements for core team members.')
   ],
   'guide/shiny-trade':[
+    entry('1.3.0','2026-12-30','异色交换条件和候选支持日语。','Review Shiny trade requirements and candidates in Japanese.'),
     entry('1.2.4','2026-12-27','使用我的 Box 时，分别显示导入的宝可梦数量和异色图鉴登记种数。','Box mode now shows the number of imported Pokémon separately from the number of species registered in your Shiny Dex.'),
     entry('1.2.3','2026-12-27','使用 Box 时可核对导出书签版本和最新版本。','When using your Box, compare the export bookmark version with the latest version.'),
     entry('1.2.2','2026-12-27','指定同档异色无需先登记普通色。补充未知图腾的字形选择和异色百变怪限制。','Request a Shiny of the same rarity without registering its regular form first. Clarified Unown forms and the Shiny Ditto restriction.'),
@@ -356,15 +395,19 @@ export const releases={
     entry('1.0.0','2026-12-19','按稀有度和地区图鉴增量选择交换目标。','Choose trades by rarity and regional Pokédex gains.')
   ],
   'guide/core-pokemon-pools':[
+    entry('1.2.0','2026-12-30','核心阵容与入选条件支持日语。','Core lineups and selection criteria are available in Japanese.'),
     entry('1.1.1','2026-12-27','新增 8＋4 核心养成入口，原分池表保留查询。','Open the new 8 + 4 training plan or refer to the previous pool tables.'),
     entry('1.1.0','2026-12-22','新增英文核心池名单。按用途直接定位出战形态、前置练度和仅需持有的成员。','The roster is now available in English. Jump to battle forms, prerequisite builds or ownership requirements.'),
     ...baseline('对照两个核心池的用途和形态清单。','Compare the two core pools and their form lists.')
   ],
   'guide/farming':[
+    entry('1.1.0','2026-12-30','挂机地点和收益对比支持日语。','Compare farming locations and rewards in Japanese.'),
     entry('1.0.1','2026-12-22','先看地点、队伍和每小时收益，直接到账金币与道具折价分开列出。手机可直接选取四种目标。','See the location, team and hourly yield first. Direct gold is separate from item value, and all four goals are visible on phones.'),
     ...baseline('按资源需求查找挂机地点。','Compare locations for idle farming.')
   ],
   'guide/growth-route':[
+    entry('1.2.1','2026-12-31','首页菜单已隐藏养成路线，原链接仍可打开。','The homepage menu no longer lists Growth Route. Existing links still work.'),
+    entry('1.2.0','2026-12-30','养成路线和各阶段建议支持日语。','Training routes and recommendations for each stage are available in Japanese.'),
     entry('1.1.3','2026-12-30','养成路线统一标出进阶和口味投入，方便比较各步变化。','Compare rank and taste upgrades at each step with consistent training badges.'),
     entry('1.1.2','2026-12-27','世界首领链接直接打开精英挑战中的对应栏目。','World Boss links now open the matching Elite Challenge tab.'),
     entry('1.1.1','2026-12-24','地下队伍预览按当前洞窟显示属性，远古洞窟补上妖精属性。','Underground team previews now show current cave types, including Fairy in Ancient Cavern.'),
@@ -372,40 +415,49 @@ export const releases={
     ...baseline('查看养成阶段和路线建议。','Review progression stages and route recommendations.')
   ],
   'guide/legendary-route':[
+    entry('1.1.0','2026-12-30','传说宝可梦的获取路线支持日语。','Legendary Pokémon routes are available in Japanese.'),
     entry('1.0.1','2026-12-22','区分首通、捕获与本地进度，突出低胜率挑战的重试需求。','Track first clears, catches and local progress separately, with clearer retry guidance for low win rates.'),
     ...baseline('从起步阶段规划传说宝可梦获取顺序。','Plan the order of legendary encounters from the start.')
   ],
   'guide/progression-teams':[
+    entry('1.2.0','2026-12-30','地区开荒配队与通关建议支持日语。','Regional progression teams and tips are available in Japanese.'),
     entry('1.1.1','2026-12-30','队员等级单独显示，保留御三家、进化及新入队等提示。','Levels now appear separately from starter, evolution and new member labels.'),
     entry('1.1.0','2026-12-22','提前查看联盟锁队和背包限制。复制阵容时一并带上章节、等级、伙伴和获取条件。','Check League team locks and bag limits before choosing a lineup. Copied teams include the chapter, levels, partners and requirements.'),
     ...baseline('按地区和章节查看开荒队伍。','Look up progression teams by region and chapter.')
   ],
   'guide/tower-priority':[
+    entry('1.1.0','2026-12-30','对战塔培养顺序与收益对比支持日语。','Review Tower training plans and compare rewards in Japanese.'),
     entry('1.0.0','2026-12-30','用我的 Box 估算本周爬塔收益。默认比较单独练满一只的提升，最多列出十个候选。也可选择依次练五只或十只，每一步都按更新后的队伍重新估算。可设置计算线程上限。','Estimate this week’s Tower gains with My Box. Compare up to ten alternatives for a single upgrade, or plan five or ten upgrades in sequence. Each step uses the updated roster. You can set a worker limit.')
   ],
   'guide/rank-priority':[
+    entry('1.2.0','2026-12-30','进阶顺序和投入明细支持日语。','Review rank priorities and costs in Japanese.'),
     entry('1.1.0','2026-12-22','并列展示进阶顺位、宝石需求与每周资源变化，标明缺失的估算。','Compare rank-up order, gem cost and weekly resource changes. Missing estimates are marked.'),
     ...baseline('对比宝可梦的进阶优先级。','Compare rank-up priorities.')
   ],
   'guide/shiny-priority':[
+    entry('1.2.0','2026-12-30','异色培养建议支持日语。','Shiny training recommendations are now available in Japanese.'),
     entry('1.1.1','2026-12-27','补充异色玛纳霏的任务蛋来源，可直接查看图鉴条件。','Added the quest Egg source for Shiny Manaphy and a shortcut to its Pokédex requirements.'),
     entry('1.1.0','2026-12-22','可按名称或编号查全榜，结合培养条件和每周资源变化选择异色目标。','Search all ranks by name or number and compare training requirements and weekly gains for shiny targets.'),
     ...baseline('查看优先培养的异色宝可梦。','Find shiny Pokémon to train first.')
   ],
   'guide/shiny-rank-priority':[
+    entry('1.2.0','2026-12-30','异色进阶建议支持日语。','Shiny rank recommendations are available in Japanese.'),
     entry('1.1.1','2026-12-27','补充寄养离线糖果最多累计 8 小时的规则，以及玛纳霏任务蛋与普通寄养的区别。','Clarified the eight-hour cap on offline Day Care candy and how Manaphy quest Eggs differ from regular breeding.'),
     entry('1.1.0','2026-12-22','按所选阶段核对异色进阶投入与每周收益，保留负变化和并列名次。','Compare shiny rank-up costs and weekly results for the selected stage, including ties and negative changes.'),
     ...baseline('保留旧版异色与进阶优先级，供历史对照。','Archived shiny and rank-up priorities for comparison.')
   ],
   'guide/taste-priority':[
+    entry('1.2.0','2026-12-30','口味建议和属性变化支持日语。','Review flavor recommendations and stat changes in Japanese.'),
     entry('1.1.0','2026-12-22','按名称或编号查找口味培养顺位，同时查看投入、条件和每周资源变化。','Look up taste training by name or number and compare costs, requirements and weekly resource changes.'),
     ...baseline('对比不同宝可梦的口味培养优先级。','Compare flavor training priorities.')
   ],
   'guide/type-tier-list':[
+    entry('1.1.0','2026-12-30','属性排行与筛选支持日语。','Browse and filter type rankings in Japanese.'),
     entry('1.0.1','2026-12-22','属性排行标明练度、天气与战斗回合，手机上更容易切换属性。','Check builds, weather and rounds alongside the rankings and switch types more easily on phones.'),
     ...baseline('按属性比较宝可梦强度。','Compare Pokémon by type.')
   ],
   'guide/world-boss':[
+    entry('1.2.0','2026-12-30','世界首领的配队和奖励条件支持日语。','World Boss teams and reward conditions are available in Japanese.'),
     entry('1.1.3','2026-12-30','个人捕捉队按成员显示需恢复的招式，破盾队沿用固定规则。','Catch teams show which moves to restore on each member. Shield teams keep their fixed rules.'),
     entry('1.1.2','2026-12-30','破盾队用星标和百分比显示异色加成，捕捉队保留实际图鉴加成。','Shield teams show Shiny bonuses with a star and percentage. Catch teams retain the actual Dex bonus.'),
     entry('1.1.1','2026-12-27','破盾队逐只标明固定异色加成，捕捉队显示实际图鉴加成。通关神奥联盟前也能用我的 Box 试算。页面显示导入数量和书签版本，保存提示随结果显示。','Shield teams label the fixed Shiny bonus. Capture teams show each Dex bonus. Preview both in My Box before clearing the Sinnoh League. See your imported count and bookmark versions, with storage notices next to the results.'),
@@ -414,6 +466,7 @@ export const releases={
     ...baseline('查看世界首领的战斗建议。','Review World Boss battle recommendations.')
   ],
   'reference/boss-aura':[
+    entry('1.1.0','2026-12-30','首领光环与加成说明支持日语。','Boss aura effects are now available in Japanese.'),
     entry('1.0.5','2026-12-26','原始盖欧卡普通捕获和精英 I 的基础血量倍率更新为 3.9，伤害系数更新为 0.64。','Primal Kyogre now uses 3.9× base HP and a 0.64 damage coefficient in Normal Capture and Elite I.'),
     entry('1.0.4','2026-12-25','按 0.6.32 复核首领光环、等级与进阶倍率，计算结果不变。','Verified boss aura, level and rank multipliers against 0.6.32. Results are unchanged.'),
     entry('1.0.3','2026-12-24','按 0.6.313 复核首领光环、等级与进阶倍率，更新适用版本标记。','Checked boss aura, level and rank multipliers against 0.6.313 and updated the version shown.'),
@@ -422,25 +475,30 @@ export const releases={
     ...baseline('查看光环适用范围，计算首领血量与伤害系数。','Check when Boss Aura applies and calculate HP and damage multipliers.')
   ],
   'reference/casino':[
+    entry('1.2.0','2026-12-30','新增日语。修正弹珠机稀有奖励中的雾莲果名称，概率为 3%。','Added Japanese. Corrected the name of the 3% Rowap Berry reward in the rare pachinko drops.'),
     entry('1.1.0','2026-12-22','可按兑换或奖励目标计算预算，扣除已有代币并显示完整转数、收益和剩余金币。','Budget for a prize or reward using your existing tokens, with full spins, expected returns and gold left.'),
     ...baseline('查看兑换项目、代币预算和游戏奖励。','Check prize lists, token costs and game rewards.')
   ],
   'reference/evolutions':[
+    entry('1.2.0','2026-12-30','新增日语。补充好啦鱿从 30 级起翻转资料卡的进化方法。','Added Japanese. The table explains how to turn Inkay’s card upside down to evolve it from Lv. 30.'),
     entry('1.1.2','2026-12-26','道具进化条件补上白天或夜晚限制。','Item evolutions now show day or night requirements.'),
     entry('1.1.1','2026-12-25','特殊形态列表新增圣诞皮卡丘（#90125）。','Added Holiday Pikachu (#90125) to the list of special forms.'),
     entry('1.1.0','2026-12-22','支持按形态编号检索，窄屏逐条查看进化条件，无需横向滚动整页。','Search by form number and read evolution requirements as individual entries on narrow screens.'),
     ...baseline('查询进化条件和特殊形态。','Look up evolution requirements and special forms.')
   ],
   'reference/honey-tree':[
+    entry('1.2.0','2026-12-30','蜂蜜树位置和遭遇信息支持日语。','Review Honey Tree locations and encounters in Japanese.'),
     entry('1.1.0','2026-12-22','今日地点自动联动遭遇率，可预览轮换日期并切回今天，另有天气限制提醒。','Encounter rates follow the current location. Preview rotation dates, return to today and check weather restrictions.'),
     ...baseline('查看甜甜蜜树的出现时段与宝可梦。','Check Honey Tree times and encounter pools.')
   ],
   'reference/legendary-obtaining':[
+    entry('1.1.0','2026-12-30','传说和幻兽的获取条件支持日语。','Legendary and Mythical encounter requirements are available in Japanese.'),
     entry('1.0.2','2026-12-26','按 0.6.332 更新传说宝可梦的获取条件和捕获说明。','Updated legendary encounter requirements and capture notes for 0.6.332.'),
     entry('1.0.1','2026-12-22','优先显示搜索和获取条件，调整长表在小屏上的排版，修正英文表头。','Find search and acquisition requirements first. Long tables fit small screens and the English heading is corrected.'),
     ...baseline('查询传说与幻之宝可梦的获取条件。','Look up requirements for legendary and mythical Pokémon.')
   ],
   'reference/mega':[
+    entry('1.2.0','2026-12-30','超级进化条件与团体战日程支持日语。','Mega Evolution conditions and raid schedules are available in Japanese.'),
     entry('1.1.3','2026-12-28','修正 8 位传说超级团体战首领的异色体力。原始盖欧卡的异色体力由 30,054 修正为 24,043。','Corrected Shiny HP for all eight Legendary Mega Raid bosses. Primal Kyogre’s Shiny HP is 24,043, down from the previously listed 30,054.'),
     entry('1.1.2','2026-12-26','补上自然雨雪触发的团战时段，更新进化石掉落、场地伤害和官方队员推荐。','Added raid hours triggered by natural rain or snow. Updated Mega Stone drops, terrain damage and official team suggestions.'),
     entry('1.1.1','2026-12-25','更新超级进化资料的游戏版本标记，沿用已核对的进化石规则。','Updated the Mega Evolution reference for 0.6.32. The verified Mega Stone rules are unchanged.'),
@@ -451,6 +509,7 @@ export const releases={
     ...baseline('查看超级进化条件和可用形态。','Check Mega Evolution requirements and available forms.')
   ],
   'reference/pokedex':[
+    entry('1.4.0','2026-12-30','新增日语与假名搜索。补充好啦鱿翻转资料卡后点击进化的操作。','Added Japanese with kana search. Inkay’s entry explains how to flip its card and select Evolve.'),
     entry('1.3.7','2026-12-28','补正玛纳霏第二颗任务蛋的领取和颜色条件。代欧奇希斯四种形态和盖诺赛克特本体进入异色捕获阶段后，首次获胜就能投球。快捷图鉴也说明了转喂第一颗方块的效果。','Clarified the second Manaphy Egg and its color rules. All four Deoxys forms and base Genesect allow a throw on the first win of the Shiny capture phase. Quick Dex also explains the first Pokéblock after switching flavors.'),
     entry('1.3.6','2026-12-27','修复慢速加载时首次点击版本按钮无响应的问题。临时图鉴可直达精英挑战中的世界首领。','Version buttons now wait until they can respond. The quick Pokédex links directly to World Boss in Elite Challenge.'),
     entry('1.3.5','2026-12-27','临时图鉴改为点击后加载，查看宝可梦和攻略入口时无需下载完整精英配队表。','The Quick Pokédex loads on demand. Viewing a Pokémon and its guide links no longer requires downloading the full Elite team list.'),
@@ -466,6 +525,7 @@ export const releases={
     ...baseline('检索宝可梦并查看个体资料。','Search the Pokédex and inspect Pokémon details.')
   ],
   'reference/secrets':[
+    entry('1.2.0','2026-12-30','新增日语。更正好啦鱿进化说明，达到 30 级后还需翻转。','Added Japanese. Corrected the Inkay tip to include the flip required from Lv. 30.'),
     entry('1.1.5','2026-12-27','阿尔宙斯资料现在直达精英挑战的世界首领栏目。','Arceus now links directly to World Boss in Elite Challenge.'),
     entry('1.1.4','2026-12-27','补充第二颗玛纳霏任务蛋的孵蛋进度、上阵要求和三条可前往的水路。','Added the hatch count, party requirement and three routes for the second Manaphy quest Egg.'),
     entry('1.1.3','2026-12-25','补充 12 月 25 日圣诞皮卡丘的领取方法和巴黎时间补领期限。','Added instructions for claiming Holiday Pikachu on Dec 25 and the deadline for missed gifts in Paris time.'),
@@ -475,6 +535,7 @@ export const releases={
     ...baseline('查看谜题条件和解法。','Check puzzle requirements and solutions.')
   ],
   'reference/trade-market':[
+    entry('1.3.0','2026-12-30','交易行情与物品名称支持日语。','Market prices and item names are available in Japanese.'),
     entry('1.2.1','2026-12-28','神秘异色交易中，同档候选里价值低于送出方的比例达到三分之二时显示需求高，其余显示有需求。每次判定概率仍按实际比例计算。','Mystery Shiny listings show high demand when at least two thirds of eligible targets in the same tier are worth less than your offer. Otherwise they show moderate demand. Each check still uses the actual share.'),
     entry('1.2.0','2026-12-27','交易目标和单笔需求按同一组个体值与行情计算。补充挂单时限、撤回损失和神秘异色的选择规则。','Target rankings and individual offers use the same IVs and market conditions. Added listing durations, withdrawal costs and mystery Shiny rules.'),
     entry('1.1.2','2026-12-26','更新异色独立定价、需求和同时挂单上限。系统生成可满足的异色请求时，未登记本体或神秘异色保留原奖励的概率为 15%。','Updated Shiny pricing, demand and listing limits. For matchable Shiny requests, the system keeps a new base species or Mystery Shiny as the original reward 15% of the time.'),
@@ -486,24 +547,28 @@ export const releases={
     ...baseline('查看当前行情、异色交换需求和愿望单规则。','Check market conditions, shiny trade demand and wishlist rules.')
   ],
   'home/daily':[
+    entry('1.1.0','2026-12-30','每日团战名单与日历支持日语。','Daily raid lists and the calendar are available in Japanese.'),
     entry('1.0.3','2026-12-27','修复加载时按钮首次点击无响应的问题。加载过慢时可手动重试。','Buttons become available when ready to respond. Slow loads now offer a manual retry.'),
     entry('1.0.2','2026-12-27','每日首领可独立加载，无需等待精英挑战配队数据。','Daily bosses now load independently of Elite Challenge team data.'),
     entry('1.0.1','2026-12-22','显示本地换榜时间，过期名单只在历史记录中展示。','See the local reset time. Expired lineups appear only in the archive.'),
     ...baseline('展示当日异色团体战和往期名单。名单每日单独更新。','Shows today’s shiny raids and archived lineups. The roster updates separately each day.')
   ],
   'home/safari':[
+    entry('1.1.0','2026-12-30','狩猎地带的轮换信息支持日语。','Safari rotation details are available in Japanese.'),
     entry('1.0.3','2026-12-27','修复加载时按钮首次点击无响应的问题。加载过慢时可手动重试。','Buttons become available when ready to respond. Slow loads now offer a manual retry.'),
     entry('1.0.2','2026-12-27','打开首页时只加载狩猎栏所需资料，点击宝可梦后再打开临时图鉴。','Friend Safari loads its own data first. Quick Pokédex details load when you select a Pokémon.'),
     entry('1.0.1','2026-12-22','修正窄屏标题遮挡倒计时的问题，方便查看出没条件。','The countdown stays visible on small screens, with easier access to encounter requirements.'),
     ...baseline('查看朋友狩猎轮换与倒计时。','Check the Friend Safari rotation and countdown.')
   ],
   'home/legendary':[
+    entry('1.2.0','2026-12-30','传说超级团体战的时段与首领支持日语。','Legendary Mega Raid times and bosses are available in Japanese.'),
     entry('1.1.2','2026-12-27','修复加载时按钮首次点击无响应的问题。加载过慢时可手动重试。','Buttons become available when ready to respond. Slow loads now offer a manual retry.'),
     entry('1.1.1','2026-12-27','优先显示团战时段与首领，进入攻略后再加载配队详情。','Raid times and bosses appear first. Team details load when you open the guide.'),
     entry('1.1.0','2026-12-22','可从首页直接进入当前传说超级团体战的配队页面。','Open the team guide for the current Legendary Mega Raid directly from the home page.'),
     ...baseline('查看传说超级团体战时段与首领。','Check Legendary Mega Raid times and bosses.')
   ],
   'home/market':[
+    entry('1.2.0','2026-12-30','首页行情支持日语。','Homepage market prices are available in Japanese.'),
     entry('1.1.6','2026-12-28','首页行情支持游戏 0.6.351 的交易数据，保留原有分时价格。','The homepage market supports game version 0.6.351 and retains the existing hourly prices.'),
     entry('1.1.5','2026-12-27','修复加载时按钮首次点击无响应的问题。加载过慢时可手动重试。','Buttons become available when ready to respond. Slow loads now offer a manual retry.'),
     entry('1.1.4','2026-12-27','首页行情无需等待精英挑战数据即可显示。','Market conditions can appear without waiting for Elite Challenge data.'),
@@ -514,6 +579,7 @@ export const releases={
     ...baseline('展示当前市场行情与后续变化。','See the current market and upcoming changes.')
   ],
   'home/chapter':[
+    entry('1.2.0','2026-12-30','首页章节团体战日程支持日语。','The homepage chapter raid schedule is available in Japanese.'),
     entry('1.1.3','2026-12-27','修复加载时按钮首次点击无响应的问题。加载过慢时可手动重试。','Buttons become available when ready to respond. Slow loads now offer a manual retry.'),
     entry('1.1.2','2026-12-27','章节团战时间表与精英配队数据分开加载，方便更快查看今日和未来七天的场次。','The chapter raid schedule loads separately from Elite teams so you can check today and the next seven days sooner.'),
     entry('1.1.1','2026-12-26','按小时列出章节团战，计入自然雨雪和连续开放时段。','Chapter raid hours now include natural rain and snow, as well as consecutive openings.'),

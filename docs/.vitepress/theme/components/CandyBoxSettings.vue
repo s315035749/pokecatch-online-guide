@@ -29,14 +29,18 @@ watch([theme, date, night, eligible], () => {
   <div class="candy-settings">
     <CandyFactoryTypes v-model="theme" data-candy="type" />
     <div role="status" class="conditions">
-      <div v-if="!eligible">{{ t('没有可用成员。请检查地区归属。', 'No eligible members. Check the linked region.') }}</div>
+      <div v-if="!eligible">{{ t('没有可用成员。请检查地区归属。', 'No eligible members. Check the linked region.',
+        '編成できるポケモンがいません。所属地方を確認してください。') }}</div>
       <template v-else>
-        <div v-if="box.factoryIndices" class="busy">{{ t('工厂运行中，按本趟结束后从第 1 层重新开局模拟。', 'Simulating a fresh start on floor 1 after the current run ends.') }}</div>
-        <div v-else>{{ t('从第 1 层开始 · 优先神奇糖果', 'From floor 1 · Rare Candy first') }}</div>
+        <div v-if="box.factoryIndices" class="busy">{{ t('工厂运行中，按本趟结束后从第 1 层重新开局模拟。', 'Simulating a fresh start on floor 1 after the current run ends.',
+          'アメ工場に挑戦中です。終了後に1階から再挑戦する想定で計算します。') }}</div>
+        <div v-else>{{ t('从第 1 层开始 · 优先神奇糖果', 'From floor 1 · Rare Candy first', '1階からスタート · ふしぎなアメ優先') }}</div>
         <div>{{ t('按通关卡洛斯联盟后的对手池配队。进度较早时，对手可能不同。',
-          'Teams assume the opponent pool after the Kalos League. Earlier opponents may differ.') }}</div>
+          'Teams assume the opponent pool after the Kalos League. Earlier opponents may differ.',
+          'カロスリーグ制覇後の対戦相手を想定しています。進行状況によっては相手が異なります。') }}</div>
         <div v-if="eligible < box.mons.length">{{ tf('可用 {n} 只。未合流地区的成员暂不可用。',
-          '{n} eligible. Members in an unmerged region are unavailable.', { n: eligible }) }}</div>
+          '{n} eligible. Members in an unmerged region are unavailable.', { n: eligible },
+          '編成可能なポケモンは{n}匹です。まだ合流していない地方のポケモンは使えません。') }}</div>
       </template>
     </div>
   </div>

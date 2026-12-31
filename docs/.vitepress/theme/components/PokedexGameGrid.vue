@@ -6,6 +6,7 @@ import {
   clearDexProgress, exportDexProgress, formatDexNum, importDexProgress, readDexStorage,
   setDexCaught, toggleDexCaught, writeDexStorage
 } from '../utils/dexProgress';
+import { guideJa, jaName } from '../utils/ja-guide.locale.mjs';
 import { useLocale } from '../utils/i18n';
 import { pokedexRegion } from '../utils/pageContext';
 import { openQuickDex, quickDexId } from '../utils/quickDex';
@@ -23,7 +24,7 @@ const props = defineProps<{
   exactIds?: ReadonlySet<number>;
 }>();
 const emit = defineEmits<{ clear: [] }>();
-const { t, tf, isEn } = useLocale();
+const { isJa, t, tf, isEn } = useLocale();
 const caught = toRef(props, 'caught');
 const byId = new Map(pokedex.list.map((entry) => [entry.id, entry]));
 const canMark = computed(() => !props.fromBox);
@@ -56,7 +57,7 @@ const scopedRegions = computed(() => layout.regions.filter((region) =>
 ));
 const groups = computed(() => scopedRegions.value.map((region) => ({
   ...region,
-  name: isEn.value ? region.nameEn : region.nameZh,
+  name: isJa?.value ? guideJa(region.nameZh) : isEn.value ? region.nameEn : region.nameZh,
   ids: region.unlockedIds
 })));
 
@@ -97,7 +98,7 @@ function coordinate(index: number) {
   return tf('第 {row} 行 第 {col} 列', 'Row {row}, column {col}', {
     row: Math.floor(index / COLUMNS) + 1,
     col: index % COLUMNS + 1
-  });
+  }, '{row}行{col}列');
 }
 
 function isFolded(key: string) {
@@ -147,13 +148,13 @@ watch(quickDexId, async (id) => {
 });
 
 function clearRegion(ids: number[]) {
-  if (window.confirm(t('清空本区的已抓标记？', 'Clear caught marks for this region?'))) {
+  if (window.confirm(t('清空本区的已抓标记？', 'Clear caught marks for this region?', 'この地方の捕獲済みマークを消しますか？'))) {
     setDexCaught(ids, false, props.shiny);
   }
 }
 
 function clearAll() {
-  if (window.confirm(t('清空所有已抓标记？', 'Clear all caught marks?'))) clearDexProgress(props.shiny);
+  if (window.confirm(t('清空所有已抓标记？', 'Clear all caught marks?', 'すべての捕獲済みマークを消しますか？'))) clearDexProgress(props.shiny);
 }
 
 function downloadProgress() {
@@ -178,9 +179,9 @@ async function uploadProgress(event: Event) {
     await nextTick();
     importStatus.value = tf('进度已合并，新增 {added} 个标记，共 {total} 个。', 'Progress merged. Added {added} marks, {total} in total.', {
       added: caught.value.size - before, total: caught.value.size
-    });
+    }, '進行状況を統合しました。{added}件追加、合計{total}件。');
   } catch {
-    importStatus.value = t('导入失败，请选择从图鉴导出的 JSON 文件。', 'Import failed. Choose a JSON file exported from the Pokédex.');
+    importStatus.value = t('导入失败，请选择从图鉴导出的 JSON 文件。', 'Import failed. Choose a JSON file exported from the Pokédex.', '読み込めません。図鑑から書き出したJSONファイルを選んでください。');
   } finally {
     input.value = '';
   }
@@ -188,7 +189,7 @@ async function uploadProgress(event: Event) {
 
 function monName(id: number) {
   const entry = byId.get(id)!;
-  return isEn.value ? entry.nameEn : entry.nameZh;
+  return isJa?.value ? jaName(id) : isEn.value ? entry.nameEn : entry.nameZh;
 }
 
 function dexNumber(id: number) {
@@ -201,30 +202,30 @@ function dexNumber(id: number) {
     <div class="game-dex-toolbar">
       <div class="game-dex-controls game-dex-status">
         <strong role="status">{{ filtersActive
-          ? tf('匹配 {n} 格', 'Matching slots: {n}', { n: matchingIds.size })
-          : tf('共 {n} 格', 'Total slots: {n}', { n: matchingIds.size }) }}</strong>
+          ? tf('匹配 {n} 格', 'Matching slots: {n}', { n: matchingIds.size }, '一致するマス {n}件')
+          : tf('共 {n} 格', 'Total slots: {n}', { n: matchingIds.size }, '全{n}マス') }}</strong>
         <template v-if="matchingIds.size">
           <button class="game-dex-action" type="button" @click="jumpToMatch(rankedMatches[0].id)">
-            {{ filtersActive ? t('定位首个结果', 'Go to first match') : t('定位首格', 'Go to first slot') }}
+            {{ filtersActive ? t('定位首个结果', 'Go to first match', '最初の結果へ') : t('定位首格', 'Go to first slot', '先頭のマスへ') }}
           </button>
           <div v-if="filtersActive && matchingIds.size > batchSize" class="game-dex-controls game-dex-pages">
-            <button class="pc-btn pc-btn-sm" type="button" :disabled="!matchOffset" @click="matchOffset -= batchSize">{{ t('上一组', 'Previous') }}</button>
+            <button class="pc-btn pc-btn-sm" type="button" :disabled="!matchOffset" @click="matchOffset -= batchSize">{{ t('上一组', 'Previous', '前のグループ') }}</button>
             <span>{{ matchOffset + 1 }}–{{ matchOffset + visibleMatches.length }} / {{ matchingIds.size }}</span>
-            <button class="pc-btn pc-btn-sm" type="button" :disabled="matchOffset + batchSize >= matchingIds.size" @click="matchOffset += batchSize">{{ t('下一组', 'Next') }}</button>
+            <button class="pc-btn pc-btn-sm" type="button" :disabled="matchOffset + batchSize >= matchingIds.size" @click="matchOffset += batchSize">{{ t('下一组', 'Next', '次のグループ') }}</button>
           </div>
         </template>
         <template v-else>
-          <span>{{ t('没有符合条件的宝可梦。', 'No Pokémon match these filters.') }}</span>
-          <button type="button" class="game-dex-action" @click="emit('clear')">{{ t('清空筛选', 'Clear filters') }}</button>
-          <button v-if="pokedexRegion !== 'all'" type="button" class="game-dex-action" @click="pokedexRegion = 'all'">{{ t('搜索全部地区', 'Search all regions') }}</button>
+          <span>{{ t('没有符合条件的宝可梦。', 'No Pokémon match these filters.', '条件に一致するポケモンがいません。') }}</span>
+          <button type="button" class="game-dex-action" @click="emit('clear')">{{ t('清空筛选', 'Clear filters', '条件をクリア') }}</button>
+          <button v-if="pokedexRegion !== 'all'" type="button" class="game-dex-action" @click="pokedexRegion = 'all'">{{ t('搜索全部地区', 'Search all regions', '全地方から検索') }}</button>
         </template>
       </div>
-      <div v-if="filtersActive && matchingIds.size" class="game-dex-results" role="group" :aria-label="t('定位匹配格子', 'Locate matching slots')">
+      <div v-if="filtersActive && matchingIds.size" class="game-dex-results" role="group" :aria-label="t('定位匹配格子', 'Locate matching slots', '一致するマスへ')">
         <button
           v-for="slot in visibleMatches"
           :key="slot.id"
           type="button"
-          :aria-label="tf('定位 {name}，{region}，{pos}', 'Locate {name}, {region}, {pos}', { name: monName(slot.id), region: slot.group.name, pos: coordinate(slot.index) })"
+          :aria-label="tf('定位 {name}，{region}，{pos}', 'Locate {name}, {region}, {pos}', { name: monName(slot.id), region: slot.group.name, pos: coordinate(slot.index) }, '{name}を表示、{region}、{pos}')"
           @click="jumpToMatch(slot.id)"
         >
           <PokedexSprite :mon-id="slot.id" :shiny="shiny" :data-box-dex="imageState(slot.id)" width="42" height="42" alt="" />
@@ -238,25 +239,25 @@ function dexNumber(id: number) {
       <div v-if="canMark" class="game-dex-controls game-dex-progress-actions">
         <label
           class="game-dex-check"
-          :title="t('开启后点击头像直接切换已抓状态，不会弹出详情卡片', 'When enabled, clicking a portrait directly toggles caught instead of opening the detail modal')"
+          :title="t('开启后点击头像直接切换已抓状态，不会弹出详情卡片', 'When enabled, clicking a portrait directly toggles caught instead of opening the detail modal', 'オンにするとアイコンを押すだけで捕獲済みを切り替えられます。詳細カードは開きません。')"
         >
           <input v-model="fastMark" type="checkbox" />
-          {{ t('点格标抓', 'Quick mark') }}
-          <strong v-if="fastMark">{{ t('不打开图鉴', 'No popup') }}</strong>
+          {{ t('点格标抓', 'Quick mark', 'タップで捕獲済みに') }}
+          <strong v-if="fastMark">{{ t('不打开图鉴', 'No popup', '詳細を開かない') }}</strong>
         </label>
         <label class="game-dex-check">
           <input v-model="soften" type="checkbox" />
-          {{ t('柔化已抓', 'Soften caught') }}
+          {{ t('柔化已抓', 'Soften caught', '捕獲済みを薄く表示') }}
         </label>
         <details class="game-dex-progress-btns">
-          <summary>{{ tf('管理进度 · {n}', 'Manage progress ({n})', { n: caught.size }) }}</summary>
-          <p v-if="shiny" class="pc-meta">{{ t('仅管理异色标记，普通图鉴和交换异色的手动记录不受影响。','These marks belong to the Shiny Pokédex only. Normal and Shiny trade marks stay separate.') }}</p>
-          <p v-else class="pc-meta">{{ t('和游戏图鉴进度圈一样，基础收集只算 1 种未知图腾和 1 种彩粉蝶。不同字母和花纹可分别标记。', 'As on the in-game Pokédex ring, Unown and Vivillon each count once. You can mark each letter and pattern separately.') }}</p>
+          <summary>{{ tf('管理进度 · {n}', 'Manage progress ({n})', { n: caught.size }, '進行状況の管理・{n}') }}</summary>
+          <p v-if="shiny" class="pc-meta">{{ t('仅管理异色标记，普通图鉴和交换异色的手动记录不受影响。','These marks belong to the Shiny Pokédex only. Normal and Shiny trade marks stay separate.', '色違いのマークだけを管理します。通常図鑑と色違い交換の手動記録には影響しません。') }}</p>
+          <p v-else class="pc-meta">{{ t('和游戏图鉴进度圈一样，基础收集只算 1 种未知图腾和 1 种彩粉蝶。不同字母和花纹可分别标记。', 'As on the in-game Pokédex ring, Unown and Vivillon each count once. You can mark each letter and pattern separately.', 'ゲーム内の図鑑と同様、基本収集ではアンノーンとビビヨンを各1種と数えます。文字や模様ごとにマークできます。') }}</p>
           <div class="game-dex-controls">
-            <button class="pc-btn pc-btn-sm" type="button" @click="downloadProgress">{{ t('导出进度', 'Export progress') }}</button>
-            <button class="pc-btn pc-btn-sm" type="button" @click="importInput?.click()">{{ t('导入进度', 'Import progress') }}</button>
+            <button class="pc-btn pc-btn-sm" type="button" @click="downloadProgress">{{ t('导出进度', 'Export progress', '進行状況を書き出す') }}</button>
+            <button class="pc-btn pc-btn-sm" type="button" @click="importInput?.click()">{{ t('导入进度', 'Import progress', '進行状況を読み込む') }}</button>
             <input ref="importInput" type="file" accept=".json,application/json" hidden @change="uploadProgress" />
-            <button class="pc-btn pc-btn-sm" type="button" :disabled="!caught.size" @click="clearAll">{{ t('清空全部标记', 'Clear all marks') }}</button>
+            <button class="pc-btn pc-btn-sm" type="button" :disabled="!caught.size" @click="clearAll">{{ t('清空全部标记', 'Clear all marks', '全マークを消す') }}</button>
             <span class="pc-meta" role="status">{{ importStatus }}</span>
           </div>
         </details>
@@ -265,7 +266,7 @@ function dexNumber(id: number) {
 
     <div class="game-dex-navigation game-dex-controls">
       <template v-if="pokedexRegion === 'all'">
-        <nav class="game-dex-jump" :aria-label="t('地区快速跳转', 'Jump to region')">
+        <nav class="game-dex-jump" :aria-label="t('地区快速跳转', 'Jump to region', '地方に移動')">
           <button
             v-for="group in groups"
             :key="group.key"
@@ -275,11 +276,11 @@ function dexNumber(id: number) {
             @click="jumpToRegion(group.key)"
           >{{ group.name }}</button>
         </nav>
-        <button class="pc-btn pc-btn-sm" type="button" @click="folded.clear()">{{ t('全部展开', 'Expand all') }}</button>
-        <button class="pc-btn pc-btn-sm" type="button" @click="folded = new Set(layout.regions.map(({ key }) => key))">{{ t('全部折叠', 'Collapse all') }}</button>
+        <button class="pc-btn pc-btn-sm" type="button" @click="folded.clear()">{{ t('全部展开', 'Expand all', 'すべて開く') }}</button>
+        <button class="pc-btn pc-btn-sm" type="button" @click="folded = new Set(layout.regions.map(({ key }) => key))">{{ t('全部折叠', 'Collapse all', 'すべて閉じる') }}</button>
       </template>
       <span class="pc-meta game-dex-position">
-        {{ activePosition ? `${activePosition.group.name} · ${coordinate(activePosition.index)}` : t('格子坐标', 'Slot coordinates') }}
+        {{ activePosition ? `${activePosition.group.name} · ${coordinate(activePosition.index)}` : t('格子坐标', 'Slot coordinates', 'マスの位置') }}
       </span>
     </div>
 
@@ -304,19 +305,19 @@ function dexNumber(id: number) {
           <span v-else :id="`dex-grid-heading-${group.key}`">{{ group.name }}</span>
         </div>
         <div class="game-dex-counts pc-meta">
-          <strong v-if="filtersActive" class="game-dex-hits">{{ tf('匹配 {n} 格', 'Matches: {n}', { n: matchCounts[group.key] }) }}</strong>
+          <strong v-if="filtersActive" class="game-dex-hits">{{ tf('匹配 {n} 格', 'Matches: {n}', { n: matchCounts[group.key] }, '一致するマス {n}件') }}</strong>
           <template v-if="counts">
-            <span class="base-count">{{ shiny ? t('异色登记','Shiny registered') : t('基础收集','Base collected') }} {{ counts[group.key].base }} / {{ counts[group.key].total }}</span>
-            <strong v-if="shiny" class="dex-bonus">{{ t('异色加成','Shiny bonus') }} +{{ counts[group.key].bonus }}%</strong>
+            <span class="base-count">{{ shiny ? t('异色登记','Shiny registered', '色違い登録') : t('基础收集','Base collected', '基本収集') }} {{ counts[group.key].base }} / {{ counts[group.key].total }}</span>
+            <strong v-if="shiny" class="dex-bonus">{{ t('异色加成','Shiny bonus', '色違いボーナス') }} +{{ counts[group.key].bonus }}%</strong>
           </template>
-          <span v-if="canMark">{{ tf('已标格数 {n} / {total}', 'Marked slots {n} / {total}', { n: exact[group.key], total: group.ids.length }) }}</span>
+          <span v-if="canMark">{{ tf('已标格数 {n} / {total}', 'Marked slots {n} / {total}', { n: exact[group.key], total: group.ids.length }, 'マーク済み {n} / {total} マス') }}</span>
         </div>
         <div v-if="canMark && !isFolded(group.key)" class="game-dex-controls game-dex-region-actions">
           <button class="pc-btn pc-btn-sm" type="button" :disabled="exact[group.key] === group.ids.length" @click="setDexCaught(group.ids, true, shiny)">
-            {{ t('本区全标已抓', 'Mark region caught') }}
+            {{ t('本区全标已抓', 'Mark region caught', 'この地方を全て捕獲済みに') }}
           </button>
           <button class="pc-btn pc-btn-sm" type="button" :disabled="!exact[group.key]" @click="clearRegion(group.ids)">
-            {{ t('清空本区', 'Clear region') }}
+            {{ t('清空本区', 'Clear region', 'この地方をクリア') }}
           </button>
         </div>
         <progress
@@ -325,7 +326,7 @@ function dexNumber(id: number) {
           :class="{ segmented: shiny }"
           :value="counts[group.key].base"
           :max="counts[group.key].total"
-          :aria-label="group.name + ' ' + (shiny ? t('异色登记','Shiny registered') : t('基础收集','Base collected'))"
+          :aria-label="group.name + ' ' + (shiny ? t('异色登记','Shiny registered', '色違い登録') : t('基础收集','Base collected', '基本収集'))"
         />
       </div>
       <div v-show="!isFolded(group.key)" :id="`dex-grid-region-${group.key}`" class="game-dex-scroll">
@@ -361,8 +362,8 @@ function dexNumber(id: number) {
               v-if="canMark"
               type="button"
               class="game-dex-mark"
-              :title="caught.has(id) ? t('取消已抓', 'Unmark caught') : t('标记已抓', 'Mark caught')"
-              :aria-label="tf('标记 {name} 已抓', 'Mark {name} caught', { name: monName(id) })"
+              :title="caught.has(id) ? t('取消已抓', 'Unmark caught', '捕獲済みを解除') : t('标记已抓', 'Mark caught', '捕獲済みにする')"
+              :aria-label="tf('标记 {name} 已抓', 'Mark {name} caught', { name: monName(id) }, '{name}を捕獲済みにする')"
               :aria-pressed="caught.has(id)"
               @click.stop="toggleDexCaught(id, shiny)"
             >{{ caught.has(id) ? '✓' : '○' }}</button>

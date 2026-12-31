@@ -8,7 +8,7 @@ const props = defineProps<{
   start: number; floor: number; minutes: number; value: number;
   terminal?: Record<number, number>; distribution?: { min: number; counts: number[] };
 }>();
-const { t, tf, isEn } = useLocale();
+const { t, tf } = useLocale();
 const expanded = ref(true);
 const stats = computed(() => {
   const series = props.distribution ?? floorSeries(props.terminal);
@@ -16,40 +16,40 @@ const stats = computed(() => {
 });
 const mean = computed(() => stats.value?.mean ?? reachedFloor(props.floor));
 const floorHint = computed(() => stats.value
-  ? t('按实际到达的楼层统计，包含队伍倒下的那一层。','Includes the floor where the team fell.')
-  : t('旧记录仅有平均通过层，估算到达层，无法还原分布。','Estimated from the old mean cleared floor. No distribution was saved.'));
+  ? t('按实际到达的楼层统计，包含队伍倒下的那一层。','Includes the floor where the team fell.', '挑戦した最後の階で集計します。チームが倒れた階も含みます。')
+  : t('旧记录仅有平均通过层，估算到达层，无法还原分布。','Estimated from the old mean cleared floor. No distribution was saved.', '旧記録には平均突破階しかないため、到達階は推定値です。分布は復元できません。'));
 function duration(min: number) {
   const total = Math.ceil(min);
   const h = Math.floor(total / 60), m = total % 60;
-  if (!h) return tf('{m} 分', '{m}m', { m });
-  if (!m) return tf('{h} 小时', '{h}h', { h });
-  return tf('{h}时{m}分', '{h}h {m}m', { h, m: String(m).padStart(2, '0') });
+  if (!h) return tf('{m} 分', '{m}m', { m }, '{m}分');
+  if (!m) return tf('{h} 小时', '{h}h', { h }, '{h}時間');
+  return tf('{h}时{m}分', '{h}h {m}m', { h, m: String(m).padStart(2, '0') }, '{h}時間{m}分');
 }
 </script>
 
 <template>
   <div class="trip-stats">
-    <dl class="floors" :title="floorHint" :aria-label="t('到达层统计','Floors reached')">
-      <div><dt>{{ stats ? t('期望到达','Avg. floor') : t('估算到达','Est. floor') }}</dt><dd>F{{ mean.toFixed(1) }}</dd></div>
+    <dl class="floors" :title="floorHint" :aria-label="t('到达层统计','Floors reached', '到達階の統計')">
+      <div><dt>{{ stats ? t('期望到达','Avg. floor', '平均到達階') : t('估算到达','Est. floor', '推定到達階') }}</dt><dd>F{{ mean.toFixed(1) }}</dd></div>
       <div>
-        <dt :title="t('第 10 至 90 百分位','10th–90th percentiles')">{{ t('80% 范围','Mid 80%') }}</dt>
+        <dt :title="t('第 10 至 90 百分位','10th–90th percentiles', '第10〜第90パーセンタイル')">{{ t('80% 范围','Mid 80%', '中央80%の範囲') }}</dt>
         <dd v-if="stats" class="typical">F{{ stats.low }}<template v-if="stats.high !== stats.low">–{{ stats.high }}</template></dd>
         <dd v-else>—</dd>
       </div>
-      <div><dt>{{ t('实测最低','Lowest') }}</dt><dd>{{ stats ? 'F'+stats.min : '—' }}</dd></div>
-      <div><dt>{{ t('实测最高','Highest') }}</dt><dd>{{ stats ? 'F'+stats.max : '—' }}</dd></div>
+      <div><dt>{{ t('实测最低','Lowest', '実測最低') }}</dt><dd>{{ stats ? 'F'+stats.min : '—' }}</dd></div>
+      <div><dt>{{ t('实测最高','Highest', '実測最高') }}</dt><dd>{{ stats ? 'F'+stats.max : '—' }}</dd></div>
     </dl>
     <div class="details">
       <dl>
-        <div><dt>{{ t('起始层', 'Start') }}</dt><dd>F{{ start }}</dd></div>
-        <div><dt>{{ t('预计耗时', 'Est. time') }}</dt><dd>{{ duration(minutes) }}</dd></div>
-        <div><dt>{{ t('碎片等值', 'Shard eq.') }}</dt><dd>{{ Math.round(value).toLocaleString(isEn ? 'en-US' : 'zh-CN') }}</dd></div>
+        <div><dt>{{ t('起始层', 'Start', '開始階') }}</dt><dd>F{{ start }}</dd></div>
+        <div><dt>{{ t('预计耗时', 'Est. time', '予想時間') }}</dt><dd>{{ duration(minutes) }}</dd></div>
+        <div><dt>{{ t('碎片等值', 'Shard eq.', 'かけら換算') }}</dt><dd>{{ Math.round(value).toLocaleString(t('zh-CN', 'en-US', 'ja-JP')) }}</dd></div>
       </dl>
       <button v-if="stats" type="button" class="plot-toggle" :aria-expanded="expanded" @click="expanded=!expanded">
         <svg viewBox="0 0 20 18" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <path d="M2 2v14h16M5 12l4-5 3 3 5-7"/>
         </svg>
-        {{ t('分布图','Chart') }}
+        {{ t('分布图','Chart', '分布図') }}
         <i aria-hidden="true"></i>
       </button>
     </div>

@@ -19,37 +19,37 @@ const week = ref('');
 const { status, progress, stop, workerLimit, stepCount } = towerJob;
 const sequential = computed(() => stepCount.value > 0);
 const modes = computed(() => [
-  [0, t('单只对比 · 最多十选一','Compare up to 10 · Pick one')],
-  [5, t('依次练 5 只','Train 5 in order')],
-  [10, t('依次练 10 只','Train 10 in order')]
+  [0, t('单只对比 · 最多十选一','Compare up to 10 · Pick one', '1匹ずつ比較・上位10匹から選択')],
+  [5, t('依次练 5 只','Train 5 in order', '5匹を順に育成')],
+  [10, t('依次练 10 只','Train 10 in order', '10匹を順に育成')]
 ]);
 const maxWorkers = ref(1);
-const automaticLimit = computed(() => t('自动', 'Auto') + ' (' + Math.min(2, maxWorkers.value) + ')');
+const automaticLimit = computed(() => t('自动', 'Auto', '自動') + ' (' + Math.min(2, maxWorkers.value) + ')');
 const report = computed(() => week.value && box.value ? towerJob.report.value : null);
 const unlock = computed(() => !sequential.value && report.value?.entered === false);
 const stopReason = computed(() => ({
-  blocked: t('当前无法入场，练满任意一只后仍无法入场。','No single upgrade qualifies this Box for F1.'),
-  exhausted: t('已没有能改变出战名单的单只培养方案。','No remaining upgrade changes the lineup.'),
-  unstable: t('复测后没有可靠的下一步提升，到此停止。','No further gain held up in the retest.'),
-  'no-gain': t('继续练满一只未发现平均层数提升，到此停止。','No further single upgrade improved average floors in this comparison.')
+  blocked: t('当前无法入场，练满任意一只后仍无法入场。','No single upgrade qualifies this Box for F1.', '今は挑戦できません。どの1匹を育てきっても参加条件を満たせません。'),
+  exhausted: t('已没有能改变出战名单的单只培养方案。','No remaining upgrade changes the lineup.', 'これ以上1匹を育てても出場メンバーが変わりません。'),
+  unstable: t('复测后没有可靠的下一步提升，到此停止。','No further gain held up in the retest.', '再計算で次の育成の効果を確認できなかったため、ここで終了します。'),
+  'no-gain': t('继续练满一只未发现平均层数提升，到此停止。','No further single upgrade improved average floors in this comparison.', 'さらに1匹を育てても平均クリア階数が増えなかったため、ここで終了します。')
 })[report.value?.stop]);
 const busy = computed(() => status.value === 'running');
 const baseline = computed(() => report.value?.base ?? progress.value?.base);
 const digits = computed(() => (report.value?.baseRuns ?? report.value?.runs) > 100 ? 3 : 2);
 const phases = computed(() => ({
-  base: t('测本周基准', 'Simulating this week'), roster: t('重排出战名单', 'Rebuilding teams'),
-  screen: t('逐只试算', 'Testing each upgrade'), review: t('复测候选', 'Retesting candidates'),
-  final: t('核对通过层数', 'Checking floors'), confirm:t('复测相近结果', 'Retesting close results')
+  base: t('测本周基准', 'Simulating this week', '今週の基準を計算中'), roster: t('重排出战名单', 'Rebuilding teams', '出場メンバーを再選出中'),
+  screen: t('逐只试算', 'Testing each upgrade', '1匹ずつ計算中'), review: t('复测候选', 'Retesting candidates', '候補を再計算中'),
+  final: t('核对通过层数', 'Checking floors', 'クリア階数を確認中'), confirm:t('复测相近结果', 'Retesting close results', '僅差の候補を再計算中')
 }));
 const rows = computed(() => (report.value?.[sequential.value ? 'steps' : unlock.value ? 'unlocks' : 'picks'] ?? []).map(p => {
   const m = members.value[p.slot];
   const changes = [];
   const [main] = Object.keys(p.up);
   if (main && p.up[main] !== m.up[main]) {
-    changes.push(m.h ? t('喂满口味', 'Max flavor') : t('开味并喂满', 'Unlock and max flavor'));
+    changes.push(m.h ? t('喂满口味', 'Max flavor', '味を最大まで強化') : t('开味并喂满', 'Unlock and max flavor', '味を解放して最大まで強化'));
   }
-  if (m.source === 'under') changes.push(t('地下收队', 'Recall trip'));
-  if (m.source === 'daycare') changes.push(t('寄养取回', 'Collect from Day Care'));
+  if (m.source === 'under') changes.push(t('地下收队', 'Recall trip', '地下から帰還'));
+  if (m.source === 'daycare') changes.push(t('寄养取回', 'Collect from Day Care', '預け先から引き取る'));
   const runs = p.runs ?? report.value.runs;
   return { ...p, m, changes, runs, digits:runs > 100 ? 3 : 2, gain:p.delta === null ? null : p.delta / runs };
 }));
@@ -82,67 +82,67 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="tower-training">
-    <div v-if="box" class="modes" role="group" :aria-label="t('培养模式','Training mode')">
+    <div v-if="box" class="modes" role="group" :aria-label="t('培养模式','Training mode', '育成モード')">
       <button v-for="[count,label] in modes" :key="count" type="button" :aria-pressed="stepCount === count"
         :disabled="busy" @click="stepCount = count">{{ label }}</button>
     </div>
     <div class="overview">
       <div class="metric">
-        <span>{{ t('我的 Box','My Box') }}</span>
-        <strong v-if="error">{{ t('读取失败','Unreadable') }}</strong>
-        <strong v-else>{{ members.length }} <small>{{ t('只','imported') }}</small></strong>
+        <span>{{ t('我的 Box','My Box', 'マイボックス') }}</span>
+        <strong v-if="error">{{ t('读取失败','Unreadable', '読み込み失敗') }}</strong>
+        <strong v-else>{{ members.length }} <small>{{ t('只','imported', '匹') }}</small></strong>
       </div>
       <div class="metric">
-        <span>{{ t('本周基准 · F1 起','F1 baseline') }}</span>
-        <strong v-if="report?.entered === false" data-base>{{ t('未入场','No entry') }}</strong>
-        <strong v-else data-base>{{ baseline == null ? '—' : baseline.toFixed(digits) }} <small>{{ t('层','floors') }}</small></strong>
+        <span>{{ t('本周基准 · F1 起','F1 baseline', '今週の基準（1F〜）') }}</span>
+        <strong v-if="report?.entered === false" data-base>{{ t('未入场','No entry', '未参加') }}</strong>
+        <strong v-else data-base>{{ baseline == null ? '—' : baseline.toFixed(digits) }} <small>{{ t('层','floors', '階') }}</small></strong>
       </div>
       <label v-if="box" class="threads">
-        <span>{{ t('计算线程','Workers') }}</span>
-        <select v-model="workerLimit" :aria-label="t('计算线程上限','Worker limit')" :disabled="busy">
+        <span>{{ t('计算线程','Workers', '計算スレッド') }}</span>
+        <select v-model="workerLimit" :aria-label="t('计算线程上限','Worker limit', '計算スレッド数の上限')" :disabled="busy">
           <option value="auto">{{ automaticLimit }}</option>
           <option v-for="n in maxWorkers" :key="n" :value="n">{{ n }}</option>
         </select>
       </label>
-      <a v-if="!box" class="run" :href="boxPath">{{ t('导入 Box','Import My Box') }} →</a>
-      <button v-else-if="busy" type="button" class="run cancel" @click="stop('cancelled')">{{ t('取消计算','Cancel') }}</button>
-      <button v-else type="button" class="run" @click="start">{{ report ? t('重新计算','Recalculate') : t('开始计算','Calculate') }}</button>
+      <a v-if="!box" class="run" :href="boxPath">{{ t('导入 Box','Import My Box', 'マイボックスを読み込む') }} →</a>
+      <button v-else-if="busy" type="button" class="run cancel" @click="stop('cancelled')">{{ t('取消计算','Cancel', '計算を中止') }}</button>
+      <button v-else type="button" class="run" @click="start">{{ report ? t('重新计算','Recalculate', '再計算') : t('开始计算','Calculate', '計算開始') }}</button>
     </div>
     <div class="context">
-      <span>{{ t('本周起始','Week of') }} {{ week }} UTC</span>
-      <span v-if="box">{{ box.autoSwitch ? t('自动换人开','Auto-switch on') : t('自动换人关','Auto-switch off') }}</span>
-      <span v-if="report?.runs">{{ t('每项 ' + report.runs + ' 场均值',report.runs + ' runs per average') }}</span>
-      <a v-if="box" :href="boxPath">{{ t('管理 Box','Manage Box') }} →</a>
+      <span>{{ t('本周起始','Week of', '週の初日') }} {{ week }} UTC</span>
+      <span v-if="box">{{ box.autoSwitch ? t('自动换人开','Auto-switch on', '自動交代オン') : t('自动换人关','Auto-switch off', '自動交代オフ') }}</span>
+      <span v-if="report?.runs">{{ t('每项 ' + report.runs + ' 场均值',report.runs + ' runs per average', '各' + report.runs + '回の平均') }}</span>
+      <a v-if="box" :href="boxPath">{{ t('管理 Box','Manage Box', 'ボックス管理') }} →</a>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="oldTrip" class="warning">{{ t('旧版 Box 无法识别地下借员。导出时如有借员，请用新版书签重新导入。','Older files cannot identify loans on trips. If you had a guest, reimport with the current bookmark.') }}</p>
+    <p v-if="oldTrip" class="warning">{{ t('旧版 Box 无法识别地下借员。导出时如有借员，请用新版书签重新导入。','Older files cannot identify loans on trips. If you had a guest, reimport with the current bookmark.', '旧形式のデータでは地下に派遣中のレンタルポケモンを判別できません。書き出し時に借りていた場合は、新しいブックマークで再度読み込んでください。') }}</p>
     <div v-if="busy" class="running" role="status">
-      <div><span><b v-if="progress?.step">{{ t('第 ' + progress.step + ' / ' + progress.limit + ' 步','Step ' + progress.step + ' of ' + progress.limit) }} · </b>{{ progress ? phases[progress.phase] : t('准备计算','Preparing') }}</span>
-        <span v-if="progress && progress.phase !== 'roster'">{{ progress.done }} / {{ progress.total }} {{ t('次','runs') }}</span>
+      <div><span><b v-if="progress?.step">{{ t('第 ' + progress.step + ' / ' + progress.limit + ' 步','Step ' + progress.step + ' of ' + progress.limit, '手順 ' + progress.step + ' / ' + progress.limit) }} · </b>{{ progress ? phases[progress.phase] : t('准备计算','Preparing', '計算の準備中') }}</span>
+        <span v-if="progress && progress.phase !== 'roster'">{{ progress.done }} / {{ progress.total }} {{ t('次','runs', '回') }}</span>
       </div>
       <progress v-if="progress && progress.total && progress.phase !== 'roster'" :max="progress.total" :value="progress.done" />
       <progress v-else />
     </div>
-    <p v-else-if="status === 'failed'" role="alert">{{ t('计算中断，请重试。','Calculation interrupted. Please try again.') }}</p>
-    <p v-else-if="status === 'cancelled'" role="status">{{ t('已取消，未保存本次结果。','Cancelled. This run was not saved.') }}</p>
+    <p v-else-if="status === 'failed'" role="alert">{{ t('计算中断，请重试。','Calculation interrupted. Please try again.', '計算が中断されました。もう一度お試しください。') }}</p>
+    <p v-else-if="status === 'cancelled'" role="status">{{ t('已取消，未保存本次结果。','Cancelled. This run was not saved.', '計算を中止しました。今回の結果は保存されません。') }}</p>
     <template v-else-if="report">
       <p v-if="unlock" class="intro">{{ rows.length
-        ? t('当前没有首层出战成员。以下任练一只即可入场，只列练满后的平均通过层数。','No Pokémon qualifies for F1. Max any one below to enter. Only the new average is available.')
-        : t('当前没有首层出战成员，练满单只也无法入场。','No one qualifies for F1, even after a single upgrade.') }}</p>
+        ? t('当前没有首层出战成员。以下任练一只即可入场，只列练满后的平均通过层数。','No Pokémon qualifies for F1. Max any one below to enter. Only the new average is available.', '現在は1階に出られるポケモンがいません。以下のどれか1匹を育てきると挑戦できます。育成後の平均クリア階数のみ表示します。')
+        : t('当前没有首层出战成员，练满单只也无法入场。','No one qualifies for F1, even after a single upgrade.', '現在は1階に出られるポケモンがいません。どの1匹を育てきっても挑戦できません。') }}</p>
       <p v-else-if="!sequential && report.uncertain && rows.length" class="warning">
-        <span v-if="report.stability.head && rows.length > 1">{{ t('前两名次序可能互换。','The top two may swap places. ') }}</span>
-        <span v-if="report.stability.edge && rows.length === 10">{{ t('第十名附近差距很小。','The last spot is close. ') }}</span>
-        <span v-if="report.stability.doubtful">{{ t('未列出复测不稳的提升。','Uncertain gains are omitted.') }}</span>
+        <span v-if="report.stability.head && rows.length > 1">{{ t('前两名次序可能互换。','The top two may swap places. ', '1位と2位は入れ替わる可能性があります。') }}</span>
+        <span v-if="report.stability.edge && rows.length === 10">{{ t('第十名附近差距很小。','The last spot is close. ', '10位付近は僅差です。') }}</span>
+        <span v-if="report.stability.doubtful">{{ t('未列出复测不稳的提升。','Uncertain gains are omitted.', '再計算で効果が安定しなかった候補は省きました。') }}</span>
       </p>
       <div v-if="rows.length" class="ranking" :class="{ unlock }">
-        <p v-if="sequential" class="comparison">{{ t('每步练满一只，再用更新后的 Box 选下一只。净增只与该步练前的同批结果比较，不能相加。','Each step updates the simulated Box before the next pick. Gains compare the same runs before and after each step. Do not add them up.') }}</p>
-        <p v-else class="comparison">{{ t('每行都与当前 Box 单独比较。练完一只，更新 Box 后重算。','Each row compares one upgrade with your current Box. After training one Pokémon, update your Box and recalculate.') }}
-          <span v-if="!unlock">{{ t('增益不能相加，排名不代表培养顺序。','Gains do not add up. The ranking is not a training order.') }}</span>
+        <p v-if="sequential" class="comparison">{{ t('每步练满一只，再用更新后的 Box 选下一只。净增只与该步练前的同批结果比较，不能相加。','Each step updates the simulated Box before the next pick. Gains compare the same runs before and after each step. Do not add them up.', '1匹を育てきるたびに、計算上のボックスを更新して次の1匹を選びます。増加分は各手順の育成前後を同じ条件で比べた値です。合計はできません。') }}</p>
+        <p v-else class="comparison">{{ t('每行都与当前 Box 单独比较。练完一只，更新 Box 后重算。','Each row compares one upgrade with your current Box. After training one Pokémon, update your Box and recalculate.', '各行は今のボックスから1匹だけ育てた場合の比較です。育てたらボックスを更新して再計算してください。') }}
+          <span v-if="!unlock">{{ t('增益不能相加，排名不代表培养顺序。','Gains do not add up. The ranking is not a training order.', '増加分は合計できません。順位は育成する順番を示すものではありません。') }}</span>
         </p>
         <div class="line labels">
-          <b>{{ sequential ? t('培养步骤','Steps') : unlock ? t('入场候选','F1 candidates') : t('候选','Candidates') }}</b>
-          <span>{{ sequential ? t('练后均层','Avg. after') : t('预计通过','Avg. floors') }}</span>
-          <span v-if="!unlock">{{ sequential ? t('本步净增','Step gain') : t('净增层数','Gain') }}</span>
+          <b>{{ sequential ? t('培养步骤','Steps', '育成順') : unlock ? t('入场候选','F1 candidates', '参加候補') : t('候选','Candidates', '候補') }}</b>
+          <span>{{ sequential ? t('练后均层','Avg. after', '育成後平均') : t('预计通过','Avg. floors', '平均階数') }}</span>
+          <span v-if="!unlock">{{ sequential ? t('本步净增','Step gain', '今回の増分') : t('净增层数','Gain', '増加階数') }}</span>
         </div>
         <ol>
           <li v-for="(row,i) in rows" :key="row.slot" class="line">
@@ -164,33 +164,33 @@ onBeforeUnmount(() => {
                 </div>
                 <TrainingDetails inline :member="{ up:row.up, h:row.h }" />
                 <div v-if="sequential" class="changes">
-                  <span>{{ row.base === null ? t('练前未入场','No prior entry') : t('练前 ' + row.base.toFixed(row.digits) + ' 层','Before ' + row.base.toFixed(row.digits) + ' floors') }}</span>
-                  <span>{{ t(row.runs + ' 场',row.runs + ' runs') }}</span>
+                  <span>{{ row.base === null ? t('练前未入场','No prior entry', '育成前は未参加') : t('练前 ' + row.base.toFixed(row.digits) + ' 层','Before ' + row.base.toFixed(row.digits) + ' floors', '育成前 ' + row.base.toFixed(row.digits) + '階') }}</span>
+                  <span>{{ t(row.runs + ' 场',row.runs + ' runs', row.runs + '回') }}</span>
                 </div>
               </div>
             </div>
             <span class="average">{{ row.mean.toFixed(row.digits) }}</span>
-            <strong v-if="!unlock" class="gain">{{ row.gain === null ? t('入场','Entry') : '+' + row.gain.toFixed(row.digits) }}</strong>
+            <strong v-if="!unlock" class="gain">{{ row.gain === null ? t('入场','Entry', '参加可能') : '+' + row.gain.toFixed(row.digits) }}</strong>
           </li>
         </ol>
       </div>
-      <p v-else-if="!sequential && !unlock" role="status" class="empty">{{ report.stability.doubtful ? t('复测后未发现稳定提升，建议先保留资源。','No clear gain after retesting. Consider saving resources.')
-        : report.groups ? t('这次试算没有找到能提高平均通过层数的单只培养方案。','No tested upgrade improved the average this week.')
-        : report.skipped.maxed ? t('可出战成员已练满，或培养后出战名单不变。','Eligible Pokémon are fully trained or leave the lineup unchanged.')
-        : t('没有可用于本周对战塔的自有成员。','No eligible Pokémon in this Box.') }}</p>
+      <p v-else-if="!sequential && !unlock" role="status" class="empty">{{ report.stability.doubtful ? t('复测后未发现稳定提升，建议先保留资源。','No clear gain after retesting. Consider saving resources.', '再計算で安定した効果を確認できませんでした。今は素材を温存しましょう。')
+        : report.groups ? t('这次试算没有找到能提高平均通过层数的单只培养方案。','No tested upgrade improved the average this week.', '今回の計算では、1匹の育成で平均クリア階数が増える候補は見つかりませんでした。')
+        : report.skipped.maxed ? t('可出战成员已练满，或培养后出战名单不变。','Eligible Pokémon are fully trained or leave the lineup unchanged.', '出場できるポケモンは育成済みか、育てても編成が変わりません。')
+        : t('没有可用于本周对战塔的自有成员。','No eligible Pokémon in this Box.', '今週のバトルタワーに出られる自分のポケモンがいません。') }}</p>
       <p v-if="stopReason" class="empty" role="status">{{ stopReason }}</p>
-      <div v-if="report.screened" class="method">{{ t('大盒已分批筛选，接近的名次可能变化。','Shortlisted from a large Box. Close results may change order.') }}</div>
+      <div v-if="report.screened" class="method">{{ t('大盒已分批筛选，接近的名次可能变化。','Shortlisted from a large Box. Close results may change order.', 'ボックスが大きいため、候補を分けて比較しました。僅差の順位は変わる場合があります。') }}</div>
     </template>
-    <p v-else-if="!error && sequential && box" class="intro">{{ t('从本周 Box 逐步试算，没有可靠提升就提前停止。不会修改你的 Box。','Start with this week’s Box and stop when no clear gains remain. Your Box stays unchanged.') }}</p>
-    <p v-else-if="!error" class="intro">{{ t('单独练满一只，看看本周平均能多过几层。只列提升最大的前十只。','See how many more floors you could clear this week by maxing one Pokémon. Up to ten positive gains are shown.') }}</p>
+    <p v-else-if="!error && sequential && box" class="intro">{{ t('从本周 Box 逐步试算，没有可靠提升就提前停止。不会修改你的 Box。','Start with this week’s Box and stop when no clear gains remain. Your Box stays unchanged.', '今週のボックスを基に1匹ずつ計算します。効果がはっきりしなければ途中で終了します。実際のボックスは変更されません。') }}</p>
+    <p v-else-if="!error" class="intro">{{ t('单独练满一只，看看本周平均能多过几层。只列提升最大的前十只。','See how many more floors you could clear this week by maxing one Pokémon. Up to ten positive gains are shown.', '1匹だけ育てきったとき、今週の平均クリア階数がどれだけ増えるかを比べます。増加幅が大きい順に最大10匹を表示します。') }}</p>
     <details>
-      <summary>{{ t('怎么算？','How it works') }}</summary>
+      <summary>{{ t('怎么算？','How it works', '計算方法') }}</summary>
       <ul>
-        <li>{{ t('每周一 00:00 UTC 换对手。从第 1 层满血连打到失败或第 1,000 层，保留残血、替补、禁招与自动换人设置。首战失败记 0 层。','Opponents change on Monday at 00:00 UTC. Start at full HP on F1 and carry HP between floors until defeat or F1,000. Losing on F1 counts as zero. Reserves, move bans and auto-switch follow My Box.') }}</li>
-        <li>{{ t('每次只改一只到 Lv.100、R5，保留形态、颜色与图鉴加成。单项口味沿原方向喂满，混喂保留现值。未开时假设已取得图鉴推荐的喜恶。','One at a time to Lv.100 and R5. Form, color and Dex bonuses stay fixed. A single flavor is maxed, mixed boosts stay as imported. Unopened tastes assume the recommended Dex pairing.') }}</li>
-        <li>{{ t('按导出顺序先收地下再取寄养。同分时取回顺序可能改变出场顺序。排除异地和塔禁用个体，进度改变后请重新导入。','Recall expeditions before Day Care, in export order. Changing this can break ties differently. Away and Tower-banned Pokémon are excluded. Reimport after changes.') }}</li>
-        <li>{{ t('每次按整盒重排，同对手、同种子比较。榜首、前十边界或提升接近随机波动时，用新种子复测，隐藏方向反转或仍不明确的提升。','Rebuild the full roster against the same opponents and seeds. Close leads, cutoffs or gains trigger a fresh paired test. Reversals and unclear gains are hidden.') }}</li>
-        <li v-if="sequential">{{ t('每步按当前模拟库存选择，整条路线不保证全局最优。原盒未入场时，先选练满后平均通过层数最高的入场方案。','Each step selects from the current simulated Box. The full sequence may not be optimal. If F1 is locked, the first step unlocks entry with the highest tested average.') }}</li>
+        <li>{{ t('每周一 00:00 UTC 换对手。从第 1 层满血连打到失败或第 1,000 层，保留残血、替补、禁招与自动换人设置。首战失败记 0 层。','Opponents change on Monday at 00:00 UTC. Start at full HP on F1 and carry HP between floors until defeat or F1,000. Losing on F1 counts as zero. Reserves, move bans and auto-switch follow My Box.', '毎週月曜の00:00（UTC）に対戦相手が変わります。1階でHP満タンから始め、敗北するか1,000階まで連戦。残りHP、控え、使用禁止の技、自動交代の設定を引き継ぎます。初戦で負けた場合は0階です。') }}</li>
+        <li>{{ t('每次只改一只到 Lv.100、R5，保留形态、颜色与图鉴加成。单项口味沿原方向喂满，混喂保留现值。未开时假设已取得图鉴推荐的喜恶。','One at a time to Lv.100 and R5. Form, color and Dex bonuses stay fixed. A single flavor is maxed, mixed boosts stay as imported. Unopened tastes assume the recommended Dex pairing.', '1回に1匹だけをLv.100・R5に育て、フォルム、色、図鑑ボーナスは維持します。味が1種類ならそのまま最大まで強化し、混ぜている場合は現状を維持します。未解放なら図鑑で推奨する味の好みを想定します。') }}</li>
+        <li>{{ t('按导出顺序先收地下再取寄养。同分时取回顺序可能改变出场顺序。排除异地和塔禁用个体，进度改变后请重新导入。','Recall expeditions before Day Care, in export order. Changing this can break ties differently. Away and Tower-banned Pokémon are excluded. Reimport after changes.', '書き出し順に地下の派遣を回収し、次に預けたポケモンを引き取ります。同点のときは引き取る順番で出場順が変わる場合があります。遠征中や出場禁止のポケモンは除きます。進行状況が変わったら再度読み込んでください。') }}</li>
+        <li>{{ t('每次按整盒重排，同对手、同种子比较。榜首、前十边界或提升接近随机波动时，用新种子复测，隐藏方向反转或仍不明确的提升。','Rebuild the full roster against the same opponents and seeds. Close leads, cutoffs or gains trigger a fresh paired test. Reversals and unclear gains are hidden.', '毎回ボックス全体から出場メンバーを選び直し、同じ相手と乱数シードで比較します。首位や10位付近が僅差の場合や、増加幅が誤差に近い場合は別のシードで再計算し、逆転した結果や効果が不明な候補は省きます。') }}</li>
+        <li v-if="sequential">{{ t('每步按当前模拟库存选择，整条路线不保证全局最优。原盒未入场时，先选练满后平均通过层数最高的入场方案。','Each step selects from the current simulated Box. The full sequence may not be optimal. If F1 is locked, the first step unlocks entry with the highest tested average.', '各手順でその時点の編成から選ぶため、全体で最適な順番とは限りません。最初に挑戦できない場合は、育成後に参加できる候補のうち平均クリア階数が最も高い1匹から選びます。') }}</li>
       </ul>
     </details>
   </div>

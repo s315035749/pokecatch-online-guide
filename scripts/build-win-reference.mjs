@@ -2,16 +2,16 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import { createEngine } from '../../sim/core/engine.mjs';
-import {verifyReferenceBuild} from './reference-build.mjs';
+import {battleSource} from './win-battle-source.mjs';
 import {pinBattleClock} from './win-battle-rules.mjs';
 const cache=new URL('../../cache/',import.meta.url);
-const engine=await createEngine({cacheDir:fileURLToPath(cache),autoUpdate:false});
+const cacheDir=fileURLToPath(cache);
+const identity=battleSource(cacheDir);
+const engine=await createEngine({cacheDir,autoUpdate:false,indexStoryForSimulation:false});
+if(engine.g.CONFIG.VERSION!==identity.version)throw Error('Battle configuration version mismatch');
 const dir=new URL('../docs/.vitepress/data/',import.meta.url);
 const targets=JSON.parse(readFileSync(new URL('win-targets.json',dir)));
 const rules=JSON.parse(readFileSync(new URL('win-rules.json',dir)));
-const identity=verifyReferenceBuild(readFileSync(new URL('app.js',cache)),{
-  version:engine.g.CONFIG.VERSION,build:engine.manifest.build,appUrl:engine.manifest.appUrl
-});
 for(const table of [targets,rules]){
   if(table.version!==identity.version||table.build!==identity.build||table.sha256!==identity.sha256)
     throw Error('Win reference input mismatch. Run build-win-rate first with the same engine.');

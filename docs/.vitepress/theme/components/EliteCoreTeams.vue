@@ -36,22 +36,23 @@ watch(stage,async (key,_,onCleanup)=>{
   <section class="ec-wrap" :data-stage="stage" :aria-busy="!view && !failed">
     <div class="ec-tools">
       <template v-if="view?.cards.length">
-        <span>{{ tf('{n} 支配队','{n} teams',{n:view.cards.length}) }}</span>
-        <span v-if="view.missing">{{ tf('其中 {n} 队暂无合格实测','{n} without qualifying results',{n:view.missing}) }}</span>
-        <span>{{ view.cards[0].night?t('夜间','Night'):t('白天','Day') }}</span>
-        <span>{{ view.version }} · {{ view.source==='regular'?t('常规区 · 校准模型','Regular · Calibrated model'):t('特殊区 · 原版实测','Special · Game engine') }}</span>
-        <span v-if="target.encounter==='chroma'">{{ t('异色首领属性 +15%','Shiny boss stats +15%') }}</span>
+        <span>{{ tf('{n} 支配队','{n} teams',{n:view.cards.length}, '{n} チーム') }}</span>
+        <span v-if="view.missing">{{ tf('其中 {n} 队暂无合格实测','{n} without qualifying results',{n:view.missing}, 'うち {n} チームは条件を満たす実測なし') }}</span>
+        <span>{{ view.cards[0].night?t('夜间','Night', '夜'):t('白天','Day', '昼') }}</span>
+        <span>{{ view.version }} · {{ view.source==='regular'?t('常规区 · 校准模型','Regular · Calibrated model', '通常エリア・補正済みモデル'):t('特殊区 · 原版实测','Special · Game engine', '特殊エリア・ゲーム本体で実測') }}</span>
+        <span v-if="view.version==='0.6.354'">{{ t('历史成绩，不适用于 0.6.401','Historical results do not apply to 0.6.401','過去の成績は 0.6.401 には適用できません') }}</span>
+        <span v-if="target.encounter==='chroma'">{{ t('异色首领属性 +15%','Shiny boss stats +15%', '色違いボスの能力 +15%') }}</span>
       </template>
       <div v-if="hasRepeat" class="pc-seg ec-repeat">
         <button v-for="v in [false,true]" :key="String(v)" class="pc-seg-btn" type="button"
           :class="{active:repeat===v}" :aria-pressed="repeat===v" @click="repeat=v">
-          {{ v?t('复战','Rematch'):t('首通','First clear') }}
+          {{ v?t('复战','Rematch', '再挑戦'):t('首通','First clear', '初回クリア') }}
         </button>
       </div>
     </div>
-    <p v-if="failed" role="alert">{{ t('配队加载失败，请刷新重试。','Unable to load teams. Refresh to retry.') }}</p>
-    <p v-else-if="!view" role="status">{{ t('正在加载配队…','Loading teams…') }}</p>
-    <p v-else-if="!view.cards.length">{{ t('本关暂无可用实测。','No tested teams for this stage yet.') }}</p>
+    <p v-if="failed" role="alert">{{ t('配队加载失败，请刷新重试。','Unable to load teams. Refresh to retry.', '編成を読み込めませんでした。ページを再読み込みしてください。') }}</p>
+    <p v-else-if="!view" role="status">{{ t('正在加载配队…','Loading teams…', '編成を読み込み中…') }}</p>
+    <p v-else-if="!view.cards.length">{{ t('本关暂无可用实测。','No tested teams for this stage yet.', 'このステージでは利用できる実測がありません。') }}</p>
     <template v-else>
       <EliteWinCard v-for="(card,i) in view.cards" :key="card.key" :card="card" :number="i+1" />
     </template>

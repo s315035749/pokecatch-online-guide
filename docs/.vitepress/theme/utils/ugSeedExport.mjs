@@ -28,17 +28,30 @@ export function expandBoxSave(s){
   return s;
 }
 
+// The 0.6.401 export has its own provenance. Its regenerated Underground
+// tables match the signed 0.6.40 model, which keeps its original identity.
+const modelSource={game:'0.6.40',build:'4e68b45bee',script:'/bundle/app.279cf4dacc.js'};
+export const seedSources=[
+  {game:'0.6.401',build:'facbf5cb7b',script:'/bundle/app.95b6422fe0.js'},
+  modelSource
+];
 export const seedRules={
-  game:'0.6.354',build:'94ea9c5723',script:'/bundle/app.a1d85fb417.js',
+  ...modelSource,
   themes:['flooded','volcanic','crystal','dark','ancient','galleries','lush','industrial','frozen','ossuary','hideout','meteor'],
   plates:['fire','water','grass','electric','ice','fighting','poison','ground','flying','psychic','bug','rock','ghost','dragon','dark','steel','fairy']
 };
+// The same layout can carry inputs for incompatible rules or a different
+// bundle of the same build. All three source fields must travel with it.
+export function matchesSeedVersion(value){
+  return value?.version===1&&seedSources.some(source=>value.game===source.game&&
+    value.build===source.build&&value.script===source.script);
+}
 export function parisDay(ms){
   return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(ms);
 }
 
 // Independent arithmetic for the public, non-cryptographic Underground draws.
-// Keep only the current day's finite inputs. Never export the source context.
+// Keep only finite per-trip inputs. Never export the source context.
 export function dayMaterial(tr,n){
   const prefix=tr.since+':'+tr.id+'|';
   function draw(key,i){
@@ -93,8 +106,8 @@ export function seedForBox(s,box,day,readVisible,rules,material){
     if(Object.hasOwn(u.used,m.uid))used.push(ids.size);
     ids.add(m.uid);
   }
-  const plates=rules.plates.filter((key,i)=>u.plates?.[key]||box.mons.some(m=>m.id===49301+i));
-  return {version:1,game:rules.game,build:rules.build,day,n,sent,shown,used,plates,
+  const plates=rules.plates.filter((key,i)=>u.plates?.[key]||box.mons.some(m=>!m.shiny&&m.id===49301+i));
+  return {version:1,game:rules.game,build:rules.build,script:rules.script,day,n,sent,shown,used,plates,
     rows:Array.from({length:10-sent},(_,i)=>material(s.trainer,n+i))};
 }
 
@@ -104,9 +117,9 @@ export function validatedSeed(seed,box){
     Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
   const list=(a,max,valid)=>Array.isArray(a)&&a.length<=max&&new Set(a).size===a.length&&a.every(valid);
   const words=v=>Array.isArray(v)&&v.length===4&&v.every(x=>Number.isInteger(x)&&x>=0&&x<=4294967295);
-  need(fields(seed,['version','game','build','day','n','sent','shown','used','plates','rows']));
-  const {version,game,build,day,n,sent,shown,used,plates,rows}=seed;
-  need(version===1&&game===seedRules.game&&build===seedRules.build&&typeof day==='string'&&
+  need(fields(seed,['version','game','build','script','day','n','sent','shown','used','plates','rows']));
+  const {day,n,sent,shown,used,plates,rows}=seed;
+  need(matchesSeedVersion(seed)&&typeof day==='string'&&
     /^\d{4}-\d\d-\d\d$/.test(day)&&Number.isFinite(Date.parse(day))&&new Date(day).toISOString().slice(0,10)===day);
   const access=box.eliteProgress?.access;
   need(box.ownedOnly&&box.underground?.extra===3&&box.linkTo===null&&access?.underground&&access.regions.length===6&&
@@ -137,6 +150,11 @@ export function restoreSeed(input,box){
       const reasons=['BUSY','LOCKED','POOL','DATE','DONE','COUNTER','VERSION','UNAVAILABLE','EXPIRED','CAPACITY','LEGACY'];
       box.undergroundSeedIssue=reasons.includes(issue)?issue:'INVALID';
     }
+    return;
+  }
+  const candidate=input.undergroundSeed;
+  if(candidate?.version===1&&!matchesSeedVersion(candidate)){
+    box.undergroundSeedIssue='VERSION';
     return;
   }
   try{

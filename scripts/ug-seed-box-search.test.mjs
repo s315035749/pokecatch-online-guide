@@ -1,3 +1,4 @@
+import {seedRules} from '../docs/.vitepress/theme/utils/ugSeedExport.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { searchSeedWave } from '../docs/.vitepress/theme/utils/ugSeedSearch.mjs';
@@ -11,7 +12,7 @@ const result=(score=0,overrides={})=>({floor:151,cleared:150,ms:1200,geodes:[0,0
 function example(size=1){
   const mons=Array.from({length:30},(_,i)=>({id:i+1,source:'box',away:false,level:100,shiny:false,
     rank:4,ban:[],up:{},h:''}));
-  const seed={game:'0.6.354',build:'94ea9c5723',version:1,n:opening,sent:0,used:[],shown:caves,plates:[],
+  const seed={game:seedRules.game,build:seedRules.build,script:seedRules.script,version:1,n:opening,sent:0,used:[],shown:caves,plates:[],
     rows:Array.from({length:10},(_,i)=>({n:opening+i}))};
   const box={mons,shinyDex:[],linkTo:null,underground:{slots:4,extra:3,best:150,top:150},undergroundSeed:seed};
   const trips=Array.from({length:size},(_,i)=>({order:[0,1,2].map(k=>'7:'+(i*3+k)),theme:caves[i],slot:i,
@@ -46,7 +47,7 @@ test('intact parties can change both visible pits and launch order, including an
   assert.deepEqual(q.trips,before);
 });
 
-test('nine bounded exchanges, disabled moves follow the member and old sample stats disappear',async()=>{
+test('nine full exchanges and one fixed-order pass, disabled moves follow the member and old sample stats disappear',async()=>{
   const q=example(4), seen=new Set(), progress=[];
   q.onProgress=p=>progress.push(p);
   q.box.mons[2].ban=['vine-whip'];
@@ -65,8 +66,11 @@ test('nine bounded exchanges, disabled moves follow the member and old sample st
   assert.equal(r.swapped,true);
   assert.equal(r.scores[0],2);
   assert.equal(r.stats.layouts,5760);
-  assert.equal(r.stats.cells,352);
-  assert.equal(r.stats.predictCalls,352);
+  // 352 original cells plus 102 new team rows. Six of the 108
+  // changed legs were already evaluated at this exact slot and row.
+  assert.equal(r.stats.refinements,54);
+  assert.equal(r.stats.cells,352+102);
+  assert.equal(r.stats.predictCalls,seen.size);
   assert.equal(r.stats.swaps,9);
   assert.deepEqual(owned(r.trips).sort((a,b)=>a-b),owned(q.trips));
   const moved=r.trips.find(t=>t.order.includes('7:2'));
@@ -237,6 +241,7 @@ test('a legal swap can rescue a wave when all intact schedules are too slow',asy
   });
   assert(r.swapped);
   assert.equal(r.stats.overTime,24);
+  assert.equal(r.stats.refineOverTime,1);
   assert.equal(r.ms,4000);
   assert.equal(r.scores[0],2);
 });

@@ -1,5 +1,6 @@
-import targets from '../../data/win-targets.json' with {type:'json'};
+import {targets} from './ugBoxModel.mjs';
 import {undergroundMultiplier} from './winFloors.mjs';
+import {drawPool,checkedLoot} from './undergroundLootTables.mjs';
 
 const cave=targets.underground;
 const loot=cave.loot;
@@ -28,7 +29,7 @@ export function decodeLoot(text){
   if(bytes.length!==146300||btoa(bytes)!==text)throw new RangeError('INVALID_SEED_LOOT');
   for(let i=0;i<bytes.length;i+=7)if(bytes.charCodeAt(i)>31)throw new RangeError('INVALID_SEED_LOOT');
   return (floor,index)=>{
-    if(index>=(floor%10?19:38))throw new RangeError('SEED_LOOT_OVERFLOW');
+    if(!Number.isInteger(floor)||floor<1||floor>1000||!Number.isInteger(index)||index<0||index>=(floor%10?19:38))throw new RangeError('SEED_LOOT_OVERFLOW');
     const p=7*(19*(floor-1+Math.floor((floor-1)/10))+index);
     let x=bytes.charCodeAt(p);
     for(let i=1;i<7;i++)x=x*256+bytes.charCodeAt(p+i);
@@ -43,25 +44,30 @@ export function freePlates(plates){
 
 function table(items,weight){
   let total=0;
-  const stops=items.map(item=>total+=weight(item));
+  const weights=items.map(weight);
+  for(const w of weights)total+=w;
   return r=>{
-    const x=r*total;
-    for(let i=0;i<stops.length;i++)if(x<stops[i])return items[i];
+    // Repeated subtraction matches native rounding at a bucket boundary.
+    let x=r*total;
+    for(let i=0;i<weights.length;i++)if((x-=weights[i])<0)return items[i];
     return items.at(-1);
   };
 }
-const bands=loot.bands.map((_,i)=>{
-  const weight=x=>x.w[i];
-  const pool=loot.items.filter(x=>weight(x)>0);
-  return {
-    wall:table(pool,weight),
-    guard:table(pool.filter(x=>x.guard),weight)
-  };
-});
+function buildBands(){
+  return checkedLoot().bands.map((_,i)=>{
+    const pick=guard=>{
+      const select=table(drawPool(loot,i,guard),entry=>entry.weight);
+      return r=>select(r).item;
+    };
+    return {wall:pick(false),guard:pick(true)};
+  });
+}
+let bands;
 
 // Reprice from the first dug floor whenever the prefix changes. Exhausting
 // the plates skips two draws and can change later loot on the same floor.
 export function seedRewards(sample,theme,fromFloor,cleared,available){
+  bands??=buildBands();
   const multiplier=undergroundMultiplier(fromFloor);
   const result={geodes:[0,0,0,0,0],shards:0,candy:0,plates:[]};
   const weight=type=>theme.types.includes(type)?loot.plateTheme:1;

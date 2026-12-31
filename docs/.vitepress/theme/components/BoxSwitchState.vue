@@ -9,7 +9,7 @@ const { t } = useLocale();
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
       <path d="M1 5h13l-3.5-3.5M15 11H2l3.5 3.5" />
     </svg>
-    {{ enabled ? t('自动替换已开', 'Auto-switch on') : t('自动替换已关', 'Auto-switch off') }}
+    {{ enabled ? t('自动替换已开', 'Auto-switch on','自動交代オン') : t('自动替换已关', 'Auto-switch off','自動交代オフ') }}
   </strong>
 </template>
 

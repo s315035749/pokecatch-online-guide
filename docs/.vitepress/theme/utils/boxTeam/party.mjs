@@ -44,12 +44,12 @@ export function partyIssue(mode,team,encounter){
   return null;
 }
 
-export function moveOptions(m){
+export function moveOptions(m,profile=db){
   const learned=new Set(),options=[];
-  for(const [level,k] of db.stats[m.id].learn){
+  for(const [level,k] of profile.stats[m.id].learn){
     if(learned.has(k))continue;
     learned.add(k);
-    const move=db.moves[k];
+    const move=profile.moves[k];
     if(level<=m.level&&move&&!move.blacklisted&&(move.power>0||move.effect))options.push(k);
   }
   return options;

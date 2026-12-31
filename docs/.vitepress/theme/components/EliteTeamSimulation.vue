@@ -11,5 +11,5 @@ const request = computed(() => props.measured ?? elitePublicRequest(props.target
 
 <template>
   <TeamSimulationLink v-if="request" :request="request" />
-  <span v-else class="pc-meta">{{ t('缺少可复现的配队条件，暂不能带入模拟。', 'This build lacks the details needed for simulation.') }}</span>
+  <span v-else class="pc-meta">{{ t('缺少可复现的配队条件，暂不能带入模拟。', 'This build lacks the details needed for simulation.', '編成の再現に必要な条件が不足しているため、シミュレーションに移せません。') }}</span>
 </template>

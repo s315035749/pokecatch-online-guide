@@ -15,7 +15,8 @@ import { openQuickDex } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
 import { useLocale } from '../utils/i18n';
 import { useDomainI18n } from '../utils/domainI18n';
-import { NORMAL_ZONE_KNOBS } from '../utils/legendChallengeMeta';
+import { eliteSource } from '../utils/eliteBoxStages.mjs';
+import EliteMegaRules from './EliteMegaRules.vue';
 
 const { isEn, t, tf, pokeName, regionName, typeName } = useLocale();
 const { trMove, trTerm } = useDomainI18n();
@@ -30,18 +31,18 @@ type RaidDiffKey = 'capture' | EliteDiffKey | 'chroma';
 type ChapterDiffKey = 'normal' | 'shiny';
 type ChallengeMode = 'boss' | 'league' | 'mega-raid' | 'chapter-mega-raid' | 'world-boss';
 
-const DIFF_META: { key: DiffKey; zh: string; en: string }[] = [
-  { key: '0', zh: '普通', en: 'Normal' },
-  { key: '1', zh: '精英 I', en: 'Elite I' },
-  { key: '2', zh: '精英 II', en: 'Elite II' },
-  { key: '3', zh: '精英 III', en: 'Elite III' },
-  { key: '4', zh: '精英 IV', en: 'Elite IV' },
-  { key: '5', zh: '精英 V', en: 'Elite V' },
-  { key: 'chroma', zh: '异色', en: 'Shiny Raid' }
+const DIFF_META: { key: DiffKey; zh: string; en: string; ja: string }[] = [
+  { key: '0', zh: '普通', en: 'Normal', ja: '通常' },
+  { key: '1', zh: '精英 I', en: 'Elite I', ja: 'エリート I' },
+  { key: '2', zh: '精英 II', en: 'Elite II', ja: 'エリート II' },
+  { key: '3', zh: '精英 III', en: 'Elite III', ja: 'エリート III' },
+  { key: '4', zh: '精英 IV', en: 'Elite IV', ja: 'エリート IV' },
+  { key: '5', zh: '精英 V', en: 'Elite V', ja: 'エリート V' },
+  { key: 'chroma', zh: '异色', en: 'Shiny Raid', ja: '色違い' }
 ];
 
 function trNoEliteReason(r?: string | null): string {
-  if (isEn.value && r?.includes('卡带形态')) return 'Drive formes have no separate Elite mode (clear base Genesect Elite first)';
+  if (r?.includes('卡带形态')) return t(r, 'Drive formes have no separate Elite mode (clear base Genesect Elite first)', 'カセットの姿に個別のエリートはありません。先に元の姿のエリートをクリアしてください。');
   return r || '';
 }
 
@@ -92,6 +93,7 @@ interface ChapterMegaRaidChallenge {
   baseNameEn: string;
   stoneZh: string;
   stoneEn: string;
+  region: string;
   regionZh: string;
   regionEn: string;
   chapterNum: number;
@@ -107,7 +109,8 @@ interface ChapterMegaRaidChallenge {
 
 const bosses: BossChallenge[] = guide.catalog.bosses;
 const leagues = guide.catalog.leagues as LeagueChallenge[];
-const megaRaids: MegaRaidChallenge[] = [...guide.catalog.raids].sort((a,b)=>a.rotationOrder-b.rotationOrder);
+const rotation = eliteSource.groups.flat();
+const megaRaids: MegaRaidChallenge[] = [...guide.catalog.raids].sort((a,b)=>rotation.indexOf(a.foeId)-rotation.indexOf(b.foeId));
 const chapterMegaRaids: ChapterMegaRaidChallenge[] = guide.catalog.chapters;
 const typeColors: Record<string, { color: string }> = metaData.types;
 
@@ -344,6 +347,7 @@ const diffOptions = computed(() => {
       return {
         key,
         zh: key === 'shiny' ? `闪光（${rate}%）` : `普通（${rate}%）`,
+        ja: (key === 'shiny' ? '色違い' : '通常') + '（' + rate + '%）',
         en: key === 'shiny' ? `Shiny (${rate}%)` : `Normal (${rate}%)`,
       };
     });
@@ -355,7 +359,7 @@ const diffOptions = computed(() => {
     return !!raid || (isBoss.value && (currentBoss.value?.hasElite || driveCapture.value));
   });
   return raid ? [
-    { key: 'capture' as const, zh: '普通捕获', en: 'Normal Capture' },
+    { key: 'capture' as const, zh: '普通捕获', en: 'Normal Capture', ja: '通常捕獲' },
     ...options
   ] : options;
 });
@@ -406,15 +410,21 @@ watch([teamSource, eliteTarget], ([source, target]) => {
   const chosen = currentLeague.value ? {region:currentLeague.value.region} : {boss:String(heroBoss.value!.foeId)};
   saveSetting('elite/challenge', {mode:mode.value,...chosen,diff:selectedDiff.value});
 });
-watch([teamSource, () => eliteTarget.value?.id], ([, id]) => {
-  if (!id) teamSource.value = 'public';
+// A boss can have a normal zone, a direct Elite fight and a shiny capture
+// under one ID. Discard its previous settings before the new panel mounts.
+const targetKey = computed(() => {
+  const stage = eliteTarget.value;
+  return stage && [stage.encounter,stage.id,stage.forme,stage.tier,stage.shinyFoe].join(':');
+});
+watch([teamSource, targetKey], ([, key]) => {
+  if (!key) teamSource.value = 'public';
   entry.value = undefined;
 });
 const challengeName = computed(() => {
   const league = currentLeague.value;
-  if (league) return tf('{region}联盟', '{region} League', { region: t(league.regionZh, league.regionEn) });
+  if (league) return tf('{region}联盟', '{region} League', { region: t(league.regionZh, league.regionEn, regionName(league.region)) }, '{region}リーグ');
   const raid = currentChapterMegaRaid.value ?? currentMegaRaid.value;
-  if (raid) return t(raid.nameZh, raid.nameEn);
+  if (raid) return t(raid.nameZh, raid.nameEn, pokeName(raid.foeId));
   const boss = heroBoss.value;
   return boss ? pokeName(boss.foeId, boss.nameZh) : '';
 });
@@ -422,7 +432,9 @@ const challengeName = computed(() => {
 const isNormalCapture = computed(() => isBoss.value && selectedDiff.value === '0');
 const normalKnobs = computed(() => {
   const boss = currentBoss.value;
-  return isNormalCapture.value && boss?.kind === 'zone' ? NORMAL_ZONE_KNOBS[boss.key] : undefined;
+  if (!isNormalCapture.value || boss?.kind !== 'zone') return;
+  const [hp, power] = eliteSource.knobs['zone/' + boss.foeId + '/0'];
+  return { hp, power };
 });
 const isChroma = computed(() => selectedDiff.value === 'chroma');
 const isMegaCapture = computed(() => isMegaRaid.value && selectedDiff.value === 'capture');
@@ -431,7 +443,7 @@ function spriteUrl(id: number) {
 }
 
 function leagueBattleCount(league: LeagueChallenge): string {
-  return tf('{n} 战', '{n} Battles', { n: league.battleCount });
+  return tf('{n} 战', '{n} Battles', { n: league.battleCount }, '{n} 戦');
 }
 
 
@@ -450,33 +462,33 @@ function jumpToBaseBoss(baseId: number) {
 
 <template>
   <div class="lc-wrap">
-    <div class="pc-seg lc-mode" role="group" :aria-label="t('挑战模式', 'Challenge Mode')">
+    <div class="pc-seg lc-mode" role="group" :aria-label="t('挑战模式', 'Challenge Mode', '挑戦モード')">
       <button type="button" class="pc-seg-btn" :class="{ active: isBoss }" :aria-pressed="isBoss" @click="selectMode('boss')">
-        {{ tf('神兽挑战 ({n})', 'Legendary Bosses ({n})', { n: bosses.length }) }}
+        {{ tf('神兽挑战 ({n})', 'Legendary Bosses ({n})', { n: bosses.length }, '伝説のポケモン ({n})') }}
       </button>
       <button type="button" class="pc-seg-btn" :class="{ active: isLeague }" :aria-pressed="isLeague" @click="selectMode('league')">
-        {{ tf('联盟挑战 ({n} 地区)', 'League Elites ({n} Regions)', { n: leagues.length }) }}
+        {{ tf('联盟挑战 ({n} 地区)', 'League Elites ({n} Regions)', { n: leagues.length }, 'リーグ ({n}地方)') }}
       </button>
       <button type="button" class="pc-seg-btn" :class="{ active: isMegaRaid }" :aria-pressed="isMegaRaid" @click="selectMode('mega-raid')">
-        {{ tf('传说超级团体战（{n}）', 'Legendary Mega Raids ({n})', { n: megaRaids.length }) }}
+        {{ tf('传说超级团体战（{n}）', 'Legendary Mega Raids ({n})', { n: megaRaids.length }, '伝説メガレイド ({n})') }}
       </button>
       <button type="button" class="pc-seg-btn" :class="{ active: isChapterMegaRaid }" :aria-pressed="isChapterMegaRaid" @click="selectMode('chapter-mega-raid')">
-        {{ tf('章节超级团体战（{n}）', 'Chapter Mega Raids ({n})', { n: chapterMegaRaids.length }) }}
+        {{ tf('章节超级团体战（{n}）', 'Chapter Mega Raids ({n})', { n: chapterMegaRaids.length }, '章のメガレイド ({n})') }}
       </button>
       <button type="button" class="pc-seg-btn" :class="{ active: isWorld }" :aria-pressed="isWorld" @click="selectMode('world-boss')">
-        {{ t('世界首领', 'World Boss') }}
+        {{ t('世界首领', 'World Boss', 'ワールドボス') }}
       </button>
     </div>
     <WorldBossView v-if="isWorld" v-model:phase="worldPhase" />
     <div v-else class="lc-layout" :class="{ 'lc-layout-league': isLeague }">
       <!-- 左栏：神兽列表（移动端为横向滑动条） -->
-      <aside v-if="isBoss" class="pc-panel lc-side" :aria-label="t('神兽列表', 'Boss List')">
+      <aside v-if="isBoss" class="pc-panel lc-side" :aria-label="t('神兽列表', 'Boss List', '伝説のポケモン一覧')">
         <input
           v-model="searchQuery"
           type="search"
           class="pc-input lc-search"
-          :placeholder="t('搜索神兽或队员名', 'Search boss or member')"
-          :aria-label="t('搜索神兽或队员名', 'Search boss or member')"
+          :placeholder="t('搜索神兽或队员名', 'Search boss or member', 'ボスやメンバーの名前で検索')"
+          :aria-label="t('搜索神兽或队员名', 'Search boss or member', 'ボスやメンバーの名前で検索')"
         />
         <div ref="bossListEl" class="lc-boss-list">
           <div v-for="g in groupedBosses" :key="g.region" class="lc-group" role="group" :aria-label="regionName(g.region)">
@@ -497,10 +509,10 @@ function jumpToBaseBoss(baseId: number) {
               </button>
             </div>
           </div>
-          <div v-if="!groupedBosses.length" class="lc-boss-empty">{{ t('没有匹配的神兽。', 'No matching bosses.') }}</div>
+          <div v-if="!groupedBosses.length" class="lc-boss-empty">{{ t('没有匹配的神兽。', 'No matching bosses.', '該当するポケモンがいません。') }}</div>
         </div>
       </aside>
-      <aside v-else-if="isMegaRaid" class="pc-panel lc-side" :aria-label="t('团体战首领', 'Mega Raid Bosses')">
+      <aside v-else-if="isMegaRaid" class="pc-panel lc-side" :aria-label="t('团体战首领', 'Mega Raid Bosses', 'レイドボス')">
         <div ref="bossListEl" class="lc-boss-list">
           <div class="lc-group-grid mega-raid-grid">
             <button
@@ -513,12 +525,12 @@ function jumpToBaseBoss(baseId: number) {
               @click="selectedMegaRaidId = raid.foeId"
             >
               <img :src="spriteUrl(raid.foeId)" alt="" width="40" height="40" class="lc-boss-sprite" loading="lazy" />
-              <span>{{ t(raid.nameZh, raid.nameEn) }}</span>
+              <span>{{ t(raid.nameZh, raid.nameEn, pokeName(raid.foeId)) }}</span>
             </button>
           </div>
         </div>
       </aside>
-      <aside v-else-if="isChapterMegaRaid" class="pc-panel lc-side" :aria-label="t('章节团体战首领', 'Chapter Mega Raid Bosses')">
+      <aside v-else-if="isChapterMegaRaid" class="pc-panel lc-side" :aria-label="t('章节团体战首领', 'Chapter Mega Raid Bosses', '章のレイドボス')">
         <div ref="bossListEl" class="lc-boss-list">
           <div class="lc-group-grid mega-raid-grid">
             <button
@@ -530,10 +542,10 @@ function jumpToBaseBoss(baseId: number) {
               :aria-current="currentChapterMegaRaid?.foeId === raid.foeId ? 'true' : undefined"
               @click="selectedChapterMegaRaidId = raid.foeId"
             >
-              <span class="pc-badge pc-badge-purple">Ch.{{ raid.chapterNum }} · {{ t(raid.regionZh, raid.regionEn) }}</span>
+              <span class="pc-badge pc-badge-purple">Ch.{{ raid.chapterNum }} · {{ t(raid.regionZh, raid.regionEn, regionName(raid.region)) }}</span>
               <img :src="spriteUrl(raid.foeId)" alt="" width="40" height="40" class="lc-boss-sprite" loading="lazy" />
-              <span>{{ t(raid.nameZh, raid.nameEn) }}</span>
-              <span v-if="raid.shinyOnly" class="pc-badge pc-badge-neutral">{{ t('必定闪光', 'Always Shiny') }}</span>
+              <span>{{ t(raid.nameZh, raid.nameEn, pokeName(raid.foeId)) }}</span>
+              <span v-if="raid.shinyOnly" class="pc-badge pc-badge-neutral">{{ t('必定闪光', 'Always Shiny', '必ず色違い') }}</span>
             </button>
           </div>
         </div>
@@ -541,11 +553,11 @@ function jumpToBaseBoss(baseId: number) {
 
       <!-- 挑战详情与配队 -->
       <section class="lc-main">
-        <div v-if="isBoss && !currentBoss" class="pc-empty lc-main-empty">{{ t('没有匹配的神兽。', 'No matching bosses.') }}</div>
+        <div v-if="isBoss && !currentBoss" class="pc-empty lc-main-empty">{{ t('没有匹配的神兽。', 'No matching bosses.', '該当するポケモンがいません。') }}</div>
 
         <div v-else class="lc-sheet">
           <template v-if="currentLeague">
-            <div v-if="regionFilter === 'all'" class="diff-tabs league-regions" role="group" :aria-label="t('联盟地区', 'League Region')">
+            <div v-if="regionFilter === 'all'" class="diff-tabs league-regions" role="group" :aria-label="t('联盟地区', 'League Region', 'リーグの地方')">
               <button
                 v-for="league in leagues"
                 :key="league.region"
@@ -555,7 +567,7 @@ function jumpToBaseBoss(baseId: number) {
                 :aria-pressed="currentLeague.region === league.region"
                 @click="selectedLeagueRegion = league.region"
               >
-                <span>{{ t(league.regionZh, league.regionEn) }}</span>
+                <span>{{ t(league.regionZh, league.regionEn, regionName(league.region)) }}</span>
                 <span class="tab-detail">{{ leagueBattleCount(league) }}</span>
               </button>
             </div>
@@ -564,7 +576,7 @@ function jumpToBaseBoss(baseId: number) {
                 <strong class="bh-name">{{ challengeName }}</strong>
                 <span class="pc-meta">{{ leagueBattleCount(currentLeague) }}</span>
               </div>
-              <ul class="league-members" :aria-label="t('联盟成员', 'League Opponents')">
+              <ul class="league-members" :aria-label="t('联盟成员', 'League Opponents', 'リーグメンバー')">
                 <li v-for="member in currentLeague.members" :key="member.leader" class="league-member">
                   <strong>{{ trTerm(member.leader) }}</strong>
                   <span
@@ -575,16 +587,17 @@ function jumpToBaseBoss(baseId: number) {
                   >
                     {{ typeName(member.type) }}
                   </span>
-                  <span v-if="member.champion" class="pc-badge pc-badge-purple">{{ t('冠军', 'Champion') }}</span>
+                  <span v-if="member.champion" class="pc-badge pc-badge-purple">{{ t('冠军', 'Champion', 'チャンピオン') }}</span>
                 </li>
               </ul>
             </div>
             <details class="lc-rules">
-              <summary>{{ t('联盟配队限制与首通奖励', 'League team limits and first-clear rewards') }}</summary>
+              <summary>{{ t('联盟配队限制与首通奖励', 'League team limits and first-clear rewards', 'リーグの編成制限と初回報酬') }}</summary>
               <p class="league-rules">
                 {{ t(
                   '每队限 1 只传说或幻兽，最多 1 只 Mega · 跨区通池 #1–#721（含 Mega） · 每战前自动复活、回满生命值并清除异常 · I–V 阶首通可自选传说宝石，V 阶额外解锁边框 · 超过当前精英阶的星级仅按 10% 折算 · 不可切后台/离线（≤15 分钟冻结，>15 分钟踢出）',
-                  'Up to 1 Legendary or Mythical Pokémon and 1 Mega per team · Cross-region pool #1–#721 (including Mega forms) · The team revives, heals to full, and clears status before each battle · First clears of Tiers I–V grant a Legendary Gem of your choice. Tier V also unlocks a border · Ranks above the current Elite tier count at 10% · No background/offline AFK (≤15 min freezes, >15 min kicks out).'
+                  'Up to 1 Legendary or Mythical Pokémon and 1 Mega per team · Cross-region pool #1–#721 (including Mega forms) · The team revives, heals to full, and clears status before each battle · First clears of Tiers I–V grant a Legendary Gem of your choice. Tier V also unlocks a border · Ranks above the current Elite tier count at 10% · No background/offline AFK (≤15 min freezes, >15 min kicks out).',
+                  '伝説・幻は合計1匹まで、メガは1匹まで。全地方の #1～#721（メガを含む）を使用可能。毎戦前に全員が復活し、HPと状態異常が全回復します。I～V の初回クリアで伝説のジュエルを選べ、V ではさらにフレームが解放されます。現在の段階を超える星のボーナスは10%のみ有効。バックグラウンド・オフライン不可（15分以内は一時停止、超過で退出）。'
                 ) }}
               </p>
             </details>
@@ -594,8 +607,8 @@ function jumpToBaseBoss(baseId: number) {
             <button
               type="button"
               class="bh-sprite-link"
-              :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: challengeName })"
-              :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: challengeName })"
+              :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: challengeName }, '{name}の簡易図鑑を開く')"
+              :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: challengeName }, '{name}の簡易図鑑を見る')"
               :disabled="!dexNumById.has(heroBoss.foeId)"
               @click="openQuickDex(heroBoss.foeId)"
             >
@@ -606,73 +619,76 @@ function jumpToBaseBoss(baseId: number) {
               <strong class="bh-name">{{ challengeName }}</strong>
               <div v-if="currentMegaRaid" class="mega-raid-tags">
                 <span class="pc-badge pc-badge-purple">
-                  {{ t('周二传说超级团体战', 'Tuesday Legendary Mega Raid') }}
+                  {{ t('周二传说超级团体战', 'Tuesday Legendary Mega Raid', '火曜日の伝説メガレイド') }}
                 </span>
                 <button type="button" class="pc-btn pc-btn-sm" @click="openQuickDex(currentMegaRaid.baseId)">
-                  {{ tf('需持有 {name}', 'Requires {name}', { name: t(currentMegaRaid.baseNameZh, currentMegaRaid.baseNameEn) }) }} ↗
+                  {{ tf('需持有 {name}', 'Requires {name}', { name: t(currentMegaRaid.baseNameZh, currentMegaRaid.baseNameEn, pokeName(currentMegaRaid.baseId)) }, '{name}の所持が必要') }} ↗
                 </button>
                 <span class="pc-badge pc-badge-neutral">
-                  {{ tf('地点 {zone}', 'Location · {zone}', { zone: t(currentMegaRaid.zoneZh, currentMegaRaid.zoneEn) }) }}
+                  {{ tf('地点 {zone}', 'Location · {zone}', { zone: t(currentMegaRaid.zoneZh, currentMegaRaid.zoneEn, trTerm(currentMegaRaid.zoneZh)) }, '場所 {zone}') }}
                 </span>
                 <span class="pc-badge pc-badge-neutral">
-                  {{ tf('满怒气大招 {move}', 'Max-Rage Move · {move}', { move: trMove(currentMegaRaid.burstZh) }) }}
+                  {{ tf('满怒气大招 {move}', 'Max-Rage Move · {move}', { move: trMove(currentMegaRaid.burstZh) }, '怒り最大時の大技 {move}') }}
                 </span>
               </div>
               <div v-else-if="currentChapterMegaRaid" class="mega-raid-tags">
                 <span class="pc-badge pc-badge-purple">
                   Ch.{{ currentChapterMegaRaid.chapterNum }}
-                  {{ t(currentChapterMegaRaid.regionZh, currentChapterMegaRaid.regionEn) }} ·
-                  {{ t(currentChapterMegaRaid.zoneZh, currentChapterMegaRaid.zoneEn) }}
+                  {{ t(currentChapterMegaRaid.regionZh, currentChapterMegaRaid.regionEn, regionName(currentChapterMegaRaid.region)) }} ·
+                  {{ t(currentChapterMegaRaid.zoneZh, currentChapterMegaRaid.zoneEn, trTerm(currentChapterMegaRaid.zoneZh)) }}
                 </span>
                 <span class="pc-badge pc-badge-neutral">
-                  {{ tf('掉落 {stone}', 'Drops {stone}', { stone: t(currentChapterMegaRaid.stoneZh, currentChapterMegaRaid.stoneEn) }) }} ·
+                  {{ tf('掉落 {stone}', 'Drops {stone}', { stone: t(currentChapterMegaRaid.stoneZh, currentChapterMegaRaid.stoneEn, trTerm(currentChapterMegaRaid.stoneZh)) }, 'ドロップ {stone}') }} ·
                   {{ currentChapterMegaRaid.shinyOnly
-                    ? t('100% 必掉闪光石', '100% Guaranteed Shiny Stone')
-                    : tf('{rate}% 掉落', '{rate}% Drop Rate', { rate: Math.round(currentChapterMegaRaid.dropRate * 100) }) }}
+                    ? t('100% 必掉闪光石', '100% Guaranteed Shiny Stone', '色違い用の石を必ずドロップ')
+                    : tf('{rate}% 掉落', '{rate}% Drop Rate', { rate: Math.round(currentChapterMegaRaid.dropRate * 100) }, 'ドロップ率 {rate}%') }}
                 </span>
                 <button type="button" class="pc-btn pc-btn-sm" @click="openQuickDex(currentChapterMegaRaid.baseId)">
-                  {{ tf('需持有 {name}', 'Requires {name}', { name: t(currentChapterMegaRaid.baseNameZh, currentChapterMegaRaid.baseNameEn) }) }} ↗
+                  {{ tf('需持有 {name}', 'Requires {name}', { name: t(currentChapterMegaRaid.baseNameZh, currentChapterMegaRaid.baseNameEn, pokeName(currentChapterMegaRaid.baseId)) }, '{name}の所持が必要') }} ↗
                 </button>
                 <span v-if="currentChapterMegaRaid.trainerZh" class="pc-badge pc-badge-neutral">
-                  {{ tf('训练家 · {name}', 'Trainer · {name}', { name: t(currentChapterMegaRaid.trainerZh, currentChapterMegaRaid.trainerEn ?? currentChapterMegaRaid.trainerZh) }) }}
+                  {{ tf('训练家 · {name}', 'Trainer · {name}', { name: t(currentChapterMegaRaid.trainerZh, currentChapterMegaRaid.trainerEn ?? currentChapterMegaRaid.trainerZh, trTerm(currentChapterMegaRaid.trainerZh)) }, 'トレーナー・{name}') }}
                 </span>
               </div>
             </div>
           </div>
 
           <details v-if="isMegaRaid" class="lc-rules mega-raid-rules">
-            <summary>{{ t('周二开放条件、配队限制与奖励', 'Tuesday raid requirements, team limits and rewards') }}</summary>
+            <summary>{{ t('周二开放条件、配队限制与奖励', 'Tuesday raid requirements, team limits and rewards', '火曜日の解放条件・編成制限・報酬') }}</summary>
+            <EliteMegaRules :id="currentMegaRaid!.foeId" />
             <p>{{ t(
               '卡洛斯联盟通关后，每周二（巴黎时间）开放 · 每队限 1 只传说或幻兽、最多 1 只 Mega · 跨区通池 #1–#721（含 Mega）',
-              'Opens on Tuesdays (Paris time) after clearing the Kalos League · Up to 1 Legendary or Mythical Pokémon and 1 Mega per team · Cross-region pool #1–#721 (including Mega forms)'
+              'Opens on Tuesdays (Paris time) after clearing the Kalos League · Up to 1 Legendary or Mythical Pokémon and 1 Mega per team · Cross-region pool #1–#721 (including Mega forms)',
+              'カロスリーグクリア後、毎週火曜日（パリ時間）に開催。伝説・幻は合計1匹まで、メガは1匹まで。全地方の #1～#721（メガを含む）を使用可能。'
             ) }}</p>
             <p>{{ t(
               '普通捕获前需持有首领对应的基础形态，捕获成功后解锁精英 I。精英 I、II、IV、V 首通可获得对应属性的至尊宝石，精英 III 首通解锁边框。通关精英 V 后解锁异色捕获。超过当前精英阶的星级加成只计 10%。',
-              'You must own the base form of the boss to start Normal Capture. Catching it unlocks Elite I. First clears of Elite I, II, IV and V award type-specific Supreme Gems. Elite III unlocks a border and Elite V unlocks Shiny capture. Rank bonuses above the current Elite tier count at 10%.'
+              'You must own the base form of the boss to start Normal Capture. Catching it unlocks Elite I. First clears of Elite I, II, IV and V award type-specific Supreme Gems. Elite III unlocks a border and Elite V unlocks Shiny capture. Rank bonuses above the current Elite tier count at 10%.',
+              '通常捕獲にはボスの元の姿が必要です。捕獲するとエリート I が解放されます。I・II・IV・V の初回クリアで対応タイプの至高のジュエルを獲得し、III でフレームが解放されます。V をクリアすると色違いを捕獲できます。現在の段階を超える星のボーナスは10%のみ有効です。'
             ) }}</p>
           </details>
           <details v-else-if="isChapterMegaRaid" class="lc-rules mega-raid-rules">
-            <summary>{{ t('阶级光环与掉落规则', 'Rank aura and drops') }}</summary>
+            <summary>{{ t('阶级光环与掉落规则', 'Rank aura and drops', 'ランクオーラとドロップのルール') }}</summary>
             <p>
-              {{ t('卡洛斯联盟通关后开放，按 7.5% 概率在对应天气时段轮换', 'Unlocks after the Kalos League with a 7.5% rotation chance in matching weather slots') }} ·
-              <strong>{{ t('传说与幻兽数量不限', 'No Legendary or Mythical limit') }}</strong> ·
+              {{ t('卡洛斯联盟通关后开放，按 7.5% 概率在对应天气时段轮换', 'Unlocks after the Kalos League with a 7.5% rotation chance in matching weather slots', 'カロスリーグクリア後に解放。対応する天候の時間帯に7.5%の確率で出現') }} ·
+              <strong>{{ t('传说与幻兽数量不限', 'No Legendary or Mythical limit', '伝説・幻の数に制限なし') }}</strong> ·
               {{ t('最多 1 只 Mega · 跨区通池 #1–#721（含 Mega）',
-                'Max 1 Mega · Cross-region pool #1–#721 (including Mega forms)') }}
+                'Max 1 Mega · Cross-region pool #1–#721 (including Mega forms)', 'メガは1匹まで。全地方の #1～#721（メガを含む）を使用可能') }}
             </p>
             <p>
-              <strong>{{ t('阶级光环（AURA = 1）', 'Rank Aura (AURA = 1)') }}</strong>
-              {{ t('下，非闪光 R1–R5 会放大首领生命值（×Xt）与攻击（×Xt²）。', ' makes non-Shiny R1–R5 amplify boss HP (×Xt) and Attack (×Xt²).') }}
+              <strong>{{ t('阶级光环（AURA = 1）', 'Rank Aura (AURA = 1)', 'ランクオーラ（AURA = 1）') }}</strong>
+              {{ t('下，非闪光 R1–R5 会放大首领生命值（×Xt）与攻击（×Xt²）。', ' makes non-Shiny R1–R5 amplify boss HP (×Xt) and Attack (×Xt²).', 'では、通常色の R1～R5 がボスのHP（×Xt）と攻撃（×Xt²）を増やします。') }}
               {{ t('闪光宝可梦免受光环惩罚，享地区异色图鉴 +2%–+20% 加成。9 场天气团体战有 90% 普通、10% 闪光（属性 +10%）。Ch.90 超级路卡利欧 100% 闪光，首胜必掉闪光进化石。v0.6.21 起已支持离线挂机补算，天气窗口结束后自动退回进入前的普通章节继续补算。',
-                'Shiny Pokémon ignore the aura penalty and gain +2%–+20% from the regional Shiny Dex. The nine weather raids are 90% Normal and 10% Shiny (+10% stats). Ch.90 Mega Lucario is always Shiny and guarantees a Shiny Stone on the first win. Since v0.6.21, offline catch-up is supported; once the weather window ends, remaining offline time continues on your previous chapter.') }}
+                'Shiny Pokémon ignore the aura penalty and gain +2%–+20% from the regional Shiny Dex. The nine weather raids are 90% Normal and 10% Shiny (+10% stats). Ch.90 Mega Lucario is always Shiny and guarantees a Shiny Stone on the first win. Since v0.6.21, offline catch-up is supported; once the weather window ends, remaining offline time continues on your previous chapter.', '色違いのポケモンはオーラの影響を受けず、地方別の色違い図鑑ボーナス +2%～+20% が適用されます。天候レイド9種は通常色90%、色違い10%（能力 +10%）。第90章のメガルカリオは必ず色違いで、初勝利時に色違い用の進化石を必ず落とします。v0.6.21 からオフライン分も計算され、天候の終了後は元の通常章に戻って計算を続けます。') }}
             </p>
           </details>
 
           <details v-if="currentMegaRaid" :key="currentMegaRaid.foeId" class="lc-rules">
-            <summary>{{ t('官方推荐宝可梦', 'Official Pokémon picks') }}</summary>
+            <summary>{{ t('官方推荐宝可梦', 'Official Pokémon picks', '公式おすすめポケモン') }}</summary>
             <OfficialMegaRaidTips :members="officialPicks" />
           </details>
-          <strong v-if="currentMegaRaid && teamSource === 'public'" class="pc-meta">{{ t('本站实测阵容', 'Our tested teams') }}</strong>
-          <div class="diff-tabs" :class="{ 'league-diffs': !isBoss }" role="group" :aria-label="t('切换挑战难度', 'Select Difficulty')">
+          <strong v-if="currentMegaRaid && teamSource === 'public'" class="pc-meta">{{ t('本站实测阵容', 'Our tested teams', '当サイトの実測編成') }}</strong>
+          <div class="diff-tabs" :class="{ 'league-diffs': !isBoss }" role="group" :aria-label="t('切换挑战难度', 'Select Difficulty', '挑戦難易度を切り替え')">
             <button
               v-for="d in diffOptions"
               :key="d.key"
@@ -683,7 +699,7 @@ function jumpToBaseBoss(baseId: number) {
               :class="{ active: selectedDiff === d.key }"
               @click="selectDifficulty(d.key)"
             >
-              <span>{{ isEn ? d.en : d.zh }}</span>
+              <span>{{ t(d.zh, d.en, d.ja) }}</span>
             </button>
           </div>
 
@@ -698,12 +714,12 @@ function jumpToBaseBoss(baseId: number) {
             <template #target-link>
               <button v-if="isBoss && heroBoss && dexNumById.has(heroBoss.foeId)" class="pc-btn pc-btn-sm"
                 type="button" @click="openQuickDex(heroBoss.foeId)">
-                {{ tf('{name}图鉴','{name} Pokédex',{name:challengeName}) }} ↗
+                {{ tf('{name}图鉴','{name} Pokédex',{name:challengeName}, '{name}の図鑑') }} ↗
               </button>
             </template>
             <template #settings="{ box, revision }">
               <EliteBoxSettings
-                :key="eliteTarget.id + ':' + revision"
+                :key="targetKey+':'+revision"
                 :target="eliteTarget" :box="box" :revision="revision"
                 @change="entry = $event"
               />
@@ -716,80 +732,82 @@ function jumpToBaseBoss(baseId: number) {
           <template v-if="teamSource === 'public'">
           <section v-if="currentMegaRaid && selectedDiff === '1'" class="lc-repeat">
             <strong v-if="currentMegaRaid.eliteReward">{{ tf('精英 I 首通奖励：{reward}', 'Elite I first-clear reward: {reward}', {
-              reward: t(currentMegaRaid.eliteReward.zh, currentMegaRaid.eliteReward.en)
-            }) }}</strong>
+              reward: t(currentMegaRaid.eliteReward.zh, currentMegaRaid.eliteReward.en, typeName(currentMegaRaid.eliteReward.type) + 'タイプの至高のジュエル')
+            }, 'エリート I 初回報酬は{reward}') }}</strong>
             <p>{{ t('普通捕获成功后才能挑战精英 I。精英 I 只需通关一次，不进行捕获。',
-              'Catch the normal form to unlock Elite I. Clear it once for the reward. There is no catch attempt in Elite I.') }}</p>
+              'Catch the normal form to unlock Elite I. Clear it once for the reward. There is no catch attempt in Elite I.', '通常捕獲に成功するとエリート I に挑戦できます。エリート I は1回クリアすればよく、捕獲はありません。') }}</p>
           </section>
           <!-- 无独立精英的特殊形态提示 -->
           <div v-if="isBoss && currentBoss && !currentBoss.hasElite && currentBoss.noEliteReason" class="no-elite-note">
             <span>{{ trNoEliteReason(currentBoss.noEliteReason) }}</span>
             <button v-if="baseEliteBoss" type="button" class="pc-btn pc-btn-sm" @click="jumpToBaseBoss(baseEliteBoss.foeId)">
-              {{ t('查看本体精英 I~V →', 'View Base Forme Elite I–V →') }}
+              {{ t('查看本体精英 I~V →', 'View Base Forme Elite I–V →', '元の姿のエリート I～V を見る →') }}
             </button>
           </div>
 
           <p v-if="isBoss && currentBoss && isDeoxys(currentBoss.foeId) && selectedDiff !== '0'" class="normal-rules elite-note">
-            {{ t('四种形态共用代欧奇希斯（#386）的精英入口和通关进度。对手每周自动轮换，不能手动选择。请按游戏中本周的形态查看配队。', 'All four formes share the Deoxys (#386) Elite entry and progress. The opponent rotates weekly and cannot be selected manually. Use the teams for this week’s in-game forme.') }}
+            {{ t('四种形态共用代欧奇希斯（#386）的精英入口和通关进度。对手每周自动轮换，不能手动选择。请按游戏中本周的形态查看配队。', 'All four formes share the Deoxys (#386) Elite entry and progress. The opponent rotates weekly and cannot be selected manually. Use the teams for this week’s in-game forme.', '4フォルムはデオキシス（#386）のエリートへの入口とクリア状況を共有します。対戦相手は毎週自動で変わり、手動では選べません。今週のフォルムに合わせて編成を確認してください。') }}
           </p>
           <details v-if="isNormalCapture" class="lc-rules">
-            <summary>{{ t('普通捕获条件与投球规则','Normal capture and throws') }}</summary>
+            <summary>{{ t('普通捕获条件与投球规则','Normal capture and throws', '通常捕獲の条件と投球ルール') }}</summary>
             <p class="normal-rules">
-              {{ t('击败后才会尝试捕获。','A catch attempt requires a win.') }}
+              {{ t('击败后才会尝试捕获。','A catch attempt requires a win.', '撃破後にのみ捕獲を試みます。') }}
             <template v-if="normalKnobs">
-              {{ tf('首领基础倍率：HP ×{hp}，伤害 ×{power}。', 'Base boss multipliers: HP ×{hp}, damage ×{power}.', { hp: normalKnobs.hp, power: normalKnobs.power }) }}
-              {{ t('同一形态连续投失 250 次后，第 251 球捕获率增加 0.1 个百分点，之后每次投失再增 0.1 个百分点，最高 60%。', 'After 250 misses on the same form, throw 251 gains 0.1 percentage points. Each further miss adds another 0.1 points, up to 60%.') }}
-              {{ t('非异色队员进阶会增强光环，异色队员不会。首领 HP 再乘光环系数，伤害再乘该系数的平方。', 'Ranking up non-Shiny teammates increases the aura. Shiny teammates do not increase it. The aura multiplies boss HP by its factor and damage by the square of that factor.') }}
+              {{ tf('首领基础倍率：HP ×{hp}，伤害 ×{power}。', 'Base boss multipliers: HP ×{hp}, damage ×{power}.', { hp: normalKnobs.hp, power: normalKnobs.power }, 'ボスの基本倍率は HP ×{hp}、ダメージ ×{power}。') }}
+              {{ t('同一形态连续投失 250 次后，第 251 球捕获率增加 0.1 个百分点，之后每次投失再增 0.1 个百分点，最高 60%。', 'After 250 misses on the same form, throw 251 gains 0.1 percentage points. Each further miss adds another 0.1 points, up to 60%.', '同じ姿で250球連続失敗すると、251球目の捕獲率が0.1ポイント上がります。以降は失敗ごとに0.1ポイントずつ上がり、上限は60%です。') }}
+              {{ t('非异色队员进阶会增强光环，异色队员不会。首领 HP 再乘光环系数，伤害再乘该系数的平方。', 'Ranking up non-Shiny teammates increases the aura. Shiny teammates do not increase it. The aura multiplies boss HP by its factor and damage by the square of that factor.', '通常色のランクを上げるとオーラが強くなります。色違いは影響しません。ボスのHPにはオーラ係数、ダメージにはその2乗をさらに掛けます。') }}
             </template>
             </p>
           </details>
 
           <section v-if="isMegaCapture" class="lc-repeat">
-            <strong>{{ tf('普通捕获：每胜投 1 球，捕获率为 {p}%。', 'Normal Capture: one throw per win, with a {p}% catch chance.', { p: currentMegaRaid!.catchRate * 100 }) }}</strong>
+            <strong>{{ tf('普通捕获每胜投 1 球，基础捕获率为 {p}%。', 'Normal capture grants one throw per win at a base chance of {p}%.', { p: currentMegaRaid!.catchRate * 100 }, '通常捕獲では勝利ごとに1球投げられます。基本捕獲率は {p}% です。') }}</strong>
             <p>{{ t('捕获失败需重打普通捕获，成功后解锁精英 I。普通捕获使用精英 I 的战斗参数，不计入首通。',
-              'Retry Normal Capture after a failed throw. A catch unlocks Elite I. The battle uses Elite I stats but does not count as a first clear.') }}</p>
+              'Retry Normal Capture after a failed throw. A catch unlocks Elite I. The battle uses Elite I stats but does not count as a first clear.', '捕獲に失敗したら通常捕獲に再挑戦します。成功するとエリート I が解放されます。戦闘条件はエリート I と同じですが、初回クリアには含まれません。') }}</p>
           </section>
           <EliteCoreTeams v-if="challengeResolved && eliteTarget" :target="eliteTarget" />
           </template>
         </div>
 
         <details class="lc-freeze-alert" :class="{ 'is-offline-ok': isChapterMegaRaid || isMegaCapture || isChroma }">
-          <summary>{{ t('游戏规则','Game rules') }}</summary>
+          <summary>{{ t('游戏规则','Game rules', 'ゲームのルール') }}</summary>
           <p v-if="isMegaCapture || (isMegaRaid && selectedDiff === '1')">
-            {{ t('超过 R1 的星级加成只计 10%，没有阶级光环。', 'Rank bonuses above R1 count at 10%. There is no rank aura.') }}
+            {{ t('超过 R1 的星级加成只计 10%，没有阶级光环。', 'Rank bonuses above R1 count at 10%. There is no rank aura.', 'R1 を超える星のボーナスは10%のみ有効。ランクオーラはありません。') }}
           </p>
           <p>
             <template v-if="isMegaRaid">
-              {{ isMegaCapture ? t('普通捕获支持离线补算。', 'Normal Capture supports offline progress.')
-                : isChroma ? t('异色捕获循环支持离线补算。', 'The Shiny capture loop supports offline progress.')
-                : t('精英 I–V 不支持离线补算，切到后台会暂停。', 'Elite I–V pause in the background and do not support offline progress.') }}
+              {{ isMegaCapture ? t('普通捕获支持离线补算。', 'Normal Capture supports offline progress.', '通常捕獲はオフラインでも進みます。')
+                : isChroma ? t('异色捕获循环支持离线补算。', 'The Shiny capture loop supports offline progress.', '色違い捕獲の繰り返しはオフラインでも進みます。')
+                : t('精英 I–V 不支持离线补算，切到后台会暂停。', 'Elite I–V pause in the background and do not support offline progress.', 'エリート I～V はオフライン非対応で、バックグラウンドでは一時停止します。') }}
             </template>
-            <template v-else-if="isChroma">{{ t('精英 V 通关后，首次异色挑战即可离线。', 'After Elite V, the first Shiny battle can run offline.') }}</template>
+            <template v-else-if="isChroma">{{ t('精英 V 通关后，首次异色挑战即可离线。', 'After Elite V, the first Shiny battle can run offline.', 'エリート V クリア後、色違いは初戦からオフラインに対応します。') }}</template>
             <template v-else>{{ isChapterMegaRaid
-              ? t('章节团体战可离线补算，天气时段结束后自动返回原章节。', 'Chapter raids allow offline progress until the weather changes.')
+              ? t('章节团体战可离线补算，天气时段结束后自动返回原章节。', 'Chapter raids allow offline progress until the weather changes.', '章のレイドはオフライン対応で、天候の終了後は元の章に自動で戻ります。')
               : isNormalCapture
-                ? t('离线限制：精英 I–V 挑战须保持前台。', 'Elite I–V battles require the game in the foreground.')
-                : t('精英 I–V 挑战切到后台会暂停，超过 15 分钟会退出。', 'Elite I–V battles pause in the background and end after 15 minutes.') }}</template>
+                ? t('离线限制：精英 I–V 挑战须保持前台。', 'Elite I–V battles require the game in the foreground.', 'オフライン制限・エリート I～V は画面を開いたままにしてください。')
+                : t('精英 I–V 挑战切到后台会暂停，超过 15 分钟会退出。', 'Elite I–V battles pause in the background and end after 15 minutes.', 'エリート I～V はバックグラウンドで一時停止し、15分を超えると退出します。') }}</template>
           </p>
           <p v-if="isMegaRaid" class="lc-freeze-detail">
             {{ isMegaCapture || isChroma
               ? t('离线最多补算最近 8 小时。巴黎时间周二结束后，已开打的一场可以结算，之后不再开新场。首领以当周公告为准。',
-                'Offline progress covers up to the last 8 hours. When Tuesday ends in Paris, a battle already in progress can finish, but no new battle can start. Check the weekly announcement for the boss.')
+                'Offline progress covers up to the last 8 hours. When Tuesday ends in Paris, a battle already in progress can finish, but no new battle can start. Check the weekly announcement for the boss.', 'オフライン分は直近8時間まで計算されます。火曜日（パリ時間）が終わると、開始済みの1戦は精算できますが、次の戦闘は始まりません。ボスは今週のお知らせで確認してください。')
               : t('离开不超过 15 分钟可在开放时段内继续，超过 15 分钟则退出挑战。',
-                'Return within 15 minutes while the raid is open to resume. After 15 minutes, the challenge ends.') }}
+                'Return within 15 minutes while the raid is open to resume. After 15 minutes, the challenge ends.', '離れてから15分以内なら開催時間中に再開できます。15分を超えると退出します。') }}
           </p>
           <template v-else-if="isChapterMegaRaid">
             <p class="lc-freeze-title">
               {{ t(
                 '从 v0.6.21 起，手动进入章节超级团体战后，即使切到后台、锁屏或关闭页面，战斗和掉落也会离线补算。',
-                'Since v0.6.21, battles and drops in a chapter raid continue offline after you enter, even if you switch apps, lock the screen or close the tab.'
+                'Since v0.6.21, battles and drops in a chapter raid continue offline after you enter, even if you switch apps, lock the screen or close the tab.',
+                'v0.6.21 以降、章のメガレイドに手動で入ると、バックグラウンド・画面ロック・ページを閉じた状態でも戦闘とドロップが計算されます。'
               ) }}
             </p>
             <p class="lc-freeze-detail">
-              <strong>{{ t('章节超级团体战：', 'Chapter Mega Raids: ') }}</strong>
+              <strong>{{ t('章节超级团体战：', 'Chapter Mega Raids: ', '章のメガレイド：') }}</strong>
               {{ t(
                 '每轮约 1 小时天气窗口；若离线期间天气时段结束，系统会自动退出团体战，并将剩余离线时长顺延补算到你进入前的普通章节。',
-                'Each spawn lasts ~1 weather hour. If the weather window ends while you are offline, you exit automatically and remaining offline time plays out on your previous chapter.'
+                'Each spawn lasts ~1 weather hour. If the weather window ends while you are offline, you exit automatically and remaining offline time plays out on your previous chapter.',
+                '天候は1回約1時間です。オフライン中に天候が終わると自動でレイドを退出し、残りの時間は元の通常章で計算されます。'
               ) }}
             </p>
           </template>
@@ -797,27 +815,31 @@ function jumpToBaseBoss(baseId: number) {
             <p class="lc-freeze-title">
               {{ t(
                 '精英 I–V 挑战期间，切到后台、锁屏或关闭页面会暂停战斗。离开不超过 15 分钟可继续，超过 15 分钟则在返回时退出挑战，回到普通章节。',
-                'During Elite I–V battles, switching apps, locking the screen or closing the tab pauses combat. Return within 15 minutes to resume. After that, you return to the regular chapter.'
+                'During Elite I–V battles, switching apps, locking the screen or closing the tab pauses combat. Return within 15 minutes to resume. After that, you return to the regular chapter.',
+                'エリート I～V ではバックグラウンド・画面ロック・ページを閉じると戦闘が一時停止します。15分以内なら再開でき、超えると復帰時に退出して通常章に戻ります。'
               ) }}
             </p>
             <p class="lc-freeze-detail">
               <template v-if="isBoss">
-                <strong>{{ t('神兽挑战：', 'Legendary Bosses: ') }}</strong>
+                <strong>{{ t('神兽挑战：', 'Legendary Bosses: ', '伝説のポケモンへの挑戦：') }}</strong>
                 {{ t(
                   '精英 I–V 需保持前台。通关精英 V 后，异色捕获从首战起就支持离线补算。',
-                  'Keep Elite I–V in the foreground. After Elite V, Shiny raids support offline progress from the first battle.'
+                  'Keep Elite I–V in the foreground. After Elite V, Shiny raids support offline progress from the first battle.',
+                  'エリート I～V は画面を開いたままにしてください。V クリア後は色違い捕獲の初戦からオフラインに対応します。'
                 ) }}
               </template>
               <template v-else-if="isLeague">
-                <strong>{{ t('联盟挑战：', 'League Elites: ') }}</strong>
+                <strong>{{ t('联盟挑战：', 'League Elites: ', 'リーグ挑戦：') }}</strong>
                 {{ t(
                   '6 大地区联盟精英 I–V 阶连战全程受 15 分钟冻结/踢出限制，不可切后台或离线挂机。',
-                  'All 6 regional League Elite I–V gauntlets are subject to the 15-min freeze/kick rule and cannot run in the background or offline.'
+                  'All 6 regional League Elite I–V gauntlets are subject to the 15-min freeze/kick rule and cannot run in the background or offline.',
+                  '全6地方のリーグ・エリート I～V の連戦には15分の一時停止・退出制限があります。バックグラウンドやオフラインでは進みません。'
                 ) }}
               </template>
               {{ t(
                 ' 桌面端建议用独立窗口挂在前台不最小化，手机端可开启游戏内“省电待机模式”保持前台黑屏不断线。',
-                ' Keep a non-minimized standalone window visible on desktop, or enable the in-game Power-Saving Standby Mode on mobile.'
+                ' Keep a non-minimized standalone window visible on desktop, or enable the in-game Power-Saving Standby Mode on mobile.',
+                ' パソコンでは別ウィンドウを最小化せずに開いておきましょう。スマホではゲーム内の「省電力待機モード」で接続を保ったまま画面を暗くできます。'
               ) }}
             </p>
           </template>
@@ -841,6 +863,7 @@ function jumpToBaseBoss(baseId: number) {
   margin-bottom: 8px;
 }
 .lc-mode .pc-seg-btn { white-space: normal; min-width: 0; }
+.lc-mode:lang(ja) .pc-seg-btn { height: auto; min-height: 32px; padding: 5px 4px; line-height: 1.4; }
 
 .lc-repeat { margin: 12px 0; padding-left: 12px; border-left: 3px solid var(--vp-c-brand-1); }
 .lc-repeat p { margin: 4px 0; font-size: 13px; line-height: 1.65; color: var(--vp-c-text-2); font-variant-numeric: tabular-nums; }

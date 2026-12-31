@@ -1,9 +1,10 @@
 import {inventory,availability} from './boxTeam/request.mjs';
-import {ownedSlate} from './undergroundBoxCandidates.mjs';
+import {available} from './winModes.mjs';
+import {arceus,restingColours,claimColour} from './ugSeedRules.mjs';
 import {partyIssue} from './boxTeam/party.mjs';
 import {loanPool} from './undergroundLoanPool.mjs';
 import {loanMembers} from './boxTeam/loans.mjs';
-import {shortlistLoans} from './undergroundBoxCandidates.mjs';
+import {shortlistLoans,ownedSlate,rateLoan} from './undergroundBoxCandidates.mjs';
 
 // Assign distinct teams to the visible bays. Skipping a team keeps its
 // all-cave mean in reserve. No future cave, loot draw or battle is inspected.
@@ -48,13 +49,29 @@ export function guestPool(input){
   if(borrowTier==null)return [];
   const stock=inventory(revision,box);
   const guests=guestTemplates(input);
-  const owners=freeMembers(stock,used);
+  const owners=representatives(freeMembers(stock,used),shown,restingColours(stock.members,used));
   return shortlistLoans(owners,guests,[],shown,'quick',true).picks.map(row=>row.m);
 }
 function freeMembers(stock,used){
   const away=new Set(used),context={snapshot:'now',inCandy:stock.factory};
   return stock.members.filter((m,i)=>!away.has(i)&&
     !availability(m,'underground',null,context,stock.linkTo));
+}
+
+// Only one physical starter can be sent per colour. Keep the strongest
+// visible starter in the automatic slate. An explicit legal wave takes
+// precedence, and the combat roster still has the other forms.
+export function representatives(free,shown,colours){
+  if(!colours)return free;
+  const caves=available.underground.filter(c=>shown.includes(c.id));
+  const best=new Map();
+  for(const m of free){
+    if(!arceus(m)||colours.has(m.shiny))continue;
+    const score=rateLoan(m,caves).mean;
+    const prior=best.get(m.shiny);
+    if(!prior||score>prior.score)best.set(m.shiny,{m,score});
+  }
+  return free.filter(m=>!arceus(m)||best.get(m.shiny)?.m===m);
 }
 
 // Each option keeps its two partners, current bans and slot. The source
@@ -69,9 +86,11 @@ export function withGuest(input,{team,trip,index},guest,i){
 
 export function guestOptions(input,pool,group){
   const {team,trip}=group;
-  if(trip.loan)return [];
   const alternatives=[];
-  for(const guest of pool)for(let i=0;i<team.length;i++){
+  const occupied=team.findIndex(m=>m.source==='loan');
+  const slots=trip.loan?[occupied]:[0,1,2];
+  for(const guest of pool)for(const i of slots){
+    if(trip.loan && guest.id===trip.loan.id && guest.shiny===trip.loan.shiny)continue;
     const option=withGuest(input,group,guest,i);
     if(option)alternatives.push(option);
   }
@@ -81,16 +100,19 @@ export function guestOptions(input,pool,group){
 export function waveCandidates(input,pool=[]){
   const {box,revision,shown,used,sent,trips=[]}=input;
   const stock=inventory(revision,box);
-  const free=freeMembers(stock,used);
+  const colours=restingColours(stock.members,used);
+  const claimed=colours && new Set(colours);
+  const eligible=freeMembers(stock,used);
   const remaining=stock.underground.maxTrips-sent;
   const starts=stock.underground.starts;
   // Ordinary plans can include hypothetical guests, recalled members or a
   // different opening. Only inherit an executable, disjoint owned wave.
-  const keys=new Set(free.map(m=>m.key));
+  const keys=new Set(eligible.map(m=>m.key));
   if(trips.length&&trips.length<=remaining&&new Set(trips.map(t=>t.slot)).size===trips.length&&
     trips.every(t=>!t.loan&&shown[t.slot]===t.theme&&starts.includes(t.fromFloor)&&
-      t.order.length===3&&t.order.every(k=>keys.delete(k))&&
+      t.order.length===3&&t.order.every(k=>keys.delete(k)&&claimColour(claimed,stock.byKey.get(k)))&&
       !partyIssue('underground',t.order.map(k=>stock.byKey.get(k)))))return trips;
+  const free=representatives(eligible,shown,colours);
   const limit=Math.min(remaining,Math.floor(free.length/(pool.length?2:3)));
   if(!limit)throw new RangeError('NO_SEED_TEAM');
   const slate=ownedSlate(free,limit,pool);

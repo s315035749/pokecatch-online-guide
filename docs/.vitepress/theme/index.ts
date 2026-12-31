@@ -5,12 +5,19 @@ import FeatureVersion from './components/FeatureVersion.vue';
 import PokemonSlot from './components/PokemonSlot.vue';
 import HomeView from './components/HomeView.vue';
 import { deferred } from './utils/deferred';
+import { loadJapanese } from './utils/i18n';
 import './custom.css';
 
 export default {
   extends: DefaultTheme,
   Layout,
-  enhanceApp({ app }) {
+  enhanceApp({ app, router, siteData }) {
+    router.onBeforePageLoad = async href => {
+      const path = new URL(href, 'https://guide.invalid').pathname;
+      const base = siteData.value.base;
+      const relative = !import.meta.env.SSR && path.startsWith(base) ? path.slice(base.length) : path.slice(1);
+      if (/^ja(?:\/|$)/.test(relative)) await loadJapanese();
+    };
     app.directive('pc-pending', {
       getSSRProps: () => ({ disabled: true, 'data-pc-pending': '' }),
       created(el, _, vnode) {

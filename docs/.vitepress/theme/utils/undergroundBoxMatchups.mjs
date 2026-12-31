@@ -1,4 +1,4 @@
-import {undergroundMatchups} from './winCombat.mjs';
+import {undergroundMatchups} from './ugBoxCombat.mjs';
 
 // One synchronous Box block finishes before this slot starts another. An
 // Underground enemy's key already includes level, rank and floor scaling.

@@ -8,11 +8,18 @@ import metaData from '../../data/meta.json';
 import pokemonIndex from '../../data/pokemon-index.json';
 import { openQuickDex } from '../utils/quickDex';
 import { useLocale } from '../utils/i18n';
+import { routeJapanese } from '../utils/ja-route.mjs';
 import { getTypeTextColor } from '../utils/typeColor';
 import { pokemonSpriteUrl } from '../utils/sprite';
 import GrowthTraining from './GrowthTraining.vue';
 
-const { isEn, pokeName, typeName, regionName, localePath } = useLocale();
+const { isEn, t, pokeName, typeName, regionName, localePath } = useLocale();
+const { trTerm, trUgTheme } = useDomainI18n();
+const { jaRouteTerm } = routeJapanese(trTerm);
+
+function localLabel(pair: string[]) {
+  return t(pair[0], pair[1], jaRouteTerm(pair[0]));
+}
 
 const LEADER_EN: Record<string, string> = {
   科拿: 'Lorelei', 希巴: 'Bruno', 菊子: 'Agatha', 阿渡: 'Lance', 青绿: 'Blue',
@@ -21,7 +28,7 @@ const LEADER_EN: Record<string, string> = {
   阿柳: 'Aaron', 菊野: 'Bertha', 大叶: 'Flint', 悟松: 'Lucian', 竹兰: 'Cynthia',
   婉龙: 'Shauntal', 越橘: 'Grimsley', 嘉德丽雅: 'Caitlin', 连武: 'Marshal', N: 'N', 魁奇思: 'Ghetsis'
 };
-const leaderName = (zh: string) => (isEn.value ? (LEADER_EN[zh] || zh) : zh);
+const leaderName = (zh: string) => (t(zh, LEADER_EN[zh] || zh, jaRouteTerm(zh)));
 
 const ITEM_LABELS: Record<string, [string, string]> = {
   'dna-splicers': ['基因之楔', 'DNA Splicers'],
@@ -31,7 +38,7 @@ const ITEM_LABELS: Record<string, [string, string]> = {
   'shock-drive': ['闪电卡带', 'Shock Drive'],
   'chill-drive': ['冰冻卡带', 'Chill Drive']
 };
-const itemLabel = (key: string) => (ITEM_LABELS[key] ? ITEM_LABELS[key][Number(isEn.value)] : key);
+const itemLabel = (key: string) => (ITEM_LABELS[key] ? localLabel(ITEM_LABELS[key]) : key);
 
 const FORM_SPRITE_ID: Record<number, number> = {
   38601: 10001, 38602: 10002, 38603: 10003,
@@ -470,7 +477,7 @@ function prereqModeLabel(mode: string): string {
     tower: ['对战塔', 'Battle Tower']
   };
   const pair = names[mode];
-  return pair ? pair[Number(isEn.value)] : mode;
+  return pair ? localLabel(pair) : mode;
 }
 
 function isPrereqMarked(id: number): boolean {
@@ -516,32 +523,25 @@ const prereqTotalCount = computed(() =>
 const prerequisiteGroups = computed(() => prerequisites ? [
   {
     key: 'regular',
-    title: isEn.value
-      ? `Regular Pokémon · Train to Lv. 100 (${prerequisites.regularCount})`
-      : `常规宝可梦 · 需提前练满 Lv.100（${prerequisites.regularCount} 只）`,
+    title: t(`常规宝可梦 · 需提前练满 Lv.100（${prerequisites.regularCount} 只）`, `Regular Pokémon · Train to Lv. 100 (${prerequisites.regularCount})`, `通常ポケモン・事前にLv.100まで育成（${prerequisites.regularCount}匹）`),
     members: prerequisites.regularIds,
     markedCount: prerequisites.regularIds.filter(m => markedPrereqIds.value.has(m.id)).length
   },
   {
     key: 'legend',
-    title: isEn.value
-      ? `Legendary and Mythical Pokémon · Caught at Lv. 100 (${prerequisites.legendCount} starters)`
-      : `传说与幻兽 · 实捕即 Lv.100（${prerequisites.legendCount} 只上阵）`,
+    title: t(`传说与幻兽 · 实捕即 Lv.100（${prerequisites.legendCount} 只上阵）`, `Legendary and Mythical Pokémon · Caught at Lv. 100 (${prerequisites.legendCount} starters)`, `伝説・幻のポケモン・捕獲時にLv.100（${prerequisites.legendCount}匹を使用）`),
     members: prerequisites.legendIds,
     markedCount: prerequisites.legendIds.filter(m => markedPrereqIds.value.has(m.id)).length
   },
   {
     key: 'bench',
-    title: isEn.value
-      ? `Zero-to-All Legendaries · Battle Tower Bench (${prerequisites.benchLegendCount})`
-      : `从零神兽满级板凳 · 参与对战塔（${prerequisites.benchLegendCount} 只）`,
+    title: t(`从零神兽满级板凳 · 参与对战塔（${prerequisites.benchLegendCount} 只）`, `Zero-to-All Legendaries · Battle Tower Bench (${prerequisites.benchLegendCount})`, `伝説集めで育てた控え・バトルタワーに参加（${prerequisites.benchLegendCount}匹）`),
     members: prerequisites.benchLegendIds,
     markedCount: prerequisites.benchLegendIds.filter(m => markedPrereqIds.value.has(m.id)).length
   }
 ] : []);
 const pIndex = pokemonIndex as Record<string, { num: number; nameZh: string; nameEn?: string }>;
 const typeMap = metaData.types as Record<string, { color: string }>;
-const { trUgTheme } = useDomainI18n();
 
 const resourceTabs = [
   { key: 'ug', zh: '地下通道', en: 'Underground', countZh: '6 窟 12 队', countEn: '6 caverns, 12 teams' },
@@ -600,7 +600,7 @@ const activeHighlightId = computed(() => selectedStep.value?.id ?? hoveredMonId.
 
 const monDisplayName = (id: number, fallbackZh = '') =>
   isEn.value ? pIndex[String(id)]?.nameEn || `#${id}` : pokeName(id, fallbackZh);
-const tasteLabel = (value: string) => (isEn.value && value === '无口味' ? 'No Taste' : value);
+const tasteLabel = (value: string) => (value === '无口味' ? t(value, 'No Taste', '味の好みなし') : value);
 
 function spriteUrl(id: number) {
   const num = pIndex[String(id)]?.num ?? id;
@@ -612,8 +612,7 @@ function pairLabel(pair: string[]) {
   const stats: Record<string, string[]> = {
     atk: ['物攻', 'Atk'], spa: ['特攻', 'SpA'], def: ['物防', 'Def'], spd: ['特防', 'SpD'], spe: ['速度', 'Spe']
   };
-  const lang = Number(isEn.value);
-  return `+${stats[pair[0]][lang]} / −${stats[pair[1]][lang]}`;
+  return `+${localLabel(stats[pair[0]])} / −${localLabel(stats[pair[1]])}`;
 }
 
 function formatActionShort(n: TrackNode) {
@@ -628,45 +627,45 @@ function benefitLabel(mode: string) {
     ug: ['地下通道', 'Underground'], candy: ['糖果工厂', 'Candy Factory'], bloc: ['方块首领', 'Block Boss'],
     tower: ['对战塔', 'Battle Tower']
   };
-  return names[mode][Number(isEn.value)];
+  return localLabel(names[mode]);
 }
 
 function expBadgeLabel(node: TrackNode) {
-  if (node.expKind === 'bench_level') return isEn.value ? 'Bench Lv.100' : '替补练满';
+  if (node.expKind === 'bench_level') return t('替补练满', 'Bench Lv.100', '控えをLv.100に');
   if (node.expKind !== 'rank_relevel') return benefitLabel('tower');
   const rank = node.rankLabel || `R${node.targetRank}`;
-  return isEn.value ? `${rank} Re-level` : `${rank} 重练`;
+  return t(`${rank} 重练`, `${rank} Re-level`, `${rank} 再育成`);
 }
 
 const cavernShortName = (theme: CavernTheme) => trUgTheme(caveNames[theme]);
-const candyImpactLabel = (type: string) => isEn.value ? `Candy · ${typeName(type)}` : `工厂·${typeName(type)}`;
+const candyImpactLabel = (type: string) => t(`工厂·${typeName(type)}`, `Candy · ${typeName(type)}`, `工場・${typeName(type)}`);
 
 function impactBadge(tag: ImpactTag, node?: TrackNode): { kind: string; label: string; bossId?: number } {
   switch (tag.kind) {
     case 'gate': {
       const name = monDisplayName(tag.key, tag.nameZh);
-      return { kind: 'elite', label: isEn.value ? `Unlock · ${name}` : `解锁·${name}` };
+      return { kind: 'elite', label: t(`解锁·${name}`, `Unlock · ${name}`, `解放・${name}`) };
     }
     case 'bloc_r5':
     case 'bloc_push': {
       const name = monDisplayName(tag.key, tag.nameZh);
       const bossId = Number(tag.key);
       if (tag.kind === 'bloc_r5') {
-        return { kind: 'bloc', bossId, label: isEn.value ? `${name} · R5` : `${name}·稳5阶` };
+        return { kind: 'bloc', bossId, label: t(`${name}·稳5阶`, `${name} · R5`, `${name}・ランク5安定`) };
       }
       const detail = node?.impactDetails?.bloc?.find(b => Number(b.bossId) === bossId);
       if (detail && detail.beforePct >= 80) {
         const pct = Math.round(detail.afterPct);
-        return { kind: 'bloc', bossId, label: isEn.value ? `${name} · ${pct}% R5` : `${name}·5阶${pct}%` };
+        return { kind: 'bloc', bossId, label: t(`${name}·5阶${pct}%`, `${name} · ${pct}% R5`, `${name}・ランク5達成率${pct}%`) };
       }
-      return { kind: 'bloc', bossId, label: isEn.value ? `${name} · Push R5` : `${name}·冲5阶` };
+      return { kind: 'bloc', bossId, label: t(`${name}·冲5阶`, `${name} · Push R5`, `${name}・ランク5に挑戦`) };
     }
     case 'ug':
       return { kind: 'ug', label: cavernShortName(tag.key) };
     case 'candy':
       return { kind: 'candy', label: candyImpactLabel(tag.key) };
     case 'relevel':
-      return { kind: 'relevel', label: isEn.value ? `${tag.key} Re-level` : `${tag.key} 重练` };
+      return { kind: 'relevel', label: t(`${tag.key} 重练`, `${tag.key} Re-level`, `${tag.key} 再育成`) };
     case 'tower':
       return { kind: 'tower', label: benefitLabel('tower') };
   }
@@ -675,10 +674,10 @@ function impactBadge(tag: ImpactTag, node?: TrackNode): { kind: string; label: s
 function nodeBadges(node: TrackNode, skipR5BossIds?: Set<number>) {
   if (node.expKind === 'elite_level' && node.forGate != null) {
     const name = monDisplayName(node.forGate, forms.get(node.forGate)?.nameZh);
-    return [{ kind: 'elite', label: isEn.value ? `Elite · ${name}` : `精英·${name}` }];
+    return [{ kind: 'elite', label: t(`精英·${name}`, `Elite · ${name}`, `エリート・${name}`) }];
   }
   if (node.expKind === 'bench_level') {
-    return [{ kind: 'relevel', label: isEn.value ? 'Bench Lv.100' : '替补练满' }];
+    return [{ kind: 'relevel', label: t('替补练满', 'Bench Lv.100', '控えをLv.100に') }];
   }
   if (node.impactTags) {
     const base = node.impactTags
@@ -686,7 +685,7 @@ function nodeBadges(node: TrackNode, skipR5BossIds?: Set<number>) {
       .slice(0, 2)
       .map(tag => impactBadge(tag, node));
     if (node.backfill && base.length < 2) {
-      base.push({ kind: 'ug', label: isEn.value ? '0-Shard Fill' : '0碎片回填' });
+      base.push({ kind: 'ug', label: t('0碎片回填', '0-Shard Fill', 'かけら消費なしで補充') });
     }
     return base;
   }
@@ -752,7 +751,7 @@ const openingGate = gateEntries.find(gate => gate.opening) ?? null;
 const clearTastePcts = ['', '+10.0%', '+13.4%', '+16.2%', '+18.4%', '+20.0%'];
 
 function eliteLabel(tier: number) {
-  return `${isEn.value ? 'Elite' : '精英'} ${['I', 'II', 'III', 'IV', 'V'][tier - 1] ?? tier}`;
+  return `${t('精英', 'Elite', 'エリート')} ${['I', 'II', 'III', 'IV', 'V'][tier - 1] ?? tier}`;
 }
 
 function retryBand(winRate: number): 'high' | 'mid' | 'low' {
@@ -762,18 +761,18 @@ function retryBand(winRate: number): 'high' | 'mid' | 'low' {
 }
 
 function retryBandLabel(band: 'high' | 'mid' | 'low') {
-  if (band === 'high') return isEn.value ? 'Higher odds' : '较高胜率';
-  if (band === 'mid') return isEn.value ? 'Expect retries' : '需多次尝试';
-  return isEn.value ? 'Very low odds' : '胜率很低，预留重试时间';
+  if (band === 'high') return t('较高胜率', 'Higher odds', '勝率高め');
+  if (band === 'mid') return t('需多次尝试', 'Expect retries', '再挑戦を想定');
+  return t('胜率很低，预留重试时间', 'Very low odds', '勝率が低いため再挑戦の時間を確保');
 }
 
 function windowLabel(w?: { when: string | null; moon: string | null }) {
   if (!w) return '';
   const parts: string[] = [];
-  if (w.when === 'day') parts.push(isEn.value ? 'Day (08–20h)' : '白天');
-  else if (w.when === 'night') parts.push(isEn.value ? 'Night (20–08h)' : '夜晚');
-  if (w.moon === 'full') parts.push(isEn.value ? 'Full Moon' : '满月');
-  else if (w.moon === 'new') parts.push(isEn.value ? 'New Moon' : '新月');
+  if (w.when === 'day') parts.push(t('白天', 'Day (08–20h)', '昼（08～20時）'));
+  else if (w.when === 'night') parts.push(t('夜晚', 'Night (20–08h)', '夜（20～08時）'));
+  if (w.moon === 'full') parts.push(t('满月', 'Full Moon', '満月'));
+  else if (w.moon === 'new') parts.push(t('新月', 'New Moon', '新月'));
   return parts.join(' · ');
 }
 
@@ -807,11 +806,11 @@ function challengeLabel(id: number) {
   const gate = forms.get(id);
   if (!gate) return monDisplayName(id);
   const form = monDisplayName(id, gate.nameZh);
-  return isEn.value ? `${bossLabel(gate)} → Unlock ${form}` : `${bossLabel(gate)} → 解锁 ${form}`;
+  return t(`${bossLabel(gate)} → 解锁 ${form}`, `${bossLabel(gate)} → Unlock ${form}`, `${bossLabel(gate)} → ${form}を解放`);
 }
 
 function winRateLabel({ winRate }: BattleResult) {
-  return isEn.value ? `Win rate ${winRate}%` : `胜率 ${winRate}%`;
+  return t(`胜率 ${winRate}%`, `Win rate ${winRate}%`, `勝率 ${winRate}%`);
 }
 
 const openingClearTeam = computed(() => (openingGate?.members ?? []).map(member => ({
@@ -824,17 +823,17 @@ function stepLabel(node: TrackNode) {
     gem: ['宝石', 'Gem'], rainbow: ['彩虹', 'Rainbow'], spicy: ['辣方块', 'Spicy'], dry: ['涩方块', 'Dry'],
     exp: ['经验', 'EXP']
   };
-  return `${names[node.track][Number(isEn.value)]} #${node.seq}`;
+  return `${localLabel(names[node.track])} #${node.seq}`;
 }
 
 function checkpointLabel(first: number, last = first) {
   const range = first === last ? String(first) : `${first}–${last}`;
-  return isEn.value ? `Milestone ${range}` : `节点 ${range}`;
+  return t(`节点 ${range}`, `Milestone ${range}`, `節目 ${range}`);
 }
 
 function clearLabel(id: number) {
   const number = forms.get(id)?.checkpointNumber;
-  return number != null ? checkpointLabel(number) : (isEn.value ? 'Opening battle' : '开局解锁战');
+  return number != null ? checkpointLabel(number) : (t('开局解锁战', 'Opening battle', '最初の解放戦'));
 }
 
 // Build ordered route stages by grouping milestones that occur on the same column
@@ -898,22 +897,22 @@ const stages: RouteStage[] = [];
 
 function stageR5Label(ids: number[]) {
   if (ids.length === 1) return `${monDisplayName(ids[0])} R5`;
-  return isEn.value ? `${ids.length} bosses at R5` : `${ids.length} 只首领 R5`;
+  return t(`${ids.length} 只首领 R5`, `${ids.length} bosses at R5`, `ボス${ids.length}匹でランク5`);
 }
 
 function stageTitleText(stage: RouteStage, detailed = false) {
   const parts: string[] = [];
   if (stage.hasUgSlot) {
-    parts.push(isEn.value ? 'Unlock 4th UG Slot (10→12 trips/d)' : '解锁地下第 4 槽（10→12 趟/日）');
+    parts.push(t('解锁地下第 4 槽（10→12 趟/日）', 'Unlock 4th UG Slot (10→12 trips/d)', '地下通路の4枠目を解放（1日10→12回）'));
   }
   if (stage.r5BossIds.length) {
     parts.push(detailed ? stage.r5BossIds.map(id => `${monDisplayName(id)} R5`).join(', ') : stageR5Label(stage.r5BossIds));
   }
   if (stage.unlockIds.length) {
     const forms = !detailed && stage.unlockIds.length > 1
-      ? (isEn.value ? `${stage.unlockIds.length} forms` : `${stage.unlockIds.length} 个形态`)
+      ? (t(`${stage.unlockIds.length} 个形态`, `${stage.unlockIds.length} forms`, `${stage.unlockIds.length}フォルム`))
       : stage.unlockIds.map(id => monDisplayName(id)).join(', ');
-    parts.push(isEn.value ? `Unlock ${forms}` : `解锁 ${forms}`);
+    parts.push(t(`解锁 ${forms}`, `Unlock ${forms}`, `${forms}を解放`));
   }
   if ((stage.numbers.length || stage.hasUgSlot) && stage.ugFloors.length) parts.push(ugLabel(stage.ugFloors));
   return parts.join(' · ');
@@ -921,10 +920,10 @@ function stageTitleText(stage: RouteStage, detailed = false) {
 
 function stageLabel(stage: RouteStage) {
   if (stage.numbers.length) return checkpointLabel(stage.numbers[0], stage.numbers.at(-1)!);
-  if (stage.hasUgSlot) return isEn.value ? 'UG Slot 4' : '地下第 4 槽';
+  if (stage.hasUgSlot) return t('地下第 4 槽', 'UG Slot 4', '地下通路の4枠目');
   if (stage.ugFloors.length) return ugLabel(stage.ugFloors);
   if (stage.towerFloors.length) return towerLabel(stage.towerFloors);
-  return isEn.value ? 'Further Training' : '后续养成';
+  return t('后续养成', 'Further Training', 'その後の育成');
 }
 
 const activeV7Stage = computed<V7Stage | null>(() =>
@@ -943,7 +942,7 @@ const nextV7Stage = computed<V7Stage | null>(() =>
 );
 
 function stageTitle(st: V7Stage) {
-  return isEn.value ? st.titleEn : st.titleZh;
+  return t(st.titleZh, st.titleEn, jaRouteTerm(st.titleZh));
 }
 
 const chapterStops = computed(() => v7Stages.map(stage => {
@@ -952,7 +951,7 @@ const chapterStops = computed(() => v7Stages.map(stage => {
   return {
     id: stage.id,
     number: stage.number,
-    label: isEn.value ? `Chapter ${stage.number}: ${stage.titleEn}` : `第 ${stage.number} 章：${stage.titleZh}`,
+    label: t(`第 ${stage.number} 章：${stage.titleZh}`, `Chapter ${stage.number}: ${stage.titleEn}`, `第${stage.number}章　${stageTitle(stage)}`),
     portrait
   };
 }));
@@ -964,8 +963,8 @@ const chapterOpener = computed(() => {
   const node = stepTrainingNodes(step)[0];
   if (node) return `${monDisplayName(node.id, node.nameZh)} · ${trackShortName(node.track)} ${formatActionShort(node)}`;
   const battle = unlockBattleEntry(step) ?? stepClearsList(step)[0];
-  if (battle) return isEn.value ? `Challenge ${shortClearTitle(battle)}` : `挑战${shortClearTitle(battle)}`;
-  if (step.subType === 'ug_slot') return isEn.value ? `Buy Underground slot ${step.slot}` : `购入地下第 ${step.slot} 槽`;
+  if (battle) return t(`挑战${shortClearTitle(battle)}`, `Challenge ${shortClearTitle(battle)}`, `${shortClearTitle(battle)}に挑戦`);
+  if (step.subType === 'ug_slot') return t(`购入地下第 ${step.slot} 槽`, `Buy Underground slot ${step.slot}`, `地下通路の${step.slot}枠目を購入`);
   if (step.subType === 'ug_breakthrough' && step.target) return ugLabel([step.target]);
   return '';
 });
@@ -997,28 +996,26 @@ const stageChoices = computed(() => {
     return [
       {
         key: 'opening',
-        label: isEn.value ? 'Opening · Bare R0' : '初始状态 · 裸 R0',
+        label: t('初始状态 · 裸 R0', 'Opening · Bare R0', '初期状態・未強化R0'),
         target: opening
-          ? (isEn.value ? `${opening.boxCount} Pokémon, ${opening.ugSlots} Underground slots` : `${opening.boxCount} 只宝可梦，地下 ${opening.ugSlots} 槽`)
-          : (isEn.value ? 'Opening teams & carryover' : '开局阵容与结余'),
+          ? (t(`${opening.boxCount} 只宝可梦，地下 ${opening.ugSlots} 槽`, `${opening.boxCount} Pokémon, ${opening.ugSlots} Underground slots`, `ポケモン${opening.boxCount}匹、地下通路${opening.ugSlots}枠`))
+          : (t('开局阵容与结余', 'Opening teams & carryover', '開始時の編成と繰越分')),
         detail: '',
         status: '',
         towerFloors: openingTowerFloors
       },
       ...v7Stages.map(st => ({
         key: st.id,
-        label: isEn.value ? `Chapter ${st.number}` : `章节 ${st.number}`,
+        label: t(`章节 ${st.number}`, `Chapter ${st.number}`, `第${st.number}章`),
         target: stageTitle(st),
         detail: stageTitle(st),
         towerFloors: st.summary.towerFloorsHit,
-        status: isEn.value
-          ? `${st.summary.battleCount} clears · +${st.summary.gemsEarned} gems`
-          : `${st.summary.battleCount} 首通 · +${st.summary.gemsEarned} 宝石`
+        status: t(`${st.summary.battleCount} 首通 · +${st.summary.gemsEarned} 宝石`, `${st.summary.battleCount} clears · +${st.summary.gemsEarned} gems`, `初クリア${st.summary.battleCount}戦・ジュエル+${st.summary.gemsEarned}`)
       })),
       {
         key: 'all',
-        label: isEn.value ? `Full Route (${v7Stages.length} Chapters)` : `全程总览（${v7Stages.length} 章）`,
-        target: isEn.value ? `All ${totalClears} elite clears & 5-track matrix` : `全部 ${totalClears} 场首通与 5 轨总览`,
+        label: t(`全程总览（${v7Stages.length} 章）`, `Full Route (${v7Stages.length} Chapters)`, `全体の流れ（全${v7Stages.length}章）`),
+        target: t(`全部 ${totalClears} 场首通与 5 轨总览`, `All ${totalClears} elite clears & 5-track matrix`, `初クリア全${totalClears}戦と育成5コース`),
         detail: '',
         status: '',
         towerFloors: []
@@ -1027,7 +1024,7 @@ const stageChoices = computed(() => {
   }
   return [
     {
-      key: 'opening', label: isEn.value ? 'Initial Node: Bare R0' : '初始节点：裸 R0',
+      key: 'opening', label: t('初始节点：裸 R0', 'Initial Node: Bare R0', '開始時・未強化R0'),
       target: '', detail: '', status: '', towerFloors: openingTowerFloors
     },
     ...stages.map(stage => ({
@@ -1037,10 +1034,10 @@ const stageChoices = computed(() => {
       detail: stageTitleText(stage, true),
       towerFloors: stage.numbers.length || stage.ugFloors.length ? stage.towerFloors : [],
       status: stage.swapCount
-        ? (isEn.value ? `${stage.swapCount} swaps` : `${stage.swapCount} 队换人`)
+        ? (t(`${stage.swapCount} 队换人`, `${stage.swapCount} swaps`, `${stage.swapCount}チームで入れ替え`))
         : ''
     })),
-    { key: 'all', label: isEn.value ? 'Full Route' : '全程总览', target: '', detail: '', status: '', towerFloors: [] }
+    { key: 'all', label: t('全程总览', 'Full Route', '全体の流れ'), target: '', detail: '', status: '', towerFloors: [] }
   ];
 });
 
@@ -1049,23 +1046,23 @@ const activeStageLabel = computed(() => activeStageChoice.value.label);
 const resourceHeading = computed(() => {
   if (useChapterFlow) {
     if (activeStageKey.value === 'opening') {
-      return isEn.value ? 'Baseline — Resource Yields & Opening Teams' : '初始状态——开局收益与阵容';
+      return t('初始状态——开局收益与阵容', 'Baseline — Resource Yields & Opening Teams', '開始時の収入と編成');
     }
     if (activeStageKey.value === 'all') {
-      return isEn.value ? 'Full Route — Final Yields & Teams' : '全程总览——终态收益与阵容';
+      return t('全程总览——终态收益与阵容', 'Full Route — Final Yields & Teams', '最終的な収入と編成');
     }
     const st = activeV7Stage.value;
     if (st) {
-      return isEn.value ? `Chapter ${st.number} · Yields and teams` : `第 ${st.number} 章 · 收益与阵容`;
+      return t(`第 ${st.number} 章 · 收益与阵容`, `Chapter ${st.number} · Yields and teams`, `第${st.number}章・収入と編成`);
     }
   }
   let label = activeStageLabel.value;
   if (selectedStep.value) {
     label = stepLabel(selectedStep.value);
   } else if (activeStageKey.value === 'opening') {
-    label = isEn.value ? 'Initial Node' : '初始节点';
+    label = t('初始节点', 'Initial Node', '開始時');
   }
-  return isEn.value ? `${label} — Resource Yields` : `${label}——副本收益`;
+  return t(`${label}——副本收益`, `${label} — Resource Yields`, `${label}・コンテンツ別収入`);
 });
 
 const viewedStage = computed<RouteStage | null>(() => {
@@ -1117,7 +1114,7 @@ const ugMilestoneStatus = computed(() => {
 });
 
 const weekendCount = data.baseline.blocDetails.filter((boss: any) => boss.weekendR5Pct >= 80).length;
-const formatXp = (xp: number) => (isEn.value ? `${(xp / 1e6).toFixed(2)}M` : `${(xp / 1e4).toFixed(0)}万`);
+const formatXp = (xp: number) => (t(`${(xp / 1e4).toFixed(0)}万`, `${(xp / 1e6).toFixed(2)}M`, `${(xp / 1e4).toFixed(0)}万`));
 
 // Live progress snapshot: updates ALL KPIs + all 3 resource modes (supports Chapter Before/After toggle in v7)
 const progressSnapshot = computed(() => {
@@ -1441,10 +1438,10 @@ function setStepFilter(stageId: string, stepNo: number, patch: Partial<{ mode: '
 
 function battlePhaseLabel(phase?: string) {
   switch (phase) {
-    case 'pre': return isEn.value ? 'Pre-Training' : '战前首通';
-    case 'post_unlock': return isEn.value ? 'Post-Unlock Sweep' : '解锁后扫荡';
-    case 'post': return isEn.value ? 'Post-Training Sweep' : '战后扫荡';
-    default: return isEn.value ? 'Mid-Chapter' : '阶段首通';
+    case 'pre': return t('战前首通', 'Pre-Training', '準備の初クリア');
+    case 'post_unlock': return t('解锁后扫荡', 'Post-Unlock Sweep', '解放後の周回');
+    case 'post': return t('战后扫荡', 'Post-Training Sweep', '戦闘後の周回');
+    default: return t('阶段首通', 'Mid-Chapter', '段階ごとの初クリア');
   }
 }
 
@@ -1474,7 +1471,7 @@ function shortClearTitle(entry: EliteClearEntry) {
   const tierRoman = ['I', 'II', 'III', 'IV', 'V'][entry.tier - 1] ?? String(entry.tier);
   if (entry.mode === 'league' && entry.region) {
     const meta = leagueMetaByRegion.get(entry.region);
-    const rName = meta ? (isEn.value ? `${meta.regionEn} League` : `${meta.regionZh}联盟`) : regionName(entry.region);
+    const rName = meta ? (t(`${meta.regionZh}联盟`, `${meta.regionEn} League`, `${jaRouteTerm(meta.regionZh)}リーグ`)) : regionName(entry.region);
     return `${rName} ${tierRoman}`;
   }
   return entry.foeId != null ? `${monDisplayName(entry.foeId)} ${tierRoman}` : entry.nameZh;
@@ -1501,7 +1498,7 @@ function trackShortName(track: TrackNode['track']) {
   const names: Record<TrackNode['track'], [string, string]> = {
     gem: ['升阶', 'Rank'], rainbow: ['开味', 'Open'], spicy: ['辣味', 'Spicy'], dry: ['涩味', 'Dry'], exp: ['练满', 'Lv.100']
   };
-  return names[track][Number(isEn.value)];
+  return localLabel(names[track]);
 }
 
 function waveTrackCounts(step: V7StageStep) {
@@ -1542,7 +1539,7 @@ const chapterDeltaBadges = computed(() => {
   if (before != null && after != null) {
     list.push({
       key: 'ug',
-      label: isEn.value ? `Real shards/day ${before} → ${after}` : `地下真碎片 ${before} → ${after} 枚/日`
+      label: t(`地下真碎片 ${before} → ${after} 枚/日`, `Real shards/day ${before} → ${after}`, `地下のかけら ${before} → ${after}個/日`)
     });
   }
   const r5Before = st.beforeKpi.blocSteadyR5Count;
@@ -1551,50 +1548,40 @@ const chapterDeltaBadges = computed(() => {
     list.push({
       key: 'r5',
       tone: 'ok',
-      label: isEn.value
-        ? `Steady R5 ${r5Before}→${r5After}/${data.baseline.blocTotalCount}`
-        : `方块稳 5 阶 ${r5Before}→${r5After}/${data.baseline.blocTotalCount}`
+      label: t(`方块稳 5 阶 ${r5Before}→${r5After}/${data.baseline.blocTotalCount}`, `Steady R5 ${r5Before}→${r5After}/${data.baseline.blocTotalCount}`, `ポロックでランク5安定 ${r5Before}→${r5After}/${data.baseline.blocTotalCount}`)
     });
   }
   if (st.summary.unlocks.length) {
     list.push({
       key: 'unlocks',
       tone: 'brand',
-      label: isEn.value
-        ? `Unlock ${st.summary.unlocks.map(id => monDisplayName(id)).join(' & ')}`
-        : `解锁 ${st.summary.unlocks.map(id => monDisplayName(id)).join('、')}`
+      label: t(`解锁 ${st.summary.unlocks.map(id => monDisplayName(id)).join('、')}`, `Unlock ${st.summary.unlocks.map(id => monDisplayName(id)).join(' & ')}`, `${st.summary.unlocks.map(id => monDisplayName(id)).join('、')}を解放`)
     });
   }
   if (st.summary.ugSlotBought) {
     list.push({
       key: 'slot',
       tone: 'warn',
-      label: isEn.value ? 'UG Slot 4 (10→12 trips/d)' : '地下第 4 槽（10→12 趟/日）'
+      label: t('地下第 4 槽（10→12 趟/日）', 'UG Slot 4 (10→12 trips/d)', '地下通路の4枠目（1日10→12回）')
     });
   }
   if (st.summary.ugFloorsHit.length) {
     list.push({
       key: 'ugf',
       tone: 'ok',
-      label: isEn.value
-        ? `UG ${st.summary.ugFloorsHit.map(f => `${f}F`).join(' / ')}`
-        : `地下 ${st.summary.ugFloorsHit.map(f => `${f}F`).join(' / ')}`
+      label: t(`地下 ${st.summary.ugFloorsHit.map(f => `${f}F`).join(' / ')}`, `UG ${st.summary.ugFloorsHit.map(f => `${f}F`).join(' / ')}`, `地下通路 ${st.summary.ugFloorsHit.map(f => `${f}F`).join(' / ')}`)
     });
   }
   if (st.summary.towerFloorsHit.length) {
     list.push({
       key: 'tower',
       tone: 'brand',
-      label: isEn.value
-        ? `Tower ${st.summary.towerFloorsHit.map(f => `${f}F`).join(' / ')}`
-        : `对战塔 ${st.summary.towerFloorsHit.map(f => `${f}F`).join(' / ')}`
+      label: t(`对战塔 ${st.summary.towerFloorsHit.map(f => `${f}F`).join(' / ')}`, `Tower ${st.summary.towerFloorsHit.map(f => `${f}F`).join(' / ')}`, `バトルタワー ${st.summary.towerFloorsHit.map(f => `${f}F`).join(' / ')}`)
     });
   }
   list.push({
     key: 'elites',
-    label: isEn.value
-      ? `${st.summary.battleCount} clears (+${st.summary.gemsEarned} T3 gems)`
-      : `首通 ${st.summary.battleCount} 场（+${st.summary.gemsEarned} 宝石）`
+    label: t(`首通 ${st.summary.battleCount} 场（+${st.summary.gemsEarned} 宝石）`, `${st.summary.battleCount} clears (+${st.summary.gemsEarned} T3 gems)`, `初クリア${st.summary.battleCount}戦（ジュエル+${st.summary.gemsEarned}）`)
   });
   return list;
 });
@@ -1812,18 +1799,18 @@ async function jumpToPrepNode(afterUid: string | null) {
 function bpConversion(kpi: NodeKpi) {
   const parts: string[] = [];
   if (kpi.bpWeeklyCubes) {
-    parts.push(isEn.value ? `${kpi.bpWeeklyCubes} mono blocks` : `${kpi.bpWeeklyCubes} 颗单色方块`);
+    parts.push(t(`${kpi.bpWeeklyCubes} 颗单色方块`, `${kpi.bpWeeklyCubes} mono blocks`, `単色ポロック${kpi.bpWeeklyCubes}個`));
   }
   if (kpi.bpWeeklyCandy) {
-    parts.push(isEn.value ? `${kpi.bpWeeklyCandy} Mystery Candy` : `${kpi.bpWeeklyCandy} 颗神秘糖果`);
+    parts.push(t(`${kpi.bpWeeklyCandy} 颗神秘糖果`, `${kpi.bpWeeklyCandy} Mystery Candy`, `ふしぎなアメ${kpi.bpWeeklyCandy}個`));
   }
-  return parts.length ? (isEn.value ? `BP/week → ${parts.join(' · ')}` : `周 BP → ${parts.join(' · ')}`) : '';
+  return parts.length ? (t(`周 BP → ${parts.join(' · ')}`, `BP/week → ${parts.join(' · ')}`, `週間BP → ${parts.join(' · ')}`)) : '';
 }
 const activeBpConversion = computed(() => bpConversion(progressSnapshot.value.kpi));
 
 function towerEggLabel(eggs: number) {
   const floor = [0, 80, 150, 200][eggs];
-  const reward = isEn.value ? `${eggs} Shiny ${eggs === 1 ? 'Egg' : 'Eggs'}/wk` : `${eggs} 闪蛋/周`;
+  const reward = t(`${eggs} 闪蛋/周`, `${eggs} Shiny ${eggs === 1 ? 'Egg' : 'Eggs'}/wk`, `色違いタマゴ${eggs}個/週`);
   return floor ? `${floor}F → ${reward}` : reward;
 }
 
@@ -1845,14 +1832,10 @@ const resourceOptions = computed<ResourceOption[]>(() => {
           key: cavern.theme,
           label: cavernShortName(cavern.theme),
           types: caveTypes[cavern.theme],
-          summary: isEn.value
-            ? `2 teams · avg ${avgCavernFloor}F · ${cavern.totalShards.toLocaleString()} eq./d`
-            : `2 队均 ${avgCavernFloor} 层 · ${cavern.totalShards.toLocaleString()} 等效/天`,
+          summary: t(`2 队均 ${avgCavernFloor} 层 · ${cavern.totalShards.toLocaleString()} 等效/天`, `2 teams · avg ${avgCavernFloor}F · ${cavern.totalShards.toLocaleString()} eq./d`, `両チームとも${avgCavernFloor}階・換算${cavern.totalShards.toLocaleString()}個/日`),
           teams: cavern.teams.map((team: any) => ({
             ...team,
-            detail: isEn.value
-              ? `${team.startFloor && team.startFloor > 1 ? `${team.startFloor}→` : ''}${team.avgClearedFloors} F · ${team.currentShards} eq./d`
-              : `${team.startFloor && team.startFloor > 1 ? `${team.startFloor}→` : ''}${team.avgClearedFloors} 层 · ${team.currentShards} 等效/天`
+            detail: t(`${team.startFloor && team.startFloor > 1 ? `${team.startFloor}→` : ''}${team.avgClearedFloors} 层 · ${team.currentShards} 等效/天`, `${team.startFloor && team.startFloor > 1 ? `${team.startFloor}→` : ''}${team.avgClearedFloors} F · ${team.currentShards} eq./d`, `${team.startFloor && team.startFloor > 1 ? `${team.startFloor}→` : ''}${team.avgClearedFloors}階・換算${team.currentShards}個/日`)
           })),
           updated: cavern.anyUpdated
         };
@@ -1862,9 +1845,7 @@ const resourceOptions = computed<ResourceOption[]>(() => {
         key: stage.type,
         label: typeName(stage.type),
         types: [stage.type],
-        summary: isEn.value
-          ? `${stage.avgFloors.toFixed(1)} F · ${formatXp(stage.currentXp)} XP`
-          : `${stage.avgFloors.toFixed(1)} 层 · ${formatXp(stage.currentXp)} XP`,
+        summary: t(`${stage.avgFloors.toFixed(1)} 层 · ${formatXp(stage.currentXp)} XP`, `${stage.avgFloors.toFixed(1)} F · ${formatXp(stage.currentXp)} XP`, `${stage.avgFloors.toFixed(1)}階・経験値${formatXp(stage.currentXp)}`),
         teams: [stage],
         updated: stage.updated
       }));
@@ -1875,14 +1856,10 @@ const resourceOptions = computed<ResourceOption[]>(() => {
         types: [],
         bossId: boss.bossId,
         summary: boss.status === 'steady'
-          ? (isEn.value ? 'Steady Stage 5' : '稳拿第 5 段') +
+          ? (t('稳拿第 5 段', 'Steady Stage 5', '第5段階安定')) +
             (boss.reachedR5Milestone != null ? ` (#${boss.reachedR5Milestone})` : '')
-          : (isEn.value
-            ? `Stage 5 · weekday ${boss.weekdayR5Pct}% / weekend ${boss.weekendR5Pct}%`
-            : `第 5 段 · 工作日 ${boss.weekdayR5Pct}% / 周末 ${boss.weekendR5Pct}%`),
-        loot: isEn.value
-          ? `Cubes ${boss.currentCubes}/d · Rainbow ${boss.avgRainbowPerDay}/d`
-          : `单色 ${boss.currentCubes}/天 · 彩虹 ${boss.avgRainbowPerDay}/天`,
+          : (t(`第 5 段 · 工作日 ${boss.weekdayR5Pct}% / 周末 ${boss.weekendR5Pct}%`, `Stage 5 · weekday ${boss.weekdayR5Pct}% / weekend ${boss.weekendR5Pct}%`, `第5段階・平日${boss.weekdayR5Pct}% / 週末${boss.weekendR5Pct}%`)),
+        loot: t(`单色 ${boss.currentCubes}/天 · 彩虹 ${boss.avgRainbowPerDay}/天`, `Cubes ${boss.currentCubes}/d · Rainbow ${boss.avgRainbowPerDay}/d`, `単色${boss.currentCubes}個/日・にじいろ${boss.avgRainbowPerDay}個/日`),
         bossStatus: boss.status,
         teams: [boss],
         updated: boss.updated
@@ -1974,29 +1951,29 @@ const trackLayout = computed(() => {
     {
       key: 'gem' as const,
       icon: '💎',
-      title: isEn.value ? 'Gem Rank Track' : '进阶宝石线',
-      sub: isEn.value ? `${gemNodes.length} steps` : `${gemNodes.length} 节点`,
+      title: t('进阶宝石线', 'Gem Rank Track', 'ランクアップ用ジュエル'),
+      sub: t(`${gemNodes.length} 节点`, `${gemNodes.length} steps`, `${gemNodes.length}ステップ`),
       nodes: gemNodes
     },
     {
       key: 'rainbow' as const,
       icon: '🌈',
-      title: isEn.value ? 'Rainbow Open' : '彩虹方块线',
-      sub: isEn.value ? `Open +10% (${rainbowNodes.length})` : `开口味 (${rainbowNodes.length})`,
+      title: t('彩虹方块线', 'Rainbow Open', 'にじいろポロック'),
+      sub: t(`开口味 (${rainbowNodes.length})`, `Open +10% (${rainbowNodes.length})`, `味の好みを解放（${rainbowNodes.length}）`),
       nodes: rainbowNodes
     },
     {
       key: 'spicy' as const,
       icon: '🌶️',
-      title: isEn.value ? 'Spicy Cubes (Atk)' : '单色·辣方块',
-      sub: isEn.value ? `Atk feed (${spicyNodes.length})` : `物攻升味 (${spicyNodes.length})`,
+      title: t('单色·辣方块', 'Spicy Cubes (Atk)', '単色・からいポロック'),
+      sub: t(`物攻升味 (${spicyNodes.length})`, `Atk feed (${spicyNodes.length})`, `攻撃を強化（${spicyNodes.length}）`),
       nodes: spicyNodes
     },
     {
       key: 'dry' as const,
       icon: '🍇',
-      title: isEn.value ? 'Dry Cubes (SpA)' : '单色·涩方块',
-      sub: isEn.value ? `SpA feed (${dryNodes.length})` : `特攻升味 (${dryNodes.length})`,
+      title: t('单色·涩方块', 'Dry Cubes (SpA)', '単色・しぶいポロック'),
+      sub: t(`特攻升味 (${dryNodes.length})`, `SpA feed (${dryNodes.length})`, `特攻を強化（${dryNodes.length}）`),
       nodes: dryNodes
     }
   ];
@@ -2004,10 +1981,8 @@ const trackLayout = computed(() => {
     allConfigs.push({
       key: 'exp',
       icon: '🍬',
-      title: isEn.value ? (useChapterFlow ? 'Lv. 1→100 Prep Track' : 'EXP & Re-level Track') : (useChapterFlow ? 'Lv.1→100 拉新线' : '经验练级线'),
-      sub: isEn.value
-        ? (useChapterFlow ? `New Lv. 100 units (${localExpNodes.length})` : 'Rank Re-level · Tower Roster' + (isV5 ? ' · Elite Prep' : ''))
-        : (useChapterFlow ? `新增满级（${localExpNodes.length}）` : '升阶重练 · 对战塔扩充' + (isV5 ? ' · 精英备战' : '')),
+      title: t(useChapterFlow ? 'Lv.1→100 拉新线' : '经验练级线', useChapterFlow ? 'Lv. 1→100 Prep Track' : 'EXP & Re-level Track', useChapterFlow ? '新規育成 Lv.1→100' : '経験値・再育成'),
+      sub: t(useChapterFlow ? `新增满级（${localExpNodes.length}）` : '升阶重练 · 对战塔扩充' + (isV5 ? ' · 精英备战' : ''), useChapterFlow ? `New Lv. 100 units (${localExpNodes.length})` : 'Rank Re-level · Tower Roster' + (isV5 ? ' · Elite Prep' : ''), useChapterFlow ? `新たにLv.100にするポケモン（${localExpNodes.length}匹）` : 'ランクアップ後の再育成・タワーメンバー追加' + (isV5 ? '・エリートの準備' : '')),
       nodes: localExpNodes
     });
   }
@@ -2035,8 +2010,8 @@ const highlightedMonSummary = computed(() => {
   return {
     id: mid,
     name: monDisplayName(mid, hits[0].nameZh),
-    gemText: gemNodes.length ? gemNodes.map(g => `${g.fromLabel}→${g.toLabel}`).join(' , ') : isEn.value ? 'Stay R0' : '保持 R0',
-    openText: openNode ? (isEn.value ? 'Opened (+10%)' : '已开初始口味') : isEn.value ? 'Unopened' : '暂未开口味',
+    gemText: gemNodes.length ? gemNodes.map(g => `${g.fromLabel}→${g.toLabel}`).join(' , ') : t('保持 R0', 'Stay R0', 'R0を維持'),
+    openText: openNode ? (t('已开初始口味', 'Opened (+10%)', '味の好み解放済み')) : t('暂未开口味', 'Unopened', '味の好み未解放'),
     cubeText: cubeNodes.length ? `${tasteLabel(cubeNodes[0].fromLabel)}→${tasteLabel(cubeNodes[cubeNodes.length - 1].toLabel)}` : '—'
   };
 });
@@ -2056,33 +2031,32 @@ const selectedImpacts = computed<{ key: string; label: string; title?: string; t
   const node = selectedStep.value;
   const details = node?.impactDetails;
   if (!details || node?.track === 'exp') return [];
-  const english = isEn.value;
   return [
     ...details.bloc.map(impact => {
       const name = monDisplayName(impact.bossId, impact.nameZh);
       const rate = `${impact.beforePct.toFixed(1)}%→${impact.afterPct.toFixed(1)}%`;
       const parts = [`${name} ${rate}`];
-      if (impact.reachedR5) parts.push(english ? 'R5' : '稳5阶');
+      if (impact.reachedR5) parts.push(t('稳5阶', 'R5', 'ランク5安定'));
       if (impact.deltaRbWeekly) {
-        parts.push(`${signedFixed(impact.deltaRbWeekly, 2)} ${english ? 'rainbow/wk' : '彩虹/周'}`);
+        parts.push(`${signedFixed(impact.deltaRbWeekly, 2)} ${t('彩虹/周', 'rainbow/wk', 'にじいろ/週')}`);
       }
       if (impact.deltaCubesWeekly) {
-        parts.push(`${signedFixed(impact.deltaCubesWeekly, 2)} ${english ? 'cubes/wk' : '方块/周'}`);
+        parts.push(`${signedFixed(impact.deltaCubesWeekly, 2)} ${t('方块/周', 'cubes/wk', 'ポロック/週')}`);
       }
       return {
         key: `bloc/${impact.bossId}`,
         label: parts.join(' · '),
-        title: english ? 'Weekday R5 rate' : '工作日 5 阶达标率'
+        title: t('工作日 5 阶达标率', 'Weekday R5 rate', '平日のランク5達成率')
       };
     }),
     ...details.ug.map(impact => ({
       key: `ug/${impact.theme}`,
-      label: `${cavernShortName(impact.theme)} ${signedFixed(impact.deltaShardsDaily, 1)} ${english ? 'eq./d' : '等效/日'}`
+      label: `${cavernShortName(impact.theme)} ${signedFixed(impact.deltaShardsDaily, 1)} ${t('等效/日', 'eq./d', '換算/日')}`
         + ` · ${impact.beforeFloor.toFixed(1)}→${impact.afterFloor.toFixed(1)}F`
     })),
     ...details.candy.map(impact => ({
       key: `candy/${impact.type}`,
-      label: `${candyImpactLabel(impact.type)} ${deltaSign(impact.deltaXpDaily)}${formatXp(Math.abs(impact.deltaXpDaily))} ${english ? 'XP/d' : 'XP/日'}`,
+      label: `${candyImpactLabel(impact.type)} ${deltaSign(impact.deltaXpDaily)}${formatXp(Math.abs(impact.deltaXpDaily))} ${t('XP/日', 'XP/d', '経験値/日')}`,
       tone: impact.deltaXpDaily > 0 ? 'gain' : impact.deltaXpDaily < 0 ? 'dip' : ''
     }))
   ];
@@ -2306,23 +2280,19 @@ onUnmounted(() => {
 <template>
   <div class="gr-wrap">
     <div class="gr-version-note" :class="{ 'is-mismatch': routeVersionMismatch }">
-      <strong>{{ isEn ? `Game ${routeGameVersion}` : `适用游戏 ${routeGameVersion}` }}</strong>
+      <strong>{{ t(`适用游戏 ${routeGameVersion}`, `Game ${routeGameVersion}`, `対象ゲーム版 ${routeGameVersion}`) }}</strong>
       <span v-if="routeVersionMismatch">
-        {{ isEn
-          ? `The site covers ${siteGameVersion}. This route predates Mega Evolution and other changes in v0.6.0. Check current teams before spending.`
-          : `本站游戏版本 ${siteGameVersion}。本路线未适配 v0.6.0 起的超级进化等改动，投入前请核对当前配队。` }}
+        {{ t(`本站游戏版本 ${siteGameVersion}。本路线未适配 v0.6.0 起的超级进化等改动，投入前请核对当前配队。`, `The site covers ${siteGameVersion}. This route predates Mega Evolution and other changes in v0.6.0. Check current teams before spending.`, `サイトのゲーム版は${siteGameVersion}です。このルートはv0.6.0以降のメガシンカなどの変更に未対応です。育成前に現在の編成を確認してください。`) }}
       </span>
     </div>
 
     <div class="gr-prep">
     <details class="gr-opening-notes">
-      <summary>{{ isEn ? 'Starting inventory and rules' : '开局库存与规则' }}</summary>
+      <summary>{{ t('开局库存与规则', 'Starting inventory and rules', '開始時の在庫とルール') }}</summary>
       <div class="gr-eligibility">
       <div v-if="isV7 && opening">
-        <strong>{{ isEn ? 'Requirements' : '适用条件' }}</strong> ·
-        {{ isEn
-          ? `Lv. 100 · Bare R0 · Non-Shiny · No Taste · ${opening.boxCount} Pokémon (${opening.regularCount} regular + ${opening.legendCount} legendary/mythical, 0 locked forms) · ${opening.ugSlots} UG slots (${opening.dailyTripCap} trips/day) · 0 Real Shards`
-          : `Lv.100 · 全 R0 · 非异色 · 无口味 · ${opening.boxCount} 宠（${opening.regularCount} 常规 + ${opening.legendCount} 传说/幻兽，0 锁定形态） · ${opening.ugSlots} 地下槽（每日 ${opening.dailyTripCap} 趟） · 真碎片 0` }}
+        <strong>{{ t('适用条件', 'Requirements', '適用条件') }}</strong> ·
+        {{ t(`Lv.100 · 全 R0 · 非异色 · 无口味 · ${opening.boxCount} 宠（${opening.regularCount} 常规 + ${opening.legendCount} 传说/幻兽，0 锁定形态） · ${opening.ugSlots} 地下槽（每日 ${opening.dailyTripCap} 趟） · 真碎片 0`, `Lv. 100 · Bare R0 · Non-Shiny · No Taste · ${opening.boxCount} Pokémon (${opening.regularCount} regular + ${opening.legendCount} legendary/mythical, 0 locked forms) · ${opening.ugSlots} UG slots (${opening.dailyTripCap} trips/day) · 0 Real Shards`, `Lv.100・全員R0・通常色・味の好みなし・計${opening.boxCount}匹（通常${opening.regularCount}匹＋伝説・幻${opening.legendCount}匹、固定フォルム0匹）・地下通路${opening.ugSlots}枠（1日${opening.dailyTripCap}回）・かけら0個`) }}
         <button
           type="button"
           class="gr-opening-toggle"
@@ -2330,17 +2300,15 @@ onUnmounted(() => {
           :aria-expanded="openingCarryoverExpanded"
           @click="openingCarryoverExpanded = !openingCarryoverExpanded"
         >
-          {{ isEn ? 'Opening Carryover' : '查看开局结余' }}
+          {{ t('查看开局结余', 'Opening Carryover', '開始時の残高を見る') }}
           <span aria-hidden="true">{{ openingCarryoverExpanded ? '▴' : '▾' }}</span>
         </button>
       </div>
       <div v-else>
-        <strong>{{ isEn ? 'Requirements' : '适用条件' }}</strong> ·
-        {{ isEn
-          ? 'Lv. 100 · Non-Shiny · No Taste · Standard Legendaries +'
-          : '以 Lv.100、非异色、无口味队伍开局，已持有常规传说与' }}
+        <strong>{{ t('适用条件', 'Requirements', '適用条件') }}</strong> ·
+        {{ t('以 Lv.100、非异色、无口味队伍开局，已持有常规传说与', 'Lv. 100 · Non-Shiny · No Taste · Standard Legendaries +', 'Lv.100、通常色、味の好みなしで開始。基本の伝説ポケモンと') }}
         <template v-for="(form, index) in openingForms" :key="form">
-          {{ index ? (isEn ? ', ' : '、') : '' }}{{ monDisplayName(form) }}
+          {{ index ? (t('、', ', ', '、')) : '' }}{{ monDisplayName(form) }}
         </template>
         <button
           v-if="openingGate"
@@ -2350,22 +2318,22 @@ onUnmounted(() => {
           :aria-expanded="openingClearExpanded"
           @click="openingClearExpanded = !openingClearExpanded"
         >
-          {{ eliteLabel(openingGate.tier) }} {{ isEn ? 'Bare R0 Clear' : '裸 R0 过关队' }}
+          {{ eliteLabel(openingGate.tier) }} {{ t('裸 R0 过关队', 'Bare R0 Clear', '未強化R0のクリア編成') }}
           <span aria-hidden="true">{{ openingClearExpanded ? '▴' : '▾' }}</span>
         </button>
       </div>
-      <span v-if="routeGeneratedDate" class="pc-meta">{{ isEn ? 'Route data from' : '路线生成于' }} {{ routeGeneratedDate }}</span>
-      <nav class="gr-related-links" :aria-label="isEn ? 'Related guides' : '相关指南'">
-        <a :href="withBase(localePath('/guide/core-growth'))">{{ isEn ? 'Core Training' : '核心养成' }}</a>
+      <span v-if="routeGeneratedDate" class="pc-meta">{{ t('路线生成于', 'Route data from', 'ルート作成日') }} {{ routeGeneratedDate }}</span>
+      <nav class="gr-related-links" :aria-label="t('相关指南', 'Related guides', '関連ガイド')">
+        <a :href="withBase(localePath('/guide/core-growth'))">{{ t('核心养成', 'Core Training', '主力の育成') }}</a>
         <span aria-hidden="true">·</span>
-        <a :href="withBase(localePath('/guide/shiny-priority'))">{{ isEn ? 'Shiny Picks' : '异色推荐' }}</a>
+        <a :href="withBase(localePath('/guide/shiny-priority'))">{{ t('异色推荐', 'Shiny Picks', 'おすすめの色違い') }}</a>
         <span aria-hidden="true">·</span>
-        <a :href="withBase(localePath('/guide/legendary-challenges'))">{{ isEn ? 'Elite Challenges' : '精英挑战' }}</a>
+        <a :href="withBase(localePath('/guide/legendary-challenges'))">{{ t('精英挑战', 'Elite Challenges', 'エリートチャレンジ') }}</a>
         <span aria-hidden="true">·</span>
-        <a :href="withBase(localePath('/guide/legendary-route'))">{{ isEn ? 'Zero-to-All Legendaries' : '从零神兽' }}</a>
+        <a :href="withBase(localePath('/guide/legendary-route'))">{{ t('从零神兽', 'Zero-to-All Legendaries', 'ゼロから始める伝説集め') }}</a>
         <template v-if="isV7">
           <span aria-hidden="true">·</span>
-          <a :href="withBase(localePath('/guide/legendary-challenges?mode=world-boss'))">{{ isEn ? 'World Boss' : '世界首领' }}</a>
+          <a :href="withBase(localePath('/guide/legendary-challenges?mode=world-boss'))">{{ t('世界首领', 'World Boss', 'ワールドボス') }}</a>
         </template>
       </nav>
       <section
@@ -2376,27 +2344,23 @@ onUnmounted(() => {
         aria-labelledby="growth-carryover-title"
       >
         <h3 id="growth-carryover-title" class="gr-carryover-title">
-          {{ isEn ? 'Opening Carryover Inventory (from Zero-to-All Legendaries)' : '开局结余库存（承接自“从零神兽”）' }}
+          {{ t('开局结余库存（承接自“从零神兽”）', 'Opening Carryover Inventory (from Zero-to-All Legendaries)', '開始時の在庫（「ゼロから始める伝説集め」から繰り越し）') }}
         </h3>
         <div class="gr-carryover-pills">
-          <span class="gr-trace-chip">{{ isEn ? `Net Bankable XP: ${opening.expBankM}M` : `净可用经验：${opening.expBankM}M` }}</span>
-          <span class="gr-trace-chip">{{ isEn ? `Rare Candy: ${opening.rareCandyBank}` : `神奇糖果：${opening.rareCandyBank}` }}</span>
-          <span class="gr-trace-chip">{{ isEn ? `BP: ${opening.bpBank}` : `对战点：${opening.bpBank} BP` }}</span>
-          <span class="gr-trace-chip">{{ isEn ? `Rainbow: ${opening.candyBank}` : `彩虹方块：${opening.candyBank}` }}</span>
-          <span class="gr-trace-chip">{{ isEn ? `Spicy / Dry: ${opening.spicyBank} / ${opening.dryBank}` : `辣 / 涩方块：${opening.spicyBank} / ${opening.dryBank}` }}</span>
-          <span class="gr-trace-chip">{{ isEn ? `Geodes (T1–T4): ${opening.rawGeodes.join(' / ')}` : `待开晶洞（1–4 阶）：${opening.rawGeodes.join(' / ')}` }}</span>
-          <span class="gr-trace-chip">{{ isEn ? `4th UG Slot Cost: ${opening.ugSlot4Cost} Real Shards` : `地下第 4 槽售价：${opening.ugSlot4Cost} 真碎片` }}</span>
+          <span class="gr-trace-chip">{{ t(`净可用经验：${opening.expBankM}M`, `Net Bankable XP: ${opening.expBankM}M`, `利用可能な経験値 ${opening.expBankM}M`) }}</span>
+          <span class="gr-trace-chip">{{ t(`神奇糖果：${opening.rareCandyBank}`, `Rare Candy: ${opening.rareCandyBank}`, `ふしぎなアメ ${opening.rareCandyBank}個`) }}</span>
+          <span class="gr-trace-chip">{{ t(`对战点：${opening.bpBank} BP`, `BP: ${opening.bpBank}`, `バトルポイント ${opening.bpBank} BP`) }}</span>
+          <span class="gr-trace-chip">{{ t(`彩虹方块：${opening.candyBank}`, `Rainbow: ${opening.candyBank}`, `にじいろポロック ${opening.candyBank}個`) }}</span>
+          <span class="gr-trace-chip">{{ t(`辣 / 涩方块：${opening.spicyBank} / ${opening.dryBank}`, `Spicy / Dry: ${opening.spicyBank} / ${opening.dryBank}`, `からい / しぶいポロック ${opening.spicyBank} / ${opening.dryBank}個`) }}</span>
+          <span class="gr-trace-chip">{{ t(`待开晶洞（1–4 阶）：${opening.rawGeodes.join(' / ')}`, `Geodes (T1–T4): ${opening.rawGeodes.join(' / ')}`, `未開封のジオード（ランク1～4） ${opening.rawGeodes.join(' / ')}`) }}</span>
+          <span class="gr-trace-chip">{{ t(`地下第 4 槽售价：${opening.ugSlot4Cost} 真碎片`, `4th UG Slot Cost: ${opening.ugSlot4Cost} Real Shards`, `地下通路の4枠目　かけら${opening.ugSlot4Cost}個`) }}</span>
         </div>
         <div v-if="opening.itemizedExpCandies" class="gr-carryover-audit">
           <span>
-            {{ isEn
-              ? `Candy Factory (${opening.itemizedExpCandies.candyFactory.runs} runs): ${opening.itemizedExpCandies.candyFactory.xl} XL + ${opening.itemizedExpCandies.candyFactory.big} Big → ${opening.itemizedExpCandies.candyFactory.kantoEqXpM}M Kanto-eq XP`
-              : `糖果工厂（${opening.itemizedExpCandies.candyFactory.runs} 轮）：${opening.itemizedExpCandies.candyFactory.xl} XL + ${opening.itemizedExpCandies.candyFactory.big} Big → ${opening.itemizedExpCandies.candyFactory.kantoEqXpM}M 关都等值经验` }}
+            {{ t(`糖果工厂（${opening.itemizedExpCandies.candyFactory.runs} 轮）：${opening.itemizedExpCandies.candyFactory.xl} XL + ${opening.itemizedExpCandies.candyFactory.big} Big → ${opening.itemizedExpCandies.candyFactory.kantoEqXpM}M 关都等值经验`, `Candy Factory (${opening.itemizedExpCandies.candyFactory.runs} runs): ${opening.itemizedExpCandies.candyFactory.xl} XL + ${opening.itemizedExpCandies.candyFactory.big} Big → ${opening.itemizedExpCandies.candyFactory.kantoEqXpM}M Kanto-eq XP`, `アメ工場（${opening.itemizedExpCandies.candyFactory.runs}周） XL ${opening.itemizedExpCandies.candyFactory.xl}個＋XXL ${opening.itemizedExpCandies.candyFactory.big}個 → カントー換算経験値${opening.itemizedExpCandies.candyFactory.kantoEqXpM}M`) }}
           </span>
           <span>
-            {{ isEn
-              ? `Underground (${opening.itemizedExpCandies.underground.trips} trips): ${opening.itemizedExpCandies.underground.s} S + ${opening.itemizedExpCandies.underground.m} M + ${opening.itemizedExpCandies.underground.xl} XL + ${opening.itemizedExpCandies.underground.big} Big → ${opening.itemizedExpCandies.underground.kantoEqXpM}M Kanto-eq XP (minus 31.6M for 4 starters)`
-              : `地下通道（${opening.itemizedExpCandies.underground.trips} 趟）：${opening.itemizedExpCandies.underground.s} S + ${opening.itemizedExpCandies.underground.m} M + ${opening.itemizedExpCandies.underground.xl} XL + ${opening.itemizedExpCandies.underground.big} Big → ${opening.itemizedExpCandies.underground.kantoEqXpM}M 关都等值经验（扣 4 起手常规 31.6M）` }}
+            {{ t(`地下通道（${opening.itemizedExpCandies.underground.trips} 趟）：${opening.itemizedExpCandies.underground.s} S + ${opening.itemizedExpCandies.underground.m} M + ${opening.itemizedExpCandies.underground.xl} XL + ${opening.itemizedExpCandies.underground.big} Big → ${opening.itemizedExpCandies.underground.kantoEqXpM}M 关都等值经验（扣 4 起手常规 31.6M）`, `Underground (${opening.itemizedExpCandies.underground.trips} trips): ${opening.itemizedExpCandies.underground.s} S + ${opening.itemizedExpCandies.underground.m} M + ${opening.itemizedExpCandies.underground.xl} XL + ${opening.itemizedExpCandies.underground.big} Big → ${opening.itemizedExpCandies.underground.kantoEqXpM}M Kanto-eq XP (minus 31.6M for 4 starters)`, `地下通路（${opening.itemizedExpCandies.underground.trips}回） S ${opening.itemizedExpCandies.underground.s}個＋M ${opening.itemizedExpCandies.underground.m}個＋XL ${opening.itemizedExpCandies.underground.xl}個＋XXL ${opening.itemizedExpCandies.underground.big}個 → カントー換算経験値${opening.itemizedExpCandies.underground.kantoEqXpM}M（初期の通常4匹分31.6Mを差し引き）`) }}
           </span>
         </div>
       </section>
@@ -2431,22 +2395,20 @@ onUnmounted(() => {
 
     <details v-if="prerequisites" class="gr-card gr-prerequisites">
       <summary>
-        <strong>{{ isEn ? 'Lv. 100 starters' : '开局满级清单' }}</strong>
+        <strong>{{ t('开局满级清单', 'Lv. 100 starters', '開始時にLv.100が必要なポケモン') }}</strong>
         <span class="gr-prereq-progress">
-          {{ isEn ? `${markedTotalCount}/${prereqTotalCount} marked` : `已标记 ${markedTotalCount}/${prereqTotalCount}` }}
+          {{ t(`已标记 ${markedTotalCount}/${prereqTotalCount}`, `${markedTotalCount}/${prereqTotalCount} marked`, `チェック済み ${markedTotalCount}/${prereqTotalCount}`) }}
         </span>
-        <span class="gr-prereq-toggle gr-prereq-expand">{{ isEn ? 'Expand ▾' : '展开 ▾' }}</span>
-        <span class="gr-prereq-toggle gr-prereq-collapse">{{ isEn ? 'Collapse ▴' : '收起 ▴' }}</span>
+        <span class="gr-prereq-toggle gr-prereq-expand">{{ t('展开 ▾', 'Expand ▾', '開く ▾') }}</span>
+        <span class="gr-prereq-toggle gr-prereq-collapse">{{ t('收起 ▴', 'Collapse ▴', '閉じる ▴') }}</span>
       </summary>
       <p class="gr-checklist-intro">
-        {{ isEn
-          ? `Train ${prerequisites.regularCount} regular Pokémon to Lv. 100 (${markedRegularCount} marked). Catch ${prerequisites.legendCount + prerequisites.benchLegendCount} at Lv. 100: ${prerequisites.legendCount} starters and ${prerequisites.benchLegendCount} Battle Tower reserves.`
-          : `先把 ${prerequisites.regularCount} 只常规宝可梦练到 Lv.100（已标记 ${markedRegularCount} 只）。另需捕获 ${prerequisites.legendCount + prerequisites.benchLegendCount} 只满级传说与形态，其中 ${prerequisites.legendCount} 只上阵，${prerequisites.benchLegendCount} 只作对战塔替补。` }}
+        {{ t(`先把 ${prerequisites.regularCount} 只常规宝可梦练到 Lv.100（已标记 ${markedRegularCount} 只）。另需捕获 ${prerequisites.legendCount + prerequisites.benchLegendCount} 只满级传说与形态，其中 ${prerequisites.legendCount} 只上阵，${prerequisites.benchLegendCount} 只作对战塔替补。`, `Train ${prerequisites.regularCount} regular Pokémon to Lv. 100 (${markedRegularCount} marked). Catch ${prerequisites.legendCount + prerequisites.benchLegendCount} at Lv. 100: ${prerequisites.legendCount} starters and ${prerequisites.benchLegendCount} Battle Tower reserves.`, `まず通常ポケモン${prerequisites.regularCount}匹をLv.100にします（${markedRegularCount}匹確認済み）。さらに、最高レベルの伝説ポケモンとその別フォルムを計${prerequisites.legendCount + prerequisites.benchLegendCount}匹捕獲し、${prerequisites.legendCount}匹は主力、${prerequisites.benchLegendCount}匹はバトルタワーの控えにします。`) }}
       </p>
       <p class="gr-checklist-intro" :class="{ 'gr-storage-warning': !marksSaved }" role="status">
         {{ marksSaved
-          ? (isEn ? 'Mark your own progress here. Marks stay in this browser and do not change the route.' : '按实际进度手动勾选。标记保存在本机，不改变路线。')
-          : (isEn ? 'Local marks are unavailable. Keep a separate record before leaving.' : '无法读写本机标记，请在离开前另行记录。') }}
+          ? (t('按实际进度手动勾选。标记保存在本机，不改变路线。', 'Mark your own progress here. Marks stay in this browser and do not change the route.', '育成済みのポケモンにチェックを入れてください。記録はこの端末に保存され、ルートに影響しません。'))
+          : (t('无法读写本机标记，请在离开前另行记录。', 'Local marks are unavailable. Keep a separate record before leaving.', 'この端末でチェックを保存・読み込みできません。ページを離れる前に別途記録してください。')) }}
       </p>
       <div class="gr-prereq-toolbar">
         <div class="gr-prereq-actions">
@@ -2457,7 +2419,7 @@ onUnmounted(() => {
             :aria-pressed="hideMarkedPrereq"
             @click="hideMarkedPrereq = !hideMarkedPrereq"
           >
-            {{ isEn ? 'Hide marked' : '仅看未标记' }}
+            {{ t('仅看未标记', 'Hide marked', '未チェックのみ') }}
           </button>
           <button
             v-if="markedTotalCount > 0"
@@ -2465,7 +2427,7 @@ onUnmounted(() => {
             class="gr-prereq-action"
             @click="clearPrereqMarks"
           >
-            {{ isEn ? 'Clear Marks' : '清空标记' }}
+            {{ t('清空标记', 'Clear Marks', 'チェックをすべて外す') }}
           </button>
         </div>
       </div>
@@ -2473,16 +2435,14 @@ onUnmounted(() => {
         <div class="gr-prereq-group-head">
           <h3>{{ group.title }}</h3>
           <span class="gr-prereq-group-stat">
-            {{ isEn
-              ? `${group.markedCount}/${group.members.length} Lv. 100`
-              : `已标 ${group.markedCount}/${group.members.length}` }}
+            {{ t(`已标 ${group.markedCount}/${group.members.length}`, `${group.markedCount}/${group.members.length} Lv. 100`, `確認済み ${group.markedCount}/${group.members.length}`) }}
           </span>
         </div>
         <p
           v-if="hideMarkedPrereq && group.markedCount >= group.members.length"
           class="gr-prereq-all-done"
         >
-          {{ isEn ? 'All Pokémon in this group are marked Lv. 100.' : '本组已全部标记为 Lv.100。' }}
+          {{ t('本组已全部标记为 Lv.100。', 'All Pokémon in this group are marked Lv. 100.', 'このグループは全員Lv.100を確認済みです。') }}
         </p>
         <div v-else class="gr-team-grid gr-prereq-grid">
           <div
@@ -2512,8 +2472,8 @@ onUnmounted(() => {
             <button
               type="button"
               class="gr-prereq-dex"
-              :title="isEn ? 'Pokédex' : '查看图鉴'"
-              :aria-label="isEn ? `Pokédex: ${monDisplayName(member.id, member.nameZh)}` : `查看${monDisplayName(member.id, member.nameZh)}图鉴`"
+              :title="t('查看图鉴', 'Pokédex', '図鑑を見る')"
+              :aria-label="t(`查看${monDisplayName(member.id, member.nameZh)}图鉴`, `Pokédex: ${monDisplayName(member.id, member.nameZh)}`, `${monDisplayName(member.id, member.nameZh)}の図鑑を見る`)"
               @click="openQuickDex(member.id)"
             >i</button>
           </div>
@@ -2526,7 +2486,7 @@ onUnmounted(() => {
     <section class="gr-card gr-stage-picker" :class="{ 'is-v7-picker': useChapterFlow }">
       <div class="gr-stage-picker-row">
         <h2 id="growth-milestones" class="gr-title gr-stage-heading">
-          {{ useChapterFlow ? (isEn ? 'Route Chapters' : '养成章节') : (isEn ? 'Milestones' : '养成节点') }}
+          {{ useChapterFlow ? (t('养成章节', 'Route Chapters', '育成の章')) : (t('养成节点', 'Milestones', '育成ステップ')) }}
         </h2>
         <div ref="stageControls" class="gr-stage-controls">
           <button
@@ -2561,7 +2521,7 @@ onUnmounted(() => {
             class="gr-clear-btn"
             @click="stagePicker.choose(0)"
           >
-            ↺ {{ isEn ? 'Reset' : '恢复初始节点' }}
+            ↺ {{ t('恢复初始节点', 'Reset', '開始時に戻す') }}
           </button>
           <ul
             v-show="stageMenuOpen"
@@ -2593,7 +2553,7 @@ onUnmounted(() => {
           </ul>
         </div>
       </div>
-      <nav v-if="useChapterFlow" class="gr-trail" :aria-label="isEn ? 'Growth route' : '成长路线'">
+      <nav v-if="useChapterFlow" class="gr-trail" :aria-label="t('成长路线', 'Growth route', '育成ルート')">
         <button
           v-for="stop in chapterStops" :key="stop.id" type="button"
           :title="stop.label" :aria-label="stop.label"
@@ -2606,33 +2566,31 @@ onUnmounted(() => {
       </nav>
       <div v-if="activeV7Stage" class="gr-itinerary">
         <button type="button" class="gr-neighbor" @click="selectStage(prevV7Stage?.id ?? 'opening')">
-          <strong>{{ prevV7Stage ? (isEn ? `Previous · ${prevV7Stage.number}` : `上一章 · 第 ${prevV7Stage.number} 章`) : (isEn ? 'Opening teams' : '查看开局阵容') }}</strong>
+          <strong>{{ prevV7Stage ? (t(`上一章 · 第 ${prevV7Stage.number} 章`, `Previous · ${prevV7Stage.number}`, `前の章・第${prevV7Stage.number}章`)) : (t('查看开局阵容', 'Opening teams', '開始時の編成を見る')) }}</strong>
           <span v-if="prevV7Stage">{{ stageTitle(prevV7Stage) }}</span>
           <span v-if="prevV7Stage && activeV7Stage.beforeKpi.eliteZoneCleared != null && activeV7Stage.beforeKpi.eliteLeagueCleared != null" class="gr-entry-state">
-            {{ isEn
-              ? `At entry: ${activeV7Stage.beforeKpi.eliteZoneCleared} zone and ${activeV7Stage.beforeKpi.eliteLeagueCleared} league clears`
-              : `本章起点：区域首通 ${activeV7Stage.beforeKpi.eliteZoneCleared} 场，联盟首通 ${activeV7Stage.beforeKpi.eliteLeagueCleared} 场` }}
+            {{ t(`本章起点：区域首通 ${activeV7Stage.beforeKpi.eliteZoneCleared} 场，联盟首通 ${activeV7Stage.beforeKpi.eliteLeagueCleared} 场`, `At entry: ${activeV7Stage.beforeKpi.eliteZoneCleared} zone and ${activeV7Stage.beforeKpi.eliteLeagueCleared} league clears`, `章の開始時点でエリア${activeV7Stage.beforeKpi.eliteZoneCleared}戦、リーグ${activeV7Stage.beforeKpi.eliteLeagueCleared}戦を初クリア`) }}
           </span>
-          <span v-if="!prevV7Stage && opening">{{ isEn ? `${opening.boxCount} regular Lv. 100, R0 · No flavors` : `${opening.boxCount} 只满级 · 普通色 R0 · 无口味` }}</span>
+          <span v-if="!prevV7Stage && opening">{{ t(`${opening.boxCount} 只满级 · 普通色 R0 · 无口味`, `${opening.boxCount} regular Lv. 100, R0 · No flavors`, `Lv.100が${opening.boxCount}匹・通常色R0・味の好みなし`) }}</span>
           <span v-else-if="!prevV7Stage">{{ stageChoices[0].label }}</span>
         </button>
         <div class="gr-current-action" aria-live="polite">
-          <strong>{{ isEn ? `Chapter ${activeV7Stage.number} · First step` : `当前第 ${activeV7Stage.number} 章 · 第一步` }}</strong>
+          <strong>{{ t(`当前第 ${activeV7Stage.number} 章 · 第一步`, `Chapter ${activeV7Stage.number} · First step`, `第${activeV7Stage.number}章・最初の手順`) }}</strong>
           <span>{{ chapterOpener || stageTitle(activeV7Stage) }}</span>
           <span v-if="chapterFirstFight" class="gr-entry-state" :class="{ 'gr-low-odds': chapterFirstFight.winRate < 5 }">
-            {{ isEn ? 'Win rate' : '胜率' }} {{ chapterFirstFight.winRate }}% ({{ chapterFirstFight.wins }}/{{ chapterFirstFight.trials }})
-            <template v-if="chapterFirstFight.winRate < 5"> · {{ isEn ? 'Allow for retries' : '预留重试时间' }}</template>
+            {{ t('胜率', 'Win rate', '勝率') }} {{ chapterFirstFight.winRate }}% ({{ chapterFirstFight.wins }}/{{ chapterFirstFight.trials }})
+            <template v-if="chapterFirstFight.winRate < 5"> · {{ t('预留重试时间', 'Allow for retries', '再挑戦の時間を確保') }}</template>
           </span>
           <div class="gr-actions">
             <button type="button" @click="showChapterSteps">
-              {{ chapterFirstFight ? (isEn ? 'See first team' : '查看首战阵容') : (isEn ? 'View chapter steps' : '查看本章步骤') }}
+              {{ chapterFirstFight ? (t('查看首战阵容', 'See first team', '初戦の編成を見る')) : (t('查看本章步骤', 'View chapter steps', 'この章の手順を見る')) }}
             </button>
-            <button type="button" class="gr-compare" @click="scrollToYields">{{ isEn ? 'Compare yields' : '对比收益' }}</button>
+            <button type="button" class="gr-compare" @click="scrollToYields">{{ t('对比收益', 'Compare yields', '収入を比較') }}</button>
           </div>
         </div>
         <button type="button" class="gr-neighbor" @click="selectStage(nextV7Stage?.id ?? 'all')">
-          <strong>{{ nextV7Stage ? (isEn ? `Next · ${nextV7Stage.number}` : `下一章 · 第 ${nextV7Stage.number} 章`) : (isEn ? 'End of route' : '路线终点') }}</strong>
-          <span>{{ nextV7Stage ? stageTitle(nextV7Stage) : (isEn ? 'View the full route' : '查看全程总览') }}</span>
+          <strong>{{ nextV7Stage ? (t(`下一章 · 第 ${nextV7Stage.number} 章`, `Next · ${nextV7Stage.number}`, `次の章・第${nextV7Stage.number}章`)) : (t('路线终点', 'End of route', 'ルート完了')) }}</strong>
+          <span>{{ nextV7Stage ? stageTitle(nextV7Stage) : (t('查看全程总览', 'View the full route', '全体の流れを見る')) }}</span>
         </button>
       </div>
       <div v-if="useChapterFlow && chapterDeltaBadges.length" class="gr-chapter-delta-bar">
@@ -2651,15 +2609,13 @@ onUnmounted(() => {
       class="gr-card gr-baseline-cta"
     >
       <div class="gr-section-head">
-        <h2 class="gr-title">{{ isEn ? 'Baseline Opening State' : '开局基线状态' }}</h2>
+        <h2 class="gr-title">{{ t('开局基线状态', 'Baseline Opening State', '初期状態') }}</h2>
         <button type="button" class="gr-flow-primary-btn" @click="jumpToV7Chapter(v7Stages[0].number)">
-          {{ isEn ? `Start Chapter 1: ${v7Stages[0].titleEn} →` : `进入章节 1：${v7Stages[0].titleZh} →` }}
+          {{ t(`进入章节 1：${v7Stages[0].titleZh} →`, `Start Chapter 1: ${v7Stages[0].titleEn} →`, `第1章「${stageTitle(v7Stages[0])}」へ →`) }}
         </button>
       </div>
       <p class="gr-baseline-summary">
-        {{ isEn
-          ? 'All 54 starting Pokémon are Lv. 100, Rank 0, Non-Shiny, No Taste, with 3 Underground slots (10 trips/day) and 0 Real Shards. No upgrades or elite clears have been run yet.'
-          : '当前为开局基线：54 只宝可梦全 Lv.100、裸 R0、非异色、无口味，地下通道 3 槽（每日 10 趟）、真碎片 0，尚未执行任何养成或精英首通。' }}
+        {{ t('当前为开局基线：54 只宝可梦全 Lv.100、裸 R0、非异色、无口味，地下通道 3 槽（每日 10 趟）、真碎片 0，尚未执行任何养成或精英首通。', 'All 54 starting Pokémon are Lv. 100, Rank 0, Non-Shiny, No Taste, with 3 Underground slots (10 trips/day) and 0 Real Shards. No upgrades or elite clears have been run yet.', '開始時は54匹全員がLv.100、未強化R0、通常色、味の好みなし。地下通路は3枠（1日10回）、かけら0個です。育成もエリートの初クリアもまだ進めていません。') }}
       </p>
     </section>
 
@@ -2671,12 +2627,10 @@ onUnmounted(() => {
     >
       <div class="gr-section-head">
         <h2 class="gr-title">
-          {{ isEn ? `Chapter ${activeV7Stage.number} · Steps` : `第 ${activeV7Stage.number} 章 · 执行顺序` }}
+          {{ t(`第 ${activeV7Stage.number} 章 · 执行顺序`, `Chapter ${activeV7Stage.number} · Steps`, `第${activeV7Stage.number}章・進める順番`) }}
         </h2>
         <span class="gr-flow-count">
-          {{ isEn
-            ? `${activeV7Stage.steps.length} steps · ${activeV7Stage.summary.trainActions} upgrades · ${activeV7Stage.summary.battleCount} clears`
-            : `共 ${activeV7Stage.steps.length} 步 · ${activeV7Stage.summary.trainActions} 项养成 · ${activeV7Stage.summary.battleCount} 场首通` }}
+          {{ t(`共 ${activeV7Stage.steps.length} 步 · ${activeV7Stage.summary.trainActions} 项养成 · ${activeV7Stage.summary.battleCount} 场首通`, `${activeV7Stage.steps.length} steps · ${activeV7Stage.summary.trainActions} upgrades · ${activeV7Stage.summary.battleCount} clears`, `全${activeV7Stage.steps.length}ステップ・育成${activeV7Stage.summary.trainActions}件・初クリア${activeV7Stage.summary.battleCount}戦`) }}
         </span>
       </div>
 
@@ -2701,26 +2655,20 @@ onUnmounted(() => {
               <span class="gr-step-kind is-battle">⚔️ {{ battlePhaseLabel(step.phase) }}</span>
               <strong class="gr-step-title">
                 <template v-if="step.zoneCount && step.leagueCount">
-                  {{ isEn
-                    ? `${step.clearKeys?.length ?? 0} Elite Clears (${step.zoneCount} Zones · ${step.leagueCount} Leagues)`
-                    : `${step.clearKeys?.length ?? 0} 场精英首通（${step.zoneCount} 神兽 · ${step.leagueCount} 联盟）` }}
+                  {{ t(`${step.clearKeys?.length ?? 0} 场精英首通（${step.zoneCount} 神兽 · ${step.leagueCount} 联盟）`, `${step.clearKeys?.length ?? 0} Elite Clears (${step.zoneCount} Zones · ${step.leagueCount} Leagues)`, `エリート初クリア${step.clearKeys?.length ?? 0}戦（伝説${step.zoneCount}戦・リーグ${step.leagueCount}戦）`) }}
                 </template>
                 <template v-else-if="step.leagueCount">
-                  {{ isEn
-                    ? `${step.leagueCount} Elite League ${step.leagueCount === 1 ? 'Clear' : 'Clears'}`
-                    : `${step.leagueCount} 场区域精英联盟` }}
+                  {{ t(`${step.leagueCount} 场区域精英联盟`, `${step.leagueCount} Elite League ${step.leagueCount === 1 ? 'Clear' : 'Clears'}`, `地方エリートリーグ${step.leagueCount}戦`) }}
                 </template>
                 <template v-else>
-                  {{ isEn
-                    ? `${step.zoneCount ?? 0} Legend Zone ${(step.zoneCount ?? 0) === 1 ? 'Clear' : 'Clears'}`
-                    : `${step.zoneCount ?? 0} 场神兽精英` }}
+                  {{ t(`${step.zoneCount ?? 0} 场神兽精英`, `${step.zoneCount ?? 0} Legend Zone ${(step.zoneCount ?? 0) === 1 ? 'Clear' : 'Clears'}`, `伝説のエリート${step.zoneCount ?? 0}戦`) }}
                 </template>
               </strong>
               <span v-if="step.gemsEarned" class="gr-step-gem-total">
-                +{{ step.gemsEarned }} {{ isEn ? (step.gemsEarned === 1 ? 'Gem' : 'Gems') : '传说宝石' }}
+                +{{ step.gemsEarned }} {{ t('传说宝石', step.gemsEarned === 1 ? 'Gem' : 'Gems', '伝説のジュエル') }}
               </span>
               <span v-if="step.leagueCompleted25" class="gr-step-ms-badge">
-                🏆 {{ isEn ? 'All 25/25 Elite Leagues' : '五大精英联盟 25/25 全通' }}
+                🏆 {{ t('五大精英联盟 25/25 全通', 'All 25/25 Elite Leagues', '5地方のエリートリーグ全制覇 25/25') }}
               </span>
               <button
                 type="button"
@@ -2729,8 +2677,8 @@ onUnmounted(() => {
                 @click="toggleStepExpanded(activeV7Stage.id, step.stepNo)"
               >
                 {{ isStepExpanded(activeV7Stage.id, step.stepNo)
-                  ? (isEn ? 'Hide Teams ▴' : '收起阵容 ▴')
-                  : (isEn ? `Show Teams (${step.clearKeys?.length ?? 0}) ▾` : `展开阵容 (${step.clearKeys?.length ?? 0}) ▾`) }}
+                  ? (t('收起阵容 ▴', 'Hide Teams ▴', '編成を閉じる ▴'))
+                  : (t(`展开阵容 (${step.clearKeys?.length ?? 0}) ▾`, `Show Teams (${step.clearKeys?.length ?? 0}) ▾`, `編成を表示（${step.clearKeys?.length ?? 0}）▾`)) }}
               </button>
             </div>
 
@@ -2762,7 +2710,7 @@ onUnmounted(() => {
                   class="gr-wave-chip-gem"
                   :style="{ backgroundColor: typeMap[entry.gemType]?.color, color: getTypeTextColor(entry.gemType) }"
                 >+1 {{ typeName(entry.gemType) }}</span>
-                <span v-else-if="entry.frame" class="gr-wave-chip-frame">{{ isEn ? 'Frame→IV' : '相框→IV' }}</span>
+                <span v-else-if="entry.frame" class="gr-wave-chip-frame">{{ t('相框→IV', 'Frame→IV', 'フレーム→IV') }}</span>
               </button>
             </div>
 
@@ -2779,10 +2727,10 @@ onUnmounted(() => {
                     @click="setStepFilter(activeV7Stage.id, step.stepNo, { mode: m })"
                   >
                     {{ m === 'all'
-                      ? (isEn ? `All (${step.clearKeys?.length ?? 0})` : `全部 (${step.clearKeys?.length ?? 0})`)
+                      ? (t(`全部 (${step.clearKeys?.length ?? 0})`, `All (${step.clearKeys?.length ?? 0})`, `すべて（${step.clearKeys?.length ?? 0}）`))
                       : m === 'zone'
-                        ? (isEn ? `Zones (${step.zoneCount})` : `神兽区 (${step.zoneCount})`)
-                        : (isEn ? `Leagues (${step.leagueCount})` : `联盟 (${step.leagueCount})`) }}
+                        ? (t(`神兽区 (${step.zoneCount})`, `Zones (${step.zoneCount})`, `伝説エリア（${step.zoneCount}）`))
+                        : (t(`联盟 (${step.leagueCount})`, `Leagues (${step.leagueCount})`, `リーグ（${step.leagueCount}）`)) }}
                   </button>
                 </div>
                 <div class="gr-odds-pills">
@@ -2796,14 +2744,14 @@ onUnmounted(() => {
                     @click="setStepFilter(activeV7Stage.id, step.stepNo, { odds: opt })"
                   >
                     {{ opt === 'all'
-                      ? (isEn ? 'All Odds' : '全部胜率')
+                      ? (t('全部胜率', 'All Odds', 'すべての勝率'))
                       : opt === 'high' ? '≥20%' : opt === 'mid' ? '5–<20%' : '<5%' }}
                   </button>
                 </div>
               </div>
 
               <div v-if="!filteredWaveClears(activeV7Stage.id, step).length" class="gr-flow-count" role="status">
-                {{ isEn ? 'No teams match. Try all battles and all win rates.' : '暂无匹配的阵容，请切回全部战斗和全部胜率。' }}
+                {{ t('暂无匹配的阵容，请切回全部战斗和全部胜率。', 'No teams match. Try all battles and all win rates.', '該当する編成がありません。戦闘と勝率の絞り込みを解除してください。') }}
               </div>
               <div class="gr-wave-rows">
                 <div v-for="entry in filteredWaveClears(activeV7Stage.id, step)" :key="entry.key" class="gr-elite-row">
@@ -2824,14 +2772,14 @@ onUnmounted(() => {
                       :style="{ backgroundColor: typeMap[entry.gemType]?.color, color: getTypeTextColor(entry.gemType) }"
                     >
                       {{ entry.mode === 'league'
-                        ? (isEn ? `Picked +1 ${typeName(entry.gemType)}` : `自选 +1 ${typeName(entry.gemType)}`)
+                        ? (t(`自选 +1 ${typeName(entry.gemType)}`, `Picked +1 ${typeName(entry.gemType)}`, `選択報酬 ${typeName(entry.gemType)}＋1`))
                         : `+1 ${typeName(entry.gemType)}` }}
                     </span>
                     <span v-else-if="entry.frame" class="gr-elite-frame-pill">
-                      {{ isEn ? 'Frame · Unlocks Elite IV' : '相框 · 解锁精英 IV' }}
+                      {{ t('相框 · 解锁精英 IV', 'Frame · Unlocks Elite IV', 'フレーム・エリートIV解放') }}
                     </span>
                     <span v-if="entry.mode === 'league' && (entry.tier === 3 || entry.tier === 5)" class="gr-elite-frame-pill">
-                      {{ isEn ? '+ Border' : '含边框' }}
+                      {{ t('含边框', '+ Border', 'フレーム付き') }}
                     </span>
                     <span v-if="windowLabel(entry.window)" class="gr-elite-win-pill">{{ windowLabel(entry.window) }}</span>
                     <span class="gr-odds-badge" :class="`is-${retryBand(entry.winRate)}`">
@@ -2853,7 +2801,7 @@ onUnmounted(() => {
                       </button>
                     </div>
                     <a :href="eliteChallengeUrl(entry)" class="gr-elite-link">
-                      {{ entry.mode === 'league' ? (isEn ? 'League ↗' : '查看联盟 ↗') : (isEn ? 'Challenge ↗' : '查看挑战 ↗') }}
+                      {{ entry.mode === 'league' ? (t('查看联盟 ↗', 'League ↗', 'リーグを見る ↗')) : (t('查看挑战 ↗', 'Challenge ↗', 'チャレンジを見る ↗')) }}
                     </a>
                   </div>
                 </div>
@@ -2868,9 +2816,9 @@ onUnmounted(() => {
           >
             <template v-if="unlockBattleEntry(step)">
               <div class="gr-step-head">
-                <span class="gr-step-kind is-unlock">★ {{ isEn ? 'Unlock Battle' : '关键解锁战' }}</span>
+                <span class="gr-step-kind is-unlock">★ {{ t('关键解锁战', 'Unlock Battle', '重要な解放戦') }}</span>
                 <strong class="gr-step-title">
-                  {{ shortClearTitle(unlockBattleEntry(step)!) }} → {{ isEn ? `Unlock ${monDisplayName(step.formId!)}` : `解锁 ${monDisplayName(step.formId!)}` }}
+                  {{ shortClearTitle(unlockBattleEntry(step)!) }} → {{ t(`解锁 ${monDisplayName(step.formId!)}`, `Unlock ${monDisplayName(step.formId!)}`, `${monDisplayName(step.formId!)}を解放`) }}
                 </strong>
                 <span
                   v-if="unlockBattleEntry(step)!.gemType"
@@ -2878,13 +2826,13 @@ onUnmounted(() => {
                   :style="{ backgroundColor: typeMap[unlockBattleEntry(step)!.gemType!]?.color, color: getTypeTextColor(unlockBattleEntry(step)!.gemType!) }"
                 >+1 {{ typeName(unlockBattleEntry(step)!.gemType!) }}</span>
                 <span v-if="step.replacedCount" class="gr-step-ms-badge">
-                  {{ isEn ? `Updates ${step.replacedCount} squads` : `替换 ${step.replacedCount} 队副本` }}
+                  {{ t(`替换 ${step.replacedCount} 队副本`, `Updates ${step.replacedCount} squads`, `コンテンツの編成を${step.replacedCount}組変更`) }}
                 </span>
                 <span class="gr-odds-badge" :class="`is-${retryBand(unlockBattleEntry(step)!.winRate)}`">
                   {{ unlockBattleEntry(step)!.winRate }}% ({{ unlockBattleEntry(step)!.wins }}/{{ unlockBattleEntry(step)!.trials }}) · {{ retryBandLabel(retryBand(unlockBattleEntry(step)!.winRate)) }}
                 </span>
                 <a :href="eliteChallengeUrl(unlockBattleEntry(step)!)" class="gr-elite-link">
-                  {{ isEn ? 'Challenge ↗' : '查看挑战 ↗' }}
+                  {{ t('查看挑战 ↗', 'Challenge ↗', 'チャレンジを見る ↗') }}
                 </a>
               </div>
               <div class="gr-team-grid gr-team-grid-six gr-unlock-grid">
@@ -2903,9 +2851,7 @@ onUnmounted(() => {
               </div>
               <div v-if="step.inlineMilestones?.length" class="gr-inline-ms-strip">
                 <span v-for="ms in step.inlineMilestones" :key="ms.bossId" class="gr-step-ms-badge">
-                  ✓ {{ isEn
-                    ? `Triggered: ${monDisplayName(ms.bossId, ms.nameZh)} Steady R5 (${ms.steadyR5Count}/${data.baseline.blocTotalCount})`
-                    : `解锁即达标：方块首领 ${monDisplayName(ms.bossId, ms.nameZh)} 稳 5 阶（${ms.steadyR5Count}/${data.baseline.blocTotalCount}）` }}
+                  ✓ {{ t(`解锁即达标：方块首领 ${monDisplayName(ms.bossId, ms.nameZh)} 稳 5 阶（${ms.steadyR5Count}/${data.baseline.blocTotalCount}）`, `Triggered: ${monDisplayName(ms.bossId, ms.nameZh)} Steady R5 (${ms.steadyR5Count}/${data.baseline.blocTotalCount})`, `解放時点でポロックボスの${monDisplayName(ms.bossId, ms.nameZh)}がランク5安定（${ms.steadyR5Count}/${data.baseline.blocTotalCount}）`) }}
                 </span>
               </div>
             </template>
@@ -2913,11 +2859,9 @@ onUnmounted(() => {
 
           <div v-else-if="step.type === 'training_wave'" class="gr-step-box gr-step-training">
             <div class="gr-step-head">
-              <span class="gr-step-kind is-train">🔧 {{ isEn ? 'Training' : '养成' }}</span>
+              <span class="gr-step-kind is-train">🔧 {{ t('养成', 'Training', '育成') }}</span>
               <strong class="gr-step-title">
-                {{ isEn
-                  ? `${stepTrainingNodes(step).length} ${stepTrainingNodes(step).length === 1 ? 'Upgrade' : 'Upgrades'}`
-                  : `${stepTrainingNodes(step).length} 项养成` }}
+                {{ t(`${stepTrainingNodes(step).length} 项养成`, `${stepTrainingNodes(step).length} ${stepTrainingNodes(step).length === 1 ? 'Upgrade' : 'Upgrades'}`, `育成${stepTrainingNodes(step).length}件`) }}
               </strong>
               <span v-for="tc in waveTrackCounts(step)" :key="tc.track" class="gr-track-pill" :class="`track-${tc.track}`">
                 {{ tc.icon }} {{ tc.label }} ×{{ tc.count }}
@@ -2957,14 +2901,10 @@ onUnmounted(() => {
                   </strong>
                   <div class="gr-node-act">{{ formatActionShort(node) }}</div>
                   <span v-if="node.relevelCost" class="gr-relevel-pill">
-                    {{ isEn
-                      ? `Retrain Lv.5→100 (${node.relevelCost.expM}M · ${node.relevelCost.rareCandies} RC)`
-                      : `重练 Lv.5→100（${node.relevelCost.expM}M · ${node.relevelCost.rareCandies} 糖）` }}
+                    {{ t(`重练 Lv.5→100（${node.relevelCost.expM}M · ${node.relevelCost.rareCandies} 糖）`, `Retrain Lv.5→100 (${node.relevelCost.expM}M · ${node.relevelCost.rareCandies} RC)`, `再育成 Lv.5→100（経験値${node.relevelCost.expM}M・ふしぎなアメ${node.relevelCost.rareCandies}個）`) }}
                   </span>
                   <span v-else-if="node.track === 'exp' && node.expCostM != null" class="gr-relevel-pill">
-                    {{ isEn
-                      ? `${node.expCostM}M XP${node.rareCandies ? ` · ${node.rareCandies} RC` : ''}`
-                      : `${node.expCostM}M 经验${node.rareCandies ? ` · ${node.rareCandies} 糖` : ''}` }}
+                    {{ t(`${node.expCostM}M 经验${node.rareCandies ? ` · ${node.rareCandies} 糖` : ''}`, `${node.expCostM}M XP${node.rareCandies ? ` · ${node.rareCandies} RC` : ''}`, `経験値${node.expCostM}M${node.rareCandies ? ` · ${node.rareCandies}個のふしぎなアメ` : ''}`) }}
                   </span>
                   <div v-if="nodeBadges(node, inlineMilestoneBossSet(step, node.uid)).length" class="gr-purposes">
                     <span
@@ -2980,7 +2920,7 @@ onUnmounted(() => {
                     :key="ms.bossId"
                     class="gr-step-ms-badge gr-node-inline-ms"
                   >
-                    ✓ {{ monDisplayName(ms.bossId, ms.nameZh) }} {{ isEn ? 'R5' : '稳5阶' }}
+                    ✓ {{ monDisplayName(ms.bossId, ms.nameZh) }} {{ t('稳5阶', 'R5', 'ランク5安定') }}
                   </span>
                 </div>
                 <span v-if="nIdx < stepTrainingNodes(step).length - 1" class="gr-train-arrow" aria-hidden="true">→</span>
@@ -2989,9 +2929,7 @@ onUnmounted(() => {
 
             <div v-if="step.inlineMilestones?.length" class="gr-inline-ms-strip">
               <span v-for="ms in step.inlineMilestones" :key="ms.bossId" class="gr-step-ms-badge">
-                ✓ {{ isEn
-                  ? `Block Boss ${monDisplayName(ms.bossId, ms.nameZh)} Steady R5 (${ms.steadyR5Count}/${data.baseline.blocTotalCount})`
-                  : `方块首领 ${monDisplayName(ms.bossId, ms.nameZh)} 稳 5 阶（${ms.steadyR5Count}/${data.baseline.blocTotalCount}）` }}
+                ✓ {{ t(`方块首领 ${monDisplayName(ms.bossId, ms.nameZh)} 稳 5 阶（${ms.steadyR5Count}/${data.baseline.blocTotalCount}）`, `Block Boss ${monDisplayName(ms.bossId, ms.nameZh)} Steady R5 (${ms.steadyR5Count}/${data.baseline.blocTotalCount})`, `ポロックボスの${monDisplayName(ms.bossId, ms.nameZh)}がランク5安定（${ms.steadyR5Count}/${data.baseline.blocTotalCount}）`) }}
               </span>
             </div>
 
@@ -3001,7 +2939,7 @@ onUnmounted(() => {
             >
               <div class="gr-flow-impact-head">
                 <strong>{{ monDisplayName(selectedStep.id, selectedStep.nameZh) }} · {{ formatActionShort(selectedStep) }}</strong>
-                <button type="button" class="gr-clear-btn" @click="clearStep">✕ {{ isEn ? 'Close' : '关闭' }}</button>
+                <button type="button" class="gr-clear-btn" @click="clearStep">✕ {{ t('关闭', 'Close', '閉じる') }}</button>
               </div>
               <ul class="gr-trace-impacts" role="list">
                 <li
@@ -3018,44 +2956,40 @@ onUnmounted(() => {
           <div v-else-if="step.type === 'ug_action'" class="gr-step-box gr-step-ug">
             <template v-if="step.subType === 'ug_slot'">
               <div class="gr-step-head">
-                <span class="gr-step-kind is-ug">⛏️ {{ isEn ? 'Underground Upgrade' : '地下专项操作' }}</span>
+                <span class="gr-step-kind is-ug">⛏️ {{ t('地下专项操作', 'Underground Upgrade', '地下通路の操作') }}</span>
                 <strong class="gr-step-title">
-                  {{ isEn ? `Buy Underground Slot ${step.slot}` : `购入地下第 ${step.slot} 探索槽` }}
+                  {{ t(`购入地下第 ${step.slot} 探索槽`, `Buy Underground Slot ${step.slot}`, `地下通路の探索枠を購入（${step.slot}枠目）`) }}
                 </strong>
                 <span class="gr-step-cost-pill">
-                  -{{ step.realShardsSpent?.toLocaleString() }} {{ isEn ? 'Real Shards' : '真碎片' }}
+                  -{{ step.realShardsSpent?.toLocaleString() }} {{ t('真碎片', 'Real Shards', 'かけら（実数）') }}
                 </span>
                 <span class="gr-step-ms-badge">
-                  {{ isEn
-                    ? `${step.fromSlots}→${step.slot} slots · ${step.fromTrips}→${step.toTrips} trips/day`
-                    : `${step.fromSlots}→${step.slot} 槽 · 每日 ${step.fromTrips}→${step.toTrips} 趟` }}
+                  {{ t(`${step.fromSlots}→${step.slot} 槽 · 每日 ${step.fromTrips}→${step.toTrips} 趟`, `${step.fromSlots}→${step.slot} slots · ${step.fromTrips}→${step.toTrips} trips/day`, `${step.fromSlots}→${step.slot}枠・1日${step.fromTrips}→${step.toTrips}回`) }}
                 </span>
               </div>
               <div v-if="ugSlotMilestone?.beforeDailyShards != null && ugSlotMilestone?.afterDailyShards != null" class="gr-ug-slot-detail">
-                {{ isEn
-                  ? `Daily Shard-Equiv: ${ugSlotMilestone.beforeDailyShards.toLocaleString()} → ${ugSlotMilestone.afterDailyShards.toLocaleString()} eq./d (Real shards: ${ugSlotMilestone.beforeRealShardsDaily} → ${ugSlotMilestone.afterRealShardsDaily}/d)`
-                  : `地下日等效碎片：${ugSlotMilestone.beforeDailyShards.toLocaleString()} → ${ugSlotMilestone.afterDailyShards.toLocaleString()} 等效/日（真实碎片 ${ugSlotMilestone.beforeRealShardsDaily} → ${ugSlotMilestone.afterRealShardsDaily}/日）` }}
+                {{ t(`地下日等效碎片：${ugSlotMilestone.beforeDailyShards.toLocaleString()} → ${ugSlotMilestone.afterDailyShards.toLocaleString()} 等效/日（真实碎片 ${ugSlotMilestone.beforeRealShardsDaily} → ${ugSlotMilestone.afterRealShardsDaily}/日）`, `Daily Shard-Equiv: ${ugSlotMilestone.beforeDailyShards.toLocaleString()} → ${ugSlotMilestone.afterDailyShards.toLocaleString()} eq./d (Real shards: ${ugSlotMilestone.beforeRealShardsDaily} → ${ugSlotMilestone.afterRealShardsDaily}/d)`, `地下のかけら換算 ${ugSlotMilestone.beforeDailyShards.toLocaleString()} → ${ugSlotMilestone.afterDailyShards.toLocaleString()}個/日（実数 ${ugSlotMilestone.beforeRealShardsDaily} → ${ugSlotMilestone.afterRealShardsDaily}個/日）`) }}
               </div>
             </template>
             <template v-else-if="step.subType === 'ug_breakthrough'">
               <div class="gr-step-head">
-                <span class="gr-step-kind is-ug">⛏️ {{ isEn ? 'Depth Breakthrough' : '地下单趟冲层' }}</span>
+                <span class="gr-step-kind is-ug">⛏️ {{ t('地下单趟冲层', 'Depth Breakthrough', '地下通路の最高到達階に挑戦') }}</span>
                 <strong class="gr-step-title">
                   {{ step.theme ? cavernShortName(step.theme) : '' }} {{ step.start }}→{{ step.target }}F
                 </strong>
                 <span v-if="stepBreakthrough(step)" class="gr-trace-chip">
-                  {{ isEn ? `Est. ${stepBreakthrough(step)!.probHitTarget}%` : `预估 ${stepBreakthrough(step)!.probHitTarget}%` }}
+                  {{ t(`预估 ${stepBreakthrough(step)!.probHitTarget}%`, `Est. ${stepBreakthrough(step)!.probHitTarget}%`, `予測 ${stepBreakthrough(step)!.probHitTarget}%`) }}
                 </span>
                 <span class="gr-bt-outcome" :class="step.succeeded ? 'is-ok' : 'is-miss'">
                   {{ step.reachedFloor != null
                     ? (step.achievedFloor
-                      ? (isEn ? `Reached ${step.reachedFloor}F · Cleared ${step.achievedFloor}F` : `实达 ${step.reachedFloor}F · 突破 ${step.achievedFloor}F`)
-                      : (isEn ? `Reached ${step.reachedFloor}F · Raises start floor` : `实达 ${step.reachedFloor}F · 积累起始层`))
-                    : (isEn ? 'Pending' : '待结算') }}
+                      ? (t(`实达 ${step.reachedFloor}F · 突破 ${step.achievedFloor}F`, `Reached ${step.reachedFloor}F · Cleared ${step.achievedFloor}F`, `${step.reachedFloor}階に到達・${step.achievedFloor}階を突破`))
+                      : (t(`实达 ${step.reachedFloor}F · 积累起始层`, `Reached ${step.reachedFloor}F · Raises start floor`, `${step.reachedFloor}階に到達・開始階を更新`)))
+                    : (t('待结算', 'Pending', '結果待ち')) }}
                 </span>
               </div>
               <div v-if="stepBreakthrough(step)?.ids.length" class="gr-bt-borrow-row">
-                <span class="gr-kpi-sub">{{ isEn ? '1-Trip Borrow Team:' : '单趟借调 3 宠：' }}</span>
+                <span class="gr-kpi-sub">{{ t('单趟借调 3 宠：', '1-Trip Borrow Team:', 'この回のみ3匹を移動') }}</span>
                 <div class="gr-elite-squad">
                   <button
                     v-for="id in stepBreakthrough(step)!.ids"
@@ -3074,38 +3008,32 @@ onUnmounted(() => {
 
           <div v-else-if="step.type === 'milestone'" class="gr-step-box gr-step-milestone">
             <div class="gr-step-head">
-              <span class="gr-step-kind is-ms">🏁 {{ isEn ? 'Milestone' : '阶段里程碑' }}</span>
+              <span class="gr-step-kind is-ms">🏁 {{ t('阶段里程碑', 'Milestone', '段階目標') }}</span>
               <strong v-if="step.milestoneKind === 'ug'" class="gr-step-title">
-                {{ isEn
-                  ? `Underground Reaches ${step.floor}F`
-                  : `地下探索达到 ${step.floor}F` }}
+                {{ t(`地下探索达到 ${step.floor}F`, `Underground Reaches ${step.floor}F`, `地下通路で${step.floor}階に到達`) }}
               </strong>
               <strong v-else-if="step.milestoneKind === 'tower'" class="gr-step-title">
-                {{ isEn
-                  ? `Battle Tower Clears ${step.floor}F`
-                  : `对战塔稳过 ${step.floor}F` }}
+                {{ t(`对战塔稳过 ${step.floor}F`, `Battle Tower Clears ${step.floor}F`, `バトルタワー${step.floor}階を安定クリア`) }}
               </strong>
               <span v-if="step.milestoneKind === 'tower' && step.avgFloor != null" class="gr-trace-chip">
-                {{ isEn
-                  ? `Avg ${Number(step.avgFloor).toFixed(1)}F · ${step.weeklyBp?.toLocaleString()} BP/wk · ${step.eggs} Shiny Egg/wk`
-                  : `均层 ${Number(step.avgFloor).toFixed(1)} 层 · ${step.weeklyBp?.toLocaleString()} BP/周 · ${step.eggs} 闪蛋/周` }}
+                {{ t(`均层 ${Number(step.avgFloor).toFixed(1)} 层 · ${step.weeklyBp?.toLocaleString()} BP/周 · ${step.eggs} 闪蛋/周`, `Avg ${Number(step.avgFloor).toFixed(1)}F · ${step.weeklyBp?.toLocaleString()} BP/wk · ${step.eggs} Shiny Egg/wk`, `平均${Number(step.avgFloor).toFixed(1)}階・${step.weeklyBp?.toLocaleString()} BP/週・色違いタマゴ${step.eggs}個/週`) }}
               </span>
             </div>
           </div>
         </li>
       </ol>
 
-      <nav class="gr-chapter-footer" :aria-label="isEn ? 'Chapter navigation' : '章节翻页'">
+      <nav class="gr-chapter-footer" :aria-label="t('章节翻页', 'Chapter navigation', '章を移動')">
         <button
           v-if="prevV7Stage"
           type="button"
           class="gr-chapter-nav-btn"
           @click="jumpToV7Chapter(prevV7Stage.number)"
         >
-          ← {{ isEn ? `Ch ${prevV7Stage.number}: ${prevV7Stage.titleEn}` : `上一章（章节 ${prevV7Stage.number}）：${prevV7Stage.titleZh}` }}
+          ← {{ t(`上一章（章节 ${prevV7Stage.number}）：${prevV7Stage.titleZh}`, `Ch ${prevV7Stage.number}: ${prevV7Stage.titleEn}`, `前の章（第${prevV7Stage.number}章）${stageTitle(prevV7Stage)}`) }}
         </button>
         <button type="button" class="gr-chapter-nav-btn" @click="scrollToYields">
-          {{ isEn ? 'Check yields and teams' : '核对收益与阵容' }} ↓
+          {{ t('核对收益与阵容', 'Check yields and teams', '収入と編成を確認') }} ↓
         </button>
         <button
           v-if="nextV7Stage"
@@ -3113,7 +3041,7 @@ onUnmounted(() => {
           class="gr-chapter-nav-btn is-next"
           @click="jumpToV7Chapter(nextV7Stage.number)"
         >
-          {{ isEn ? `Ch ${nextV7Stage.number}: ${nextV7Stage.titleEn}` : `下一章（章节 ${nextV7Stage.number}）：${nextV7Stage.titleZh}` }} →
+          {{ t(`下一章（章节 ${nextV7Stage.number}）：${nextV7Stage.titleZh}`, `Ch ${nextV7Stage.number}: ${nextV7Stage.titleEn}`, `次の章（第${nextV7Stage.number}章）${stageTitle(nextV7Stage)}`) }} →
         </button>
       </nav>
     </section>
@@ -3125,7 +3053,7 @@ onUnmounted(() => {
           v-if="useChapterFlow && activeV7Stage"
           class="pc-seg gr-snap-toggle"
           role="group"
-          :aria-label="isEn ? 'Chapter state snapshot' : '章节前后状态切换'"
+          :aria-label="t('章节前后状态切换', 'Chapter state snapshot', '章の前後を切り替え')"
         >
           <button
             type="button"
@@ -3133,20 +3061,20 @@ onUnmounted(() => {
             :class="{ active: chapterSnapMode === 'before' }"
             :aria-pressed="chapterSnapMode === 'before'"
             @click="chapterSnapMode = 'before'"
-          >{{ isEn ? 'Before Chapter' : '章节前状态' }}</button>
+          >{{ t('章节前状态', 'Before Chapter', '章の開始時') }}</button>
           <button
             type="button"
             class="pc-seg-btn"
             :class="{ active: chapterSnapMode === 'after' }"
             :aria-pressed="chapterSnapMode === 'after'"
             @click="chapterSnapMode = 'after'"
-          >{{ isEn ? 'After Chapter' : '完成后状态' }}</button>
+          >{{ t('完成后状态', 'After Chapter', '章の完了後') }}</button>
         </div>
       </div>
 
       <div class="gr-kpi-grid" :class="{ 'has-tower': progressSnapshot.kpi.towerAvgFloor != null && !isV7, 'has-elite': isV7 }">
         <div class="gr-kpi">
-          <div class="gr-kpi-lbl">{{ isEn ? 'Daily Shard-Equiv' : '地下日等效碎片' }}</div>
+          <div class="gr-kpi-lbl">{{ t('地下日等效碎片', 'Daily Shard-Equiv', '地下のかけら換算/日') }}</div>
           <div class="gr-kpi-val">
             {{ progressSnapshot.kpi.ugDailyShards.toLocaleString() }}
             <span v-if="progressSnapshot.kpi.ugDailyShards > progressSnapshot.baseKpi.ugDailyShards" class="gr-kpi-delta">
@@ -3154,12 +3082,10 @@ onUnmounted(() => {
             </span>
           </div>
           <div v-if="progressSnapshot.realShards != null" class="gr-kpi-sub">
-            {{ progressSnapshot.kpi.ugDailyRealShards == null ? '≈' : '' }}{{ progressSnapshot.realShards.toLocaleString(isEn ? 'en-US' : 'zh-CN', { maximumFractionDigits: 1 }) }}
-            {{ isEn ? 'actual shards/day' : '真实碎片/日' }}
+            {{ progressSnapshot.kpi.ugDailyRealShards == null ? '≈' : '' }}{{ progressSnapshot.realShards.toLocaleString(t('zh-CN', 'en-US', 'ja-JP'), { maximumFractionDigits: 1 }) }}
+            {{ t('真实碎片/日', 'actual shards/day', '実際のかけら/日') }}
             <template v-if="isV7 && progressSnapshot.kpi.ugSlots != null">
-              · {{ isEn
-                ? `${progressSnapshot.kpi.ugSlots} slots (${progressSnapshot.kpi.ugDailyTripCap} trips/d)`
-                : `${progressSnapshot.kpi.ugSlots} 槽 · ${progressSnapshot.kpi.ugDailyTripCap} 趟/日` }}
+              · {{ t(`${progressSnapshot.kpi.ugSlots} 槽 · ${progressSnapshot.kpi.ugDailyTripCap} 趟/日`, `${progressSnapshot.kpi.ugSlots} slots (${progressSnapshot.kpi.ugDailyTripCap} trips/d)`, `${progressSnapshot.kpi.ugSlots}枠・1日${progressSnapshot.kpi.ugDailyTripCap}回`) }}
             </template>
           </div>
           <div v-if="ugMilestoneStatus.length" class="gr-kpi-badges">
@@ -3168,11 +3094,11 @@ onUnmounted(() => {
               :key="milestone.floor"
               class="gr-tower-badge"
               :class="{ 'gr-ug-pending': !milestone.reached }"
-            >{{ milestone.floor }}F · {{ milestone.reached ? (isEn ? 'Reached' : '已达成') : (isEn ? 'Next target' : '下一目标') }}</span>
+            >{{ milestone.floor }}F · {{ milestone.reached ? (t('已达成', 'Reached', '達成済み')) : (t('下一目标', 'Next target', '次の目標')) }}</span>
           </div>
         </div>
         <div class="gr-kpi">
-          <div class="gr-kpi-lbl">{{ isEn ? 'Bloc Weekday Steady Stage 5' : '方块工作日稳拿第 5 段' }}</div>
+          <div class="gr-kpi-lbl">{{ t('方块工作日稳拿第 5 段', 'Bloc Weekday Steady Stage 5', '平日のポロックで第5段階安定') }}</div>
           <div class="gr-kpi-val">
             {{ progressSnapshot.kpi.blocSteadyR5Count }} / {{ data.baseline.blocTotalCount }}
             <span v-if="progressSnapshot.kpi.blocSteadyR5Count > progressSnapshot.baseKpi.blocSteadyR5Count" class="gr-kpi-delta">
@@ -3181,7 +3107,7 @@ onUnmounted(() => {
           </div>
         </div>
         <div class="gr-kpi">
-          <div class="gr-kpi-lbl">{{ isEn ? 'Daily Blocks (Mono / Rainbow)' : '方块日均掉落（单色 / 彩虹）' }}</div>
+          <div class="gr-kpi-lbl">{{ t('方块日均掉落（单色 / 彩虹）', 'Daily Blocks (Mono / Rainbow)', 'ポロックの平均獲得数/日（単色 / にじいろ）') }}</div>
           <div class="gr-kpi-val">
             {{ progressSnapshot.kpi.blocDailyCubes }} / {{ progressSnapshot.kpi.blocDailyRainbow }}
             <span
@@ -3195,7 +3121,7 @@ onUnmounted(() => {
           <div v-if="activeBpConversion" class="gr-kpi-sub">{{ activeBpConversion }}</div>
         </div>
         <div class="gr-kpi">
-          <div class="gr-kpi-lbl">{{ isEn ? 'Candy Factory Avg Daily XP' : '糖果工厂日均经验' }}</div>
+          <div class="gr-kpi-lbl">{{ t('糖果工厂日均经验', 'Candy Factory Avg Daily XP', 'アメ工場の平均経験値/日') }}</div>
           <div class="gr-kpi-val">
             {{ formatXp(progressSnapshot.kpi.candyDailyXp) }}
             <span v-if="progressSnapshot.kpi.candyDailyXp > progressSnapshot.baseKpi.candyDailyXp" class="gr-kpi-delta">
@@ -3204,14 +3130,14 @@ onUnmounted(() => {
           </div>
         </div>
         <div v-if="progressSnapshot.kpi.towerAvgFloor != null" class="gr-kpi">
-          <div class="gr-kpi-lbl">{{ isEn ? 'Battle Tower Avg Floor' : '对战塔预期层数' }}</div>
+          <div class="gr-kpi-lbl">{{ t('对战塔预期层数', 'Battle Tower Avg Floor', 'バトルタワーの期待到達階') }}</div>
           <div class="gr-kpi-val">
-            {{ progressSnapshot.kpi.towerAvgFloor.toFixed(1) }}{{ isEn ? 'F' : ' 层' }}
+            {{ progressSnapshot.kpi.towerAvgFloor.toFixed(1) }}{{ t(' 层', 'F', '階') }}
             <span v-if="towerDelta >= 0.05" class="gr-kpi-delta">+{{ towerDelta.toFixed(1) }}</span>
           </div>
           <div class="gr-kpi-badges">
             <span v-if="progressSnapshot.kpi.towerWeeklyBp != null" class="gr-tower-badge">
-              {{ progressSnapshot.kpi.towerWeeklyBp.toLocaleString(isEn ? 'en-US' : 'zh-CN') }} {{ isEn ? 'BP/wk' : 'BP/周' }}
+              {{ progressSnapshot.kpi.towerWeeklyBp.toLocaleString(t('zh-CN', 'en-US', 'ja-JP')) }} {{ t('BP/周', 'BP/wk', 'BP/週') }}
             </span>
             <span v-if="progressSnapshot.kpi.towerEggs != null" class="gr-tower-badge">
               {{ towerEggLabel(progressSnapshot.kpi.towerEggs) }}
@@ -3219,26 +3145,24 @@ onUnmounted(() => {
           </div>
         </div>
         <div v-if="isV7 && eliteClears.length" class="gr-kpi gr-kpi-elite">
-          <div class="gr-kpi-lbl">{{ isEn ? 'Elite first clears' : '精英首通奖励' }}</div>
+          <div class="gr-kpi-lbl">{{ t('精英首通奖励', 'Elite first clears', 'エリート初クリア報酬') }}</div>
           <div class="gr-kpi-val">
             +{{ progressSnapshot.kpi.eliteGemsEarned ?? 0 }}
-            <span class="gr-kpi-unit">{{ isEn ? 'T3 gems' : '传说宝石' }}</span>
+            <span class="gr-kpi-unit">{{ t('传说宝石', 'T3 gems', '伝説のジュエル') }}</span>
           </div>
           <div class="gr-kpi-sub">
-            {{ isEn
-              ? `Zones ${progressSnapshot.kpi.eliteZoneCleared ?? 0}/${progressSnapshot.kpi.eliteZoneTotal ?? 212} (${progressSnapshot.kpi.eliteZoneGemClears ?? 0} gem) · Leagues ${progressSnapshot.kpi.eliteLeagueCleared ?? 0}/${progressSnapshot.kpi.eliteLeagueTotal ?? 25}`
-              : `神兽 ${progressSnapshot.kpi.eliteZoneCleared ?? 0}/${progressSnapshot.kpi.eliteZoneTotal ?? 212}（宝石 ${progressSnapshot.kpi.eliteZoneGemClears ?? 0}） · 联盟 ${progressSnapshot.kpi.eliteLeagueCleared ?? 0}/${progressSnapshot.kpi.eliteLeagueTotal ?? 25}` }}
+            {{ t(`神兽 ${progressSnapshot.kpi.eliteZoneCleared ?? 0}/${progressSnapshot.kpi.eliteZoneTotal ?? 212}（宝石 ${progressSnapshot.kpi.eliteZoneGemClears ?? 0}） · 联盟 ${progressSnapshot.kpi.eliteLeagueCleared ?? 0}/${progressSnapshot.kpi.eliteLeagueTotal ?? 25}`, `Zones ${progressSnapshot.kpi.eliteZoneCleared ?? 0}/${progressSnapshot.kpi.eliteZoneTotal ?? 212} (${progressSnapshot.kpi.eliteZoneGemClears ?? 0} gem) · Leagues ${progressSnapshot.kpi.eliteLeagueCleared ?? 0}/${progressSnapshot.kpi.eliteLeagueTotal ?? 25}`, `伝説 ${progressSnapshot.kpi.eliteZoneCleared ?? 0}/${progressSnapshot.kpi.eliteZoneTotal ?? 212}（ジュエル${progressSnapshot.kpi.eliteZoneGemClears ?? 0}）・リーグ ${progressSnapshot.kpi.eliteLeagueCleared ?? 0}/${progressSnapshot.kpi.eliteLeagueTotal ?? 25}`) }}
           </div>
           <div class="gr-kpi-badges">
             <button type="button" class="gr-kpi-jump" @click="openEliteDrawerFromKpi">
-              {{ isEn ? 'View Clears' : '查看首通明细' }}
+              {{ t('查看首通明细', 'View Clears', '初クリアの詳細') }}
             </button>
           </div>
         </div>
       </div>
 
       <div class="gr-preview-bar">
-        <h3 id="growth-team-preview" class="gr-preview-label">{{ isEn ? 'Team Preview' : '副本阵容预览' }}</h3>
+        <h3 id="growth-team-preview" class="gr-preview-label">{{ t('副本阵容预览', 'Team Preview', 'コンテンツ別編成') }}</h3>
         <button
           type="button"
           class="gr-preview-toggle"
@@ -3246,7 +3170,7 @@ onUnmounted(() => {
           :aria-expanded="previewExpanded"
           @click="togglePreview"
         >
-          {{ previewExpanded ? (isEn ? 'Collapse ▴' : '收起 ▴') : (isEn ? 'Expand ▾' : '展开 ▾') }}
+          {{ previewExpanded ? (t('收起 ▴', 'Collapse ▴', '閉じる ▴')) : (t('展开 ▾', 'Expand ▾', '開く ▾')) }}
         </button>
         <div class="pc-seg gr-resource-tabs" role="tablist" aria-labelledby="growth-team-preview">
           <button
@@ -3263,13 +3187,13 @@ onUnmounted(() => {
             @click="showResourceTab(tab.key)"
             @keydown="onResourceTabKeydown($event, index)"
           >
-            <span class="gr-resource-tab-name">{{ isEn ? tab.en : tab.zh }}</span>
+            <span class="gr-resource-tab-name">{{ t(tab.zh, tab.en, jaRouteTerm(tab.zh)) }}</span>
             <span class="gr-resource-tab-meta">
-              ({{ isEn ? tab.countEn : tab.countZh }})
+              ({{ t(tab.countZh, tab.countEn, jaRouteTerm(tab.countZh)) }})
               <span
                 v-if="progressSnapshot.updates[tab.key]"
                 class="gr-tab-update"
-                :title="isEn ? `${progressSnapshot.updates[tab.key]} updated` : `${progressSnapshot.updates[tab.key]} 项更新`"
+                :title="t(`${progressSnapshot.updates[tab.key]} 项更新`, `${progressSnapshot.updates[tab.key]} updated`, `${progressSnapshot.updates[tab.key]}件の更新`)"
               >+{{ progressSnapshot.updates[tab.key] }}</span>
             </span>
           </button>
@@ -3309,7 +3233,7 @@ onUnmounted(() => {
                     :style="{ backgroundColor: typeMap[type].color, color: getTypeTextColor(type) }"
                   >{{ typeName(type) }}</span>
                   <span class="gr-resource-summary">{{ activeResource.summary }}</span>
-                  <span v-if="activeResource.updated" class="gr-upd-pill">{{ isEn ? 'Updated' : '已换队' }}</span>
+                  <span v-if="activeResource.updated" class="gr-upd-pill">{{ t('已换队', 'Updated', '編成変更済み') }}</span>
                 </span>
                 <svg class="gr-stage-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
@@ -3347,7 +3271,7 @@ onUnmounted(() => {
                     >{{ typeName(type) }}</span>
                     <span class="gr-resource-summary">{{ option.summary }}</span>
                   </span>
-                  <span v-if="option.updated" class="gr-upd-pill">{{ isEn ? 'Updated' : '已换队' }}</span>
+                  <span v-if="option.updated" class="gr-upd-pill">{{ t('已换队', 'Updated', '編成変更済み') }}</span>
                 </li>
               </ul>
             </div>
@@ -3368,7 +3292,7 @@ onUnmounted(() => {
                   :class="{ 'gr-cavern-slot': baselineTab === 'ug', 'is-slot-updated': team.updated }"
                 >
                   <div v-if="team.detail" class="gr-slot-meta">
-                    <span class="gr-slot-label">{{ isEn ? `Team ${index + 1}` : (index === 0 ? '一队' : '二队') }}</span>
+                    <span class="gr-slot-label">{{ t(index === 0 ? '一队' : '二队', `Team ${index + 1}`, `第${index + 1}チーム`) }}</span>
                     <span class="gr-slot-stat">{{ team.detail }}</span>
                   </div>
                   <div class="gr-team-grid" :class="`gr-team-grid-${baselineTab}`">
@@ -3384,13 +3308,13 @@ onUnmounted(() => {
                         <span class="gr-mon-sprite"><img :src="spriteUrl(member.id)" alt="" loading="lazy" /></span>
                         <strong class="gr-mon-name">{{ monDisplayName(member.id, member.nameZh) }}</strong>
                       </GrowthTraining>
-                      <span v-if="member.isNew" class="gr-new-tag">{{ isEn ? 'New' : '新' }}</span>
+                      <span v-if="member.isNew" class="gr-new-tag">{{ t('新', 'New', '新規') }}</span>
                     </button>
                   </div>
                   <div v-if="team.updated" class="gr-replaced-line">
-                    <span v-if="team.replaced.length">{{ isEn ? 'Replaced:' : '换下：' }} {{ team.replaced.map(id => monDisplayName(id)).join(isEn ? ', ' : '、') }}</span>
+                    <span v-if="team.replaced.length">{{ t('换下：', 'Replaced:', '交代前') }} {{ team.replaced.map(id => monDisplayName(id)).join(t('、', ', ', '、')) }}</span>
                     <span v-if="team.unlockedBy" class="gr-unlock-tag">
-                      {{ isEn ? `After unlocking ${monDisplayName(team.unlockedBy)}` : `解锁 ${monDisplayName(team.unlockedBy)} 触发` }}
+                      {{ t(`解锁 ${monDisplayName(team.unlockedBy)} 触发`, `After unlocking ${monDisplayName(team.unlockedBy)}`, `${monDisplayName(team.unlockedBy)}の解放で変更`) }}
                     </span>
                   </div>
                 </div>
@@ -3399,8 +3323,8 @@ onUnmounted(() => {
 
             <div v-if="baselineTab === 'ug' && stageBreakthroughs.length" class="gr-bt-strip">
               <div class="gr-bt-head">
-                <strong>{{ isEn ? 'Single-Trip Depth Breakthroughs' : '地下单趟深度突破记录' }}</strong>
-                <span class="gr-kpi-sub">{{ isEn ? 'Borrow top 3 for 1 trip to unlock deeper start floors' : '单日借调最强 3 宠冲层，拉高后续起始层数' }}</span>
+                <strong>{{ t('地下单趟深度突破记录', 'Single-Trip Depth Breakthroughs', '地下通路の最高到達階の記録') }}</strong>
+                <span class="gr-kpi-sub">{{ t('单日借调最强 3 宠冲层，拉高后续起始层数', 'Borrow top 3 for 1 trip to unlock deeper start floors', '1日だけ主力3匹を移し、次回以降の開始階を引き上げます') }}</span>
               </div>
               <div class="gr-bt-list">
                 <div v-for="bt in stageBreakthroughs" :key="bt.eventIndex" class="gr-bt-item">
@@ -3414,9 +3338,7 @@ onUnmounted(() => {
                     </button>
                   </span>
                   <span class="gr-bt-outcome" :class="bt.succeeded ? 'is-ok' : 'is-miss'">
-                    {{ isEn
-                      ? `Est. ${bt.probHitTarget}% · ${bt.reachedFloor != null ? `Reached ${bt.reachedFloor}F` : 'Pending'}`
-                      : `预估 ${bt.probHitTarget}% · ${bt.reachedFloor != null ? `实达 ${bt.reachedFloor}F` : '待结算'}` }}
+                    {{ t(`预估 ${bt.probHitTarget}% · ${bt.reachedFloor != null ? `实达 ${bt.reachedFloor}F` : '待结算'}`, `Est. ${bt.probHitTarget}% · ${bt.reachedFloor != null ? `Reached ${bt.reachedFloor}F` : 'Pending'}`, `予測 ${bt.probHitTarget}%・${bt.reachedFloor != null ? `到達 ${bt.reachedFloor}F` : '結果待ち'}`) }}
                   </span>
                 </div>
               </div>
@@ -3429,10 +3351,10 @@ onUnmounted(() => {
     <section class="gr-card" :class="{ 'gr-collapsible-card': useChapterFlow }">
       <div class="gr-section-head">
         <h2 class="gr-title">
-          {{ useChapterFlow ? (isEn ? 'Training by resource' : '按资源查看养成顺序') : (isEn ? 'Training Order' : '养成顺序') }}
+          {{ useChapterFlow ? (t('按资源查看养成顺序', 'Training by resource', '素材別に育成順を見る')) : (t('养成顺序', 'Training Order', '育成順')) }}
           <span v-if="!useChapterFlow" class="gr-title-context">· {{ activeStageLabel }}</span>
           <span v-else class="gr-title-context">
-            · {{ isEn ? `${allTrackNodes.length} upgrades` : `${allTrackNodes.length} 项养成` }}
+            · {{ t(`${allTrackNodes.length} 项养成`, `${allTrackNodes.length} upgrades`, `育成${allTrackNodes.length}件`) }}
           </span>
         </h2>
         <div class="gr-nav-btns">
@@ -3444,20 +3366,20 @@ onUnmounted(() => {
             :aria-expanded="fullTrackOverviewOpen"
             @click="fullTrackOverviewOpen = !fullTrackOverviewOpen"
           >
-            {{ fullTrackOverviewOpen ? (isEn ? 'Collapse ▴' : '收起 ▴') : (isEn ? 'Expand ▾' : '展开 ▾') }}
+            {{ fullTrackOverviewOpen ? (t('收起 ▴', 'Collapse ▴', '閉じる ▴')) : (t('展开 ▾', 'Expand ▾', '開く ▾')) }}
           </button>
           <template v-if="!useChapterFlow || fullTrackOverviewOpen">
             <button
               type="button"
               class="gr-step-btn"
-              :aria-label="isEn ? 'Scroll left' : '向左滚动'"
+              :aria-label="t('向左滚动', 'Scroll left', '左へスクロール')"
               :disabled="!canScrollLeft"
               @click="scrollStep(-1)"
             >‹</button>
             <button
               type="button"
               class="gr-step-btn"
-              :aria-label="isEn ? 'Scroll right' : '向右滚动'"
+              :aria-label="t('向右滚动', 'Scroll right', '右へスクロール')"
               :disabled="!canScrollRight"
               @click="scrollStep(1)"
             >›</button>
@@ -3503,7 +3425,7 @@ onUnmounted(() => {
 
         <div v-if="highlightedMonSummary" class="gr-trace-bar">
           <span class="gr-trace-title">
-            {{ isEn ? 'Selected:' : '当前选中：' }} <strong>{{ highlightedMonSummary.name }}</strong>
+            {{ t('当前选中：', 'Selected:', '選択中') }} <strong>{{ highlightedMonSummary.name }}</strong>
           </span>
           <span v-if="selectedStep">{{ stepLabel(selectedStep) }} · {{ formatActionShort(selectedStep) }}</span>
           <span class="gr-trace-chip">💎 {{ highlightedMonSummary.gemText }}</span>
@@ -3515,13 +3437,13 @@ onUnmounted(() => {
             class="gr-sync-jump"
             @click="jumpToPrepNode(selectedStep.uid)"
           >
-            ↑ {{ isEn ? `Chapter ${v7StageOfNode(selectedStep)!.number}` : `查看章节 ${v7StageOfNode(selectedStep)!.number}` }}
+            ↑ {{ t(`查看章节 ${v7StageOfNode(selectedStep)!.number}`, `Chapter ${v7StageOfNode(selectedStep)!.number}`, `第${v7StageOfNode(selectedStep)!.number}章を見る`) }}
           </button>
           <button v-else type="button" class="gr-sync-jump" @click="scrollToYields">
-            ↑ {{ isEn ? 'View Yields' : '查看收益' }}
+            ↑ {{ t('查看收益', 'View Yields', '収入を見る') }}
           </button>
           <button type="button" class="gr-clear-btn" @click="clearStep">
-            ✕ {{ isEn ? 'Clear' : '取消选中' }}
+            ✕ {{ t('取消选中', 'Clear', '選択解除') }}
           </button>
           <div v-if="selectedGates.length" class="gr-mon-row gr-trace-gates">
             <span v-for="form in selectedGates" :key="form" class="gr-challenge-pill">
@@ -3533,7 +3455,7 @@ onUnmounted(() => {
           v-if="selectedImpacts.length"
           class="gr-trace-impacts"
           role="list"
-          :aria-label="isEn ? 'Selected node impacts' : '当前节点影响'"
+          :aria-label="t('当前节点影响', 'Selected node impacts', 'このステップの効果')"
         >
           <li
             v-for="impact in selectedImpacts"
@@ -3558,7 +3480,7 @@ onUnmounted(() => {
               :style="{ '--cols': trackLayout.colCount, '--rows': trackLayout.tracks.length }"
             >
               <div class="gr-sticky-cell gr-corner">
-                {{ isEn ? 'Tracks \\ Order →' : '资源线 \\ 先后次序 →' }}
+                {{ t('资源线 \\ 先后次序 →', 'Tracks \\ Order →', '素材別コース / 順番 →') }}
               </div>
               <div
                 v-for="colIdx in trackLayout.colCount"
@@ -3626,15 +3548,13 @@ onUnmounted(() => {
                   </button>
                   <div class="gr-node-act">
                     {{ formatActionShort(node) }}
-                    <span v-if="node.track === 'gem' && node.bundleKind" class="gr-node-focus">{{ isEn ? 'Focus' : '集中' }}</span>
+                    <span v-if="node.track === 'gem' && node.bundleKind" class="gr-node-focus">{{ t('集中', 'Focus', '集中') }}</span>
                   </div>
                   <span
                     v-if="node.relevelCost"
                     class="gr-kpi-sub"
-                    :title="isEn
-                      ? `${node.relevelCost.expM}M XP · ${node.relevelCost.rareCandies} Rare Candy`
-                      : `${node.relevelCost.expM} 百万经验 · ${node.relevelCost.rareCandies} 颗神奇糖果`"
-                  >{{ isEn ? 'Retrain Lv. 5 → 100' : '重练 Lv.5 → 100' }}</span>
+                    :title="t(`${node.relevelCost.expM} 百万经验 · ${node.relevelCost.rareCandies} 颗神奇糖果`, `${node.relevelCost.expM}M XP · ${node.relevelCost.rareCandies} Rare Candy`, `経験値${node.relevelCost.expM}M・ふしぎなアメ${node.relevelCost.rareCandies}個`)"
+                  >{{ t('重练 Lv.5 → 100', 'Retrain Lv. 5 → 100', '再育成 Lv.5 → 100') }}</span>
                   <div v-if="node.expKind === 'elite_level' || node.impactTags?.length !== 0" class="gr-purposes">
                     <span
                       v-for="badge in nodeBadges(node)"
@@ -3660,7 +3580,7 @@ onUnmounted(() => {
                     {{ checkpointLabel(node.milestones[0].number, node.milestones.at(-1)!.number) }}
                   </div>
                   <span v-if="ugSlotMilestone?.atUid === node.uid" class="gr-tower-badge gr-node-tower">
-                    {{ isEn ? 'UG Slot 4 (10→12)' : '地下第 4 槽' }}
+                    {{ t('地下第 4 槽', 'UG Slot 4 (10→12)', '地下通路の4枠目') }}
                   </span>
                   <span v-if="towerFloorsByUid.has(node.uid)" class="gr-tower-badge gr-node-tower">
                     {{ towerLabel(towerFloorsByUid.get(node.uid)!) }}
@@ -3674,9 +3594,7 @@ onUnmounted(() => {
                     class="gr-node-elite-btn"
                     @click.stop="openEliteBatchForNode(node)"
                   >
-                    ★ {{ isEn
-                      ? `${node.eliteClearKeys.length} Elite${nodeEliteGemCount(node) ? ` (+${nodeEliteGemCount(node)})` : ''}`
-                      : `首通 ${node.eliteClearKeys.length} 场${nodeEliteGemCount(node) ? ` (+${nodeEliteGemCount(node)}宝石)` : ''}` }}
+                    ★ {{ t(`首通 ${node.eliteClearKeys.length} 场${nodeEliteGemCount(node) ? ` (+${nodeEliteGemCount(node)}宝石)` : ''}`, `${node.eliteClearKeys.length} Elite${nodeEliteGemCount(node) ? ` (+${nodeEliteGemCount(node)})` : ''}`, `初クリア${node.eliteClearKeys.length}戦${nodeEliteGemCount(node) ? ` (+${nodeEliteGemCount(node)}ジュエル)` : ''}`) }}
                   </button>
                 </div>
               </template>
@@ -3691,16 +3609,14 @@ onUnmounted(() => {
         <div class="gr-elite-title-row">
           <h2 class="gr-title gr-stage-heading">
             {{ useChapterFlow
-              ? (isEn ? `All ${eliteClears.length} Elite First Clears` : `全 ${eliteClears.length} 场精英首通总表`)
-              : (isEn ? 'Elite first clears' : '精英首通明细') }}
+              ? (t(`全 ${eliteClears.length} 场精英首通总表`, `All ${eliteClears.length} Elite First Clears`, `エリート初クリア全${eliteClears.length}戦の一覧`))
+              : (t('精英首通明细', 'Elite first clears', 'エリート初クリアの詳細')) }}
           </h2>
           <span class="gr-elite-count-pill">
-            {{ isEn
-              ? `${eliteStageSummary.total} clears · +${eliteStageSummary.totalGems} Gems`
-              : `${eliteStageSummary.total} 场首通 · +${eliteStageSummary.totalGems} 传说宝石` }}
+            {{ t(`${eliteStageSummary.total} 场首通 · +${eliteStageSummary.totalGems} 传说宝石`, `${eliteStageSummary.total} clears · +${eliteStageSummary.totalGems} Gems`, `初クリア${eliteStageSummary.total}戦・伝説のジュエル+${eliteStageSummary.totalGems}`) }}
           </span>
           <span v-if="focusedEliteNodeUid && nodesByUid.has(focusedEliteNodeUid)" class="gr-elite-focus-pill">
-            {{ isEn ? 'Filtered:' : '定位节点：' }} {{ stepLabel(nodesByUid.get(focusedEliteNodeUid)!) }}
+            {{ t('定位节点：', 'Filtered:', 'ステップを表示') }} {{ stepLabel(nodesByUid.get(focusedEliteNodeUid)!) }}
             <button type="button" class="gr-elite-clear-focus" @click="focusedEliteNodeUid = null">✕</button>
           </span>
         </div>
@@ -3711,13 +3627,13 @@ onUnmounted(() => {
           :aria-expanded="eliteDrawerOpen"
           @click="eliteDrawerOpen = !eliteDrawerOpen"
         >
-          {{ eliteDrawerOpen ? (isEn ? 'Collapse ▴' : '收起 ▴') : (isEn ? 'Expand ▾' : '展开 ▾') }}
+          {{ eliteDrawerOpen ? (t('收起 ▴', 'Collapse ▴', '閉じる ▴')) : (t('展开 ▾', 'Expand ▾', '開く ▾')) }}
         </button>
       </div>
 
       <div v-show="eliteDrawerOpen" id="growth-elite-drawer-body" class="gr-elite-body">
         <div class="gr-elite-toolbar">
-          <div class="pc-seg gr-elite-mode-tabs" role="tablist" :aria-label="isEn ? 'Challenge category' : '精英首通分类'">
+          <div class="pc-seg gr-elite-mode-tabs" role="tablist" :aria-label="t('精英首通分类', 'Challenge category', 'エリート初クリアの分類')">
             <button
               type="button"
               role="tab"
@@ -3726,7 +3642,7 @@ onUnmounted(() => {
               :aria-selected="eliteDrawerMode === 'zone'"
               @click="eliteDrawerMode = 'zone'"
             >
-              {{ isEn ? `Legend Zones I–IV (${eliteStageSummary.zoneCount})` : `神兽精英区 I–IV（${eliteStageSummary.zoneCount}）` }}
+              {{ t(`神兽精英区 I–IV（${eliteStageSummary.zoneCount}）`, `Legend Zones I–IV (${eliteStageSummary.zoneCount})`, `伝説のエリートエリア I～IV（${eliteStageSummary.zoneCount}）`) }}
             </button>
             <button
               type="button"
@@ -3736,18 +3652,18 @@ onUnmounted(() => {
               :aria-selected="eliteDrawerMode === 'league'"
               @click="eliteDrawerMode = 'league'"
             >
-              {{ isEn ? `Regional Leagues I–V (${eliteStageSummary.leagueCount})` : `五大区域精英联盟 I–V（${eliteStageSummary.leagueCount}）` }}
+              {{ t(`五大区域精英联盟 I–V（${eliteStageSummary.leagueCount}）`, `Regional Leagues I–V (${eliteStageSummary.leagueCount})`, `5地方のエリートリーグ I～V（${eliteStageSummary.leagueCount}）`) }}
             </button>
           </div>
 
           <div class="gr-elite-filters">
-            <div v-if="useChapterFlow && !focusedEliteNodeUid" class="gr-odds-pills" role="group" :aria-label="isEn ? 'Filter by chapter' : '按章节筛选'">
+            <div v-if="useChapterFlow && !focusedEliteNodeUid" class="gr-odds-pills" role="group" :aria-label="t('按章节筛选', 'Filter by chapter', '章で絞り込む')">
               <button
                 type="button"
                 class="gr-prereq-action"
                 :class="{ 'is-active': eliteLookupStage === 'all' }"
                 @click="eliteLookupStage = 'all'"
-              >{{ isEn ? 'All Chapters' : '全部章节' }}</button>
+              >{{ t('全部章节', 'All Chapters', 'すべての章') }}</button>
               <button
                 v-for="st in v7Stages"
                 :key="st.id"
@@ -3755,7 +3671,7 @@ onUnmounted(() => {
                 class="gr-prereq-action"
                 :class="{ 'is-active': eliteLookupStage === String(st.number) }"
                 @click="eliteLookupStage = String(st.number)"
-              >{{ isEn ? `Ch ${st.number}` : `章 ${st.number}` }}</button>
+              >{{ t(`章 ${st.number}`, `Ch ${st.number}`, `第${st.number}章`) }}</button>
             </div>
             <button
               v-else-if="!focusedEliteNodeUid && activeStageKey !== 'opening' && activeStageKey !== 'all'"
@@ -3765,10 +3681,10 @@ onUnmounted(() => {
               @click="eliteDrawerScope = eliteDrawerScope === 'stage' ? 'cumulative' : 'stage'"
             >
               {{ eliteDrawerScope === 'stage'
-                ? (isEn ? 'Show Cumulative' : '查看截至本阶段全部')
-                : (isEn ? 'Current Stage Only' : '仅看本阶段新增') }}
+                ? (t('查看截至本阶段全部', 'Show Cumulative', 'この段階までの全件'))
+                : (t('仅看本阶段新增', 'Current Stage Only', 'この段階の追加分のみ')) }}
             </button>
-            <div class="gr-odds-pills" role="group" :aria-label="isEn ? 'Filter by win rate' : '按胜率档筛选'">
+            <div class="gr-odds-pills" role="group" :aria-label="t('按胜率档筛选', 'Filter by win rate', '勝率で絞り込む')">
               <button
                 v-for="opt in (['all', 'high', 'mid', 'low'] as const)"
                 :key="opt"
@@ -3778,12 +3694,12 @@ onUnmounted(() => {
                 @click="eliteOddsFilter = opt"
               >
                 {{ opt === 'all'
-                  ? (isEn ? 'All Odds' : '全部胜率')
+                  ? (t('全部胜率', 'All Odds', 'すべての勝率'))
                   : opt === 'high'
-                    ? (isEn ? '≥20%' : '较高 ≥20%')
+                    ? (t('较高 ≥20%', '≥20%', '高め 20%以上'))
                     : opt === 'mid'
-                      ? (isEn ? '5–<20%' : '5–<20%')
-                      : (isEn ? '<5%' : '低于 5%') }}
+                      ? (t('5–<20%', '5–<20%', '5%以上20%未満'))
+                      : (t('低于 5%', '<5%', '5%未満')) }}
               </button>
             </div>
           </div>
@@ -3799,9 +3715,7 @@ onUnmounted(() => {
         </div>
 
         <p v-if="!eliteVisibleEntries.length" class="gr-elite-empty">
-          {{ isEn
-            ? 'No first clears match the current filter. Switch chapter, category, or odds filter to view other clears.'
-            : '当前筛选条件下没有对应首通记录，切换章节、分类或胜率档可查看其他首通。' }}
+          {{ t('当前筛选条件下没有对应首通记录，切换章节、分类或胜率档可查看其他首通。', 'No first clears match the current filter. Switch chapter, category, or odds filter to view other clears.', '該当する初クリア記録がありません。章、分類、勝率の条件を変えてください。') }}
         </p>
 
         <div v-else-if="eliteDrawerMode === 'zone'" class="gr-elite-groups">
@@ -3823,13 +3737,13 @@ onUnmounted(() => {
                     v-if="entry.gemType"
                     class="pc-type-pill gr-gem-pill"
                     :style="{ backgroundColor: typeMap[entry.gemType]?.color, color: getTypeTextColor(entry.gemType) }"
-                  >+1 {{ typeName(entry.gemType) }}{{ isEn ? ' Gem' : '宝石' }}</span>
+                  >+1 {{ typeName(entry.gemType) }}{{ t('宝石', ' Gem', 'ジュエル') }}</span>
                   <span v-if="entry.unlockFormId" class="gr-elite-unlock-pill">
-                    {{ isEn ? `Unlock ${monDisplayName(entry.unlockFormId)}` : `解锁 ${monDisplayName(entry.unlockFormId)}` }}
+                    {{ t(`解锁 ${monDisplayName(entry.unlockFormId)}`, `Unlock ${monDisplayName(entry.unlockFormId)}`, `${monDisplayName(entry.unlockFormId)}を解放`) }}
                   </span>
                   <span v-else-if="entry.item" class="gr-elite-unlock-pill">{{ itemLabel(entry.item) }}</span>
                   <span v-else-if="entry.frame" class="gr-elite-frame-pill">
-                    {{ isEn ? 'Frame · Unlocks Elite IV' : '相框 · 解锁精英 IV' }}
+                    {{ t('相框 · 解锁精英 IV', 'Frame · Unlocks Elite IV', 'フレーム・エリートIV解放') }}
                   </span>
                   <span v-if="windowLabel(entry.window)" class="gr-elite-win-pill">{{ windowLabel(entry.window) }}</span>
                   <span class="gr-odds-badge" :class="`is-${retryBand(entry.winRate)}`">
@@ -3857,15 +3771,15 @@ onUnmounted(() => {
                       class="gr-prereq-action"
                       @click="jumpToV7Chapter(stageNumberByClearKey.get(entry.key)!)"
                     >
-                      {{ isEn ? `Ch ${stageNumberByClearKey.get(entry.key)}` : `章节 ${stageNumberByClearKey.get(entry.key)}` }}
+                      {{ t(`章节 ${stageNumberByClearKey.get(entry.key)}`, `Ch ${stageNumberByClearKey.get(entry.key)}`, `第${stageNumberByClearKey.get(entry.key)}章`) }}
                     </button>
                     <button v-else type="button" class="gr-prereq-action" @click="jumpToPrepNode(entry.afterUid)">
                       {{ entry.afterUid && nodesByUid.has(entry.afterUid)
-                        ? (isEn ? `Prep: ${stepLabel(nodesByUid.get(entry.afterUid)!)}` : `前置：${stepLabel(nodesByUid.get(entry.afterUid)!)}`)
-                        : (isEn ? 'Opening R0' : '开局裸 R0') }}
+                        ? (t(`前置：${stepLabel(nodesByUid.get(entry.afterUid)!)}`, `Prep: ${stepLabel(nodesByUid.get(entry.afterUid)!)}`, `前提条件　${stepLabel(nodesByUid.get(entry.afterUid)!)}`))
+                        : (t('开局裸 R0', 'Opening R0', '開始時・未強化R0')) }}
                     </button>
                     <a :href="eliteChallengeUrl(entry)" class="gr-elite-link">
-                      {{ isEn ? 'Challenge ↗' : '查看挑战 ↗' }}
+                      {{ t('查看挑战 ↗', 'Challenge ↗', 'チャレンジを見る ↗') }}
                     </a>
                   </div>
                 </div>
@@ -3879,11 +3793,11 @@ onUnmounted(() => {
             <header class="gr-elite-group-head gr-league-head">
               <strong>
                 {{ group.meta
-                  ? (isEn ? `${group.meta.regionEn} League` : `${group.meta.regionZh}联盟`)
+                  ? (t(`${group.meta.regionZh}联盟`, `${group.meta.regionEn} League`, `${jaRouteTerm(group.meta.regionZh)}リーグ`))
                   : regionName(group.region) }}
               </strong>
               <span v-if="group.meta" class="gr-league-roster">
-                {{ group.meta.members.map(m => m.champion ? `${isEn ? 'Champion ' : '冠军'}${leaderName(m.leader)}` : leaderName(m.leader)).join(' / ') }}
+                {{ group.meta.members.map(m => m.champion ? `${t('冠军', 'Champion ', 'チャンピオン')}${leaderName(m.leader)}` : leaderName(m.leader)).join(' / ') }}
               </span>
             </header>
             <div class="gr-elite-rows">
@@ -3894,9 +3808,9 @@ onUnmounted(() => {
                     v-if="entry.gemType"
                     class="pc-type-pill gr-gem-pill"
                     :style="{ backgroundColor: typeMap[entry.gemType]?.color, color: getTypeTextColor(entry.gemType) }"
-                  >{{ isEn ? `Picked +1 ${typeName(entry.gemType)} Gem` : `自选 +1 ${typeName(entry.gemType)}宝石` }}</span>
+                  >{{ t(`自选 +1 ${typeName(entry.gemType)}宝石`, `Picked +1 ${typeName(entry.gemType)} Gem`, `選択報酬 ${typeName(entry.gemType)}ジュエル＋1`) }}</span>
                   <span v-if="entry.tier === 3 || entry.tier === 5" class="gr-elite-frame-pill">
-                    {{ isEn ? '+ Border' : '含边框' }}
+                    {{ t('含边框', '+ Border', 'フレーム付き') }}
                   </span>
                   <span class="gr-odds-badge" :class="`is-${retryBand(entry.winRate)}`">
                     {{ entry.winRate }}% ({{ entry.wins }}/{{ entry.trials }}) · {{ retryBandLabel(retryBand(entry.winRate)) }}
@@ -3923,15 +3837,15 @@ onUnmounted(() => {
                       class="gr-prereq-action"
                       @click="jumpToV7Chapter(stageNumberByClearKey.get(entry.key)!)"
                     >
-                      {{ isEn ? `Ch ${stageNumberByClearKey.get(entry.key)}` : `章节 ${stageNumberByClearKey.get(entry.key)}` }}
+                      {{ t(`章节 ${stageNumberByClearKey.get(entry.key)}`, `Ch ${stageNumberByClearKey.get(entry.key)}`, `第${stageNumberByClearKey.get(entry.key)}章`) }}
                     </button>
                     <button v-else type="button" class="gr-prereq-action" @click="jumpToPrepNode(entry.afterUid)">
                       {{ entry.afterUid && nodesByUid.has(entry.afterUid)
-                        ? (isEn ? `Prep: ${stepLabel(nodesByUid.get(entry.afterUid)!)}` : `前置：${stepLabel(nodesByUid.get(entry.afterUid)!)}`)
-                        : (isEn ? 'Opening R0' : '开局裸 R0') }}
+                        ? (t(`前置：${stepLabel(nodesByUid.get(entry.afterUid)!)}`, `Prep: ${stepLabel(nodesByUid.get(entry.afterUid)!)}`, `前提条件　${stepLabel(nodesByUid.get(entry.afterUid)!)}`))
+                        : (t('开局裸 R0', 'Opening R0', '開始時・未強化R0')) }}
                     </button>
                     <a :href="eliteChallengeUrl(entry)" class="gr-elite-link">
-                      {{ isEn ? 'League ↗' : '查看联盟 ↗' }}
+                      {{ t('查看联盟 ↗', 'League ↗', 'リーグを見る ↗') }}
                     </a>
                   </div>
                 </div>
@@ -3944,37 +3858,29 @@ onUnmounted(() => {
 
     <details v-if="isV7 && arceusBranch?.latest" class="gr-card gr-arceus-branch">
       <summary>
-        <strong>{{ isEn ? 'Optional Side-Track: Arceus World Boss' : '可选支线：阿尔宙斯世界首领' }}</strong>
-        <span class="gr-arceus-tag">{{ isEn ? 'Not required for this route' : '主线无需捕获' }}</span>
+        <strong>{{ t('可选支线：阿尔宙斯世界首领', 'Optional Side-Track: Arceus World Boss', '任意ルート・ワールドボスのアルセウス') }}</strong>
+        <span class="gr-arceus-tag">{{ t('主线无需捕获', 'Not required for this route', 'メインルートでは捕獲不要') }}</span>
         <span class="gr-arceus-stat">
-          {{ isEn
-            ? `W${arceusBranch.latest.week}: ${(arceusBranch.latest.winRate * 100).toFixed(1)}% win · ~${Math.round(arceusBranch.latest.expectedStarts)} starts expected`
-            : `W${arceusBranch.latest.week} 实测 ${(arceusBranch.latest.winRate * 100).toFixed(1)}% 胜 · 期望 ${Math.round(arceusBranch.latest.expectedStarts)} 战捕获` }}
+          {{ t(`W${arceusBranch.latest.week} 实测 ${(arceusBranch.latest.winRate * 100).toFixed(1)}% 胜 · 期望 ${Math.round(arceusBranch.latest.expectedStarts)} 战捕获`, `W${arceusBranch.latest.week}: ${(arceusBranch.latest.winRate * 100).toFixed(1)}% win · ~${Math.round(arceusBranch.latest.expectedStarts)} starts expected`, `第${arceusBranch.latest.week}週 実測勝率${(arceusBranch.latest.winRate * 100).toFixed(1)}%・捕獲まで平均${Math.round(arceusBranch.latest.expectedStarts)}戦`) }}
         </span>
-        <span class="gr-prereq-toggle gr-prereq-expand">{{ isEn ? 'Expand ▾' : '展开 ▾' }}</span>
-        <span class="gr-prereq-toggle gr-prereq-collapse">{{ isEn ? 'Collapse ▴' : '收起 ▴' }}</span>
+        <span class="gr-prereq-toggle gr-prereq-expand">{{ t('展开 ▾', 'Expand ▾', '開く ▾') }}</span>
+        <span class="gr-prereq-toggle gr-prereq-collapse">{{ t('收起 ▴', 'Collapse ▴', '閉じる ▴') }}</span>
       </summary>
       <div class="gr-arceus-body">
         <div class="gr-arceus-top">
           <div class="gr-arceus-metrics">
             <span class="gr-trace-chip">
-              {{ isEn
-                ? `Win Rate: ${arceusBranch.latest.wins}/${arceusBranch.latest.trials} (${(arceusBranch.latest.winRate * 100).toFixed(1)}%)`
-                : `实测胜率：${arceusBranch.latest.wins}/${arceusBranch.latest.trials}（${(arceusBranch.latest.winRate * 100).toFixed(1)}%）` }}
+              {{ t(`实测胜率：${arceusBranch.latest.wins}/${arceusBranch.latest.trials}（${(arceusBranch.latest.winRate * 100).toFixed(1)}%）`, `Win Rate: ${arceusBranch.latest.wins}/${arceusBranch.latest.trials} (${(arceusBranch.latest.winRate * 100).toFixed(1)}%)`, `実測勝率 ${arceusBranch.latest.wins}/${arceusBranch.latest.trials}（${(arceusBranch.latest.winRate * 100).toFixed(1)}%）`) }}
             </span>
             <span class="gr-trace-chip">
-              {{ isEn
-                ? `Catch / Start: ${(arceusBranch.latest.catchProbPerStart * 100).toFixed(2)}% (1% per win)`
-                : `单次捕获率：${(arceusBranch.latest.catchProbPerStart * 100).toFixed(2)}%（胜后 1%）` }}
+              {{ t(`单次捕获率：${(arceusBranch.latest.catchProbPerStart * 100).toFixed(2)}%（胜后 1%）`, `Catch / Start: ${(arceusBranch.latest.catchProbPerStart * 100).toFixed(2)}% (1% per win)`, `1戦あたりの捕獲率 ${(arceusBranch.latest.catchProbPerStart * 100).toFixed(2)}%（勝利後1%）`) }}
             </span>
             <span class="gr-trace-chip">
-              {{ isEn
-                ? `Allow about ${arceusBranch.latest.p90Starts} starts for a 90% catch chance at this rate.`
-                : `按此概率估算，约需 ${arceusBranch.latest.p90Starts} 战才有 90% 机会捕获。` }}
+              {{ t(`按此概率估算，约需 ${arceusBranch.latest.p90Starts} 战才有 90% 机会捕获。`, `Allow about ${arceusBranch.latest.p90Starts} starts for a 90% catch chance at this rate.`, `計算上、捕獲できる確率が90%に達するには約${arceusBranch.latest.p90Starts}戦必要です。`) }}
             </span>
           </div>
           <a :href="withBase(localePath('/guide/legendary-challenges?mode=world-boss'))" class="gr-elite-link">
-            {{ isEn ? 'World Boss Guide ↗' : '查看世界首领指南 ↗' }}
+            {{ t('查看世界首领指南 ↗', 'World Boss Guide ↗', 'ワールドボス攻略を見る ↗') }}
           </a>
         </div>
 
@@ -3994,9 +3900,7 @@ onUnmounted(() => {
         </div>
 
         <p class="gr-arceus-note">
-          {{ isEn
-            ? 'Note: Arceus opens a 24-hour capture window after the server shield breaks. Defer Poison Plate conversion until the 17th form to avoid diluting the Underground Rank 3 gem pool from 16 to 17 types.'
-            : '注意：阿尔宙斯需等全服破盾开启 24 小时捕获窗口。毒石板建议留到第 17 形态再转化，避免提前将地下 3 阶宝石池从 16 属性稀释为 17 属性。' }}
+          {{ t('注意：阿尔宙斯需等全服破盾开启 24 小时捕获窗口。毒石板建议留到第 17 形态再转化，避免提前将地下 3 阶宝石池从 16 属性稀释为 17 属性。', 'Note: Arceus opens a 24-hour capture window after the server shield breaks. Defer Poison Plate conversion until the 17th form to avoid diluting the Underground Rank 3 gem pool from 16 to 17 types.', 'アルセウスはサーバー全体でシールドを破壊した後、24時間だけ捕獲できます。地下通路のランク3ジュエルの抽選対象が16タイプから17タイプに増えるのを遅らせるため、もうどくプレートは17番目のフォルムに使うのがおすすめです。') }}
         </p>
       </div>
     </details>

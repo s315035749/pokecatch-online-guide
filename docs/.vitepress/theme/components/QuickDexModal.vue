@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, withBase } from 'vitepress';
+import profiles from '../utils/ja-guide.dex.json';
 import pokedexFull from '../../data/pokedex-full.json';
 import growth from '../../data/growth-route.json';
 import { data as challengeBossIds } from '../utils/challengeBossIds.data';
 import metaData from '../../data/meta.json';
 import { getTypeTextColor } from '../utils/typeColor';
 import { backQuickDex, closeQuickDex, openQuickDex, quickDexHistory, quickDexId } from '../utils/quickDex';
+import { guideJa, jaMove, jaName } from '../utils/ja-guide.locale.mjs';
 import { useLocale } from '../utils/i18n';
 import PokedexSprite from './PokedexSprite.vue';
 import { canBeShiny } from '../utils/specialForms.mjs';
@@ -77,7 +79,7 @@ type DexEntry = Acquisition & {
   weight: number;
 };
 
-const { isEn, t, tf, localePath, typeName, regionName } = useLocale();
+const { isJa, isEn, t, tf, localePath, typeName, regionName } = useLocale();
 
 const CAT_LABEL: Record<string, { zh: string; en: string }> = {
   regular: { zh: '常规', en: 'Regular' },
@@ -109,12 +111,13 @@ const HABITAT_REGIONS = [
 const HABITAT_REGION_ORDER = [...HABITAT_REGIONS.map(({ key }) => key), 'other'] as const;
 type HabitatRegion = typeof HABITAT_REGION_ORDER[number];
 
-const monName = (p: { nameZh: string; nameEn?: string }) => (isEn.value ? p.nameEn || p.nameZh : p.nameZh);
-const monGenus = (p: DexEntry) => (isEn.value ? p.genusEn || '' : p.genusZh || '');
-const monFlavor = (p: DexEntry) => (isEn.value ? p.flavorEn || p.flavorZh : p.flavorZh);
-const monFormNote = (p: DexEntry) => (isEn.value ? p.formNoteEn ?? p.formNote : p.formNote);
-const monHabitats = (p: DexEntry) => (isEn.value ? (p.habitatsEn?.length ? p.habitatsEn : p.habitats) : p.habitats);
+const monName = (p: { id?: number; nameZh: string; nameEn?: string }) => (isJa?.value ? (p.id ? jaName(p.id) : jaMove(p.nameZh)) : isEn.value ? p.nameEn || p.nameZh : p.nameZh);
+const monGenus = (p: DexEntry) => (isJa?.value ? profile(p)[0] : isEn.value ? p.genusEn || '' : p.genusZh || '');
+const monFlavor = (p: DexEntry) => (isJa?.value ? profile(p)[1] : isEn.value ? p.flavorEn || p.flavorZh : p.flavorZh);
+const monFormNote = (p: DexEntry) => (isJa?.value ? guideJa(p.formNote) : isEn.value ? p.formNoteEn ?? p.formNote : p.formNote);
+const monHabitats = (p: DexEntry) => (isJa?.value ? p.habitats.map(guideJa) : isEn.value ? (p.habitatsEn?.length ? p.habitatsEn : p.habitats) : p.habitats);
 
+const profile = (p: DexEntry) => (profiles as Record<number, string[]>)[p.num];
 const allList = (pokedexFull as { list: DexEntry[] }).list || [];
 const byIdMap = new Map<number, DexEntry>(allList.map((p) => [p.id, p]));
 const challengeBossIdSet = new Set(challengeBossIds);
@@ -186,14 +189,14 @@ const habitatGroups = computed(() => {
   });
 });
 
-const noteText = (note: DexNote) => isEn.value ? note.en : note.zh;
+const noteText = (note: DexNote) => isJa?.value ? guideJa(note.zh) : isEn.value ? note.en : note.zh;
 const changesPlate = computed(() => selectedMon.value?.num === 493 && selectedMon.value.id !== 493);
 const guideLinks = computed(() => (selectedMon.value?.guideLinks || []).filter(path => path !== '/reference/honey-tree')
   .map(path => path === '/guide/world-boss' ? '/guide/legendary-challenges?mode=world-boss' : path));
 function guideLabel(path: string) {
-  if (path === '/guide/world-boss' || path.includes('mode=world-boss')) return t('查看世界首领', 'View World Boss');
-  if (path === '/guide/underground') return t('查看地下通道', 'View Underground');
-  return t('查看解密方法', 'View puzzle and quest guide');
+  if (path === '/guide/world-boss' || path.includes('mode=world-boss')) return t('查看世界首领', 'View World Boss', 'ワールドボスを見る');
+  if (path === '/guide/underground') return t('查看地下通道', 'View Underground', '地下通路を見る');
+  return t('查看解密方法', 'View puzzle and quest guide', '謎解きを見る');
 }
 
 const showHoneyTreeGuide = computed(() =>
@@ -201,7 +204,11 @@ const showHoneyTreeGuide = computed(() =>
   habitatGroups.value.some(group => group.habitats.some(h => /甜甜蜜树|Honey Tree/.test(h)))
 );
 
-const dexTaste = computed(() => isEn.value ? selectedMon.value?.tasteRecEn : selectedMon.value?.tasteRec);
+const dexTaste = computed(() => {
+  const taste = selectedMon.value?.tasteRec;
+  if (!isJa?.value || !taste) return isEn.value ? selectedMon.value?.tasteRecEn : taste;
+  return { role: guideJa(taste.role), main: guideJa(taste.main), sub: guideJa(taste.sub), hate: guideJa(taste.hate) };
+});
 const routeTaste = computed(() => {
   const mon = selectedMon.value;
   if (!mon || !/\/guide\/growth-route(?:\.html|\/)?$/.test(route.path)) return null;
@@ -218,7 +225,7 @@ const routeTaste = computed(() => {
   const describe = (key: string, modifier: string) => {
     const stat = STAT_META.find(entry => entry.key === key)!;
     const [zh, en] = flavors[key];
-    return t(`${zh}（${stat.zh} ${modifier}）`, `${en} (${stat.en} ${modifier})`);
+    return t(`${zh}（${stat.zh} ${modifier}）`, `${en} (${stat.en} ${modifier})`, `${guideJa(zh)}（${guideJa(stat.zh)} ${modifier}）`);
   };
   return { boost: describe(boost, '+20%'), penalty: describe(penalty, '−20%') };
 });
@@ -240,16 +247,16 @@ function baseCatOf(p: DexEntry): DexEntry['cat'] {
 function catDisplayLabel(p: DexEntry): string {
   if (p.cat === 'form') {
     const bc = baseCatOf(p);
-    if (bc === 'legendary') return t('传说·形态', 'Legendary Form');
-    if (bc === 'mythical') return t('幻兽·形态', 'Mythical Form');
+    if (bc === 'legendary') return t('传说·形态', 'Legendary Form', '伝説・別の姿');
+    if (bc === 'mythical') return t('幻兽·形态', 'Mythical Form', '幻・別の姿');
   }
   const c = CAT_LABEL[p.cat];
-  return c ? (isEn.value ? c.en : c.zh) : p.cat;
+  return c ? (isJa?.value ? guideJa(c.zh) : isEn.value ? c.en : c.zh) : p.cat;
 }
 
 function showCatTag(p: DexEntry): boolean {
   if (p.cat === 'regular') return false;
-  if (p.rarity && catDisplayLabel(p) === rarityLabel(p.rarity, isEn.value)) return false;
+  if (p.rarity && catDisplayLabel(p) === rarityLabel(p.rarity, isEn.value, isJa?.value)) return false;
   return true;
 }
 
@@ -346,7 +353,7 @@ onUnmounted(() => {
         class="qd-modal-mask"
         role="dialog"
         aria-modal="true"
-        :aria-label="tf('{name} 临时图鉴', '{name} Quick Pokédex', { name: monName(selectedMon) })"
+        :aria-label="tf('{name} 临时图鉴', '{name} Quick Pokédex', { name: monName(selectedMon) }, '{name}のクイック図鑑')"
         @click.self="closeQuickDex"
       >
         <div ref="sheet" class="qd-modal" :style="{ '--qd-accent': primaryTypeColor }">
@@ -357,20 +364,20 @@ onUnmounted(() => {
             </h3>
 
             <div class="qd-head-actions">
-              <span v-if="sheetShiny && !canBeShiny(selectedMon.id)" class="pc-meta">{{ t('仅普通色', 'Non-Shiny only') }}</span>
+              <span v-if="sheetShiny && !canBeShiny(selectedMon.id)" class="pc-meta">{{ t('仅普通色', 'Non-Shiny only', '通常色のみ') }}</span>
               <span v-else-if="boxState" class="pc-meta" :class="{ 'qd-caught': boxState === 'caught' }">
-                {{ boxState === 'caught' ? t('已持有', 'Owned') : boxState === 'seen' ? t('见过或曾持有', 'Seen or previously owned') : t('未知', 'Unknown') }}
+                {{ boxState === 'caught' ? t('已持有', 'Owned', '所持中') : boxState === 'seen' ? t('见过或曾持有', 'Seen or previously owned', '発見済み・過去に所持') : t('未知', 'Unknown', '未発見') }}
               </span>
               <button
                 v-if="!dexSheet?.fromBox && (!sheetShiny || canBeShiny(selectedMon.id))"
                 type="button"
                 class="pc-btn pc-btn-sm"
                 :class="{ 'qd-caught': caught.has(selectedMon.id) }"
-                :aria-label="t('标记已抓', 'Mark caught')"
+                :aria-label="t('标记已抓', 'Mark caught', '捕獲済みにする')"
                 :aria-pressed="caught.has(selectedMon.id)"
                 @click="toggleDexCaught(selectedMon.id, sheetShiny)"
               >
-                {{ caught.has(selectedMon.id) ? t('✓ 已抓', '✓ Caught') : t('未抓', 'Uncaught') }}
+                {{ caught.has(selectedMon.id) ? t('✓ 已抓', '✓ Caught', '✓ 捕獲済み') : t('未抓', 'Uncaught', '未捕獲') }}
               </button>
               <button
                 v-if="quickDexHistory.length"
@@ -378,7 +385,7 @@ onUnmounted(() => {
                 class="pc-btn pc-btn-sm"
                 @click="backQuickDex"
               >
-                {{ t('← 返回', '← Back') }}
+                {{ t('← 返回', '← Back', '← 戻る') }}
               </button>
               <a
                 v-if="hasChallengeGuide(selectedMon.id) && !selectedMon.legendInfo"
@@ -386,18 +393,18 @@ onUnmounted(() => {
                 class="pc-btn pc-btn-sm qd-challenge-btn"
                 @click="closeForGuideLink"
               >
-                {{ t('查看打法配队 →', 'Elite Guide →') }}
+                {{ t('查看打法配队 →', 'Elite Guide →', '攻略編成を見る →') }}
               </a>
               <a
                 v-if="!isOnPokedexPage"
                 :href="fullDexHref(selectedMon.id)"
                 class="pc-btn pc-btn-sm"
-                :title="t('前往完整图鉴大全页面', 'Open Full Pokédex page')"
+                :title="t('前往完整图鉴大全页面', 'Open Full Pokédex page', '図鑑の詳細ページへ')"
                 @click="closeForGuideLink"
               >
-                {{ t('完整图鉴 ↗', 'Full Pokédex ↗') }}
+                {{ t('完整图鉴 ↗', 'Full Pokédex ↗', '図鑑を開く ↗') }}
               </a>
-              <button ref="closeButton" type="button" class="pc-btn pc-btn-sm" @click="closeQuickDex">{{ t('关闭', 'Close') }}</button>
+              <button ref="closeButton" type="button" class="pc-btn pc-btn-sm" @click="closeQuickDex">{{ t('关闭', 'Close', '閉じる') }}</button>
             </div>
           </div>
 
@@ -416,7 +423,7 @@ onUnmounted(() => {
                     :data-type="tp"
                     :style="{ backgroundColor: getTypeColor(tp), color: getTypeTextColor(tp) }"
                   >{{ typeName(tp, selectedMon.typesZh[i]) }}</span>
-                  <strong v-if="selectedMon.rarity">{{ rarityLabel(selectedMon.rarity, isEn) }}</strong>
+                  <strong v-if="selectedMon.rarity">{{ rarityLabel(selectedMon.rarity, isEn, isJa) }}</strong>
                   <span v-if="showCatTag(selectedMon)">{{ catDisplayLabel(selectedMon) }}</span>
                   <span>{{ regionName(selectedMon.region) }}</span>
                 </div>
@@ -424,34 +431,34 @@ onUnmounted(() => {
                   <span v-if="!isEn">{{ selectedMon.nameEn }}</span>
                   <span v-if="monGenus(selectedMon)">{{ monGenus(selectedMon) }}</span>
                 </div>
-                <strong v-if="selectedMon.id === 17201">{{ t('单存档限 1 只 · 不可交易', 'One per save · Untradeable') }}</strong>
+                <strong v-if="selectedMon.id === 17201">{{ t('单存档限 1 只 · 不可交易', 'One per save · Untradeable', 'セーブごとに1匹限定・交換不可') }}</strong>
                 <dl class="qd-figures">
                   <div>
                     <template v-if="selectedMon.megaInfo?.raid">
-                      <dt>{{ t('团战单球捕获率', 'Raid catch rate per Ball') }}</dt>
+                      <dt>{{ t('团战单球捕获率', 'Raid catch rate per Ball', 'レイドでの1球の捕獲率') }}</dt>
                       <dd>{{ selectedMon.catchPct }}%</dd>
                     </template>
                     <template v-else-if="selectedMon.catchKind === 'gift'">
-                      <dt>{{ t('获取方式', 'Acquisition') }}</dt>
-                      <dd>{{ t('活动赠送', 'Event gift') }}</dd>
+                      <dt>{{ t('获取方式', 'Acquisition', '入手方法') }}</dt>
+                      <dd>{{ t('活动赠送', 'Event gift', 'イベント配布') }}</dd>
                     </template>
                     <template v-else-if="changesPlate || selectedMon.catchKind === 'mega'">
-                      <dt>{{ t('获取方式', 'Acquisition') }}</dt>
-                      <dd>{{ changesPlate ? t('石板转换', 'Plate change') : t('超级进化', 'Mega evolution') }}</dd>
+                      <dt>{{ t('获取方式', 'Acquisition', '入手方法') }}</dt>
+                      <dd>{{ changesPlate ? t('石板转换', 'Plate change', 'プレートで変更') : t('超级进化', 'Mega evolution', 'メガシンカ') }}</dd>
                     </template>
                     <template v-else>
-                      <dt>{{ t('单球基础捕获率', 'Base catch rate') }}</dt>
+                      <dt>{{ t('单球基础捕获率', 'Base catch rate', '1球の基本捕獲率') }}</dt>
                       <dd>{{ selectedMon.catchPct }}%</dd>
                     </template>
                   </div>
-                  <div v-if="selectedMon.catchKind !== 'gift'"><dt>{{ t('原版捕获度', 'Capture value') }}</dt><dd>{{ selectedMon.captureRate }}</dd></div>
-                  <div><dt>{{ t('基础经验', 'Base Exp') }}</dt><dd>{{ selectedMon.baseExp }}</dd></div>
+                  <div v-if="selectedMon.catchKind !== 'gift'"><dt>{{ t('原版捕获度', 'Capture value', '原作の捕捉率') }}</dt><dd>{{ selectedMon.captureRate }}</dd></div>
+                  <div><dt>{{ t('基础经验', 'Base Exp', '基礎経験値') }}</dt><dd>{{ selectedMon.baseExp }}</dd></div>
                 </dl>
               </div>
             </div>
             <div v-if="relatedForms.length > 1" class="qd-section qd-forms-box">
               <div class="qd-sec-title">
-                {{ tf('关联形态（{n}）', 'Forms ({n})', { n: relatedForms.length }) }}
+                {{ tf('关联形态（{n}）', 'Forms ({n})', { n: relatedForms.length }, '関連する姿（{n}）') }}
               </div>
               <div class="qd-forms-list">
                 <button
@@ -470,22 +477,22 @@ onUnmounted(() => {
             </div>
 
             <div v-if="unownSpeciesIds.has(selectedMon.id)" class="qd-form-note">
-              {{ t('捕获任一形态即可在城都图鉴中计入未知图腾。收集全部形态仍需分别捕获 28 种。', 'Any form counts toward the Johto Pokédex. To complete the Unown collection, catch all 28 forms separately.') }}
+              {{ t('捕获任一形态即可在城都图鉴中计入未知图腾。收集全部形态仍需分别捕获 28 种。', 'Any form counts toward the Johto Pokédex. To complete the Unown collection, catch all 28 forms separately.', 'どの姿でも1匹捕まえるとジョウト図鑑のアンノーンに登録されます。全種類の収集には28種類をそれぞれ捕まえる必要があります。') }}
             </div>
             <div v-if="monFormNote(selectedMon) && !selectedMon.megaInfo?.raid" class="qd-form-note">
-              <strong>{{ t('特殊形态说明', 'Form notes') }}</strong> {{ monFormNote(selectedMon) }}
+              <strong>{{ t('特殊形态说明', 'Form notes', '特殊な姿の説明') }}</strong> {{ monFormNote(selectedMon) }}
             </div>
 
             <div class="qd-overview-grid" :class="{ 'qd-stats-only': !evolutions.length }">
               <!-- 六维种族值 -->
               <div class="qd-card-block">
                 <div class="qd-sec-head">
-                  <span class="qd-sec-title">{{ t('种族值分布', 'Base Stats') }}</span>
-                  <strong class="qd-total">{{ tf('总和 {n}', 'BST {n}', { n: selectedMon.bst }) }}</strong>
+                  <span class="qd-sec-title">{{ t('种族值分布', 'Base Stats', '種族値の内訳') }}</span>
+                  <strong class="qd-total">{{ tf('总和 {n}', 'BST {n}', { n: selectedMon.bst }, '合計 {n}') }}</strong>
                 </div>
                 <div class="qd-stat-bars">
                   <div v-for="st in STAT_META" :key="st.key" class="qd-stat-row">
-                    <span class="qd-sb-lbl">{{ isEn ? st.en : st.zh }}</span>
+                    <span class="qd-sb-lbl">{{ isJa ? guideJa(st.zh) : isEn ? st.en : st.zh }}</span>
                     <span class="qd-sb-num">{{ selectedMon.stats[st.key] }}</span>
                     <div class="qd-sb-track">
                       <div
@@ -501,7 +508,7 @@ onUnmounted(() => {
               </div>
 
               <section v-if="evolutions.length" class="qd-section qd-evolution">
-                <h4 class="qd-sec-title">{{ t('进化链', 'Evolution') }}</h4>
+                <h4 class="qd-sec-title">{{ t('进化链', 'Evolution', '進化系統') }}</h4>
                 <template v-for="{ link, previous } in evolutions" :key="`${selectedMon.id}:${link.id}`">
                 <button
                   type="button"
@@ -510,13 +517,13 @@ onUnmounted(() => {
                 >
                   <PokedexSprite v-if="byIdMap.has(link.id)" :shiny="sheetShiny" :mon-id="link.id" alt="" width="44" height="44" loading="lazy" />
                   <span>
-                    <span>{{ previous ? t('进化前', 'Evolves from') : t('进化后', 'Evolves into') }}</span>
+                    <span>{{ previous ? t('进化前', 'Evolves from', '進化前') : t('进化后', 'Evolves into', '進化後') }}</span>
                     <strong>{{ monName(link) }}</strong>
-                    <span class="qd-condition">{{ isEn ? link.condEn || link.cond : link.cond }}</span>
+                    <span class="qd-condition">{{ isJa ? guideJa(link.cond) : isEn ? link.condEn || link.cond : link.cond }}</span>
                   </span>
                 </button>
                 <details v-if="link.itemSource" class="qd-source" :open="evolutions.length <= 2">
-                  <summary>{{ t('道具来源', 'Item source') }} · {{ isEn ? link.condEn || link.cond : link.cond }}</summary>
+                  <summary>{{ t('道具来源', 'Item source', 'どうぐの入手先') }} · {{ isJa ? guideJa(link.cond) : isEn ? link.condEn || link.cond : link.cond }}</summary>
                   <div>{{ noteText(link.itemSource.first) }}</div>
                   <div v-if="link.itemSource.repeat">{{ noteText(link.itemSource.repeat) }}</div>
                   <a v-if="link.itemSource.underground" :href="withBase(localePath('/guide/underground'))" @click="closeForGuideLink">{{ guideLabel('/guide/underground') }}</a>
@@ -526,34 +533,34 @@ onUnmounted(() => {
             </div>
 
             <details v-if="dexTaste || routeTaste" :key="selectedMon.id" class="qd-extra" open>
-              <summary>{{ routeTaste ? t('路线配方与口味推荐', 'Growth route and taste recommendations') : t('口味推荐', 'Taste recommendations') }}</summary>
+              <summary>{{ routeTaste ? t('路线配方与口味推荐', 'Growth route and taste recommendations', 'ルート別レシピとおすすめの味') : t('口味推荐', 'Taste recommendations', 'おすすめの味') }}</summary>
               <div class="qd-taste-grid">
                 <div v-if="dexTaste" class="qd-card-block qd-taste-card">
                   <div class="qd-sec-head">
-                    <span class="qd-sec-title">{{ t('图鉴推荐', 'Pokédex Recommendation') }}</span>
+                    <span class="qd-sec-title">{{ t('图鉴推荐', 'Pokédex Recommendation', '図鑑のおすすめ') }}</span>
                     <span class="pc-badge pc-badge-ok">{{ dexTaste.role }}</span>
                   </div>
                   <div class="qd-taste-lines">
                     <div class="qd-taste-row">
-                      <span class="qd-taste-k">{{ t('首选单满', 'Primary') }}</span>
+                      <span class="qd-taste-k">{{ t('首选单满', 'Primary', '第1候補・1能力を最大に') }}</span>
                       <strong>{{ dexTaste.main }}</strong>
                     </div>
                     <div class="qd-taste-row">
-                      <span class="qd-taste-k">{{ t('备选分摊', 'Secondary') }}</span>
+                      <span class="qd-taste-k">{{ t('备选分摊', 'Secondary', '第2候補・分配') }}</span>
                       <span>{{ dexTaste.sub }}</span>
                     </div>
                     <div class="qd-taste-row">
-                      <span class="qd-taste-k">{{ t('建议嫌弃', 'Disliked') }}</span>
+                      <span class="qd-taste-k">{{ t('建议嫌弃', 'Disliked', '苦手にする味') }}</span>
                       <span>{{ dexTaste.hate }}</span>
                     </div>
                   </div>
                   <details class="qd-taste-details">
-                    <summary>{{ t('口味加成规则（封顶 +20%）', 'Taste cap & feeding rules') }}</summary>
+                    <summary>{{ t('口味加成规则（封顶 +20%）', 'Taste cap & feeding rules', '味のボーナス（上限+20%）') }}</summary>
                     <p class="qd-taste-note">
                       {{
                         t(
                           '彩虹能量方块随机开启 1 项喜欢（+10%）和 1 项嫌弃（−20%）。同味方块喂 1 颗升到 +10.9%，6 颗升到 +14.9%，16 颗升到 +20%。转喂其他非嫌弃口味时，原加成逐步降低，新加成从第 1 颗开始生效。最多同时提升 2 项，合计上限 +20%。',
-                          'A Rainbow Pokéblock rolls one favorite (+10%) and one dislike (−20%). Matching blocks give +10.9% after 1, +14.9% after 6 and +20% after 16. Switching to another allowed flavor lowers the original bonus and raises the new one from the first block. Up to two stats can be boosted, with a combined cap of +20%.'
+                          'A Rainbow Pokéblock rolls one favorite (+10%) and one dislike (−20%). Matching blocks give +10.9% after 1, +14.9% after 6 and +20% after 16. Switching to another allowed flavor lowers the original bonus and raises the new one from the first block. Up to two stats can be boosted, with a combined cap of +20%.', '虹色のポロックで好きな味1つ（+10%）と苦手な味1つ（−20%）がランダムに決まります。同じ味のポロック1個で+10.9%、6個で+14.9%、16個で+20%。苦手以外の別の味に変えると元の効果が徐々に下がり、新しい効果は1個目から反映されます。最大2能力、合計+20%までです。'
                         )
                       }}
                     </p>
@@ -561,15 +568,15 @@ onUnmounted(() => {
                 </div>
                 <div v-if="routeTaste" class="qd-card-block qd-taste-card">
                   <div class="qd-sec-head">
-                    <span class="qd-sec-title">{{ t('路线配方', 'Growth Route Build') }}</span>
+                    <span class="qd-sec-title">{{ t('路线配方', 'Growth Route Build', 'ルート別レシピ') }}</span>
                   </div>
                   <div class="qd-taste-lines">
                     <div class="qd-taste-row">
-                      <span class="qd-taste-k">{{ t('主升', 'Boost') }}</span>
+                      <span class="qd-taste-k">{{ t('主升', 'Boost', '主に上げる能力') }}</span>
                       <strong>{{ routeTaste.boost }}</strong>
                     </div>
                     <div class="qd-taste-row">
-                      <span class="qd-taste-k">{{ t('嫌弃', 'Penalty') }}</span>
+                      <span class="qd-taste-k">{{ t('嫌弃', 'Penalty', '苦手') }}</span>
                       <span>{{ routeTaste.penalty }}</span>
                     </div>
                   </div>
@@ -579,16 +586,16 @@ onUnmounted(() => {
 
             <!-- 神兽获取方式 -->
             <div v-if="selectedMon.legendInfo" class="qd-section qd-card-block">
-              <div class="qd-sec-title">{{ t('神兽获取方式', 'Legendary Location & Unlock') }}</div>
+              <div class="qd-sec-title">{{ t('神兽获取方式', 'Legendary Location & Unlock', '伝説・幻の入手方法') }}</div>
               <div class="qd-kv-list">
-                <div><span class="pc-meta">{{ t('地点：', 'Location: ') }}</span><strong>{{ isEn ? selectedMon.legendInfo.placeEn || selectedMon.legendInfo.place : selectedMon.legendInfo.place }}</strong></div>
+                <div><span class="pc-meta">{{ t('地点：', 'Location: ', '場所：') }}</span><strong>{{ isJa ? guideJa(selectedMon.legendInfo.place) : isEn ? selectedMon.legendInfo.placeEn || selectedMon.legendInfo.place : selectedMon.legendInfo.place }}</strong></div>
                 <div v-if="selectedMon.legendInfo.roamChapters && !selectedMon.legendInfo.place.includes(selectedMon.legendInfo.roamChapters)">
-                  <span class="pc-meta">{{ t('游走刷新章节：', 'Roaming Chapters: ') }}</span><strong>{{ isEn ? selectedMon.legendInfo.roamChaptersEn || selectedMon.legendInfo.roamChapters : selectedMon.legendInfo.roamChapters }}</strong>
+                  <span class="pc-meta">{{ t('游走刷新章节：', 'Roaming Chapters: ', '徘徊するチャプター：') }}</span><strong>{{ isJa ? guideJa(selectedMon.legendInfo.roamChapters) : isEn ? selectedMon.legendInfo.roamChaptersEn || selectedMon.legendInfo.roamChapters : selectedMon.legendInfo.roamChapters }}</strong>
                 </div>
-                <div><span class="pc-meta">{{ t('天气 / 时段：', 'Weather / Time: ') }}</span>{{ isEn ? selectedMon.legendInfo.envEn || selectedMon.legendInfo.env : selectedMon.legendInfo.env }}</div>
-                <div><span class="pc-meta">{{ selectedMon.legendInfo.shinyUnlock ? t('普通：', 'Regular: ') : t('解锁条件：', 'Unlock: ') }}</span>{{ isEn ? selectedMon.legendInfo.condEn || selectedMon.legendInfo.cond : selectedMon.legendInfo.cond }}</div>
-                <div v-if="selectedMon.legendInfo.shinyUnlock"><span class="pc-meta">{{ t('异色：', 'Shiny: ') }}</span>{{ noteText(selectedMon.legendInfo.shinyUnlock) }}</div>
-                <div v-if="selectedMon.legendInfo.elite !== '-'"><span class="pc-meta">{{ t('精英强度系数：', 'Elite Mult: ') }}</span>{{ isEn ? selectedMon.legendInfo.eliteEn || selectedMon.legendInfo.elite : selectedMon.legendInfo.elite }}</div>
+                <div><span class="pc-meta">{{ t('天气 / 时段：', 'Weather / Time: ', '天気 / 時間帯：') }}</span>{{ isJa ? guideJa(selectedMon.legendInfo.env) : isEn ? selectedMon.legendInfo.envEn || selectedMon.legendInfo.env : selectedMon.legendInfo.env }}</div>
+                <div><span class="pc-meta">{{ selectedMon.legendInfo.shinyUnlock ? t('普通：', 'Regular: ', '通常色：') : t('解锁条件：', 'Unlock: ', '解放条件：') }}</span>{{ isJa ? guideJa(selectedMon.legendInfo.cond) : isEn ? selectedMon.legendInfo.condEn || selectedMon.legendInfo.cond : selectedMon.legendInfo.cond }}</div>
+                <div v-if="selectedMon.legendInfo.shinyUnlock"><span class="pc-meta">{{ t('异色：', 'Shiny: ', '色違い：') }}</span>{{ noteText(selectedMon.legendInfo.shinyUnlock) }}</div>
+                <div v-if="selectedMon.legendInfo.elite !== '-'"><span class="pc-meta">{{ t('精英强度系数：', 'Elite Mult: ', 'エリートの強さ倍率：') }}</span>{{ isJa ? guideJa(selectedMon.legendInfo.elite) : isEn ? selectedMon.legendInfo.eliteEn || selectedMon.legendInfo.elite : selectedMon.legendInfo.elite }}</div>
               </div>
               <div v-if="hasChallengeGuide(selectedMon.id)" class="qd-legend-cta">
                 <a
@@ -596,28 +603,28 @@ onUnmounted(() => {
                   class="pc-btn pc-btn-sm qd-challenge-btn"
                   @click="closeQuickDex"
                 >
-                  {{ tf('前往精英挑战查看 {name} 打法配队 →', 'View {name} Teams in Elite Challenges →', { name: monName(selectedMon) }) }}
+                  {{ tf('前往精英挑战查看 {name} 打法配队 →', 'View {name} Teams in Elite Challenges →', { name: monName(selectedMon) }, 'エリートチャレンジで{name}の攻略編成を見る →') }}
                 </a>
               </div>
             </div>
 
             <div v-if="selectedMon.megaInfo" class="qd-section">
               <div class="qd-sec-title">
-                <span>{{ selectedMon.megaInfo.raid ? t('传说超级团体战', 'Legendary Mega Raid') : t('超级进化石获取', 'Mega Stone Acquisition') }}</span>
+                <span>{{ selectedMon.megaInfo.raid ? t('传说超级团体战', 'Legendary Mega Raid', '伝説メガレイド') : t('超级进化石获取', 'Mega Stone Acquisition', 'メガストーンの入手方法') }}</span>
                 <span v-if="selectedMon.rarity" class="pc-meta" style="margin-left: 8px; font-weight: 500;">
-                  {{ tf('升阶宝石：{gem}', 'Rank Gem: {gem}', { gem: rarityGemLabel(selectedMon.rarity, isEn) }) }}
+                  {{ tf('升阶宝石：{gem}', 'Rank Gem: {gem}', { gem: rarityGemLabel(selectedMon.rarity, isEn, isJa) }, '昇格用の宝石：{gem}') }}
                 </span>
               </div>
-              <div v-if="!selectedMon.megaInfo.raid" class="qd-text"><strong>{{ isEn ? selectedMon.megaInfo.stoneEn : selectedMon.megaInfo.stoneZh }}</strong></div>
+              <div v-if="!selectedMon.megaInfo.raid" class="qd-text"><strong>{{ isJa ? guideJa(selectedMon.megaInfo.stoneZh) : isEn ? selectedMon.megaInfo.stoneEn : selectedMon.megaInfo.stoneZh }}</strong></div>
               <ul>
-                <li v-for="source in (isEn ? selectedMon.megaInfo.sourcesEn : selectedMon.megaInfo.sourcesZh)" :key="source">{{ source }}</li>
+                <li v-for="source in (isJa ? selectedMon.megaInfo.sourcesZh.map(guideJa) : isEn ? selectedMon.megaInfo.sourcesEn : selectedMon.megaInfo.sourcesZh)" :key="source">{{ source }}</li>
               </ul>
             </div>
 
             <div v-if="selectedMon.winterEgg || selectedMon.questSteps || selectedMon.acquisition || selectedMon.tradeInfo || guideLinks.length" class="qd-section qd-source">
-              <div v-if="selectedMon.questSteps"><strong>{{ t('任务前置：', 'Quest: ') }}</strong>{{ noteText(selectedMon.questSteps) }}</div>
+              <div v-if="selectedMon.questSteps"><strong>{{ t('任务前置：', 'Quest: ', '前提クエスト：') }}</strong>{{ noteText(selectedMon.questSteps) }}</div>
               <div v-if="selectedMon.winterEgg">
-                {{ tf('连接卡洛斯后，可从圣诞礼物的冬季蛋中获得{name}家族的宝可梦。', 'Once Kalos is linked, a winter egg from Christmas Gifts can give a Pokémon from the {name} family.', { name: dexNameById(selectedMon.winterEgg.familyId) }) }}
+                {{ tf('连接卡洛斯后，可从圣诞礼物的冬季蛋中获得{name}家族的宝可梦。', 'Once Kalos is linked, a winter egg from Christmas Gifts can give a Pokémon from the {name} family.', { name: dexNameById(selectedMon.winterEgg.familyId) }, 'カロスと接続すると、クリスマスプレゼントの冬のタマゴから{name}の進化系統のポケモンを入手できます。') }}
               </div>
               <div v-if="selectedMon.acquisition" class="qd-acquisition">{{ noteText(selectedMon.acquisition) }}</div>
               <div v-if="selectedMon.tradeInfo">{{ noteText(selectedMon.tradeInfo) }}</div>
@@ -629,15 +636,15 @@ onUnmounted(() => {
             <div v-if="habitatGroups.length" class="qd-section">
               <div class="qd-sec-title">
                 {{ preEvolutionSources.length
-                  ? t('进化前出没地点（捕获后可进化）', 'Pre-Evolution Habitats')
-                  : t('获取与出没地点', 'Habitats & Sources') }}
+                  ? t('进化前出没地点（捕获后可进化）', 'Pre-Evolution Habitats', '進化前の出現場所（捕獲後に進化可能）')
+                  : t('获取与出没地点', 'Habitats & Sources', '入手方法と出現場所') }}
               </div>
               <a
                 v-if="showHoneyTreeGuide"
                 :href="withBase(localePath('/reference/honey-tree'))"
                 class="pc-btn pc-btn-sm"
                 @click="closeForGuideLink"
-              >{{ t('查看甜甜蜜树位置与轮换日期', 'View Honey Tree locations and dates') }}</a>
+              >{{ t('查看甜甜蜜树位置与轮换日期', 'View Honey Tree locations and dates', 'あまいミツの木の場所と日程を見る') }}</a>
               <div v-if="preEvolutionSources.length" class="qd-chips">
                 <button
                   v-for="source in preEvolutionSources"
@@ -648,11 +655,11 @@ onUnmounted(() => {
                 >{{ monName(source) }}</button>
               </div>
               <div v-for="{ region, habitats } in habitatGroups" :key="region" class="qd-hab-row">
-                <span class="qd-hab-reg">{{ region === 'other' ? t('其他 / 通用', 'Other / General') : regionName(region) }}</span>
+                <span class="qd-hab-reg">{{ region === 'other' ? t('其他 / 通用', 'Other / General', 'その他・共通') : regionName(region) }}</span>
                 <div class="qd-sites">
                   <span v-for="h in habitats.slice(0, 3)" :key="h">{{ h }}</span>
                   <details v-if="habitats.length > 3" :key="selectedMon.id">
-                    <summary>{{ tf('另有 {n} 处', '{n} more locations', { n: habitats.length - 3 }) }}</summary>
+                    <summary>{{ tf('另有 {n} 处', '{n} more locations', { n: habitats.length - 3 }, 'ほか{n}か所') }}</summary>
                     <span v-for="h in habitats.slice(3)" :key="h">{{ h }}</span>
                   </details>
                 </div>
@@ -660,17 +667,17 @@ onUnmounted(() => {
             </div>
 
             <details v-if="selectedMon.topMoves.length" class="qd-extra">
-              <summary>{{ t('代表高威力招式', 'High-power moves') }}</summary>
+              <summary>{{ t('代表高威力招式', 'High-power moves', '主な高威力技') }}</summary>
               <div v-for="m in selectedMon.topMoves" :key="m.nameZh" class="qd-move">
                 <span>Lv.{{ m.lv }}</span>
-                <strong>{{ isEn ? m.nameEn || m.nameZh : m.nameZh }}</strong>
+                <strong>{{ monName(m) }}</strong>
                 <span>{{ typeName(m.type, m.typeZh) }}</span>
-                <span>{{ tf('威力 {n}', 'Power {n}', { n: m.power }) }}</span>
+                <span>{{ tf('威力 {n}', 'Power {n}', { n: m.power }, '威力 {n}') }}</span>
               </div>
             </details>
 
             <details v-if="selectedMon.learnset?.length" :key="selectedMon.id" class="qd-extra">
-              <summary>{{ t('升级招式（含进化前招式）', 'Level-up moves, including earlier evolutions') }}</summary>
+              <summary>{{ t('升级招式（含进化前招式）', 'Level-up moves, including earlier evolutions', 'レベルアップで覚える技（進化前を含む）') }}</summary>
               <div v-for="m in selectedMon.learnset" :key="m.key" class="qd-learn">
                 <span>Lv.{{ m.lv }}</span>
                 <strong>{{ monName(m) }}</strong>
@@ -679,11 +686,11 @@ onUnmounted(() => {
             </details>
 
             <details v-if="monFlavor(selectedMon)" class="qd-extra">
-              <summary>{{ t('图鉴简介', 'Pokédex entry') }}</summary>
+              <summary>{{ t('图鉴简介', 'Pokédex entry', '図鑑の説明') }}</summary>
               <p class="qd-flavor">
                 {{ monFlavor(selectedMon) }}
                 <span v-if="selectedMon.height" class="pc-meta">
-                  {{ tf('（身高 {h}m · 体重 {w}kg）', ' (Height {h}m · Weight {w}kg)', { h: selectedMon.height, w: selectedMon.weight }) }}
+                  {{ tf('（身高 {h}m · 体重 {w}kg）', ' (Height {h}m · Weight {w}kg)', { h: selectedMon.height, w: selectedMon.weight }, '（高さ {h}m・重さ {w}kg）') }}
                 </span>
               </p>
             </details>

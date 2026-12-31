@@ -1,12 +1,13 @@
 <script>
 import dictionary from '../../data/en-dict.json';
+import { japanese } from '../utils/i18n';
 
 const slug = x => x.toLowerCase().replace(/[^a-z0-9]/g, '');
 const names = new Map(Object.entries(dictionary.moves).map(([zh, en]) => [slug(en), [zh, en]]));
 export function moveName(key,t,typeName) {
   const form = /^(judgment|techno-blast)-([a-z]+)$/.exec(key);
   const entry = names.get(slug(form?.[1] ?? (key === 'vice-grip' ? 'vise-grip' : key)));
-  const label = entry ? t(...entry) : key;
+  const label = entry ? t(entry[0],entry[1],japanese?.moves[entry[0]]) : key;
   return form ? label + ' · ' + typeName(form[2]) : label;
 }
 </script>
@@ -23,10 +24,10 @@ const move=key=>moveName(key,t,typeName);
 <template>
   <span v-if="ban?.length || (!locked && restore?.length)" class="box-moves">
     <span v-for="key in ban" :key="'off:'+key" class="box-move-setting" :data-action="locked ? 'disabled' : 'disable'">
-      {{ locked ? t('已禁用', 'Disabled') : t('禁用', 'Disable') }} {{ move(key) }}
+      {{ locked ? t('已禁用', 'Disabled','無効中') : t('禁用', 'Disable','無効にする') }} {{ move(key) }}
     </span>
     <span v-for="key in locked ? [] : restore" :key="'on:'+key" class="box-move-setting restore" data-action="restore">
-      {{ t('恢复', 'Enable') }} {{ move(key) }}
+      {{ t('恢复', 'Enable','有効に戻す') }} {{ move(key) }}
     </span>
   </span>
 </template>
@@ -43,6 +44,7 @@ const move=key=>moveName(key,t,typeName);
   white-space: normal; overflow-wrap: anywhere; border-radius: 6px;
   color: #a32639; background: #fff0f1;
 }
+.box-move-setting:lang(ja) { word-break: keep-all; text-wrap: balance; }
 .box-move-setting::before {
   content: ''; box-sizing: border-box; flex: none; width: 12px; height: 12px;
   border: 1.5px solid currentColor; border-radius: 50%;

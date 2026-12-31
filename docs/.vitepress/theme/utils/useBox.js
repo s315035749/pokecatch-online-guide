@@ -1,3 +1,4 @@
+import {marker,denied,replaceDays} from './ugSeedDays.mjs';
 import {computed,onBeforeUnmount,onMounted,shallowRef,ref} from 'vue';
 import {boxKey,readBox,storeBox,boxMembers} from './box.mjs';
 import {useLocale} from './i18n';
@@ -20,13 +21,27 @@ export function useBox(){
   function changed(event){
     if(event.key===boxKey||event.key===null)refresh();
   }
-  function save(next){
+  async function save(next){
+    const id=Math.max(Date.now(),boxRevision()+1);
     try{
-      if(next)storeBox(localStorage,next,Math.max(Date.now(),boxRevision()+1));
+      if(next)storeBox(localStorage,next,id);
       else localStorage.removeItem(boxKey);
     }catch{
       error.value=t('写入失败，请检查本机存储权限和剩余空间。','Could not save. Check storage permissions and space.');
       return false;
+    }
+    // New revisions cannot see a prior Box's reserve, including on quota failure.
+    try{
+      localStorage.removeItem(marker);
+      localStorage.removeItem(denied);
+      const current=()=>next?JSON.parse(localStorage.getItem(boxKey))?.importId===id:!localStorage.getItem(boxKey);
+      if(await replaceDays(next,id,current)&&current())localStorage.setItem(marker,String(id));
+    }catch{
+      // Report optional storage failure only when the player requests a new day.
+      if(next?.undergroundReserve){
+        try{localStorage.setItem(denied,String(id));}
+        catch{ /* The ordinary Box is already saved. */ }
+      }
     }
     // The storage event is only delivered to other documents. Notify local
     // consumers even if a second import contains byte-for-byte identical data.

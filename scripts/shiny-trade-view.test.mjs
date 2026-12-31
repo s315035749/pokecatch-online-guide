@@ -28,7 +28,7 @@ function browser(t, entries = {}, lang = 'zh-CN') {
   };
   const window = Object.assign(new EventTarget(), { localStorage });
   const mod = { exports: {} };
-  const vitepress = { useData: () => ({ lang: vue.ref(lang) }), withBase: path => '/test' + path };
+  const vitepress = { useData: () => ({ lang: vue.ref(lang), site: vue.ref({ base: '/test/' }) }), withBase: path => '/test' + path };
   load(mod, id => ({ vue, vitepress })[id], window, localStorage);
   const renderer = vue.createRenderer({ createComment: () => ({}), insert() {}, remove() {} });
   let app;

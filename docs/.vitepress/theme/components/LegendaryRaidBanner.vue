@@ -9,7 +9,7 @@ import { createLegendaryRaidSync, raidCountdown, type raidWindow } from '../util
 import { pokemonSpriteUrl } from '../utils/sprite';
 import { getTypeTextColor } from '../utils/typeColor';
 
-const { t, tf, typeName, localePath } = useLocale();
+const { t, tf, typeName, localePath, isJa, pokeName } = useLocale();
 const types: Record<string, { color: string }> = meta.types;
 const scene = `url(${withBase('/home/moon.png')})`;
 const expanded = ref(false);
@@ -24,7 +24,7 @@ const sync = createLegendaryRaidSync(megaGuide.legendRaids, (id, period) => {
 });
 const countdown = computed(() => schedule.value && now.value !== null
   ? raidCountdown(schedule.value.deadline, now.value) : null);
-const status = computed(() => schedule.value?.active ? t('进行中', 'Open now') : t('下一期', 'Up next'));
+const status = computed(() => schedule.value?.active ? t('进行中', 'Open now', '開催中') : t('下一期', 'Up next', '次回'));
 
 function raidLink(id: number) {
   return withBase(localePath(`/guide/legendary-challenges?mode=mega-raid&boss=${id}`));
@@ -53,11 +53,11 @@ onUnmounted(() => {
 <template>
   <section class="legend-raids" aria-labelledby="legend-raid-title">
     <div class="legend-intro">
-      <h2 id="legend-raid-title">{{ t('传说超级团体战', 'Legendary Mega Raids') }}<FeatureVersion feature="home/legendary" :label="t('传说超级团体战', 'Legendary Mega Raids')"/></h2>
-      <div>{{ t('巴黎时间 · 周二 00:00 至周三 00:00', 'Paris time · Tue 00:00 to Wed 00:00') }}</div>
+      <h2 id="legend-raid-title">{{ t('传说超级团体战', 'Legendary Mega Raids', '伝説メガレイド') }}<FeatureVersion feature="home/legendary" :label="t('传说超级团体战', 'Legendary Mega Raids', '伝説メガレイド')"/></h2>
+      <div>{{ t('巴黎时间 · 周二 00:00 至周三 00:00', 'Paris time · Tue 00:00 to Wed 00:00', 'パリ時間・火曜 00:00～水曜 00:00') }}</div>
       <div v-if="schedule">{{ tf('北京时间 · 周二 {start} 至周三 {end}', 'Beijing · Tue {start} to Wed {end}', {
         start: schedule.beijingStart, end: schedule.beijingEnd
-      }) }}</div>
+      }, '北京時間・火曜 {start}～水曜 {end}') }}</div>
     </div>
     <template v-if="schedule && featured && countdown">
       <a class="legend-boss" :href="raidLink(featured.foeId)">
@@ -67,24 +67,24 @@ onUnmounted(() => {
         <span class="legend-info">
           <span class="legend-date">
             <b>{{ status }}</b>
-            <span>{{ t('官方日历', 'Official calendar') }}</span>
+            <span>{{ t('官方日历', 'Official calendar', '公式カレンダー') }}</span>
             <time :datetime="schedule.week">{{ schedule.week }}</time>
           </span>
-          <strong>{{ t(featured.nameZh, featured.nameEn) }}</strong>
+          <strong>{{ isJa ? pokeName(featured.foeId) : t(featured.nameZh, featured.nameEn) }}</strong>
           <span class="legend-types">
             <span v-for="key in featured.types" :key="key" class="pc-type-pill" :data-type="key"
               :style="{ backgroundColor: types[key].color, color: getTypeTextColor(key) }">{{ typeName(key) }}</span>
-            <span class="legend-team">{{ t('查看配队', 'View teams') }} <span class="vpi-arrow-right" aria-hidden="true" /></span>
+            <span class="legend-team">{{ t('查看配队', 'View teams', '編成を見る') }} <span class="vpi-arrow-right" aria-hidden="true" /></span>
           </span>
         </span>
       </a>
       <div class="legend-actions">
         <div class="legend-clock" role="timer">
-          {{ schedule.active ? t('距结束', 'Ends in') : t('距开放', 'Starts in') }}
-          <strong><template v-if="countdown.days">{{ tf('{n} 天 ', '{n}d ', { n: countdown.days }) }}</template>{{ countdown.time }}</strong>
+          {{ schedule.active ? t('距结束', 'Ends in', '終了まで') : t('距开放', 'Starts in', '開始まで') }}
+          <strong><template v-if="countdown.days">{{ tf('{n} 天 ', '{n}d ', { n: countdown.days }, '{n}日 ') }}</template>{{ countdown.time }}</strong>
         </div>
         <button type="button" :aria-expanded="expanded" aria-controls="legend-official-picks" @click="expanded = !expanded">
-          {{ expanded ? t('收起官方推荐', 'Hide official picks') : t('查看官方推荐', 'Official picks') }}
+          {{ expanded ? t('收起官方推荐', 'Hide official picks', '公式おすすめを閉じる') : t('查看官方推荐', 'Official picks', '公式おすすめを見る') }}
           <span class="vpi-chevron-down" aria-hidden="true" />
         </button>
       </div>
@@ -92,8 +92,8 @@ onUnmounted(() => {
         <OfficialMegaRaidTips :members="featured.officialTips" />
       </div>
     </template>
-    <strong v-else class="legend-wait" role="status">{{ t('等待官方公布', 'Awaiting official announcement') }}</strong>
-    <div v-if="!featured" class="legend-source">{{ t('以游戏活动页为准', 'Check the in-game event page') }}</div>
+    <strong v-else class="legend-wait" role="status">{{ t('等待官方公布', 'Awaiting official announcement', '公式発表待ち') }}</strong>
+    <div v-if="!featured" class="legend-source">{{ t('以游戏活动页为准', 'Check the in-game event page', 'ゲーム内のイベントページをご確認ください') }}</div>
   </section>
 </template>
 

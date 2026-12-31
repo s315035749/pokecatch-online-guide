@@ -1,24 +1,30 @@
 // Run after syncing data. Only numeric battle data and localized labels go to Pages.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { combatRules,zoneRules,undergroundRules,pinBattleClock } from './win-battle-rules.mjs';
+import { combatRules,zoneRules,scheduleRules,pinBattleClock,boxRules } from './win-battle-rules.mjs';
 import { createEngine } from '../../sim/core/engine.mjs';
-import { verifyReferenceBuild } from './reference-build.mjs';
+import { battleSource } from './win-battle-source.mjs';
 const read = file => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 const raw = name => read(`../../data/raw/${name}.json`);
 const write = (name, data) => writeFileSync(new URL(`../docs/.vitepress/data/${name}.json`, import.meta.url), JSON.stringify(data) + '\n');
-const c = raw('config');
+const extracted = raw('config');
 const dex = raw('pokedex');
 const index = read('../docs/.vitepress/data/pokemon-index.json');
 const meta = read('../docs/.vitepress/data/meta.json');
-if (c.VERSION !== meta.gameVersion || read('../../data/meta.json').build !== meta.build || dex.some(p => !index[p.id])) throw Error('Sync site data first');
-const cache=new URL('../../cache/',import.meta.url);
-const engine=await createEngine({cacheDir:fileURLToPath(cache),autoUpdate:false});
-const {g,manifest}=engine;
-const identity=verifyReferenceBuild(readFileSync(new URL('app.js',cache)),{
-  version:g.CONFIG.VERSION,build:manifest.build,appUrl:manifest.appUrl
-});
+if (extracted.VERSION !== meta.gameVersion || read('../../data/meta.json').build !== meta.build || dex.some(p => !index[p.id])) throw Error('Sync site data first');
+const cacheDir=fileURLToPath(new URL('../../cache/',import.meta.url));
+const identity=battleSource(cacheDir);
+const engine=await createEngine({cacheDir,autoUpdate:false,indexStoryForSimulation:false});
+const {g}=engine;
+const c=identity.version==='0.6.40'?g.CONFIG:extracted;
+if(g.CONFIG.VERSION!==identity.version)throw Error('Battle configuration version mismatch');
 if(identity.version!==meta.gameVersion || identity.build!==meta.build)throw Error('Win rate engine and site data differ');
+if(c.POWER_HP){
+  const keys=['POWER_HP','POWER_IF','SIGNATURE_POWER','TOWER','ELITE','UNDERGROUND'];
+  if(keys.some(k=>JSON.stringify(extracted[k])!==JSON.stringify(c[k]))||
+     dex.length!==Object.keys(g.Game.DEX).length||dex.some(p=>!g.Game.DEX[p.id]))
+    throw Error('Re-extract the verified battle bundle before generation');
+}
 const time=pinBattleClock(g);
 g.Game.load();
 const zh = raw('i18n_zh_hans').dict;
@@ -93,16 +99,12 @@ for(const [i,ch] of story.CHAPTERS.entries()){
 }
 // Resolve rotating forms after the chapter replay has set the reference clock.
 const {zones,extraZones,shinyTargets}=zoneRules(g,stats);
-const {TOWER:t,CANDY_RUN:ca,BLOC_BOSS:b,WORLDBOSS:w,RAID:r}=c;
-const types=g.Tower.TYPES;
-const maxDex=g.Tower.maxDex();
-const towerPool=g.Tower.poolOf(types).map(p=>p.id);
-const candyPools=Object.fromEntries(types.map(type=>[type,g.CandyRun.poolOf(type,maxDex).map(m=>m.id)]));
+const {CANDY_RUN:ca,BLOC_BOSS:b,RAID:r}=c;
+const {tower,world,candyPools,types,underground}=scheduleRules(g,stats);
 const raidBosses=regions.flatMap(({key})=>g.Raids.pool(key).map(id=>{
   const node=g.Raids.buildRun({id,reg:key,date:'2026-12-20'}).at(-1);
   return {id,region:key,weather:node.weather,damage:node.weatherDamage,hp:node.hpPower,power:node.power};
 }));
-const wb=g.LegendZones.get(493);
 // After the level cap, retain the engine's inputs for exponential growth.
 // Rounding very large powers on the build machine can differ from the browser.
 const scheduledLimit=1000;
@@ -123,45 +125,15 @@ const blocMoves=Object.fromEntries([...new Set(Object.values(b.MOVES).flat())].m
 const modes={scheduledLimit,shinyTargets,chapterRaids,regions,extraZones,events,leagues,chapters,types,normalCatch:c.LEGENDARY_CAPTURE_RATE/255,
   catchRate:c.ELITE.CHROMA.CATCH,roamCatch:c.ROAMING.CATCH,
   dexMax:c.SHINY_DEX.MAX*100,dexSteps:c.SHINY_DEX.STEPS,tasteCap:c.TASTES.CAP*100,
-  tower:{teamSize:c.TEAM_SIZE,margin:t.MARGIN,above:t.ABOVE,
-    trainers:g.STORY.arenaClasses().map(row=>[g.STORY.CLASS_TYPES[row.sprite]??null,
-      row.duo?(row.f?g.STORY.TRAINER_NAMES_F:g.STORY.TRAINER_NAMES).length:0]),
-    bp:t.BP_FLOOR,bossBp:t.BP_BOSS,pool:towerPool,themeFloors:t.THEME_FLOORS,top:t.BOSS_TOP,over:t.RANKS.OVER_PT,size:t.SIZE,start:t.LEVEL_START,step:t.LEVEL_STEP,cap:t.LEVEL_MAX,curve:t.RANKS.CURVE,bossEvery:t.BOSS_EVERY,bossRank:t.RANKS.BOSS,bossLevel:t.BOSS_LEVEL},
+  tower,
   candy:{payout,pools:candyPools,reward:ca.STEP,size:ca.SIZE,curve:ca.CURVE,rankFrom:ca.RANK_FROM,every:ca.RANK_EVERY,over:ca.OVER_AFTER,camp:ca.CAMP},
-  underground:undergroundRules(g,stats),
+  underground,
   bloc:{bst:b.BST,spread:b.SPREAD,spreadX:b.SPREAD_X,moves:b.MOVES,moveNames:blocMoves,bossScale:b.BOSS_K,teamScale:b.TEAM_K,size:b.TEAM,bosses:b.BOSSES,
     steps:blocSteps(b.STEPS),weekend:blocSteps(b.MULTI.STEPS),hp:b.HP_K,hit:b.HIT_S,seconds:b.RIPOSTE_S,boss:b.BOSS_S,special:b.SPECIAL_S,bonus:b.SPECIAL_X,like:b.LIKE},
-  world:{id:493,hp:wb.hp,power:wb.power,burst:wb.burst,exp:w.RUN_EXP,min:w.MIN_S,max:w.MAX_S,dps:w.DPS,size:w.TEAM,seconds:w.RUN_S,base:w.REF,minHp:w.MIN_HP,catch:w.CATCH,spread:w.SPREAD},
+  world,
   raid:{bosses:raidBosses,aura:r.AURA,size:r.MINE,lent:r.LENT,legends:r.LEGENDS,level:r.LEVEL,allies:r.ALLIES,catch:r.CATCH,pity:r.PITY,bots:r.BOTS,exclude:[...r.NO_BOSS,...r.NO_SPECIAL],boss:r.BOSS}
 };
-// Unown letters are outside FORMS.LIST. Older builds credit only A for the Shiny Dex.
-function shinyDexForms() {
-  const forms = Object.fromEntries(g.FORMS.LIST.map(f => [f.id, f.base]));
-  const { S } = g.Game;
-  const saved = S.dex;
-  try {
-    for (const id of g.UNOWN.ids) {
-      if (id === 201) continue;
-      S.dex = { [id]: { shiny: 1 } };
-      if (g.Game.shinyGot(201)) forms[id] = 201;
-    }
-  } finally {
-    S.dex = saved;
-  }
-  return forms;
-}
-
-// The Box uses the same form families and shiny completion pools as the game.
-write('box-rules',{
-  build:meta.build,version:c.VERSION,
-  pools:Object.fromEntries(regions.map(r=>[r.key,g.Game.shinyDexIds(r)])),
-  regions:Object.fromEntries(dex.map(({id})=>[id,g.Game.shinyRegion(id)])),
-  forms:shinyDexForms(),
-  unique:dex.filter(({id})=>g.Game.DEX[id].unique).map(p=>p.id).sort((a,b)=>a-b),
-  noShiny:dex.filter(({id})=>g.SPECIALS.noShiny(id)).map(p=>p.id).sort((a,b)=>a-b),
-  singles:Object.fromEntries(dex.filter(p=>g.Game.singleOf(p.id)).map(({id})=>[id,g.Game.singleOf(id)])),
-  taste:{max:c.TASTES.MAX,cap:c.TASTES.CAP,linear:c.TASTES.LIN,dislike:c.TASTES.DIS0,raised:c.TASTES.RAISED}
-});
+write('box-rules',boxRules(g,identity,regions));
 write('win-targets', { ...identity, zones, gyms, ...modes });
 write('win-rules', {
   ...identity,...combat,chapterRoutes

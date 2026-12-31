@@ -13,7 +13,7 @@ const { t, tf, pokeName, typeName } = useLocale();
 <template>
   <details open class="bb-picker">
     <summary>
-      {{ tf('选择首领（{n} 只）', 'Choose a boss ({n})', { n: data.bosses.length }) }}
+      {{ tf('选择首领（{n} 只）', 'Choose a boss ({n})', { n: data.bosses.length }, 'ボスを選択（全{n}匹）') }}
       <span v-if="selected"> · {{ pokeName(selected.bossId, selected.nameZh) }}</span>
     </summary>
     <div class="bb-boss-grid">
@@ -31,7 +31,7 @@ const { t, tf, pokeName, typeName } = useLocale();
           <strong class="bb-boss-name">{{ pokeName(b.bossId, b.nameZh) }}</strong>
           <span class="pc-meta">
             {{ b.types.map((tp, i) => typeName(tp, b.typesZh[i])).join('/') }}
-            <template v-if="b.hasSpread"> · {{ t('含群攻', 'Hits all') }}</template>
+            <template v-if="b.hasSpread"> · {{ t('含群攻', 'Hits all', '全体攻撃') }}</template>
           </span>
         </div>
       </button>
@@ -44,6 +44,7 @@ const { t, tf, pokeName, typeName } = useLocale();
 .bb-picker summary { scroll-margin-top: 160px; color: var(--accent); cursor: pointer; font-weight: 700; line-height: 1.75; }
 .bb-picker[open] summary span { display: none; }
 .bb-picker :is(summary, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pc-meta:lang(ja) { text-wrap: balance; }
 .pc-meta { font-size:13px; color:var(--vp-c-text-2); }
 .bb-boss-spr { image-rendering: pixelated; object-fit: contain; flex: none; }
 .bb-boss-grid {

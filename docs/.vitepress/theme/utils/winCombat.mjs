@@ -1,18 +1,32 @@
-import db from '../../data/win-rules.json' with {type:'json'};
+import standardRules from '../../data/win-rules.json' with {type:'json'};
 import {statsOf,towerOrder} from './winStats.mjs';
+import {powerFactor,liveAttack,cureOnHit} from './winCombatPower.mjs';
 import {wildRoute} from './eliteWild.mjs';
 
+export const {unit,prepareGroups,undergroundMatchups,climbGroups,best,finisher,turnQueue,matchupRating,selectFace,boundaryResult,fight}=createCombat(standardRules);
+
+// Count the living front line only for rules that opt in. Older tables use
+// the number brought into the fight, even after a knockout.
+export function rageGain(db,brought,active){
+  if(!db.rageTeam)return 1;
+  const count=db.battle?.activeRage?active:brought;
+  return db.size/Math.max(1,Math.min(db.size,count));
+}
+
+// Bind one immutable ruleset per engine, including its matchup caches.
+export function createCombat(db){
 // Keep the hot move reads monomorphic, including status and multi-hit moves.
 const moves=Object.fromEntries(Object.entries(db.moves).map(([key,m])=>[key,{
   key,type:m.type,cat:m.cat,power:m.power,accuracy:m.accuracy,hits:m.hits,perHit:m.perHit,
-  effect:m.effect,chance:m.chance,blacklisted:m.blacklisted,typeless:false
+  effect:m.effect,chance:m.chance,blacklisted:m.blacklisted,typeless:false,
+  hpRule:db.powerHp?.[key],condition:db.powerIf?.[key],accuracyPct:m.accuracyPct,burn:db.statusFx.STAT.burn[1]
 }]));
 const fallback={...moves.struggle,typeless:true};
 const immunity=Object.fromEntries(Object.entries(db.immunity).map(([effect,ids])=>[effect,new Set(ids)]));
-export function unit(m,tier,boost,scale=1,enemy=false){
+function unit(m,tier,boost,scale=1,enemy=false){
   const {id,level}=m;
   const {types,learn}=db.stats[id];
-  const stats=statsOf(m,tier,enemy);
+  const stats=statsOf(m,tier,enemy,db);
   const max=m.hp??Math.floor(stats.hp*Math.min(db.maxHpScale,1+db.levelScale*level/100)*boost*scale);
   // Ditto keeps its own HP, speed and defenses. Only the attacking form changes per target.
   const transform=id===132?other=>unit({...m,id:other},tier,boost,scale,enemy):undefined;
@@ -21,7 +35,13 @@ export function unit(m,tier,boost,scale=1,enemy=false){
     const enabled=usable.filter(move=>!m.ban.includes(move.key));
     if(enabled.some(move=>move.power>0))usable=enabled;
   }
-  return {id,level,types,stats,max,enemy,transform,moves:usable};
+  const result={id,level,types,stats,max,enemy,transform,moves:usable};
+  // Each available plate has its own stats, taste and move bans. The caller
+  // supplies the resolved same-color candidates in native inventory order.
+  if(!enemy&&db.arceus?.ids.includes(id)&&m.arceusFaces?.length){
+    result.faces=[...m.arceusFaces.map(face=>unit({...face,arceusR5:m.arceusR5},tier,boost,scale))];
+  }
+  return result;
 }
 
 const factor=(type,types)=>types.reduce((f,t)=>f*(db.chart[type]?.[t]??1),1);
@@ -29,6 +49,7 @@ function choices(a,b,weather,night,tower,fixedScale,orderedAttack){
   const original=a;
   if(a.transform&&b.id!==a.id)a=a.transform(b.id);
   const damage=[],effects=[];
+  let variableHp=false;
   const level=2*a.level/5+2,base=level/50;
   const gap=db.levelGap**(a.level-b.level);
   for(let i=0;i<=a.moves.length;i++){
@@ -46,8 +67,9 @@ function choices(a,b,weather,night,tower,fixedScale,orderedAttack){
     const physical=move.cat==='phys';
     const slope=base*(physical?a.stats.atk/b.stats.def:a.stats.spa/b.stats.spd);
     const option={move,eff,stab,slope,physical,score:(slope*move.power+2)*boost*move.accuracy,boost,climate,mult:boost*gap};
-    if(orderedAttack){
-      option.ordered=orderedAttack(a,b,option,gap);
+    if(move.hpRule||move.condition?.half)variableHp=true;
+    if(db.powerHp||orderedAttack){
+      option.ordered=db.powerHp?liveAttack(a,b,option,gap,db.statusFx.STAT):orderedAttack(a,b,option,gap);
       option.score=option.ordered.score();
     }
     damage.push(option);
@@ -58,20 +80,23 @@ function choices(a,b,weather,night,tower,fixedScale,orderedAttack){
   // Switching uses the game's damage order. Factoring out a slope can turn
   // an exact integer into the preceding float just before the floor.
   const atk=main.physical?a.stats.atk:a.stats.spa,def=main.physical?b.stats.def:b.stats.spd;
-  const raw=level*main.move.power*atk/def/50+2;
+  // Auto-switch strips HP and status from both combatants.
+  const power=main.move.power*powerFactor(main.move);
+  const raw=level*power*atk/def/50+2;
   const hit=Math.floor(raw*((main.stab?1.5:1)*main.climate)*main.eff*gap*0.925);
-  const expected=main.ordered?Math.max(1,hit)*(main.move.accuracy*100)/100:
+  const expected=main.ordered?Math.max(1,hit)*(main.move.accuracyPct??main.move.accuracy*100)/100:
     (tower||db.battle?Math.max(1,hit):hit)*main.move.accuracy;
   const turns=db.battle&&!expected?1000:Math.max(1,b.max/Math.max(0.001,expected));
   // A Box underground matchup is reused across thousands of trips. With
   // no status modifiers the guaranteed damage and tie order are constant.
   let finishers;
-  if(fixedScale!==undefined){
+  if(fixedScale!==undefined&&!variableHp&&!(db.powerHp&&main.move.typeless)){
     finishers=damage.slice().sort((x,y)=>y.move.accuracy-x.move.accuracy||y.move.power-x.move.power);
     let kept=0,threshold=-Infinity;
     for(const x of finishers){
       const power=x.move.hits==='2-5'?2*x.move.perHit:x.move.power;
-      const minimum=Math.round(Math.max(1,Math.floor((x.slope*power+2)*x.mult*0.85))*fixedScale);
+      const raw=x.ordered?x.ordered.hit(power,'','',1,.85):Math.max(1,Math.floor((x.slope*power+2)*x.mult*0.85));
+      const minimum=db.powerHp?Math.max(1,Math.round(raw*fixedScale)):Math.round(raw*fixedScale);
       // An earlier move covers every HP value this one could finish.
       if(minimum<=threshold)continue;
       x.minimum=threshold=minimum;
@@ -79,7 +104,7 @@ function choices(a,b,weather,night,tower,fixedScale,orderedAttack){
     }
     finishers.length=kept;
   }
-  return {damage,effects,main,turns,finishers};
+  return {damage,effects,main,turns,finishers,variableHp,userMax:a.max};
 }
 // Ranks 0..5, levels up to 100 and six-digit IDs fit exactly in this key.
 // Floors with fractional stat multipliers keep their full value.
@@ -118,9 +143,9 @@ function prepareGroup(group,model,offset,matchups){
       return {out,incoming,counter,burst:pool.find(x=>x.move.key===model.burst),value:Math.log2(incoming.turns/out.turns)};
     };
     // Only compute pairs that actually enter the rotating six, even with a full Box.
-    if(model.tower){
+    if(model.tower||allies.some(a=>a.faces)){
       const cache=new Map();
-      mon.options=[];
+      mon.options=model.tower?[]:allies.map(matchup);
       mon.against=a=>{
         if(!cache.has(a))cache.set(a,matchup(a));
         return cache.get(a);
@@ -131,7 +156,7 @@ function prepareGroup(group,model,offset,matchups){
   });
 }
 
-export function prepareGroups(model,matchups){
+function prepareGroups(model,matchups){
   // Only underground variants repeat identical enemies with the same rules.
   // Their options hold both outgoing and incoming scores in ally index order.
   let scoped;
@@ -159,7 +184,7 @@ class FormationTable extends Map {
 }
 // The key includes the ordered, fully resolved team, effective settings and
 // rules. Seeds change routes, never the static move options of a given pair.
-export function undergroundMatchups(){
+function undergroundMatchups(){
   let key,table;
   return model=>{
     const {seed,runs,perSeed,...condition}=model.condition;
@@ -171,7 +196,7 @@ export function undergroundMatchups(){
 
 // Draw only the floors that are reached. Fixed weekly/daily encounters can
 // reuse the same prepared groups, but underground routes change on every run.
-export function climbGroups(model,formation){
+function climbGroups(model,formation){
   const random=model.mode==='underground';
   if(random&&formation)model.undergroundBatch=true;
   const matchups=random?(formation?.(model)??new Map()):undefined;
@@ -194,7 +219,7 @@ export function climbGroups(model,formation){
 }
 
 function fresh(mon,index){
-  return {mon,index,hp:mon.max,damage:0,miss:false,status:'',age:0,cap:0,sleep:0,confusion:0,
+  return {mon,index,faces:mon.faces&&[mon,...mon.faces],hp:mon.max,damage:0,miss:false,status:'',age:0,cap:0,sleep:0,confusion:0,
     lock:0,resist:0,rage:0,source:null};
 }
 function available(v,effect){
@@ -260,11 +285,11 @@ function mod(physical,a,b){
 }
 // Adventure.jt applies status multipliers to stats, before adding the flat 2.
 function moveScore(x,a,b){
-  if(x.ordered)return x.ordered.score(a.status,b.status);
+  if(x.ordered)return x.ordered.score(a.status,b.status,a,b);
   return (x.slope*x.move.power*mod(x.physical,a,b)+2)*x.boost*x.move.accuracy;
 }
 function best(opts,a,b){
-  if(!a.status&&!b.status)return opts.main;
+  if(!opts.variableHp&&!a.status&&!b.status)return opts.main;
   let score=0,selected=opts.main;
   for(const x of opts.damage){
     const s=moveScore(x,a,b);
@@ -282,10 +307,11 @@ function finisher(opts,a,v,scale){
   let selected;
   for(const x of opts.damage){
     const m=x.move;
-    const power=m.hits==='2-5'?2*m.perHit:m.power;
+    if(m.typeless&&db.powerHp)continue;
+    const power=(m.hits==='2-5'?2*m.perHit:m.power)*powerFactor(m,a,v,false,opts.userMax);
     const min=x.ordered?x.ordered.hit(power,a.status,v.status,1,0.85):
       Math.max(1,Math.floor((x.slope*mod(x.physical,a,v)*power+2)*x.mult*0.85));
-    if(Math.round(min*scale)<v.hp)continue;
+    if((db.powerHp?Math.max(1,Math.round(min*scale)):Math.round(min*scale))<v.hp)continue;
     if(!selected||m.accuracy>selected.move.accuracy||
       m.accuracy===selected.move.accuracy&&m.power>selected.move.power)selected=x;
   }
@@ -306,7 +332,7 @@ function hit(a,v,opts,scale,rand,forced,review,onStatus,spread=false){
     }
   }
   const {move,slope,mult,physical}=attack;
-  if((spread||!a.miss)&&rand()>move.accuracy){
+  if((spread||!a.miss)&&(db.powerHp?rand()*100>move.accuracyPct:rand()>move.accuracy)){
     if(review&&!a.mon.enemy)review.misses++;
     if(!spread)a.miss=true;
     a.trace?.(a,v,move,0);
@@ -322,7 +348,7 @@ function hit(a,v,opts,scale,rand,forced,review,onStatus,spread=false){
   let amount=0;
   const base=slope*mod(physical,a,v);
   for(let i=0;i<count;i++){
-    const power=Array.isArray(hits)?hits[i]:hits?move.perHit:move.power;
+    const power=(Array.isArray(hits)?hits[i]:hits?move.perHit:move.power)*powerFactor(move,a,v,false,opts.userMax);
     const crit=rand()<db.crit?db.critMult:1;
     const roll=0.85+0.15*rand();
     const raw=attack.ordered?attack.ordered.hit(power,a.status,v.status,crit,roll):
@@ -340,6 +366,7 @@ function hit(a,v,opts,scale,rand,forced,review,onStatus,spread=false){
   // The in-game damage meter credits the full last hit, including overkill.
   a.damage+=amount;
   v.hp-=amount;
+  if(cureOnHit(move,v,amount)==='sleep'&&v.mon.boss)v.lock=db.bossStatus.LOCK_CD+1;
   a.trace?.(a,v,move,amount);
   if((!forced||spread)&&v.hp>0){
     if(v.status==='freeze'&&move.type==='fire')unlock(v);
@@ -354,7 +381,7 @@ const speed=a=>a.mon.stats.spe*(a.status==='paralysis'?0.25:1);
 // Match the short battle queues observed in Chrome 159 (game 0.6.292).
 // Scan back from the tail. Each tied neighbour gets one roll, so detecting
 // a sorted run cannot give one side a second chance against the same foe.
-export function turnQueue(field,front,rand,trial){
+function turnQueue(field,front,rand,trial){
   const queue=[...field,...front];
   // Use the running engine's own short-array sort for paired native runs.
   // The order of equal-speed comparisons depends on the JS runtime.
@@ -398,7 +425,7 @@ export function turnQueue(field,front,rand,trial){
   }
   return queue;
 }
-export function matchupRating(options,multiple){
+function matchupRating(options,multiple){
   if(!multiple||options.length<2)return options.reduce((n,x)=>n+x.value,0)/options.length;
   let incoming=0,out=0,weak=0;
   for(const pair of options){
@@ -417,7 +444,28 @@ function strongest(side,options){
   }
   return best;
 }
+// A native face switch keeps the road slot, transfers status and preserves
+// the fraction of HP. The incumbent alone gets a 0.05 tie preference.
+function selectFace(member,enemies,multiple){
+  const previous=member.mon;
+  const score=face=>matchupRating(enemies.map(e=>e.mon.against(face)),multiple);
+  let chosen=previous,rating=score(previous)+.05;
+  for(const face of member.faces){
+    if(face===previous)continue;
+    const next=score(face);
+    if(next>rating){chosen=face;rating=next;}
+  }
+  if(chosen!==previous){
+    member.hp=Math.max(1,Math.round(chosen.max*(member.hp/previous.max)));
+    member.mon=chosen;
+  }
+  for(const e of enemies)e.mon.options[member.index]=e.mon.against(chosen);
+}
+
 function selectTeam(side,enemies,slots,current,model){
+  if(!model.tower&&model.mode!=='candy'){
+    for(const m of side)if(m.faces&&alive(m))selectFace(m,enemies,!model.horde);
+  }
   // Underground always brings one fighter against one opponent. The
   // dispatch shuffles side before each encounter. Keep that order on ties.
   if(model.undergroundBatch){
@@ -459,7 +507,7 @@ function target(a,enemies,rand){
   let key=-1,selected;
   for(const foe of enemies){
     const x=best(foe.mon.options[a.index].out,a,foe);
-    const value=x.move.power*x.eff/foe.hp*(0.95+rand()*0.1);
+    const value=x.move.power*powerFactor(x.move,a,foe)*x.eff/foe.hp*(0.95+rand()*0.1);
     if(value>key){key=value;selected=foe;}
   }
   return selected;
@@ -479,7 +527,8 @@ function groupMove(foe,field){
       const atk=(physical?source.atk:source.spa)*(foe.status===(physical?'burn':'poison')?0.75:1);
       const def=(physical?target.def:target.spd)*(a.status===(physical?'sleep':'freeze')?0.75:1);
       const weight=move.accuracy*(x.stab?1.5:1)*x.climate;
-      const amount=((2*foe.mon.level/5+2)*move.power*atk/Math.max(1,def)/50+2)*weight*x.eff;
+      const amount=db.powerHp?x.ordered.score(foe.status,a.status,foe,a):
+        ((2*foe.mon.level/5+2)*move.power*atk/Math.max(1,def)/50+2)*weight*x.eff;
       scores.set(x.move.key,(scores.get(x.move.key)??0)+amount);
     }
   }
@@ -507,9 +556,8 @@ function eventAttack(foe,field,power,rand,review){
 }
 function retaliate(foe,field,group,model,rand){
   if(foe.status==='freeze'||foe.status==='sleep'||foe.status==='paralysis'&&rand()<db.bossStatus.PARA_BLOCK)return;
-  // brought is fixed on entry, even after a knockout. Status skips cost no rage.
-  const brought=Math.min(db.size,model.allies.length);
-  foe.rage+=db.rageTeam?db.size/brought:1;
+  // field has already been filtered for living targets after residual damage.
+  foe.rage+=rageGain(db,model.allies.length,field.length);
   const burst=foe.rage>=db.rage-1e-9;
   if(burst)foe.rage=0;
   const raw=group.power/(db.enemyDamage[group.kind]??1);
@@ -521,7 +569,8 @@ function retaliate(foe,field,group,model,rand){
       p.incoming.damage.find(x=>x.move.key===burstKey):p.burst??best(p.incoming,foe,victim);
     if(attack)hit(foe,victim,p.incoming,raw*(burst?db.burst:db.counter),rand,attack);
     else{
-      foe.miss=!foe.miss&&rand()>moves[burstKey].accuracy;
+      const move=moves[burstKey];
+      foe.miss=!foe.miss&&(db.powerHp?rand()*100>move.accuracyPct:rand()>move.accuracy);
       foe.trace?.(foe,victim,moves[burstKey],0);
     }
   }
@@ -544,7 +593,7 @@ function rotation(model,side){
 }
 // Tower.team() and CandyRun.team() return the surviving line-up. The game
 // scales its maximum HP up to six slots before the strict comparison.
-export function boundaryResult(mode,tier,side,enemies){
+function boundaryResult(mode,tier,side,enemies){
   const climb=mode==='tower'||mode==='candy';
   const ratio=(team,size=team.length)=>{
     const max=team.reduce((s,a)=>s+a.mon.max,0);
@@ -730,7 +779,7 @@ function approach(model,side,rand){
   for(const a of side){a.damage=0;a.miss=false;}
   return {steps};
 }
-export function fight(model,rand,groups=model.groups,observe){
+function fight(model,rand,groups=model.groups,observe){
   const side=model.allies.map(fresh);
   // Tower rotation can bring in a reserve after the floor has opened.
   if(model.trace)for(const m of side)m.trace=model.trace;
@@ -795,7 +844,7 @@ export function fight(model,rand,groups=model.groups,observe){
     };
     if(observe&&model.undergroundBatch&&group.monsters[0].index!==group.offset)
       group.monsters[0]={...group.monsters[0],index:group.offset};
-    const result=model.undergroundBatch&&!review&&!model.entry&&!model.order&&!model.trace
+    const result=model.undergroundBatch&&!review&&!model.entry&&!model.order&&!model.trace&&!lineup.some(a=>a.faces)
       ?undergroundDuel(group,model,lineup,rand)
       :battle(group,model,lineup,rand,review,rotate);
     if(under){
@@ -838,4 +887,7 @@ export function fight(model,rand,groups=model.groups,observe){
   }
   return {...timing,...under,win:failure==null&&!levelStop,levelStop,ready:rotate?side.map(m=>!!m.ready):undefined,
     exits,...(rotate?{bossExits}:{}),turns,damage:side.map(a=>a.damage),alive:side.map(alive),stage,cleared,failure,stop,guardId};
+}
+
+return {unit,prepareGroups,undergroundMatchups,climbGroups,best,finisher,turnQueue,matchupRating,selectFace,boundaryResult,fight};
 }

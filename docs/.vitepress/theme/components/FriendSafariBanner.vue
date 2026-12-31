@@ -31,16 +31,16 @@ const condFilter = ref<CondFilter>('all');
 const countdown = ref('');
 
 const weekdays = [
-  ['周日', 'Sun'], ['周一', 'Mon'], ['周二', 'Tue'], ['周三', 'Wed'],
-  ['周四', 'Thu'], ['周五', 'Fri'], ['周六', 'Sat']
+  ['周日', 'Sun', '日'], ['周一', 'Mon', '月'], ['周二', 'Tue', '火'], ['周三', 'Wed', '水'],
+  ['周四', 'Thu', '木'], ['周五', 'Fri', '金'], ['周六', 'Sat', '土']
 ] as const;
 
-const condLabels: Record<ConditionKey, { icon: string; zh: string; en: string }> = {
-  day: { icon: '☀️', zh: '白天', en: 'Day' },
-  night: { icon: '🌙', zh: '夜晚', en: 'Night' },
-  rain: { icon: '🌧️', zh: '雨天', en: 'Rain' },
-  sun: { icon: '🔆', zh: '晴天', en: 'Sun' },
-  storm: { icon: '⛈️', zh: '暴风雨', en: 'Storm' }
+const condLabels: Record<ConditionKey, { icon: string; zh: string; en: string; ja: string }> = {
+  day: { icon: '☀️', zh: '白天', en: 'Day', ja: '昼' },
+  night: { icon: '🌙', zh: '夜晚', en: 'Night', ja: '夜' },
+  rain: { icon: '🌧️', zh: '雨天', en: 'Rain', ja: '雨' },
+  sun: { icon: '🔆', zh: '晴天', en: 'Sun', ja: '晴れ' },
+  storm: { icon: '⛈️', zh: '暴风雨', en: 'Storm', ja: '嵐' }
 };
 
 const parisCalendar = new Intl.DateTimeFormat('en-CA', {
@@ -185,12 +185,12 @@ onUnmounted(() => {
   >
     <div class="safari-header">
       <div class="safari-title-wrap">
-        <h2 id="friend-safari-title">{{ t('朋友狩猎', 'Friend Safari') }}<FeatureVersion feature="home/safari" :label="t('朋友狩猎', 'Friend Safari')"/></h2>
-        <span v-if="selectedDay" class="safari-count-meta">{{ t('卡洛斯', 'Kalos') }}</span>
+        <h2 id="friend-safari-title">{{ t('朋友狩猎', 'Friend Safari', 'フレンドサファリ') }}<FeatureVersion feature="home/safari" :label="t('朋友狩猎', 'Friend Safari', 'フレンドサファリ')"/></h2>
+        <span v-if="selectedDay" class="safari-count-meta">{{ t('卡洛斯', 'Kalos', 'カロス') }}</span>
       </div>
       <div v-if="countdown" class="safari-calendar-actions">
         <div class="safari-reset" role="timer">
-          {{ t('距属性轮换', 'Rotates in') }}
+          {{ t('距属性轮换', 'Rotates in', 'タイプ変更まで') }}
           <strong>{{ countdown }}</strong>
         </div>
         <button
@@ -200,7 +200,7 @@ onUnmounted(() => {
           :aria-expanded="calendarExpanded"
           @click="calendarExpanded = !calendarExpanded"
         >
-          {{ calendarExpanded ? t('收起日历', 'Hide calendar') : t('展开 18 天日历', '18-day calendar') }}
+          {{ calendarExpanded ? t('收起日历', 'Hide calendar', 'カレンダーを閉じる') : t('展开 18 天日历', '18-day calendar', '18日分のカレンダー') }}
           <span class="safari-chevron" aria-hidden="true" />
         </button>
       </div>
@@ -209,17 +209,17 @@ onUnmounted(() => {
     <div v-if="selectedDay" class="safari-status">
       <span class="safari-date-label">
         <template v-if="selectedDay.offset === 0">
-          {{ t('今天（巴黎）', 'Today (Paris)') }}
+          {{ t('今天（巴黎）', 'Today (Paris)', '今日（パリ時間）') }}
         </template>
         <template v-else>
           {{ selectedDay.shortDate }} · {{ selectedDay.weekday }}
         </template>
       </span>
       <span class="safari-type-pill" :style="{ '--pill-color': selectedDay.color }">
-        {{ tf('{type}属性', '{type} Type', { type: typeName(selectedDay.type) }) }}
+        {{ tf('{type}属性', '{type} Type', { type: typeName(selectedDay.type) }, '{type}タイプ') }}
       </span>
       <span class="safari-count-meta">
-        {{ tf('{n} 种宝可梦', '{n} species', { n: selectedDay.count }) }}
+        {{ tf('{n} 种宝可梦', '{n} species', { n: selectedDay.count }, 'ポケモン{n}種') }}
       </span>
       <button
         v-if="selectedDay.offset !== 0"
@@ -227,7 +227,7 @@ onUnmounted(() => {
         class="safari-back-today"
         @click="selectDay(0)"
       >
-        {{ t('回到今日', 'Back to today') }}
+        {{ t('回到今日', 'Back to today', '今日に戻る') }}
       </button>
     </div>
 
@@ -241,11 +241,11 @@ onUnmounted(() => {
           :class="{ 'is-active': day.offset === selectedOffset, 'is-today': day.offset === 0 }"
           :style="{ '--day-color': day.color }"
           :aria-pressed="day.offset === selectedOffset"
-          :title="tf('{n} 种宝可梦', '{n} species', { n: day.count })"
+          :title="tf('{n} 种宝可梦', '{n} species', { n: day.count }, 'ポケモン{n}種')"
           @click="selectDay(day.offset)"
         >
           <span class="safari-day-top">
-            <time :datetime="day.date">{{ day.offset === 0 ? t('今日', 'Today') : day.shortDate }}</time>
+            <time :datetime="day.date">{{ day.offset === 0 ? t('今日', 'Today', '今日') : day.shortDate }}</time>
             <small>{{ day.weekday }}</small>
           </span>
           <span class="safari-landscape" :style="{ backgroundImage: day.scene }">
@@ -255,13 +255,13 @@ onUnmounted(() => {
           <span class="safari-day-type">
             <i class="safari-type-dot" aria-hidden="true" />
             {{ typeName(day.type) }}
-            <small>{{ tf('{n} 种', '{n}', { n: day.count }) }}</small>
+            <small>{{ tf('{n} 种', '{n}', { n: day.count }, '{n}種') }}</small>
           </span>
         </button>
       </div>
 
       <div class="safari-calendar-bar">
-        <div v-if="poolExpanded" class="safari-filters" role="group" :aria-label="t('按出没条件筛选', 'Filter by spawn condition')">
+        <div v-if="poolExpanded" class="safari-filters" role="group" :aria-label="t('按出没条件筛选', 'Filter by spawn condition', '出現条件で絞り込む')">
           <button
             type="button"
             class="safari-filter-btn"
@@ -269,7 +269,7 @@ onUnmounted(() => {
             :aria-pressed="condFilter === 'all'"
             @click="condFilter = 'all'"
           >
-            {{ tf('全部 ({n})', 'All ({n})', { n: filterCounts.all }) }}
+            {{ tf('全部 ({n})', 'All ({n})', { n: filterCounts.all }, 'すべて（{n}）') }}
           </button>
           <button
             v-if="filterCounts.always"
@@ -279,7 +279,7 @@ onUnmounted(() => {
             :aria-pressed="condFilter === 'always'"
             @click="condFilter = 'always'"
           >
-            {{ tf('全天常驻 ({n})', 'Always ({n})', { n: filterCounts.always }) }}
+            {{ tf('全天常驻 ({n})', 'Always ({n})', { n: filterCounts.always }, 'いつでも（{n}）') }}
           </button>
           <button
             v-if="filterCounts.time"
@@ -289,7 +289,7 @@ onUnmounted(() => {
             :aria-pressed="condFilter === 'time'"
             @click="condFilter = 'time'"
           >
-            {{ tf('昼夜限定 ({n})', 'Day / Night ({n})', { n: filterCounts.time }) }}
+            {{ tf('昼夜限定 ({n})', 'Day / Night ({n})', { n: filterCounts.time }, '昼・夜限定（{n}）') }}
           </button>
           <button
             v-if="filterCounts.weather"
@@ -299,7 +299,7 @@ onUnmounted(() => {
             :aria-pressed="condFilter === 'weather'"
             @click="condFilter = 'weather'"
           >
-            {{ tf('天气限定 ({n})', 'Weather ({n})', { n: filterCounts.weather }) }}
+            {{ tf('天气限定 ({n})', 'Weather ({n})', { n: filterCounts.weather }, '天気限定（{n}）') }}
           </button>
         </div>
 
@@ -310,7 +310,7 @@ onUnmounted(() => {
           :aria-expanded="poolExpanded"
           @click="poolExpanded = !poolExpanded"
         >
-          {{ poolExpanded ? t('收起宝可梦列表', 'Hide Pokémon list') : t('查看宝可梦与出没条件', 'View Pokémon and conditions') }}
+          {{ poolExpanded ? t('收起宝可梦列表', 'Hide Pokémon list', 'ポケモン一覧を閉じる') : t('查看宝可梦与出没条件', 'View Pokémon and conditions', 'ポケモンと出現条件を見る') }}
           <span class="safari-chevron" aria-hidden="true" />
         </button>
       </div>
@@ -322,7 +322,7 @@ onUnmounted(() => {
         :key="entry.id"
         type="button"
         class="safari-mon"
-        :title="tf('查看 {name} 临时图鉴', 'Inspect {name} in Quick Pokédex', { name: pokeName(entry.id) })"
+        :title="tf('查看 {name} 临时图鉴', 'Inspect {name} in Quick Pokédex', { name: pokeName(entry.id) }, '{name}をクイック図鑑で見る')"
         @click="openQuickDex(entry.id)"
       >
         <img
@@ -337,7 +337,7 @@ onUnmounted(() => {
           <span class="safari-mon-name">{{ pokeName(entry.id) }} <small>#{{ entry.id }}</small></span>
           <span class="safari-mon-conds">
             <span v-if="!entry.conds?.length" class="safari-cond is-always">
-              {{ t('全天', 'Anytime') }}
+              {{ t('全天', 'Anytime', 'いつでも') }}
             </span>
             <span
               v-for="cond in entry.conds"
@@ -345,7 +345,7 @@ onUnmounted(() => {
               class="safari-cond"
               :data-cond="cond"
             >
-              {{ condLabels[cond].icon }} {{ t(condLabels[cond].zh, condLabels[cond].en) }}
+              {{ condLabels[cond].icon }} {{ t(condLabels[cond].zh, condLabels[cond].en, condLabels[cond].ja) }}
             </span>
           </span>
         </span>

@@ -7,7 +7,7 @@ import { openQuickDex } from '../utils/quickDex';
 import { isMegaPokemon, useLocale } from '../utils/i18n';
 import { pokemonSpriteId, pokemonSpriteUrl, shinySpriteUrl } from '../utils/sprite';
 
-const { isEn, t, tf, typeName } = useLocale();
+const { isEn, isJa, pokeName, t, tf, typeName } = useLocale();
 
 type PokeInfo = {
   id: number;
@@ -86,6 +86,7 @@ watch(
 
 const info = computed(() => pokedex[String(props.id)]);
 const displayName = computed(() => {
+  if (isJa?.value) return pokeName(props.id);
   if (isEn.value && info.value?.nameEn && (!props.name || /[\u4e00-\u9fff]/.test(props.name))) {
     return info.value.nameEn;
   }
@@ -151,8 +152,8 @@ function onDexClick() {
       v-if="!disableDexLink && spriteLink"
       type="button"
       class="ps-avatar-box ps-dex-hit"
-      :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: displayName })"
-      :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: displayName })"
+      :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: displayName }, '{name}の簡易図鑑を開く')"
+      :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: displayName }, '{name}の簡易図鑑を見る')"
       @click.stop="onDexClick"
     >
       <img
@@ -209,16 +210,16 @@ function onDexClick() {
       v-if="buddyRank"
       class="ps-buddy-pill"
       :class="buddyRank === 1 ? 'b-first' : buddyRank <= 3 ? 'b-high' : 'b-normal'"
-      :title="buddyTip || tf('第 {rank} 顺位设为伙伴', 'Buddy priority #{rank}', { rank: buddyRank })"
+      :title="buddyTip || tf('第 {rank} 顺位设为伙伴', 'Buddy priority #{rank}', { rank: buddyRank }, '相棒の優先順位は{rank}番目')"
     >
-      {{ t('♥ 伙伴', '♥ Buddy ') }}{{ buddyCircled }}
+      {{ t('♥ 伙伴', '♥ Buddy ','♥ 相棒') }}{{ buddyCircled }}
     </div>
     <div
       v-else-if="showBuddySkip"
       class="ps-buddy-pill b-skip"
-      :title="buddyTip || t('Lv.5 挂件位无需设伙伴', 'Lv.5 filler slot — no Buddy needed')"
+      :title="buddyTip || t('Lv.5 挂件位无需设伙伴', 'Lv.5 filler slot — no Buddy needed','Lv.5の補助枠は相棒の設定不要')"
     >
-      {{ t('免设伙伴', 'Skip Buddy') }}
+      {{ t('免设伙伴', 'Skip Buddy','相棒設定不要') }}
     </div>
 
     <slot name="card-training">
@@ -233,8 +234,8 @@ function onDexClick() {
       v-if="!disableDexLink && spriteLink"
       type="button"
       class="ps-sprite-link"
-      :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: displayName })"
-      :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: displayName })"
+      :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: displayName }, '{name}の簡易図鑑を開く')"
+      :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: displayName }, '{name}の簡易図鑑を見る')"
       @click.stop="onDexClick"
     >
       <img
@@ -295,8 +296,8 @@ function onDexClick() {
       v-if="!disableDexLink && spriteLink"
       type="button"
       class="ps-sprite-link"
-      :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: displayName })"
-      :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: displayName })"
+      :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: displayName }, '{name}の簡易図鑑を開く')"
+      :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: displayName }, '{name}の簡易図鑑を見る')"
       @click.stop="onDexClick"
     >
       <img
@@ -351,14 +352,14 @@ function onDexClick() {
     class="ps-avatar-chip"
     :class="[`av-${size}`, { highlight }]"
     :style="{ '--ps-accent': primaryColor }"
-    :title="[displayName, caption, buddyTip, shiny && t('异色', 'Shiny')].filter(Boolean).join(' · ')"
+    :title="[displayName, caption, buddyTip, shiny && t('异色', 'Shiny','色違い')].filter(Boolean).join(' · ')"
   >
     <span v-if="slotNo" class="ps-avatar-idx">{{ slotNo }}</span>
     <span
       v-if="buddyRank"
       class="ps-avatar-buddy"
       :class="buddyRank === 1 ? 'b-first' : buddyRank <= 3 ? 'b-high' : 'b-normal'"
-      :title="buddyTip || tf('第 {rank} 顺位设为伙伴', 'Buddy priority #{rank}', { rank: buddyRank })"
+      :title="buddyTip || tf('第 {rank} 顺位设为伙伴', 'Buddy priority #{rank}', { rank: buddyRank }, '相棒の優先順位は{rank}番目')"
     >
       ♥{{ buddyRank }}
     </span>
@@ -367,8 +368,8 @@ function onDexClick() {
       type="button"
       class="ps-avatar-dex-btn"
       :class="{ 'below-buddy': Boolean(buddyRank) }"
-      :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: displayName })"
-      :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: displayName })"
+      :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: displayName }, '{name}の簡易図鑑を開く')"
+      :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: displayName }, '{name}の簡易図鑑を見る')"
       @click.stop="onDexClick"
     >
       ↗
@@ -377,8 +378,8 @@ function onDexClick() {
       v-if="!disableDexLink && spriteLink"
       type="button"
       class="ps-avatar-sprite-link"
-      :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: displayName })"
-      :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: displayName })"
+      :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: displayName }, '{name}の簡易図鑑を開く')"
+      :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: displayName }, '{name}の簡易図鑑を見る')"
       @click.stop="onDexClick"
     >
       <img
@@ -419,7 +420,7 @@ function onDexClick() {
         {{ displayName.slice(0, 1) }}
       </span>
     </template>
-    <span v-if="size === 'sm' && shiny" class="ps-small-shiny" :title="t('异色', 'Shiny')"><ShinyIcon /></span>
+    <span v-if="size === 'sm' && shiny" class="ps-small-shiny" :title="t('异色', 'Shiny','色違い')"><ShinyIcon /></span>
     <span v-if="size !== 'sm'" class="ps-avatar-name">
       <span class="ps-avatar-name-text">{{ displayName }}</span>
       <ShinyIcon v-if="shiny" />
@@ -434,8 +435,8 @@ function onDexClick() {
       v-if="!disableDexLink && spriteLink"
       type="button"
       class="ps-mini-sprite-link"
-      :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: displayName })"
-      :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: displayName })"
+      :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: displayName }, '{name}の簡易図鑑を開く')"
+      :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: displayName }, '{name}の簡易図鑑を見る')"
       @click.stop="onDexClick"
     >
       <img
@@ -477,8 +478,8 @@ function onDexClick() {
       v-if="!disableDexLink"
       type="button"
       class="ps-mini-dex-btn"
-      :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: displayName })"
-      :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: displayName })"
+      :title="tf('点击打开 {name} 临时图鉴', 'Open {name} quick Pokédex', { name: displayName }, '{name}の簡易図鑑を開く')"
+      :aria-label="tf('查看 {name} 临时图鉴', 'View {name} quick Pokédex', { name: displayName }, '{name}の簡易図鑑を見る')"
       @click.stop="onDexClick"
     >
       ↗

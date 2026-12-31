@@ -1408,11 +1408,12 @@ const formatEvoCond = (e) => {
   if (e.itemNameZh || e.item) return formatItemEvolution(e, false);
   if (e.party) return `队伍携带${pokeNameById(e.party)}时升级`;
   if (e.level) {
-    const conditions = [`Lv.${e.level}`];
+    const flip = g.CONFIG.FLIP_EVOLUTIONS[e.toId];
+    const conditions = [`Lv.${e.level}` + (flip ? '+' : '')];
     if (e.weather) conditions.push(e.weather.map((w) => formatWhen(w, false)).join('或'));
     const when = g.CONFIG.TIME_EVOLUTIONS[e.toId];
     if (when) conditions.push(formatWhen(when, false));
-    if (g.CONFIG.FLIP_EVOLUTIONS[e.toId]) conditions.push('倒转设备');
+    if (flip) conditions.push('翻转资料卡（电脑按住 ↻ 拖动半圈，支持方向感应的手机点 ↻ 后按提示倒转），再点「进化」');
     return conditions.join(' · ');
   }
   return '特殊条件';
@@ -1421,11 +1422,12 @@ const formatEvoCondEn = (e) => {
   if (e.item) return formatItemEvolution(e, true);
   if (e.party) return `Level up with ${pokeNameEnById(e.party)} in party`;
   if (e.level) {
-    const conditions = [`Lv.${e.level}`];
+    const flip = g.CONFIG.FLIP_EVOLUTIONS[e.toId];
+    const conditions = [`Lv.${e.level}` + (flip ? '+' : '')];
     if (e.weather) conditions.push(e.weather.map((w) => formatWhen(w, true)).join(' or '));
     const when = g.CONFIG.TIME_EVOLUTIONS[e.toId];
     if (when) conditions.push(formatWhen(when, true));
-    if (g.CONFIG.FLIP_EVOLUTIONS[e.toId]) conditions.push('Turn device upside down');
+    if (flip) conditions.push('Flip the card with ↻ (drag half a turn on desktop or follow the motion prompt on mobile), then select Evolve');
     return conditions.join(' · ');
   }
   return 'Special condition';
@@ -2764,8 +2766,8 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
         {
           tier: '稀有 (16.0%)',
           tierEn: 'Rare (16.0%)',
-          items: '随机进化石 (4%)、金色蔓莓果 (3%)、蕉香果 (3%)、谜芝果 (3%)、嘉珍果 (3%)',
-          itemsEn: 'Random Evolution Stone (4%), Golden Razz Berry (3%), Nanab Berry (3%), Enigma Berry (3%), Starf/Kelpsy Berry (3%)'
+          items: '随机进化石 (4%)、金色蔓莓果 (3%)、蕉香果 (3%)、谜芝果 (3%)、雾莲果 (3%)',
+          itemsEn: 'Random Evolution Stone (4%), Golden Razz Berry (3%), Nanab Berry (3%), Enigma Berry (3%), Rowap Berry (3%)'
         },
         {
           tier: '极稀有 (5.5%)',

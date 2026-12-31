@@ -1,4 +1,6 @@
 import {requestContext} from './boxTeam/request.mjs';
+import {eliteModelReady} from './eliteBoxCompat.mjs';
+import {guestVersion} from './eliteBoxGuest.mjs';
 import {challengeRow,raidBase} from './eliteBoxTarget.mjs';
 export {challengeRegion,raidBase} from './eliteBoxTarget.mjs';
 
@@ -13,6 +15,11 @@ const invalid=reason=>({status:'invalid',reason});
 export function eliteScope(input){
   const {box,target,context={}}=input;
   if(!box)return invalid('NO_BOX');
+  if(context.eliteModel!==undefined&&context.eliteModel!==guestVersion)return invalid('RULE_MISMATCH');
+  // The Box solver receives no chapter, hourly weather or carried HP. Never
+  // silently downgrade an explicit request for a full route to a boss fight.
+  if(target?.encounter==='zone'&&(input.zoneApproach||target.zoneApproach||context.zoneApproach))
+    return invalid('INVALID_CONTEXT');
   // Reject a damaged compact file before B1 can interpret it as a raw backup.
   if(box.format===undefined&&box.mons?.some?.(m=>m?.source!==undefined))return invalid('INVALID_BOX');
   const phase=context.simulation===true?eliteNight(target?.id,input.night??false):input.night??false;
@@ -27,6 +34,7 @@ export function eliteScope(input){
   }
   // Locked targets have no usable roster. Preserve the solver's public reason.
   if(!scope.stock)return scope.reason==='TARGET_NOT_OWNED'?{...scope,reason:'TARGET_NOT_HELD'}:scope;
+  if(!eliteModelReady(target,phase))return invalid('RULE_MISMATCH');
   const {id,encounter}=target,boss=challengeRow(target);
   const {stock,eligibility}=scope,best=context.eliteBest;
   const needsHolder=!encounter||encounter==='mega'||encounter==='chroma';

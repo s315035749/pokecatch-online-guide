@@ -34,10 +34,10 @@ export function scenarioScreen(state, sample, depth) {
 
 // Begin with the proposed dispatch already locked. The full planner sees
 // only one new screen at a time. Never quote an unfinished path as a low.
-export async function forecast(input, pending, solve, report) {
+export async function forecast(input, pending, solve, report, {start=0,end=sampleCount}={}) {
   const paths=[];
   let calls=0;
-  for(let sample=0;sample<sampleCount;sample++){
+  for(let sample=start;sample<end;sample++){
     const waves=[];
     let state=pending, depth=0;
     while(state.sent<10){
@@ -56,7 +56,7 @@ export async function forecast(input, pending, solve, report) {
     }
     if(state.sent===10)paths.push(combine(waves));
     // A partial sample can still widen any of the seven ranges.
-    report({done:sample+1,total:sampleCount});
+    report({done:sample-start+1,total:end-start});
   }
   return {paths,calls};
 }

@@ -6,11 +6,11 @@ const { t, localePath } = useLocale();
 </script>
 
 <template>
-  <nav class="pool-links" :aria-label="t('按用途查成员', 'Find members by role')">
-    <a href="#endgame">{{ t('终局出战', 'Endgame') }} <strong>72</strong></a>
-    <a href="#battle">{{ t('前置出战', 'Unlock battles') }} <strong>12</strong></a>
-    <a href="#gate">{{ t('持有或带队', 'Keep or bring') }} <strong>12</strong></a>
-    <a :href="withBase(localePath('/guide/core-growth'))">{{ t('搜索成员', 'Search roster') }} →</a>
+  <nav class="pool-links" :aria-label="t('按用途查成员', 'Find members by role', '役割別に探す')">
+    <a href="#endgame">{{ t('终局出战', 'Endgame', '終盤の主力') }} <strong>72</strong></a>
+    <a href="#battle">{{ t('前置出战', 'Unlock battles', '解放バトル') }} <strong>12</strong></a>
+    <a href="#gate">{{ t('持有或带队', 'Keep or bring', '所持・同行') }} <strong>12</strong></a>
+    <a :href="withBase(localePath('/guide/core-growth'))">{{ t('搜索成员', 'Search roster', 'メンバー検索') }} →</a>
   </nav>
 </template>
 

@@ -7,7 +7,7 @@ import dex from '../../data/pokemon-index.json';
 
 const props=defineProps({mode:String,modeLabel:String,night:Boolean,title:String,subtitle:String,party:Array,foes:Array,canChoose:Boolean,open:Boolean,compact:Boolean});
 defineEmits(['toggle']);
-const {t,isEn}=useLocale();
+const {t,isEn,isJa,typeName}=useLocale();
 const opponent=computed(()=>props.foes.at(-1));
 const terrain=computed(()=>{
   const type=dex[opponent.value?.[0]]?.types[0];
@@ -39,9 +39,9 @@ const terrain=computed(()=>{
       </div>
       <div class="meta" v-if="opponent&&foes.length===1">
         <span v-if="opponent[1]">Lv.{{ opponent[1] }}</span>
-        <span v-for="x in (isEn?dex[opponent[0]].types:dex[opponent[0]].typesZh)" :key="x">{{ x }}</span>
+        <span v-for="x in (isJa ? dex[opponent[0]].types.map(k=>typeName(k)) : isEn ? dex[opponent[0]].types : dex[opponent[0]].typesZh)" :key="x">{{ x }}</span>
       </div>
-      <button v-if="canChoose" type="button" :aria-expanded="open" @click="$emit('toggle')">{{ open?t('收起首领列表','Close list'):t('切换首领','Choose boss') }} {{ open?'▴':'▾' }}</button>
+      <button v-if="canChoose" type="button" :aria-expanded="open" @click="$emit('toggle')">{{ open?t('收起首领列表','Close list','ボス一覧を閉じる'):t('切换首领','Choose boss','ボスを変更') }} {{ open?'▴':'▾' }}</button>
     </div>
   </div>
 </template>

@@ -32,6 +32,7 @@ button:focus-visible,summary:focus-visible { outline:2px solid var(--accent); ou
 .bays>div>span{display:flex;flex-wrap:wrap;gap:4px;}
 .bays b {color:var(--accent);font-size:15px;}
 .bays :deep(.pc-type-pill){font-size:12px;padding:2px 6px;}
+.working b { margin-inline-start:8px; white-space:nowrap; font-variant-numeric:tabular-nums; color:var(--accent); }
 .working progress { min-width:80px; flex:1; accent-color:var(--accent); }
 .wave {justify-content:space-between;margin:17px 0 10px!important;font-size:17px!important;}
 .wave small {color:var(--vp-c-text-2);font-weight:500;font-size:13px;}
@@ -86,6 +87,8 @@ button:focus-visible,summary:focus-visible { outline:2px solid var(--accent); ou
   .launch li+li::before {left:-27px;width:26px;font-size:18px;}
 }
 @container seed (max-width:480px) {
+  .working { justify-content:space-between; row-gap:0; }
+  .working progress { order:1; flex-basis:100%; }
   .launch {padding:10px;border-inline-start-width:4px;}
   .instruction strong {font-size:16px;}
   .launch ol {gap:18px;}

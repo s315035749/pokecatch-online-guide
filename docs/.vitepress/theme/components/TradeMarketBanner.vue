@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef, unref } from 'vue';
 import { useData, withBase } from 'vitepress';
 import { useLocale } from '../utils/i18n';
+import { marketMoodsJa } from '../utils/ja-home.mjs';
 import { HOUR, countdown, marketWindow, watchMarketClock } from '../utils/homeMarket.mjs';
 type TradeSource = typeof import('../../../../shared/trade-market.mjs');
 
-const { t, tf, isEn, localePath } = useLocale();
+const { t, tf, isJa, localePath } = useLocale();
 const { theme } = useData();
 // During the separate guide rollout only link to a page published in this locale.
 const guideLink = computed(() => {
@@ -22,21 +23,25 @@ const expanded = ref(false);
 const hour = computed(() => now.value === null ? null : Math.floor(now.value / HOUR) * HOUR);
 const market = computed(() => hour.value === null ? null : marketWindow(hour.value, source.value));
 const current = computed(() => market.value?.current);
-const labels = computed(() => [t('市场冷清', 'Quiet market'), t('市场平稳', 'Steady market'),
-  t('市场活跃', 'Busy market'), t('市场火爆', 'Market rush')]);
-const jumpLabel = computed(() => current.value && labels.value[current.value.index]);
+const labels = computed(() => [t('市场冷清', 'Quiet market', '静かなマーケット'), t('市场平稳', 'Steady market', 'いつものマーケット'),
+  t('市场活跃', 'Busy market', 'にぎやかなマーケット'), t('市场火爆', 'Market rush', '大にぎわいのマーケット')]);
+const jumpLabel = computed(() => {
+  const slot = current.value;
+  if (!slot) return;
+  return unref(isJa) ? '市場：' + marketMoodsJa[slot.key] : labels.value[slot.index];
+});
 defineExpose({ jumpLabel });
 const tips = computed(() => [
-  t('低需求挂单可能来不及判定，建议等活跃时段。', 'Low-demand listings may expire before the first check. Wait for a busier hour.'),
-  t('先查交换需求，再决定送出哪只。', 'Check demand before choosing which Pokémon to offer.'),
-  t('先看异色报价，有需求的交换可趁早挂单。', 'Check Shiny offers and list pairs in demand early.'),
-  t('先接合适的异色报价，再用剩余额度挂单。', 'Take good Shiny offers first, then list with your remaining quota.')
+  t('低需求挂单可能来不及判定，建议等活跃时段。', 'Low-demand listings may expire before the first check. Wait for a busier hour.', '需要が少ないと初回判定が期限に間に合わないことがあります。にぎやかな時間帯を待ちましょう。'),
+  t('先查交换需求，再决定送出哪只。', 'Check demand before choosing which Pokémon to offer.', '需要を調べてから、交換に出すポケモンを選びましょう。'),
+  t('先看异色报价，有需求的交换可趁早挂单。', 'Check Shiny offers and list pairs in demand early.', '色違いの交換募集を確認し、需要のある組み合わせは早めに出品しましょう。'),
+  t('先接合适的异色报价，再用剩余额度挂单。', 'Take good Shiny offers first, then list with your remaining quota.', '希望に合う色違いの募集に応じてから、残りの回数で出品しましょう。')
 ]);
 const highlights = computed(() => [
-  { label: t('下次活跃', 'Next busy hour'), slot: market.value?.busy, level: 2 },
-  { label: t('下次火爆', 'Next rush'), slot: market.value?.rush, level: 3 }
+  { label: t('下次活跃', 'Next busy hour', '次の「にぎやか」'), slot: market.value?.busy, level: 2 },
+  { label: t('下次火爆', 'Next rush', '次の「大にぎわい」'), slot: market.value?.rush, level: 3 }
 ]);
-const clock = computed(() => new Intl.DateTimeFormat(isEn.value ? 'en-GB' : 'zh-CN', {
+const clock = computed(() => new Intl.DateTimeFormat(t('zh-CN', 'en-GB', 'ja-JP'), {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
 }));
 function localTime(ms: number) {
@@ -64,31 +69,31 @@ onUnmounted(() => stop?.());
 <template>
   <section class="trade-market" aria-labelledby="trade-market-title">
     <div class="market-header">
-      <h2 id="trade-market-title" tabindex="-1">{{ t('交易市场行情', 'Trade market') }}<FeatureVersion feature="home/market" :label="t('交易市场行情', 'Trade market')"/></h2>
+      <h2 id="trade-market-title" tabindex="-1">{{ t('交易市场行情', 'Trade market', 'マーケットの状況') }}<FeatureVersion feature="home/market" :label="t('交易市场行情', 'Trade market', 'マーケットの状況')"/></h2>
       <a :href="guideLink">
-        {{ t('查交换需求与规则', 'Check demand and rules') }}<span class="vpi-arrow-right" aria-hidden="true" />
+        {{ t('查交换需求与规则', 'Check demand and rules', '交換の需要とルールを見る') }}<span class="vpi-arrow-right" aria-hidden="true" />
       </a>
     </div>
     <template v-if="market && current">
       <div class="market-state" :data-level="current.index">
         <div class="market-lead" role="status">
           <strong><span class="signal" aria-hidden="true"><i v-for="n in 4" :key="n" :class="{ lit: n <= current.index + 1 }" /></span>{{ labels[current.index] }}</strong>
-          <b v-if="current.isGolden" class="gold">{{ t('限时黄金时段', 'Limited golden hour') }}</b>
+          <b v-if="current.isGolden" class="gold">{{ t('限时黄金时段', 'Limited golden hour', '期間限定ゴールデンタイム') }}</b>
           <span>{{ tips[current.index] }}</span>
         </div>
         <div class="rates">
-          <span>{{ t('可接受异色报价判定', 'Eligible Shiny offer check') }} <b>×{{ current.acceptMultiplier }}</b></span>
-          <span>{{ t('挂单判定速度', 'Listing check speed') }} <b>×{{ current.speedMultiplier }}</b></span>
+          <span>{{ t('可接受异色报价判定', 'Eligible Shiny offer check', '応じられる色違い募集の生成判定') }} <b>×{{ current.acceptMultiplier }}</b></span>
+          <span>{{ t('挂单判定速度', 'Listing check speed', '出品の判定速度') }} <b>×{{ current.speedMultiplier }}</b></span>
         </div>
       </div>
       <div class="market-actions">
-        <div role="timer">{{ t('距更新', 'Updates in') }} <b>{{ remaining(current.endsAtMs) }}</b></div>
-        <div>{{ t('本地时间', 'Local time') }} <time :datetime="new Date(current.endsAtMs).toISOString()">{{ localTime(current.endsAtMs) }}</time></div>
+        <div role="timer">{{ t('距更新', 'Updates in', '更新まで') }} <b>{{ remaining(current.endsAtMs) }}</b></div>
+        <div>{{ t('本地时间', 'Local time', '端末の時刻') }} <time :datetime="new Date(current.endsAtMs).toISOString()">{{ localTime(current.endsAtMs) }}</time></div>
         <div v-if="market.future.length" class="market-next" :data-level="market.future[0].index">
-          {{ t('下小时预计', 'Forecast') }} <strong>{{ labels[market.future[0].index] }}</strong>
+          {{ t('下小时预计', 'Forecast', '次の1時間') }} <strong>{{ isJa ? marketMoodsJa[market.future[0].key] : labels[market.future[0].index] }}</strong>
         </div>
         <button v-if="market.future.length" type="button" aria-controls="market-outlook" :aria-expanded="expanded" @click="expanded = !expanded">
-          {{ expanded ? t('收起行情', 'Hide outlook') : t('未来 24 小时', 'Next 24 hours') }}
+          {{ expanded ? t('收起行情', 'Hide outlook', '予想を閉じる') : t('未来 24 小时', 'Next 24 hours', '今後24時間') }}
           <span class="vpi-chevron-down" aria-hidden="true" />
         </button>
       </div>
@@ -98,24 +103,24 @@ onUnmounted(() => stop?.());
             <strong>{{ item.label }}</strong>
             <template v-if="item.slot">
               <time :datetime="new Date(item.slot.startsAtMs).toISOString()">{{ localTime(item.slot.startsAtMs) }}</time>
-              <span>{{ t('还需', 'in') }} {{ remaining(item.slot.startsAtMs) }}</span>
+              <span>{{ t('还需', 'in', 'あと') }} {{ remaining(item.slot.startsAtMs) }}</span>
             </template>
-            <span v-else>{{ t('24 小时内暂无', 'None in the next 24 h') }}</span>
+            <span v-else>{{ t('24 小时内暂无', 'None in the next 24 h', '24時間以内はなし') }}</span>
           </div>
         </div>
-        <p>{{ tf('按客户端 v{version} 规则推算，时间为本地时间。临时活动以官方公告为准。', 'Based on client v{version} rules, in local time. Check official announcements for special events.', { version: current.version }) }}</p>
-        <ol :aria-label="t('未来 24 小时行情', 'Hourly market outlook')">
+        <p>{{ tf('按客户端 v{version} 规则推算，时间为本地时间。临时活动以官方公告为准。', 'Based on client v{version} rules, in local time. Check official announcements for special events.', { version: current.version }, 'クライアント v{version} のルールに基づく予想です。時刻は端末の現地時間です。臨時イベントは公式のお知らせをご確認ください。') }}</p>
+        <ol :aria-label="t('未来 24 小时行情', 'Hourly market outlook', '今後24時間のマーケット予想')">
           <li v-for="slot in market.future" :key="slot.startsAtMs" :data-level="slot.index">
             <time :datetime="new Date(slot.startsAtMs).toISOString()">{{ localTime(slot.startsAtMs) }}</time>
-            <b>{{ labels[slot.index] }}</b>
-            <small v-if="slot.isGolden">{{ t('限时黄金时段', 'Golden hour') }}</small>
+            <b>{{ isJa ? marketMoodsJa[slot.key] : labels[slot.index] }}</b>
+            <small v-if="slot.isGolden">{{ t('限时黄金时段', 'Golden hour', 'ゴールデンタイム') }}</small>
           </li>
         </ol>
-        <p>{{ t('倍率仅用于判定，不代表成交率或最终收益。', 'These multipliers apply to checks only, not trade success rates or payouts.') }}</p>
+        <p>{{ t('倍率仅用于判定，不代表成交率或最终收益。', 'These multipliers apply to checks only, not trade success rates or payouts.', '倍率は判定にのみ適用されます。交換の成立率や最終的な報酬を示すものではありません。') }}</p>
       </div>
     </template>
     <div v-else class="market-wait" role="status">
-      {{ loading || now === null ? t('正在读取行情…', 'Loading market…') : t('行情暂不可用，请查看游戏内市场。', 'Market unavailable. Check the in-game board.') }}
+      {{ loading || now === null ? t('正在读取行情…', 'Loading market…', 'マーケットの状況を読み込み中…') : t('行情暂不可用，请查看游戏内市场。', 'Market unavailable. Check the in-game board.', 'マーケットの状況を取得できません。ゲーム内でご確認ください。') }}
     </div>
   </section>
 </template>

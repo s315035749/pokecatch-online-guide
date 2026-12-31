@@ -43,10 +43,10 @@ const typeStats = computed(() => {
         >
           {{ typeName(tp.key, tp.zh) }}
         </span>
-        <span class="type-total">{{ tf('{n} 种', '{n}', { n: tp.total }) }}</span>
+        <span class="type-total">{{ tf('{n} 种', '{n}', { n: tp.total }, '{n}種') }}</span>
       </div>
       <div class="type-meta">
-        {{ tf('常规 {r} · 传说/幻兽 {l}', 'Regular {r} · Legend/Myth {l}', { r: tp.regular, l: tp.legends }) }}
+        {{ tf('常规 {r} · 传说/幻兽 {l}', 'Regular {r} · Legend/Myth {l}', { r: tp.regular, l: tp.legends }, '通常 {r}・伝説 / 幻 {l}') }}
       </div>
     </div>
   </div>

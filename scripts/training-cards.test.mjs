@@ -33,7 +33,7 @@ const plain = html => html.replace(/<[^>]+>/g, ' ');
 const cards = html => html.split('role="listitem"').slice(1);
 function page(en, {ssr=true, team=members(), settings={}, saved, opened=[]}={}) {
   const t = (zh,english) => en ? english : zh;
-  const locale = {t, isEn:vue.ref(en), pokeName:id=>'Mon'+id, regionName:String, typeName:String, localePath:String,
+  const locale = {t, isEn:vue.ref(en), isJa:vue.ref(false), pokeName:id=>'Mon'+id, regionName:String, typeName:String, localePath:String,
     tf:(zh,english,args)=>t(zh,english).replace(/\{(\w+)\}/g,(_,k)=>args[k])};
   const box = {mons:team,autoSwitch:true,shinyDex:[]};
   // The host data, unrelated page widgets and all storage/worker hooks are isolated.

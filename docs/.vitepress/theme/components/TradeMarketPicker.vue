@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from 'vue';
 import { withBase } from 'vitepress';
 import { useLocale } from '../utils/i18n';
+import { tradeSearchKey } from '../utils/ja-home.mjs';
 import { rarityLabel } from '../utils/rarity';
 import { pokemonSpriteUrl } from '../utils/sprite';
 
@@ -12,10 +13,9 @@ const props = defineProps({
   modelValue: { type: Number, required: true }
 });
 const emit = defineEmits(['update:modelValue']);
-const { t, isEn } = useLocale();
+const { t, isEn, isJa, pokeName } = useLocale();
 const tiers = ['common', 'uncommon', 'rare'];
-const rarity = row => rarityLabel(tiers[row.tier], isEn.value);
-const name = row => t(row.nameZh, row.nameEn);
+const name = row => pokeName(row.id);
 const current = computed(() => props.options.find(row => row.id === props.modelValue));
 const sprite = computed(() => {
   const { id, num } = current.value;
@@ -27,9 +27,10 @@ const search = ref(null);
 const query = ref('');
 const tier = ref(-1);
 const matches = computed(() => {
-  const key = query.value.trim().toLowerCase().replace(/^#?0*/, '');
+  const key = tradeSearchKey(query.value.trim()).replace(/^#?0*/, '');
   return props.options.filter(row => (tier.value === -1 || row.tier === tier.value) &&
-    (row.nameZh.includes(key) || row.nameEn.toLowerCase().includes(key) || String(row.id).startsWith(key)));
+    (row.nameZh.includes(key) || row.nameEn.toLowerCase().includes(key) || String(row.id).startsWith(key) ||
+      tradeSearchKey(name(row)).includes(key)));
 });
 function close() {
   open.value = false;
@@ -57,31 +58,31 @@ function choose(id) {
         <span class="meta">{{ label }}</span>
         <template v-if="current">
           <strong>{{ name(current) }}</strong>
-          <span class="meta">#{{ current.id }} · {{ rarity(current) }}</span>
-          <span v-if="current.id !== current.num" class="meta">{{ t('图示为普通配色', 'Regular colors shown') }}</span>
+          <span class="meta">#{{ current.id }} · {{ rarityLabel(tiers[current.tier], isEn, isJa) }}</span>
+          <span v-if="current.id !== current.num" class="meta">{{ t('图示为普通配色', 'Regular colors shown', '画像は通常色です') }}</span>
         </template>
-        <strong v-else>{{ t('选择宝可梦', 'Choose Pokémon') }}</strong>
+        <strong v-else>{{ t('选择宝可梦', 'Choose Pokémon', 'ポケモンを選ぶ') }}</strong>
       </span>
     </button>
     <div v-if="open" class="chooser">
       <p v-if="preferredTier !== undefined && tier === preferredTier" class="meta">
         {{ options[0]?.demandLabel
-          ? t('同档目标按需求从高到低排列。', 'Same-tier targets are sorted by demand, highest first.')
-          : t('已筛选与送出方相同的稀有度。', 'Filtered to the offered Pokémon’s tier.') }}
+          ? t('同档目标按需求从高到低排列。', 'Same-tier targets are sorted by demand, highest first.', '同じレア度の候補を需要の高い順に表示しています。')
+          : t('已筛选与送出方相同的稀有度。', 'Filtered to the offered Pokémon’s tier.', '出すポケモンと同じレア度で絞り込んでいます。') }}
       </p>
       <div class="filters">
-        <input ref="search" v-model="query" type="search" class="pc-input" :aria-label="label" :placeholder="t('名称、形态或编号', 'Name, form or ID')" />
-        <select v-model="tier" class="pc-select" :aria-label="t('筛选稀有度', 'Filter rarity')">
-          <option :value="-1">{{ t('全部档位', 'All tiers') }}</option>
-          <option v-for="(key, i) in tiers" :key="key" :value="i">{{ rarityLabel(key, isEn) }}</option>
+        <input ref="search" v-model="query" type="search" class="pc-input" :aria-label="label" :placeholder="t('名称、形态或编号', 'Name, form or ID', '名前・フォルム・番号')" />
+        <select v-model="tier" class="pc-select" :aria-label="t('筛选稀有度', 'Filter rarity', 'レア度で絞り込む')">
+          <option :value="-1">{{ t('全部档位', 'All tiers', 'すべてのレア度') }}</option>
+          <option v-for="(key, i) in tiers" :key="key" :value="i">{{ rarityLabel(key, isEn, isJa) }}</option>
         </select>
       </div>
       <div class="choices" role="group" :aria-label="label">
         <button v-for="row in matches" :key="row.id" type="button" :aria-pressed="row.id === modelValue" @click="choose(row.id)">
           <span>{{ name(row) }}</span>
-          <span class="meta"><strong v-if="row.demandLabel">{{ row.demandLabel }}</strong>#{{ row.id }} · {{ rarity(row) }}</span>
+          <span class="meta"><strong v-if="row.demandLabel">{{ row.demandLabel }}</strong>#{{ row.id }} · {{ rarityLabel(tiers[row.tier], isEn, isJa) }}</span>
         </button>
-        <p v-if="!matches.length" role="status">{{ t('没有符合条件的形态。请换个名称或档位。', 'No eligible form found. Try another name or tier.') }}</p>
+        <p v-if="!matches.length" role="status">{{ t('没有符合条件的形态。请换个名称或档位。', 'No eligible form found. Try another name or tier.', '条件に合うフォルムがありません。名前かレア度を変えてください。') }}</p>
       </div>
     </div>
   </div>

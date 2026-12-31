@@ -7,6 +7,7 @@ import { partyIssue } from './boxTeam/party.mjs';
 import { themeKeys } from './undergroundBranches.mjs';
 import { dispatchNotes, tripMembers } from './undergroundBoxPage.mjs';
 import { friendBonus } from './undergroundBoxLoot.mjs';
+import { matchesSeed, restingColours, claimColour } from './ugSeedRules.mjs';
 
 const tiers = [0, 1, 15, 40, 80];
 const paris = new Intl.DateTimeFormat('sv-SE', {
@@ -20,7 +21,7 @@ const assert = (valid, code = 'MISMATCH') => {
 };
 
 export function startSeedDay({ box, revision, seed }, today = seedDay()) {
-  assert(seed?.version === 1 && seed.game === '0.6.354' && seed.build === '94ea9c5723' &&
+  assert(matchesSeed(seed) &&
     box?.mons?.length && revision != null && box.underground?.slots === 4 &&
     box.underground.extra === 3 && box.eliteProgress?.access?.underground !== false, 'IMPORT');
   assert(seed.day === today, 'EXPIRED');
@@ -74,11 +75,13 @@ function guestSource(trip, number, guests, friendship, linkTo) {
 
 export function readWave(input, state, output) {
   const { box, seed, revision, friendship } = input;
+  assert(matchesSeed(seed), 'SEED_VERSION');
   const { shown, sent } = state;
   const trips = output?.trips;
   assert(Array.isArray(trips) && trips.length > 0, 'EMPTY');
   assert(!state.pending.length && trips.length <= Math.min(4, 10 - sent) && unique(trips.map(t => t.slot)));
   const used = new Set(state.used), held = new Set(state.plates), guests = [...state.guests];
+  const colours = restingColours(box.mons, state.used);
   const starts = undergroundStarts(box.underground);
   const rows = trips.map((trip, i) => {
     const { slot, theme, fromFloor, order, bans, seedResult: result } = trip;
@@ -100,8 +103,8 @@ export function readWave(input, state, output) {
       if (member.source === 'loan') continue;
       const { index } = member;
       assert(member.key === revision + ':' + index && !used.has(index) &&
-        member.source !== 'under' && !box.factoryIndices?.includes(index) &&
-        !availability(member, 'underground', null, { simulation: true }, box.linkTo), 'OCCUPIED');
+        claimColour(colours, member) && !box.factoryIndices?.includes(index) &&
+        !availability(member, 'underground', null, { snapshot: 'now' }, box.linkTo), 'OCCUPIED');
       used.add(index);
       own.push(index);
       member.notes = dispatchNotes(box, { ...trip, start: 0 }, index, 0);
@@ -116,6 +119,7 @@ export function readWave(input, state, output) {
 // Only the next confirmation can consume a result. A partial wave keeps
 // every untouched bay and never reserves its rejected members or plates.
 export function confirmTrip(seed, state, row) {
+  assert(matchesSeed(seed), 'SEED_VERSION');
   assert(row.n === nextNumber(seed, state) && row.number === state.sent + 1, 'ORDER');
   return { ...state, sent: row.number, used: state.used.concat(row.own),
     guests: row.guest ? state.guests.concat(row.guest) : state.guests,

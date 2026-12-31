@@ -12,13 +12,13 @@ const { t } = useLocale();
 <template>
   <span class="progress-build" :class="{ inline }">
     <span class="step">
-      <span v-if="!inline && rank === 0 && boost === ''">{{ t('裸', 'Bare') }}</span>
+      <span v-if="!inline && rank === 0 && boost === ''">{{ t('裸', 'Bare', '未強化') }}</span>
       <TrainingRank :rank="rank" />
     </span>
     <slot />
     <TrainingFlavors v-if="boost && pair" :pair="pair" :boost="boost" />
     <span v-else-if="boost">{{ boost }}</span>
-    <span v-else-if="!inline && boost === '' && rank !== 0">{{ t('无口味', 'No taste') }}</span>
+    <span v-else-if="!inline && boost === '' && rank !== 0">{{ t('无口味', 'No taste', '味の好みなし') }}</span>
   </span>
 </template>
 

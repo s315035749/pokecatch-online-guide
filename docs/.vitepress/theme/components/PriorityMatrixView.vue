@@ -112,23 +112,23 @@ const rankedItems = computed(() => {
 const zoomMode = ref<'full' | 'focus'>('full');
 
 const rankCostOptions = computed<{ key: PriorityRankCostKey; label: string }[]>(() => [
-  { key: 'with-cost', label: t('计入攒石时间', 'Include gem time') },
-  { key: 'no-cost', label: t('忽略攒石时间', 'Ignore gem time') }
+  { key: 'with-cost', label: t('计入攒石时间', 'Include gem time', 'ジュエルを集める時間を含める') },
+  { key: 'no-cost', label: t('忽略攒石时间', 'Ignore gem time', '集める時間を除く') }
 ]);
 
 const endSubOptions = computed<{ key: PriorityEndSubKey; label: string }[]>(() => [
-  { key: 'all', label: t('全部终局', 'All Endgame') },
-  { key: 'elite', label: t('精英挑战', 'Elite') },
-  { key: 'bloc', label: t('方块首领', 'Pokéblocks') },
-  { key: 'candy', label: t('糖果工厂', 'Factory') },
-  { key: 'ug', label: t('地下通道', 'Underground') }
+  { key: 'all', label: t('全部终局', 'All Endgame', '終盤全体') },
+  { key: 'elite', label: t('精英挑战', 'Elite', 'エリートチャレンジ') },
+  { key: 'bloc', label: t('方块首领', 'Pokéblocks', 'ポロックボス') },
+  { key: 'candy', label: t('糖果工厂', 'Factory', 'アメ工場') },
+  { key: 'ug', label: t('地下通道', 'Underground', '地下通路') }
 ]);
 
 const resSubOptions = computed<{ key: PriorityResSubKey; label: string }[]>(() => [
-  { key: 'all', label: t('综合资源', 'All Resources') },
-  { key: 'ug', label: t('地下通道', 'Underground') },
-  { key: 'bloc', label: t('方块首领', 'Pokéblocks') },
-  { key: 'candy', label: t('糖果工厂', 'Factory') }
+  { key: 'all', label: t('综合资源', 'All Resources', '資源全体') },
+  { key: 'ug', label: t('地下通道', 'Underground', '地下通路') },
+  { key: 'bloc', label: t('方块首领', 'Pokéblocks', 'ポロックボス') },
+  { key: 'candy', label: t('糖果工厂', 'Factory', 'アメ工場') }
 ]);
 
 const query = ref('');
@@ -266,73 +266,73 @@ function ringClass(item: PriorityItem): string {
 }
 
 const scoreLabel = computed(() => {
-  if (dim.value === 'end' && endSub.value === 'all') return t('终局', 'Endgame');
-  if (dim.value === 'res' && resSub.value === 'all') return t('资源', 'Resource');
+  if (dim.value === 'end' && endSub.value === 'all') return t('终局', 'Endgame', '終盤');
+  if (dim.value === 'res' && resSub.value === 'all') return t('资源', 'Resource', '資源');
   if (dim.value === 'end') return endSubOptions.value.find(o => o.key === endSub.value)!.label;
   if (dim.value === 'res') return resSubOptions.value.find(o => o.key === resSub.value)!.label;
-  return t('综合', 'Combined');
+  return t('综合', 'Combined', '総合');
 });
 
 const modes = ['ug', 'bloc', 'candy'] as const;
 const gains = computed(() => ({
-  ug: t('碎片等值', 'Shard eq.'),
-  bloc: t('基础方块', 'Blocks'),
-  candy: t('糖果经验', 'Candy XP')
+  ug: t('碎片等值', 'Shard eq.', 'かけら換算'),
+  bloc: t('基础方块', 'Blocks', '基本ポロック'),
+  candy: t('糖果经验', 'Candy XP', 'アメの経験値')
 }));
 const coverage = computed(() => ({
-  elite: t('精英', 'Elite'),
-  bloc: t('方块', 'Blocks'),
-  candy: t('工厂', 'Factory'),
-  ug: t('地下', 'Underground')
+  elite: t('精英', 'Elite', 'エリート'),
+  bloc: t('方块', 'Blocks', 'ポロック'),
+  candy: t('工厂', 'Factory', '工場'),
+  ug: t('地下', 'Underground', '地下')
 }));
 const endModes = computed(() => endSub.value === 'all' ? ['elite', 'bloc', 'candy', 'ug'] as const : [endSub.value]);
 const hitTotal = { elite: '', bloc: '/16', candy: '/18', ug: '/20' };
 const actionLabel = computed(() => {
-  if (props.system === 'shiny') return t('异色获取途径', 'Shiny source');
-  if (props.system === 'taste') return t('优先喂满的口味', 'Flavor to max');
-  return tf('{step} 所需宝石', 'Gems for {step}', { step: step(gems.value - 1) });
+  if (props.system === 'shiny') return t('异色获取途径', 'Shiny source', '色違いの入手方法');
+  if (props.system === 'taste') return t('优先喂满的口味', 'Flavor to max', '最初に最大にする味');
+  return tf('{step} 所需宝石', 'Gems for {step}', { step: step(gems.value - 1) }, '{step}に必要なジュエル');
 });
 const conditions = computed(() => {
-  if (props.system === 'shiny') return t('非传说 · R0 普通色换异色 · 所属地区异色图鉴满档', 'Non-legendary · R0 regular to shiny · Max regional shiny Dex');
-  if (props.system === 'taste') return t('普通色 R0 · 无口味到单项满味', 'Regular R0 · No flavor to one maxed flavor');
+  if (props.system === 'shiny') return t('非传说 · R0 普通色换异色 · 所属地区异色图鉴满档', 'Non-legendary · R0 regular to shiny · Max regional shiny Dex', '伝説以外・R0の通常色から色違いへ・出身地方の色違い図鑑ボーナス最大');
+  if (props.system === 'taste') return t('普通色 R0 · 无口味到单项满味', 'Regular R0 · No flavor to one maxed flavor', '通常色 R0・味未解放から1種類を最大まで強化');
   return tf('普通色 · {step} 后重练至 Lv.100 · {pool}', 'Regular · {step}, retrain to Lv.100 · {pool}', {
     step: step(gems.value - 1),
-    pool: higherRank.value ? t('仅当阶入选队员', 'Selected teams only') : t('全部候选', 'All candidates')
-  });
+    pool: higherRank.value ? t('仅当阶入选队员', 'Selected teams only', '同ランクの採用メンバーのみ') : t('全部候选', 'All candidates', '全候補')
+  }, '通常色・{step}後にLv.100まで再育成・{pool}');
 });
 
 function breedingSource(item: PriorityItem) {
-  if (item.breedKind === 'no-egg') return t('不能孵蛋，查图鉴获取途径', 'No eggs · Check the Dex for sources');
-  if (item.breedKind === 'fossil') return t('化石复活或孵蛋', 'Revive a fossil or breed');
-  if (item.breedLabel === '任务后可孵蛋') return t('完成任务后孵蛋', 'Breed after the quest');
-  if (item.breedLabel === '培育屋孵蛋') return t('培育屋孵蛋', 'Breed at the Daycare');
+  if (item.breedKind === 'no-egg') return t('不能孵蛋，查图鉴获取途径', 'No eggs · Check the Dex for sources', 'タマゴからは入手不可。図鑑で入手方法を確認');
+  if (item.breedKind === 'fossil') return t('化石复活或孵蛋', 'Revive a fossil or breed', 'カセキを復元するか、タマゴをかえす');
+  if (item.breedLabel === '任务后可孵蛋') return t('完成任务后孵蛋', 'Breed after the quest', 'クエスト達成後にタマゴをかえす');
+  if (item.breedLabel === '培育屋孵蛋') return t('培育屋孵蛋', 'Breed at the Daycare', '育て屋でタマゴをかえす');
   const name = trTerm(item.breedLabel!.replace(/孵蛋$/, ''));
-  return tf('孵出异色{mon}后进化', 'Hatch a shiny {mon}, then evolve', { mon: name });
+  return tf('孵出异色{mon}后进化', 'Hatch a shiny {mon}, then evolve', { mon: name }, '色違いの{mon}をタマゴからかえして進化させる');
 }
 </script>
 
 <template>
   <div class="pm-wrap">
     <div v-if="props.system === 'rank' || dim !== 'combo'" class="pm-settings">
-      <div v-if="props.system === 'rank'" class="pc-tabs pm-steps" role="group" :aria-label="t('进阶阶段', 'Rank step')">
+      <div v-if="props.system === 'rank'" class="pc-tabs pm-steps" role="group" :aria-label="t('进阶阶段', 'Rank step', 'ランクアップ段階')">
         <button v-for="(stage, i) in rankStages" :key="stage" type="button" class="pc-tab"
           :aria-pressed="rankStage === stage" :class="{ active: rankStage === stage }" @click="rankStage = stage">
           {{ step(i) }}
         </button>
       </div>
-      <div v-if="dim === 'end'" class="pc-tabs" role="group" :aria-label="t('终局玩法', 'Endgame mode')">
+      <div v-if="dim === 'end'" class="pc-tabs" role="group" :aria-label="t('终局玩法', 'Endgame mode', '終盤のコンテンツ')">
         <button v-for="opt in endSubOptions" :key="opt.key" type="button" class="pc-tab"
           :aria-pressed="endSub === opt.key" :class="{ active: endSub === opt.key }" @click="endSub = opt.key">
           {{ opt.label }}
         </button>
       </div>
-      <div v-if="dim === 'res'" class="pc-tabs" role="group" :aria-label="t('资源玩法', 'Resource mode')">
+      <div v-if="dim === 'res'" class="pc-tabs" role="group" :aria-label="t('资源玩法', 'Resource mode', '資源の入手先')">
         <button v-for="opt in resSubOptions" :key="opt.key" type="button" class="pc-tab"
           :aria-pressed="resSub === opt.key" :class="{ active: resSub === opt.key }" @click="resSub = opt.key">
           {{ opt.label }}
         </button>
       </div>
-      <div v-if="showCost" class="pc-tabs" role="group" :aria-label="t('攒石时间', 'Gem time')">
+      <div v-if="showCost" class="pc-tabs" role="group" :aria-label="t('攒石时间', 'Gem time', 'ジュエルを集める時間')">
         <button v-for="opt in rankCostOptions" :key="opt.key" type="button" class="pc-tab"
           :aria-pressed="rankCost === opt.key" :class="{ active: rankCost === opt.key }" @click="rankCost = opt.key">
           {{ opt.label }}
@@ -342,66 +342,66 @@ function breedingSource(item: PriorityItem) {
 
     <div class="pm-context">
       <div>
-        <strong v-if="dim === 'end'">{{ endSub === 'all' ? t('终局分 · 精英、方块、工厂、地下各占 25%', 'Endgame · Four modes weighted equally') : tf('按{mode}终局分排序', 'Ranked by {mode} endgame score', { mode: scoreLabel }) }}</strong>
-        <strong v-else-if="weeklyMode">{{ tf('按每周{unit}变化排序', 'Weekly change · {unit}', { unit: gains[weeklyMode] }) }}</strong>
-        <strong v-else-if="dim === 'res'">{{ t('资源分兼顾原有贡献和本次增产', 'Resource score weighs current contribution and gains') }}</strong>
-        <strong v-else>{{ t('综合分 = 终局分 × 50% + 资源分 × 50%', '50% endgame + 50% resources') }}</strong>
+        <strong v-if="dim === 'end'">{{ endSub === 'all' ? t('终局分 · 精英、方块、工厂、地下各占 25%', 'Endgame · Four modes weighted equally', '終盤スコア・エリート、ポロック、工場、地下を各25%で評価') : tf('按{mode}终局分排序', 'Ranked by {mode} endgame score', { mode: scoreLabel }, '{mode}の終盤スコア順') }}</strong>
+        <strong v-else-if="weeklyMode">{{ tf('按每周{unit}变化排序', 'Weekly change · {unit}', { unit: gains[weeklyMode] }, '{unit}の週間増減順') }}</strong>
+        <strong v-else-if="dim === 'res'">{{ t('资源分兼顾原有贡献和本次增产', 'Resource score weighs current contribution and gains', '資源スコアは現在の貢献度と増産効果で評価') }}</strong>
+        <strong v-else>{{ t('综合分 = 终局分 × 50% + 资源分 × 50%', '50% endgame + 50% resources', '総合スコア ＝ 終盤スコア50% ＋ 資源スコア50%') }}</strong>
         <span v-if="dim !== 'end'">{{ conditions }}</span>
-        <span v-else-if="props.system === 'rank'">{{ t('切换阶段只改变候选范围和投入，终局分不变。', 'The step changes eligibility and cost. Endgame scores stay fixed.') }}</span>
+        <span v-else-if="props.system === 'rank'">{{ t('切换阶段只改变候选范围和投入，终局分不变。', 'The step changes eligibility and cost. Endgame scores stay fixed.', '段階を変えると候補と必要な素材が変わります。終盤スコアは共通です。') }}</span>
       </div>
       <div class="pm-more">
-        <button type="button" :aria-expanded="rulesOpen" @click="rulesOpen = !rulesOpen">{{ t('比较规则与样本', 'Rules & samples') }}</button>
-        <button v-if="dim === 'combo'" type="button" :aria-expanded="chartOpen && !!topSlice.length" :disabled="!topSlice.length" @click="chartOpen = !chartOpen">{{ t('分布图', 'Score chart') }}</button>
+        <button type="button" :aria-expanded="rulesOpen" @click="rulesOpen = !rulesOpen">{{ t('比较规则与样本', 'Rules & samples', '比較条件と試行回数') }}</button>
+        <button v-if="dim === 'combo'" type="button" :aria-expanded="chartOpen && !!topSlice.length" :disabled="!topSlice.length" @click="chartOpen = !chartOpen">{{ t('分布图', 'Score chart', '分布図') }}</button>
       </div>
     </div>
 
     <ul v-if="rulesOpen" class="pm-rules">
-      <li>{{ tf('终局分来自 v{version} 的精英、方块、工厂和地下推荐阵容，四项等权。出场数统计入选的挑战、首领、主题和地下方案，不代表胜场。', 'Endgame scores weight Elite, Pokéblocks, Factory and Underground equally in v{version}. Appearances count challenges, bosses, themes and Underground lineups, not wins.', { version: priority2d.gameVersion }) }}</li>
-      <li v-if="dim !== 'end'">{{ tf('每周变化取自构建 {build}，比较 Lv.100 同队只改一只的差额。每套配置地下 {ug} 次、方块 {bloc} 次、工厂 {candy} 次，覆盖 16 个首领和 18 个工厂主题。', 'Weekly changes use build {build}, changing one Pokémon on a Lv.100 team. Each setup uses {ug} Underground, {bloc} Pokéblock and {candy} Factory samples, covering 16 bosses and 18 themes.', { ...marginalAxis.samplesPerPolicy, build: marginalAxis.build }) }}</li>
-      <li v-if="dim !== 'end'">{{ t('地下按碎片等值估算，方块只算基础产量，工厂只算经验糖果。负值表示样本中减产，小幅变化可能来自波动。换队后需重新比较，不能把多只增量相加。', 'Underground uses shard equivalents, bosses count base blocks and Factory counts candy XP. Negative values are sample losses. Small changes can reflect variation. Recheck after swapping teammates and avoid adding gains across Pokémon.') }}</li>
-      <li v-if="dim !== 'end' && !weeklyMode">{{ t('资源分中原有贡献与增产分各占一半，再按本组候选换算为百分制。只有正增量计入增产分。', 'Resource scores weight existing contribution and gains equally, scaled to 100 within this pool. Only positive changes count toward the gain score.') }}</li>
-      <li v-if="props.system === 'rank'">{{ t('各榜统一采用所选阶段的宝石档位。碎片数是全额兑换价。攒石按历史每天 12 趟估算，含掉落、合成与兑换，不含重练到 Lv.100 的时间。计入时间时，攒石越慢，资源分折扣越大。', 'All views use the selected step’s gem tier. Shards show the full purchase price. Gem time assumes 12 daily trips with drops, fusion and trades, excluding retraining to Lv.100. When included, longer waits reduce the resource score more.') }}</li>
-      <li v-if="higherRank && dim !== 'end'">{{ t('高阶只比较同阶队伍的入选成员，某玩法为零也可能是这只没有入选该玩法。', 'Higher steps cover selected teams at that rank. A zero can mean the Pokémon was absent from that mode.') }}</li>
-      <li v-if="props.system === 'shiny'">{{ t('孵蛋与化石是获取线索。请在图鉴核对任务、形态和进化条件，排名不计获取时间。', 'Breeding and fossils are suggested sources. Check quests, forms and evolutions in the Dex. Acquisition time is excluded.') }}</li>
-      <li v-if="props.system === 'shiny'">{{ t('玛纳霏的异色来自第二颗任务蛋，常规配对只产霏欧纳蛋。', 'Shiny Manaphy comes from the second quest Egg. Breeding only produces Phione Eggs.') }} <button type="button" class="pc-link" @click="openQuickDex(490)">{{ t('查看玛纳霏图鉴', 'Manaphy requirements') }} →</button></li>
-      <li>{{ t('同榜按显示的主指标并列，搜索保留原顺位。历史估算未按你的队伍重算，投入前请核对游戏内条件。', 'Ties use the displayed primary value. Search keeps original ranks. Historical estimates use preset teams. Check in-game requirements before spending.') }}</li>
+      <li>{{ tf('终局分来自 v{version} 的精英、方块、工厂和地下推荐阵容，四项等权。出场数统计入选的挑战、首领、主题和地下方案，不代表胜场。', 'Endgame scores weight Elite, Pokéblocks, Factory and Underground equally in v{version}. Appearances count challenges, bosses, themes and Underground lineups, not wins.', { version: priority2d.gameVersion }, '終盤スコアはv{version}のエリート、ポロック、工場、地下のおすすめ編成を同じ重みで評価。出場数は採用された挑戦、ボス、テーマ、地下の派遣案の数です。勝利数とは異なります。') }}</li>
+      <li v-if="dim !== 'end'">{{ tf('每周变化取自构建 {build}，比较 Lv.100 同队只改一只的差额。每套配置地下 {ug} 次、方块 {bloc} 次、工厂 {candy} 次，覆盖 16 个首领和 18 个工厂主题。', 'Weekly changes use build {build}, changing one Pokémon on a Lv.100 team. Each setup uses {ug} Underground, {bloc} Pokéblock and {candy} Factory samples, covering 16 bosses and 18 themes.', { ...marginalAxis.samplesPerPolicy, build: marginalAxis.build }, '週間増減はビルド{build}で、Lv.100の同じチームの1匹だけを変えて比較しました。各編成につき地下{ug}回、ポロック{bloc}回、工場{candy}回を試行。ボス16種と工場の18テーマが対象です。') }}</li>
+      <li v-if="dim !== 'end'">{{ t('地下按碎片等值估算，方块只算基础产量，工厂只算经验糖果。负值表示样本中减产，小幅变化可能来自波动。换队后需重新比较，不能把多只增量相加。', 'Underground uses shard equivalents, bosses count base blocks and Factory counts candy XP. Negative values are sample losses. Small changes can reflect variation. Recheck after swapping teammates and avoid adding gains across Pokémon.', '地下はかけら換算、ポロックは基本獲得分、工場はけいけんアメの経験値のみで比較します。マイナスは試行中の減少を表し、小さな差は偶然でも生じます。複数匹の増減は合計できないので、編成変更後は改めて比較してください。') }}</li>
+      <li v-if="dim !== 'end' && !weeklyMode">{{ t('资源分中原有贡献与增产分各占一半，再按本组候选换算为百分制。只有正增量计入增产分。', 'Resource scores weight existing contribution and gains equally, scaled to 100 within this pool. Only positive changes count toward the gain score.', '資源スコアは今の貢献度と増産スコアを半分ずつ反映し、候補内で100点満点に換算します。増産スコアにはプラスの変化だけを反映します。') }}</li>
+      <li v-if="props.system === 'rank'">{{ t('各榜统一采用所选阶段的宝石档位。碎片数是全额兑换价。攒石按历史每天 12 趟估算，含掉落、合成与兑换，不含重练到 Lv.100 的时间。计入时间时，攒石越慢，资源分折扣越大。', 'All views use the selected step’s gem tier. Shards show the full purchase price. Gem time assumes 12 daily trips with drops, fusion and trades, excluding retraining to Lv.100. When included, longer waits reduce the resource score more.', '全ランキングで選択した段階のジュエルを使います。かけら数は全て交換でそろえる場合の必要数です。所要日数は旧条件の1日12回派遣を基に、ドロップ・合成・交換を含めて推定し、Lv.100までの再育成期間は除きます。時間を含めると、ジュエル集めが長引くほど資源スコアが下がります。') }}</li>
+      <li v-if="higherRank && dim !== 'end'">{{ t('高阶只比较同阶队伍的入选成员，某玩法为零也可能是这只没有入选该玩法。', 'Higher steps cover selected teams at that rank. A zero can mean the Pokémon was absent from that mode.', '上位ランクは同じランクで採用されたメンバーのみを比較します。そのコンテンツに選出されず0点になる場合もあります。') }}</li>
+      <li v-if="props.system === 'shiny'">{{ t('孵蛋与化石是获取线索。请在图鉴核对任务、形态和进化条件，排名不计获取时间。', 'Breeding and fossils are suggested sources. Check quests, forms and evolutions in the Dex. Acquisition time is excluded.', 'タマゴやカセキは入手方法の一例です。クエスト、フォルム、進化条件は図鑑で確認してください。入手までの時間は順位に含みません。') }}</li>
+      <li v-if="props.system === 'shiny'">{{ t('玛纳霏的异色来自第二颗任务蛋，常规配对只产霏欧纳蛋。', 'Shiny Manaphy comes from the second quest Egg. Breeding only produces Phione Eggs.', '色違いのマナフィは2個目のクエストのタマゴから入手できます。通常の育て屋ではフィオネのタマゴしか見つかりません。') }} <button type="button" class="pc-link" @click="openQuickDex(490)">{{ t('查看玛纳霏图鉴', 'Manaphy requirements', 'マナフィの図鑑を見る') }} →</button></li>
+      <li>{{ t('同榜按显示的主指标并列，搜索保留原顺位。历史估算未按你的队伍重算，投入前请核对游戏内条件。', 'Ties use the displayed primary value. Search keeps original ranks. Historical estimates use preset teams. Check in-game requirements before spending.', '表示中の主な評価値が同じ場合は同順位です。検索後も元の順位を表示します。過去の編成での推定値なので、育成前にゲーム内の条件を確認してください。') }}</li>
     </ul>
 
     <div class="pm-toolbar pm-search">
       <input v-model="query" type="search" class="pc-input"
-        :aria-label="t('按名称或图鉴编号查全榜', 'Search all ranks by name or Dex number')"
-        :placeholder="t('名称或图鉴编号', 'Name or Dex number')" />
-      <button v-if="query" type="button" class="pc-btn pc-btn-sm" @click="query = ''">{{ t('清空', 'Clear') }}</button>
+        :aria-label="t('按名称或图鉴编号查全榜', 'Search all ranks by name or Dex number', '名前か図鑑番号で全順位を検索')"
+        :placeholder="t('名称或图鉴编号', 'Name or Dex number', '名前または図鑑番号')" />
+      <button v-if="query" type="button" class="pc-btn pc-btn-sm" @click="query = ''">{{ t('清空', 'Clear', 'クリア') }}</button>
       <span role="status">
-        {{ dim === 'end' ? t('历史终局榜', 'Historical endgame') : t('历史估算', 'Historical estimate') }}
-        · {{ tf('显示 {n} / {total}', 'Showing {n} of {total}', { n: topSlice.length, total: matches.length }) }}
-        <template v-if="query.trim()">{{ tf('（全榜 {n}）', ' ({n} total)', { n: ranking.length }) }}</template>
+        {{ dim === 'end' ? t('历史终局榜', 'Historical endgame', '過去の終盤ランキング') : t('历史估算', 'Historical estimate', '過去の推定値') }}
+        · {{ tf('显示 {n} / {total}', 'Showing {n} of {total}', { n: topSlice.length, total: matches.length }, '{total}匹中{n}匹を表示') }}
+        <template v-if="query.trim()">{{ tf('（全榜 {n}）', ' ({n} total)', { n: ranking.length }, '（全体で{n}匹）') }}</template>
       </span>
     </div>
     <div v-if="dim === 'combo' && chartOpen && topSlice.length" class="pm-chart-panel">
       <div class="pm-toolbar">
         <div class="pm-ctrl-group">
-          <div class="pc-tabs" role="group" :aria-label="t('切换坐标范围', 'Switch plot range')">
+          <div class="pc-tabs" role="group" :aria-label="t('切换坐标范围', 'Switch plot range', 'グラフの範囲を切り替える')">
             <button type="button" class="pc-tab" :class="{ active: zoomMode === 'full' }" :aria-pressed="zoomMode === 'full'" @click="zoomMode = 'full'">
-              {{ t('0~100 全图', '0–100 Full') }}
+              {{ t('0~100 全图', '0–100 Full', '全体（0〜100）') }}
             </button>
             <button type="button" class="pc-tab" :class="{ active: zoomMode === 'focus' }" :aria-pressed="zoomMode === 'focus'" @click="zoomMode = 'focus'">
-              {{ t('聚焦分布区', 'Zoom Cluster') }}
+              {{ t('聚焦分布区', 'Zoom Cluster', '分布を拡大') }}
             </button>
           </div>
         </div>
         <div class="pm-legend">
           <template v-if="props.system === 'shiny'">
-            <span class="pm-leg-item"><i class="pm-dot ring-nonleg" />{{ t('可孵蛋', 'Breedable') }}</span>
-            <span class="pm-leg-item"><i class="pm-dot ring-warn" />{{ t('不可生蛋', 'Unbreedable') }}</span>
+            <span class="pm-leg-item"><i class="pm-dot ring-nonleg" />{{ t('可孵蛋', 'Breedable', 'タマゴで入手可') }}</span>
+            <span class="pm-leg-item"><i class="pm-dot ring-warn" />{{ t('不可生蛋', 'Unbreedable', 'タマゴで入手不可') }}</span>
           </template>
           <template v-else>
-            <span class="pm-leg-item"><i class="pm-dot ring-leg" />{{ t('传说 / 幻兽', 'Legendary / Mythical') }}</span>
-            <span class="pm-leg-item"><i class="pm-dot ring-nonleg" />{{ t('非传说', 'Non-Legendary') }}</span>
+            <span class="pm-leg-item"><i class="pm-dot ring-leg" />{{ t('传说 / 幻兽', 'Legendary / Mythical', '伝説・幻') }}</span>
+            <span class="pm-leg-item"><i class="pm-dot ring-nonleg" />{{ t('非传说', 'Non-Legendary', '伝説・幻以外') }}</span>
           </template>
         </div>
       </div>
-      <div class="pm-plot-shell" tabindex="0" role="region" :aria-label="t('终局与资源分布图，可左右滚动', 'Endgame and resource scores, scroll horizontally')">
+      <div class="pm-plot-shell" tabindex="0" role="region" :aria-label="t('终局与资源分布图，可左右滚动', 'Endgame and resource scores, scroll horizontally', '終盤と資源のスコア分布。横にスクロールできます')">
         <div class="pm-plot-canvas" :style="{ aspectRatio: `${PLOT_W} / ${PLOT_H}` }">
           <svg
             class="pm-plot-svg"
@@ -468,16 +468,16 @@ function breedingSource(item: PriorityItem) {
               text-anchor="end"
               class="pm-quad-label pm-quad-core-txt"
             >
-              {{ t('双修核心', 'Dual Core') }}
+              {{ t('双修核心', 'Dual Core', '両方で活躍') }}
             </text>
-            <text :x="PAD_L + 10" :y="PAD_T + 16" text-anchor="start" class="pm-quad-label">{{ t('终局特化', 'Endgame Specialist') }}</text>
+            <text :x="PAD_L + 10" :y="PAD_T + 16" text-anchor="start" class="pm-quad-label">{{ t('终局特化', 'Endgame Specialist', '終盤に特化') }}</text>
             <text :x="PLOT_W - PAD_R - 10" :y="PLOT_H - PAD_B - 10" text-anchor="end" class="pm-quad-label">
-              {{ t('资源性价比', 'Resource Value') }}
+              {{ t('资源性价比', 'Resource Value', '資源効率重視') }}
             </text>
-            <text :x="PAD_L + 10" :y="PLOT_H - PAD_B - 10" text-anchor="start" class="pm-quad-label">{{ t('过渡补位', 'Early Flex') }}</text>
+            <text :x="PAD_L + 10" :y="PLOT_H - PAD_B - 10" text-anchor="start" class="pm-quad-label">{{ t('过渡补位', 'Early Flex', 'つなぎ役') }}</text>
 
             <text :x="(PAD_L + PLOT_W - PAD_R) / 2" :y="PLOT_H - 6" text-anchor="middle" class="pm-axis-title">
-              {{ t('资源分 →', 'Resource Score →') }}
+              {{ t('资源分 →', 'Resource Score →', '資源スコア →') }}
             </text>
             <text
               x="16"
@@ -486,7 +486,7 @@ function breedingSource(item: PriorityItem) {
               :transform="`rotate(-90 16 ${(PAD_T + PLOT_H - PAD_B) / 2})`"
               class="pm-axis-title"
             >
-              {{ t('↑ 终局分', '↑ Endgame Score') }}
+              {{ t('↑ 终局分', '↑ Endgame Score', '↑ 終盤スコア') }}
             </text>
 
             <g v-for="n in plotNodes" :key="`tether-${n.item.id}`">
@@ -525,7 +525,7 @@ function breedingSource(item: PriorityItem) {
                 height: `${avatarPx}px`,
                 zIndex: hoveredId === n.item.id ? 260 : Math.max(1, topN + 10 - n.rank)
               }"
-              :aria-label="`${pokeName(n.item.id, n.item.nameZh)} ${t('图鉴', 'Dex')}`"
+              :aria-label="`${pokeName(n.item.id, n.item.nameZh)} ${t('图鉴', 'Dex', '図鑑')}`"
               @mouseenter="hoveredId = n.item.id"
               @mouseleave="hoveredId = null"
               @focus="hoveredId = n.item.id"
@@ -554,9 +554,9 @@ function breedingSource(item: PriorityItem) {
                 <strong>{{ pokeName(hoveredNode.item.id, hoveredNode.item.nameZh) }}</strong>
               </div>
               <div class="pm-tip-metrics">
-                <span>{{ t('综合', 'Combo') }} <b>{{ hoveredNode.combo.toFixed(1) }}</b></span>
-                <span>{{ t('终局', 'End') }} <b>{{ hoveredNode.item.end.toFixed(1) }}</b></span>
-                <span>{{ t('资源', 'Res') }} <b>{{ hoveredNode.res.toFixed(1) }}</b></span>
+                <span>{{ t('综合', 'Combo', '総合') }} <b>{{ hoveredNode.combo.toFixed(1) }}</b></span>
+                <span>{{ t('终局', 'End', '終盤') }} <b>{{ hoveredNode.item.end.toFixed(1) }}</b></span>
+                <span>{{ t('资源', 'Res', '資源') }} <b>{{ hoveredNode.res.toFixed(1) }}</b></span>
               </div>
             </div>
           </div>
@@ -564,18 +564,18 @@ function breedingSource(item: PriorityItem) {
       </div>
     </div>
 
-    <section class="pm-list-panel" :aria-label="t('优先养成排行榜', 'Priority Leaderboard')">
+    <section class="pm-list-panel" :aria-label="t('优先养成排行榜', 'Priority Leaderboard', '育成優先度ランキング')">
       <div v-if="!topSlice.length" class="pc-empty">
-        {{ t('没有匹配项。请清空搜索或切换比较条件。', 'No matches. Clear the search or change the comparison.') }}
+        {{ t('没有匹配项。请清空搜索或切换比较条件。', 'No matches. Clear the search or change the comparison.', '該当するポケモンはいません。検索をクリアするか、比較条件を変えてください。') }}
       </div>
       <template v-else>
         <div class="pm-head">
-          <span>{{ t('顺位与宝可梦', 'Rank & Pokémon') }}</span>
+          <span>{{ t('顺位与宝可梦', 'Rank & Pokémon', '順位・ポケモン') }}</span>
           <span>{{ actionLabel }}</span>
-          <span>{{ weeklyMode ? t('每周变化', 'Weekly change') : tf('{label}分', '{label} score', { label: scoreLabel }) }}</span>
-          <span v-if="dim === 'end'">{{ endSub === 'all' ? t('分项得分 · 出场覆盖', 'Mode score · Appearances') : t('出场覆盖', 'Appearances') }}</span>
-          <span v-else-if="weeklyMode">{{ t('单项得分', 'Mode score') }}</span>
-          <span v-else>{{ t('分项得分 · 预计每周变化', 'Score breakdown · Weekly change') }}</span>
+          <span>{{ weeklyMode ? t('每周变化', 'Weekly change', '週間増減') : tf('{label}分', '{label} score', { label: scoreLabel }, '{label}スコア') }}</span>
+          <span v-if="dim === 'end'">{{ endSub === 'all' ? t('分项得分 · 出场覆盖', 'Mode score · Appearances', '内訳・出場数') : t('出场覆盖', 'Appearances', '出場数') }}</span>
+          <span v-else-if="weeklyMode">{{ t('单项得分', 'Mode score', '個別スコア') }}</span>
+          <span v-else>{{ t('分项得分 · 预计每周变化', 'Score breakdown · Weekly change', '内訳・週間増減の目安') }}</span>
         </div>
 
         <div v-for="{ item, investment, rank, tied, value, res } in topSlice" :key="item.id"
@@ -583,12 +583,12 @@ function breedingSource(item: PriorityItem) {
           @mouseenter="hoveredId = item.id" @mouseleave="hoveredId = null">
           <div class="pm-identity">
             <span class="pm-place" :class="{ podium: rank <= 3 }">
-              {{ rank }}<small v-if="tied">{{ t('并列', 'Tie') }}</small>
+              {{ rank }}<small v-if="tied">{{ t('并列', 'Tie', '同率') }}</small>
             </span>
-            <PokemonSlot :id="item.id" :name="item.nameZh" :shiny="props.system === 'shiny'" size="sm" variant="avatar" disable-dex-link />
+            <PokemonSlot :id="item.id" :name="pokeName(item.id, item.nameZh)" :shiny="props.system === 'shiny'" size="sm" variant="avatar" disable-dex-link />
             <div>
               <button class="pm-name" type="button" @click="openQuickDex(item.id)"
-                :aria-label="tf('查看 {mon} 图鉴', 'Open {mon} in the Pokédex', { mon: pokeName(item.id, item.nameZh) })">
+                :aria-label="tf('查看 {mon} 图鉴', 'Open {mon} in the Pokédex', { mon: pokeName(item.id, item.nameZh) }, '{mon}の図鑑を見る')">
                 {{ pokeName(item.id, item.nameZh) }}
               </button>
               <div class="pm-types">
@@ -605,17 +605,17 @@ function breedingSource(item: PriorityItem) {
             <strong v-if="props.system === 'shiny'">{{ breedingSource(item) }}</strong>
             <strong v-else-if="props.system === 'taste'">{{ trTasteExpr(item.tasteMain) }}</strong>
             <template v-else-if="investment">
-              <strong>{{ tf('{tier}宝石 × {n}', '{tier} gem × {n}', { tier: trGemTier(investment.gemTierZh!), n: gems }) }}</strong>
+              <strong>{{ tf('{tier}宝石 × {n}', '{tier} gem × {n}', { tier: trGemTier(investment.gemTierZh!), n: gems }, '{tier}のジュエル × {n}') }}</strong>
               <span>{{ tf('全换 {price} 碎片 · 攒石约 {days} 天', '{price} shards to buy · ~{days} days',
-                { price: investment.shardPrice! * gems, days: investment.daysStep!.toFixed(1) }) }}</span>
+                { price: investment.shardPrice! * gems, days: investment.daysStep!.toFixed(1) }, '全て交換でかけら{price}個・約{days}日') }}</span>
             </template>
-            <span v-else>{{ t('本阶暂无投入估算', 'No cost estimate for this step') }}</span>
+            <span v-else>{{ t('本阶暂无投入估算', 'No cost estimate for this step', 'この段階の必要素材は未集計') }}</span>
           </div>
 
           <div class="pm-score">
             <template v-if="weeklyMode">
               <strong :class="{ loss: value < 0 }">{{ weeklyChange(weeklyMode, value) }}</strong>
-              <span>{{ gains[weeklyMode] }}{{ t('/周', '/wk') }}</span>
+              <span>{{ gains[weeklyMode] }}{{ t('/周', '/wk', '／週') }}</span>
             </template>
             <template v-else>
               <span class="pm-mobile">{{ scoreLabel }}</span>
@@ -627,24 +627,24 @@ function breedingSource(item: PriorityItem) {
           <div v-if="dim === 'end'" class="pm-breakdown pm-hits">
             <span v-for="mode in endModes" :key="mode">
               {{ coverage[mode] }} <b v-if="endSub === 'all'">{{ item.endDetail[mode].toFixed(1) }}</b>
-              <small>{{ t('出场', 'Used') }} {{ item.hits[mode] }}{{ hitTotal[mode] }}</small>
+              <small>{{ t('出场', 'Used', '出場') }} {{ item.hits[mode] }}{{ hitTotal[mode] }}</small>
             </span>
           </div>
           <div v-else-if="weeklyMode" class="pm-breakdown">
-            <span>{{ scoreLabel }}{{ t('分', ' score') }} <b>{{ item.resDetail[weeklyMode].toFixed(1) }}</b></span>
+            <span>{{ scoreLabel }}{{ t('分', ' score', 'スコア') }} <b>{{ item.resDetail[weeklyMode].toFixed(1) }}</b></span>
           </div>
           <div v-else class="pm-breakdown">
             <div v-if="dim === 'combo'" class="pm-components">
-              <span>{{ t('终局', 'Endgame') }} <b>{{ item.end.toFixed(1) }}</b></span>
-              <span>{{ t('资源', 'Resources') }} <b>{{ res.toFixed(1) }}</b></span>
+              <span>{{ t('终局', 'Endgame', '終盤') }} <b>{{ item.end.toFixed(1) }}</b></span>
+              <span>{{ t('资源', 'Resources', '資源') }} <b>{{ res.toFixed(1) }}</b></span>
             </div>
             <div v-else class="pm-components">
-              <span>{{ t('原有贡献', 'Contribution') }} <b>{{ item.resDetail.stockScore!.toFixed(1) }}</b></span>
-              <span>{{ t('增产分', 'Gain score') }} <b>{{ item.resDetail.margScore!.toFixed(1) }}</b></span>
+              <span>{{ t('原有贡献', 'Contribution', '現在の貢献度') }} <b>{{ item.resDetail.stockScore!.toFixed(1) }}</b></span>
+              <span>{{ t('增产分', 'Gain score', '増産スコア') }} <b>{{ item.resDetail.margScore!.toFixed(1) }}</b></span>
             </div>
             <div class="pm-gains">
               <span v-for="mode in modes" :key="mode">
-                {{ gains[mode] }}{{ t('/周', '/wk') }}
+                {{ gains[mode] }}{{ t('/周', '/wk', '／週') }}
                 <b :class="{ loss: item.weekly![mode] < 0 }">{{ weeklyChange(mode, item.weekly![mode]) }}</b>
               </span>
             </div>
