@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { createLegendaryRaidSync, officialBoss, raidCountdown, raidWindow } from '../docs/.vitepress/theme/utils/legendaryRaidSchedule.ts';
+import { createLegendaryRaidSync, officialBoss, raidCountdown, raidGroup, raidWindow } from '../docs/.vitepress/theme/utils/legendaryRaidSchedule.ts';
 
 const load = name => JSON.parse(readFileSync(new URL('../docs/.vitepress/data/' + name + '.json', import.meta.url), 'utf8'));
 const { legendRaids: raids } = load('mega-guide');
@@ -15,6 +15,34 @@ const tue = {
   megaNext: { week: '2026-12-29', boss: 71502 }
 };
 const ok = data => ({ ok: true, json: async () => data });
+
+test('each announced member opens the full poster in game order for both calendar slots', () => {
+  const directory = [...raids].reverse();
+  for (const [file, field] of [[fri, 'megaNext'], [tue, 'mega']]) {
+    const period = windowAt(file.day + 'T12:00Z');
+    for (const poster of [[71501, 71502], [77191], [73801, 73811], [73821, 73831, 73841]]) {
+      for (const id of poster) {
+        const entry = { week: period.week, boss: String(id), bosses: [77191, 123] };
+        const current = { ...file, [field]: entry };
+        const marker = officialBoss(current, period, directory);
+        assert.deepEqual(raidGroup(marker, directory).map(r => r.foeId), poster);
+        assert.equal(officialBoss(current, period, directory.filter(r => r.foeId !== poster[0])), null);
+      }
+    }
+  }
+  assert.deepEqual(raidGroup(null, raids), []);
+  assert.equal(officialBoss({ ...tue, mega: { ...tue.mega, boss: 999 } }, windowAt(tue.day + 'T12:00Z'),
+    [...raids, { foeId: 999 }]), null);
+});
+
+test('the Paris day itself can be 23 or 25 hours while the Tuesday window stays 24 hours', () => {
+  for (const [day, hours, hour] of [['2027-03-28', 23, '06:00'], ['2027-10-31', 25, '07:00']]) {
+    const period = windowAt(day + 'T12:00Z');
+    assert.equal(period.expires - period.starts, hours * 3600000);
+    assert.equal(period.beijingStart, hour);
+    assert.equal(raidWindow(period.deadline).deadline - period.deadline, 86400000);
+  }
+});
 
 test('Wednesday through Monday: use only the next Paris Tuesday announcement, including across New Year', () => {
   for (const date of ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04']) {

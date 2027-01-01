@@ -6,6 +6,7 @@ import { splitMegaQuery, chapterNumber, farmRoutes } from '../../../../scripts/m
 import MegaFormResult from './MegaFormResult.vue';
 import SupremeGeodeGuide from './SupremeGeodeGuide.vue';
 import MegaAttemptCost from './MegaAttemptCost.vue';
+import { raidPosters } from '../utils/legendaryRaidSchedule';
 import { isChapterRaidOpen } from '../utils/chapterRaidSchedule';
 import megaGuide from '../../data/mega-guide.json';
 import metaData from '../../data/meta.json';
@@ -15,7 +16,7 @@ import { useLocale } from '../utils/i18n';
 import { getTypeTextColor } from '../utils/typeColor';
 import PokemonSlot from './PokemonSlot.vue';
 
-const { isJa, isEn, t, tf, typeName, localePath } = useLocale();
+const { isJa, isEn, t, tf, typeName, localePath, pokeName } = useLocale();
 const activeTab = megaTab;
 
 const typeMap = (metaData.types || {}) as Record<string, { key: string; zh: string; en?: string; color: string }>;
@@ -490,6 +491,7 @@ type Stone = typeof megaGuide.stones[number];
 type MegaForm = typeof megaGuide.forms[number];
 const stonesByForm = new Map(megaGuide.stones.map(s => [s.megaId, s] as const));
 const raidsByForm = new Map(megaGuide.legendRaids.map(r => [r.foeId, r] as const));
+const posterGroups = raidPosters.map(ids => ids.map(id => raidsByForm.get(id)!));
 const formsById = new Map(megaGuide.forms.map(f => [f.id, f] as const));
 
 function matchesFamily(id: number, query: string) {
@@ -602,7 +604,6 @@ const LEGEND_TIERS = [
   { tier: 'III', zh: '专属动态相框', en: 'Animated Frame', tone: 'purple' },
   { tier: 'IV', zh: '主属性至尊宝石 ×1', en: 'Primary Supreme Gem ×1', tone: 'neutral' },
   { tier: 'V', zh: '副属性至尊宝石 ×1，解锁异色捕获战', en: 'Secondary Supreme Gem ×1 + unlock shiny capture battle', tone: 'ok' },
-  { tier: '✦', zh: '异色 1% 捕获（无保底）', en: '1% Shiny Catch (No Pity)', tone: 'warn' }
 ];
 
 // --- Supreme Gems & Forms ---
@@ -1448,23 +1449,38 @@ function fmtDiff(v: number): string {
         <div class="mega-facts-strip">
           <span><strong>{{ t('开放时段：', 'Window: ', '開催時間：') }}</strong>{{ t('巴黎时间周二 00:00 至周三 00:00。北京时间冬季 07:00、夏季 06:00 开始。', 'Tuesday 00:00 to Wednesday 00:00 in Paris (UTC+1 in winter, UTC+2 in summer).', 'パリ時間の火曜0時から水曜0時まで。北京時間では冬は7時、夏は6時開始です。') }}</span>
           <span><strong>{{ t('前置要求：', 'Requirement: ', '解放条件：') }}</strong>{{ t('通关卡洛斯联盟 + 持有对应基础传说／幻兽', 'Clear Kalos League + own the base Legendary/Mythical', 'カロスリーグ制覇＋対応する伝説・幻のポケモンの基本形を所持') }}</span>
-          <span><strong>{{ t('跨周进度：', 'Progress: ', '週をまたぐ進行：') }}</strong>{{ t('按首领跨周永久保留，无每日次数上限，满 8 怒释放专属招式', 'Saved per boss across weeks; unlimited retries; 8-rage burst', '進行はボス別に翌週以降も保存。1日の回数制限なし。怒りが8たまると専用技を使います。') }}</span>
+          <span>{{ t('开放期间可反复挑战。满 8 怒时首领释放专属招式。', 'Unlimited retries. The boss uses its signature move at 8 rage.', '挑戦回数に制限はありません。怒りが8たまるとボスが専用技を使います。') }}</span>
         </div>
 
-        <p>{{ t('当周首领以游戏内活动页为准。下表列出所有首领，顺序不代表出场日期。', 'Check the in-game event page for this week’s boss. The roster does not indicate event dates.', '今週のボスはゲーム内イベントで確認してください。下表は全ボスの一覧で、登場順ではありません。') }}</p>
+        <p>
+          <a :href="withBase(localePath('/#legend-raid-title'))">{{ t('查看首页活动日历', 'Check the home calendar', 'ホームの開催予定を見る') }} →</a>
+          {{ t('以游戏内活动页为准。每次开放一组，组内首领全天可切换，顺序不代表日期。', 'Check the in-game event page for the confirmed group. Switch between its bosses all day. Groups are listed without dates.', '開催グループはゲーム内のイベントページで確認してください。同じ組のボスは当日中いつでも切り替えられます。表示順は開催順ではありません。') }}
+        </p>
+        <ul class="raid-posters">
+          <li v-for="group in posterGroups" :key="group[0].foeId">
+            <button v-for="boss in group" :key="boss.foeId" type="button" @click="goTo('raids', 'legend-' + boss.foeId)">
+              {{ isJa ? pokeName(boss.foeId) : isEn ? boss.nameEn : boss.nameZh }}
+            </button>
+          </li>
+        </ul>
+        <p>{{ t('不用先打完一只。每种首领形态分别保存难度、队伍和奖励，跨周保留。捕获异色后，若还有可挑战的首领，保持冒险画面在前台即可重新选择首领。', 'Switch before finishing a boss. Each form keeps its difficulty, team and rewards across weeks. After a shiny catch, keep the adventure screen open to choose again if another eligible boss remains.', 'クリア前でも切り替え可能です。難易度・編成・報酬はボスの形態ごとに翌週以降も保存されます。色違いを捕まえた後、冒険画面を開いたままにしておくと、挑戦できるボスが残っていれば再び選べます。') }}</p>
         <p v-if="!separateCapture">{{ captureSummary }}</p>
         <div v-if="separateCapture" class="raid-flow">
-          <div><b>{{ t('普通捕获战', 'Normal capture', '通常色の捕獲戦') }}</b><span>{{ t('每胜一场投一球 · 1% · 无保底', 'One throw per win · 1% · no pity', '勝利ごとに1球・1%・天井なし') }}</span></div>
+          <div><b>{{ t('普通捕获战', 'Normal capture', '通常色の捕獲戦') }}</b><span>{{ t('每胜一场投一球', 'One throw per win', '勝利ごとに1球') }}</span></div>
           <div><b>{{ t('精英 I – V', 'Elite I – V', 'エリート I～V') }}</b><span>{{ t('捕获普通后开放 · 第 III 阶相框', 'After normal catch · frame at III', '通常色の捕獲で解放・IIIでフレーム') }}</span></div>
-          <div><b>{{ t('异色捕获战', 'Shiny capture', '色違いの捕獲戦') }}</b><span>{{ t('首通精英 V 后 · 每胜一球 · 1% · 无保底', 'After Elite V · one throw per win · 1% · no pity', 'エリートV初クリア後・勝利ごとに1球・1%・天井なし') }}</span></div>
+          <div><b>{{ t('异色捕获战', 'Shiny capture', '色違いの捕獲戦') }}</b><span>{{ t('首通精英 V 后 · 每胜一球', 'After Elite V · one throw per win', 'エリートV初クリア後・勝利ごとに1球') }}</span></div>
         </div>
+        <p v-if="separateCapture" class="raid-catch">
+          <strong>{{ t('每种首领形态的普通和异色分开计数。', 'Each boss form has separate normal and shiny counters.', 'ボスの形態ごとに通常色と色違いを別々にカウントします。') }}</strong>
+          {{ t('前 250 球每球 1%。连续失败 250 球后，第 251 球为 1.1%，之后每球增加 0.1 个百分点，最迟第 1240 球捕获。跨周保留，只计周二捕获战实际投出的球。战败、未投球和精英通关都不计。', 'The first 250 throws each have a 1% chance. After 250 misses, throw 251 has a 1.1% chance. Each further throw adds 0.1 percentage points, reaching 100% on throw 1240. Counts carry across weeks. Only balls thrown in Tuesday capture battles count. Losses, skipped throws and Elite clears add nothing.', '最初の250球は1球につき1%。250球連続で失敗すると251球目は1.1%になり、以降は1球ごとに0.1ポイント上がって1240球目で100%になります。火曜の捕獲戦で実際に投げた球だけを翌週以降も累計します。敗北・未投球・エリートクリアは対象外です。') }}
+        </p>
         <details class="pc-details">
           <summary>{{ t('各阶首通奖励与战斗规则', 'First-clear rewards and battle rules', '各段階の初回報酬とバトルルール') }}</summary>
           <p v-if="separateCapture">{{ t('普通形态有独立捕获战，使用精英 I 的战斗参数。投球失败须重打捕获战。获胜不发超级石，也不算精英 I 首通。', 'The separate capture battle for the normal form uses Elite I battle stats. Retry it after a failed throw. Winning gives no stone and does not clear Elite I.', '通常色にはエリートIと同じ戦闘設定の専用捕獲戦があります。捕獲失敗時は再戦が必要です。勝ってもメガストーンは手に入らず、エリートIの初クリアにも数えません。') }}</p>
 
           <p class="pc-meta">{{ separateCapture
                 ? t('精英 I 至 V 的奖励仅限各阶首通。', 'Elite I through V grant rewards only on the first clear of each tier.', 'エリートI～Vの報酬は各段階の初クリア時のみです。')
-                : t('投球失败只记战斗胜利，没有捕获保底。成功捕获才获得普通形态并解锁精英 II，不发超级石。II 至 V 阶仅首通发奖。', 'A failed throw counts only as a battle win. There is no guaranteed catch. Catching the normal form unlocks Elite II. No Mega Stone is awarded. Tiers II to V give first-clear rewards only.', '捕獲失敗時は勝利だけが記録され、天井はありません。捕まえると通常色を入手し、エリートIIが解放されます。メガストーンは手に入りません。II～Vの報酬は各段階の初回のみです。') }}</p>
+                : t('投球失败只记战斗胜利。成功捕获才获得普通形态并解锁精英 II，不发超级石。II 至 V 阶仅首通发奖。', 'A failed throw counts only as a battle win. Catching the normal form unlocks Elite II. No Mega Stone is awarded. Tiers II to V give first-clear rewards only.', '捕獲失敗時は勝利だけが記録されます。捕まえると通常色を入手し、エリートIIが解放されます。メガストーンは手に入りません。II～Vの報酬は各段階の初回のみです。') }}</p>
           <p>
             {{ t('周二传说超级团体战的普通捕获和精英挑战都不启用首领光环。', 'Boss Aura is off for both normal captures and Elite battles in Tuesday Legendary Mega Raids.', '火曜の伝説メガレイドは通常捕獲戦・エリート戦のどちらにもボスのオーラはありません。') }}
             <a :href="withBase(localePath('/reference/boss-aura#elite'))">{{ t('查看超阶衰减规则', 'How excess ranks scale', 'ランク超過時の減衰を見る') }}</a>
@@ -1479,6 +1495,7 @@ function fmtDiff(v: number): string {
         </details>
         <div class="pc-table-wrap" style="margin-top: 12px;">
           <table class="pc-table legend-bosses">
+            <caption class="pc-meta">{{ tf('首领参数与推荐 · 游戏 {version}', 'Boss stats and picks · game {version}', { version: megaGuide.gameVersion }, 'ボスの能力とおすすめ・ゲーム {version}') }}</caption>
             <thead>
               <tr>
                 <th>{{ t('首领', 'Boss', 'ボス') }}</th>
@@ -1494,8 +1511,8 @@ function fmtDiff(v: number): string {
                 <td>
                   <PokemonSlot
                     :id="b.foeId"
-                    :name="isJa ? guideJa(b.nameZh) : isEn ? b.nameEn : b.nameZh"
-                    :sub-text="tf('需持有 {base}', 'Needs {base}', { base: isJa ? guideJa(b.baseNameZh) : isEn ? b.baseNameEn : b.baseNameZh }, '{base}の所持が必要')"
+                    :name="isJa ? pokeName(b.foeId) : isEn ? b.nameEn : b.nameZh"
+                    :sub-text="tf('需持有 {base}', 'Needs {base}', { base: isJa ? pokeName(b.baseId) : isEn ? b.baseNameEn : b.baseNameZh }, '{base}の所持が必要')"
                     variant="inline"
                   />
                   <button class="jump" type="button" @click="viewForm(b.foeId)">{{ t('看形态变化', 'Compare form', '形態変化を見る') }}</button>
@@ -1529,10 +1546,10 @@ function fmtDiff(v: number): string {
               </tr>
               <tr v-if="official" v-show="activeTips === b.foeId" :id="'tips-' + b.foeId" class="tip-row">
                 <td colspan="6">
-                  <strong>{{ t(b.nameZh, b.nameEn, guideJa(b.nameZh)) }} · {{ t('官方推荐宝可梦', 'Official Pokémon suggestions', '公式おすすめポケモン') }}</strong>
+                  <strong>{{ isJa ? pokeName(b.foeId) : isEn ? b.nameEn : b.nameZh }} · {{ t('官方推荐宝可梦', 'Official Pokémon suggestions', '公式おすすめポケモン') }}</strong>
                   <p class="pc-meta">{{ tf('按游戏顺序列出通关精英时常用的 {n} 只，供选角参考。每队最多 1 只传说或幻兽，不能带与首领同种的宝可梦。', 'These {n} common Elite picks appear in game order. Build a team with at most one Legendary or Mythical and exclude the boss’s base species.', { n: official.perBoss }, 'エリート攻略でよく使われる{n}匹をゲーム内の順に掲載。編成の参考にしてください。伝説・幻は合計1匹まで。ボスと同種のポケモンは参加できません。') }}</p>
                   <div class="mega-official-list">
-                    <PokemonSlot v-for="mon in b.officialTips" :key="mon.id" :id="mon.id" :name="t(mon.nameZh, mon.nameEn, guideJa(mon.nameZh))" variant="inline" />
+                    <PokemonSlot v-for="mon in b.officialTips" :key="mon.id" :id="mon.id" :name="isJa ? pokeName(mon.id) : isEn ? mon.nameEn : mon.nameZh" variant="inline" />
                   </div>
                 </td>
               </tr>
@@ -1643,6 +1660,12 @@ function fmtDiff(v: number): string {
 </template>
 
 <style scoped>
+.raid-posters { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
+.raid-posters li { display: flex; flex-wrap: wrap; gap: 0 12px; padding-inline: 10px; border-radius: 8px; background: var(--tint); }
+.raid-posters button { color: var(--accent); min-height: 42px; font-size: var(--pc-fs-sm); font-weight: 600; }
+.raid-posters button:hover { text-decoration: underline; }
+.raid-catch strong { color: var(--accent); }
+.legend-bosses caption { grid-column: 1 / -1; text-align: start; }
 .mega-official-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 8px; margin-block: 12px; }
 .mega-pity-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 16px; margin-block: 12px; }
 .mega-pity-grid > div { min-width: 0; }

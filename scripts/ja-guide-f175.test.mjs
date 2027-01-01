@@ -68,7 +68,11 @@ test('seven pages keep source components and the two tables retain IDs, item key
     }
     if (slug === 'legendary-obtaining') {
       assert.equal(after.filter(x => /^\| \d+ \|/.test(x)).length, 56);
-      assert.equal(after.filter(x => x.includes('エリートV撃破')).length, 8);
+      if (['facbf5cb7b', '8d943327fc'].includes(data('mega-guide').build)) {
+        const raids = after.filter(x => x.includes('エリートVをクリアすると色違いの捕獲戦が解放されます'));
+        assert.equal(raids.length, 8);
+        for (const row of raids) assert.match(row, /基本捕獲率は1%。.*251球目から1球ごとに0\.1ポイント上昇し、上限は100%/);
+      } else assert.equal(after.filter(x => x.includes('エリートV撃破')).length, 8);
     }
   }
 });

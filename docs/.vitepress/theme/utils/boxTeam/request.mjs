@@ -1,6 +1,7 @@
 import {loanMembers,loanIssue,resolveLoanDay} from './loans.mjs';
 import {restores,withBans} from './openMoves.mjs';
 import {parseBox,boxMembers,undergroundStarts} from '../box.mjs';
+import {withFormCount} from '../winStats.mjs';
 import {available,modeLimit,sameBuild,tastePenalty} from '../winModes.mjs';
 import {eliteGuests} from '../eliteBoxGuest.mjs';
 import {challengeRegion,validChallenge} from '../eliteBoxTarget.mjs';
@@ -13,22 +14,26 @@ import {beingOf,boxModes,editMoves,effectiveSwitch,partyIssue} from './party.mjs
 export const version='box-team-8-combat/'+db.sha256+'/'+db.version+'/'+db.build;
 // Bump only the affected persisted results when selection or scoring changes.
 // All three earnings stores use the Elite solver and its winning-turn ranking.
-const algorithms={underground:'under-12-dynamic-3',bloc:'bloc-2',candy:'candy-1',elite:'elite-win-turns-1'};
+const algorithms={underground:'under-12-dynamic-3',bloc:'bloc-3-forms',candy:'candy-1',elite:'elite-win-turns-1'};
 // Only timed guest results changed. Keep owned plans and recorded dispatches.
 export const loanClock='loan-hp-0351';
 export const borrowKey='borrow-friends-30-branches-3/'+loanClock;
 export const manualBorrowKey='borrow-multi-2/'+loanClock;
 export const reportAlgorithm=mode=>algorithms[mode.startsWith('elite-earnings')?'elite':mode];
 export const tripLimit=slots=>[0,8,9,10,10][slots];
-export function inventory(revision,input){
+export function inventory(revision,input,mode){
   if(!(Number.isSafeInteger(revision)&&revision>=0)&&
     !(typeof revision==='string'&&revision.length&&!revision.includes(':')))throw new RangeError('Invalid revision');
   if(!sameBuild||[rules,data].some(r=>r.build!==db.build||r.version!==db.version))
     throw new Error('RULE_MISMATCH');
   const box=parseBox(JSON.stringify(input));
-  const members=boxMembers(box).map((m,i)=>({...m,key:revision+':'+i}));
+  // Count the full collection before filtering. Locked helpers never receive a team key.
+  const all=boxMembers(box,{collection:mode==='bloc'});
+  const roster=mode==='bloc'?withFormCount(all).slice(0,box.mons.length):all;
+  const members=roster.map((m,i)=>({...m,key:revision+':'+i}));
   const ug=box.underground;
   return {revision,members,shinyDex:box.shinyDex,byKey:new Map(members.map(m=>[m.key,m])),autoSwitch:box.autoSwitch,
+    ...mode==='bloc'&&box.heldSupports?.length&&{heldSupports:box.heldSupports},
     factory:box.factoryIndices?.map(i=>members[i].key),
     linkTo:box.linkTo,underground:ug&&{slots:ug.slots,maxTrips:tripLimit(ug.extra+1),
       starts:undergroundStarts(ug)}};
@@ -95,7 +100,7 @@ function factoryContext(stock,c){
   return {running,inCandy:[...occupied],uncertain};
 }
 
-export function requestContext(input,stock=inventory(input.revision,input.box)){
+export function requestContext(input,stock=inventory(input.revision,input.box,input.mode)){
   const {mode,context={}}=input;
   const invalid={status:'invalid',reason:'INVALID_CONTEXT'};
   if(!context||typeof context!=='object'||Array.isArray(context))return invalid;

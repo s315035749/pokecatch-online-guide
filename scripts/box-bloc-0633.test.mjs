@@ -8,6 +8,7 @@ import {strategy} from '../docs/.vitepress/theme/utils/blocBox.mjs';
 import {flavors,lootTable,rewards} from '../docs/.vitepress/theme/utils/blocBoxRewards.mjs';
 import {requestContext} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import {boxSimulation} from '../docs/.vitepress/theme/utils/boxTeam/simulationLink.mjs';
+import {teamSimulation} from '../docs/.vitepress/theme/utils/teamSimulation.mjs';
 import {createRecommendationClient} from '../docs/.vitepress/theme/utils/boxTeam/recommendationClient.mjs';
 import {summarize} from '../docs/.vitepress/theme/utils/boxTeam/statistics.mjs';
 import {simulateBatch} from '../docs/.vitepress/theme/utils/winRate.mjs';
@@ -18,6 +19,19 @@ function request(id,flavor){
       ban:['hyperspace-fury','wild-charge']}]}),
     quality:'quick',seeds:{scout:97000000,screen:97010000,verify:97020000}};
 }
+
+test('Pokéblock teams keep the distinct R5 form count through simulation without fielding locked helpers',()=>{
+  const q=request(317,'all');
+  const mon=(id,rank=5)=>({id,rank,level:100});
+  q.box=pickBox({mons:[mon(493),{...mon(493),shiny:true},mon(49301,4),mon(49302)],
+    lastTick:51,pension:{mons:[{mon:mon(49303),sup:true,at:50}]}});
+  const {stock}=requestContext(q);
+  assert.deepEqual(stock.members.map(m=>m.id),[493,493,49301,49302]);
+  assert.deepEqual(stock.heldSupports.map(m=>m.id),[49303]);
+  const link=boxSimulation(q,{order:['7:0'],selected:{first:123,n:100}});
+  assert.equal(link.team[0].arceusR5,3);
+  assert.equal(teamSimulation({version:1,request:link}).request.team[0].arceusR5,3);
+});
 
 test('manual targets cover all bosses and all six reward schedules without a date',()=>{
   assert.equal(data.bloc.bosses.length,16);

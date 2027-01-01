@@ -152,3 +152,26 @@ for (const lang of ['zh-CN', 'en-US']) {
     assert.equal(view.pick.id, 10);
   });
 }
+
+test('Box reserves specific pending targets once, without changing actual progress, manual choices or base-form credit', async t => {
+  const data = pendingShiny => JSON.stringify({ ...JSON.parse(snapshot([])), pendingShiny });
+  const { visit, replace, values } = browser(t, { [boxKey]: data([10,10,20102]), [shinySourceKey]:'box' });
+  const view = await visit();
+  assert.equal(view.fromBox,true);
+  assert.deepEqual([...view.pending],[10,201]);
+  assert.equal(view.known.size,0);
+  assert.equal(view.progress.bonus,0);
+  assert.equal(view.pick.id,13);
+  assert.ok(!view.picks.some(p=>p.id===10));
+  view.selectSource('manual');await vue.nextTick();
+  assert.equal(view.pending.size,0);assert.equal(view.pick.id,10);
+  view.selectSource('box');await vue.nextTick();
+  await replace(data([11]));
+  const caterpie=view.picks.find(p=>p.id===10);
+  assert.deepEqual(caterpie.added,[10,12]);
+  assert.equal(view.stepCredit(caterpie,caterpie.steps[1]),'待交换');
+  assert.equal(view.count,0);
+  await replace(data([]));assert.equal(view.pick.id,10);assert.equal(view.pick.gain,3);
+  await replace(snapshot([10]));assert.equal(view.count,1);assert.equal(view.pending.size,0);
+  assert.equal(values.has(shinyKey),false);
+});

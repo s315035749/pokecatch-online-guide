@@ -13,9 +13,24 @@ import { createEngine } from '../../sim/core/engine.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SITE_ROOT = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(SITE_ROOT, '..');
-const DATA_ROOT = path.join(REPO_ROOT, 'data');
 const OUT_PATH = path.join(SITE_ROOT, 'docs', '.vitepress', 'data', 'mega-guide.json');
 const POKEDEX_PATH = path.join(SITE_ROOT, 'docs', '.vitepress', 'data', 'pokedex-full.json');
+
+// The secrets guide shares this verified source with the Mega and egg notes.
+// Earlier guides retain their original price table and JSON shape.
+export function dayCareProgress(build, pension) {
+  if (!['facbf5cb7b', '8d943327fc'].includes(build)) return {};
+  const { LEVELS, POINTS, SLOTS, INCUBATOR, SUPPORT } = pension;
+  const unlocks = { slots: [], eggs: [], support: [] };
+  LEVELS.forEach(([points, kind], index) => {
+    unlocks[kind].push({ level: index + 2, points });
+  });
+  if (pension.SLOT_SHOP || unlocks.slots.length + 1 !== SLOTS || unlocks.eggs.length + 1 !== INCUBATOR ||
+      unlocks.support.length + 1 !== SUPPORT) {
+    throw new Error('Day Care slot progression does not match the verified capacities');
+  }
+  return { dayCare: { ...unlocks, xpMinutes: pension.CANDY_MIN, points: { ...POINTS } } };
+}
 
 const REGION_ZH = {
   kanto: '关都',
@@ -179,18 +194,115 @@ function canClaimRaidFrameLater({ Game, MegaRaid, LegendZones, EliteFrames }) {
   return Game.sandbox({ ...Game.S, elite: { [id]: { t: 3 } } }, () => !lock.hidden());
 }
 
-export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
-  const appSrc = readMegaApp();
-  const eng = await createEngine({ autoUpdate: false });
+// Generate Tuesday data independently of stone sources and farming routes.
+export function buildTuesdayRaids(g, { idsByBoss, pokemonById, monNameZh, monNameEn, moveMap, tZh, tEn }) {
+  // --- 2. 8 Legendary Mega Raids (Tuesday Paris time) ---
+  const legendRaidIds = [...g.MegaRaid.BOSSES];
+  // BOSSES is a directory. Neither its order nor local preview dates identify a live boss.
+
+  // A Mega battle uses full party slots even with a single ally. Game.maxHp
+  // needs the zone context to avoid applying the overworld HP boost.
+  const { TEAM_SIZE, ENEMY_HP_PER_ALLY, MAX_LEVEL } = g.CONFIG;
+  const slotMultiplier = 1 + ENEMY_HP_PER_ALLY * (TEAM_SIZE - 1);
+  const hpState = g.Game.freshState();
+  const calcLegendHp = (id, tier, shiny) => {
+    hpState.adv = { zone: { id, elite: tier, ...(shiny ? { chroma: 2 } : {}) } };
+    return g.Game.sandbox(hpState, () => {
+      const knobs = g.LegendZones.eliteKnobs(id, id, tier, shiny);
+      return g.Game.maxHp({ id, level: MAX_LEVEL, rank: tier, elite: tier, foe: true, shiny,
+        hpMult: slotMultiplier * knobs.hp });
+    });
+  };
+
+  const legendRaids = legendRaidIds.map((foeId) => {
+    const z = g.LegendZones.get(foeId);
+    const mDex = g.Game.DEX[foeId];
+    const bDex = g.Game.DEX[z.base];
+    const zLabel = ZONE_LABELS[z.zone] || { zh: tZh(z.zone), en: tEn(z.zone) };
+    const burstMove = moveMap.get(z.burst);
+    const icon = RAID_ICONS[foeId] || { zh: '', en: '' };
+    return {
+      officialTips: idsByBoss[foeId].map(id => pokemonById[id]),
+      foeId,
+      baseId: z.base,
+      nameZh: monNameZh(foeId),
+      nameEn: monNameEn(foeId),
+      baseNameZh: monNameZh(z.base),
+      baseNameEn: monNameEn(z.base),
+      stoneZh: icon.zh,
+      stoneEn: icon.en,
+      types: mDex.types,
+      baseTypes: bDex.types,
+      typeChanged: JSON.stringify(mDex.types) !== JSON.stringify(bDex.types),
+      zoneZh: zLabel.zh,
+      zoneEn: zLabel.en,
+      weather: z.weather || null,
+      weatherZh: z.weather ? WEATHER_ZH[z.weather] || z.weather : '无指定天气',
+      weatherEn: z.weather ? WEATHER_EN[z.weather] || z.weather : 'Any weather',
+      weatherDamage: { ...g.WEATHER.damageOf(z) },
+      burstKey: z.burst,
+      burstZh: burstMove?.nameZh || z.burst,
+      burstEn: burstMove?.nameEn || z.burst,
+      gemMain: mDex.types[0],
+      gemSub: mDex.types[1] || mDex.types[0],
+      hpMult: z.hp,
+      power: z.power,
+      hps: {
+        1: calcLegendHp(foeId, 1, false),
+        2: calcLegendHp(foeId, 2, false),
+        3: calcLegendHp(foeId, 3, false),
+        4: calcLegendHp(foeId, 4, false),
+        5: calcLegendHp(foeId, 5, false),
+        chroma: calcLegendHp(foeId, 5, true)
+      }
+    };
+  });
+  return legendRaids;
+}
+
+// Full unlocks, one direct item roll. Resolve the item category only, before
+// its contents, extra rolls or any per-run bonuses are applied.
+export function buildSupremeGeodeBands({ FLOORS, LOOT: { BANDS, ITEMS } }) {
+  function pool(index, guard) {
+    let target = 0, total = 0;
+    for (const item of ITEMS) {
+      if (guard && !item.guard) continue;
+      // The game selects the entire vector first. A zero in g stays zero.
+      const weight = (guard && item.g ? item.g : item.w)[index];
+      if (weight > 0) {
+        total += weight;
+        if (item.id === 'geode4') target += weight;
+      }
+    }
+    // Drop floating-point summation noise from the displayed denominator.
+    return { target, total: Number(total.toPrecision(15)), pct: total ? Number((100 * target / total).toFixed(3)) : 0 };
+  }
+  return BANDS.map((start, index) => {
+    const end = (BANDS[index + 1] ?? FLOORS + 1) - 1;
+    const wall = pool(index, false);
+    const guard = pool(index, true);
+    return {
+      band: `${start}–${end}F`,
+      wallWeight: wall.target, wallTotal: wall.total, wallPct: wall.pct,
+      guardWeight: guard.target, guardTotal: guard.total, guardPct: guard.pct
+    };
+  });
+}
+
+export async function buildMegaGuide({ write = true, pokemon, types, inputRoot = REPO_ROOT } = {}) {
+  const cacheDir = path.resolve(inputRoot, 'cache');
+  const dataRoot = path.resolve(inputRoot, 'data');
+  const appSrc = readMegaApp(cacheDir);
+  const eng = await createEngine({ autoUpdate: false, cacheDir });
   const { g } = eng;
   g.Game.load();
 
-  const metaRaw = JSON.parse(fs.readFileSync(path.join(DATA_ROOT, 'meta.json'), 'utf8'));
+  const metaRaw = JSON.parse(fs.readFileSync(path.join(dataRoot, 'meta.json'), 'utf8'));
   const { idsByBoss, pokemonById, ...official } = extractMegaOfficial(g, { appSrc, manifest: eng.manifest });
   if (metaRaw.gameVersion !== official.version || metaRaw.build !== official.build) {
     throw new Error('Mega guide: extracted data and verified engine build do not match');
   }
-  const movesRaw = JSON.parse(fs.readFileSync(path.join(DATA_ROOT, 'raw', 'moves.json'), 'utf8'));
+  const movesRaw = JSON.parse(fs.readFileSync(path.join(dataRoot, 'raw', 'moves.json'), 'utf8'));
   // Sync already has the current names and types. Standalone runs use the published index.
   const list = pokemon ?? JSON.parse(fs.readFileSync(POKEDEX_PATH, 'utf8')).list;
   const typeLabels = types ?? JSON.parse(fs.readFileSync(path.join(SITE_ROOT, 'docs', '.vitepress', 'data', 'meta.json'), 'utf8')).types;
@@ -608,70 +720,10 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
     row.primaryCategory = CAT_PRIORITY.find((c) => row.categories.includes(c)) || 'wild';
   }
 
-  // --- 2. 8 Legendary Mega Raids (Tuesday Paris time) ---
-  const legendRaidIds = [...g.MegaRaid.BOSSES];
-  // BOSSES is a directory. Neither its order nor local preview dates identify a live boss.
-
-  // A Mega battle uses full party slots even with a single ally. Game.maxHp
-  // needs the zone context to avoid applying the overworld HP boost.
-  const { TEAM_SIZE, ENEMY_HP_PER_ALLY, MAX_LEVEL } = g.CONFIG;
-  const slotMultiplier = 1 + ENEMY_HP_PER_ALLY * (TEAM_SIZE - 1);
-  const hpState = g.Game.freshState();
-  const calcLegendHp = (id, tier, shiny) => {
-    hpState.adv = { zone: { id, elite: tier, ...(shiny ? { chroma: 2 } : {}) } };
-    return g.Game.sandbox(hpState, () => {
-      const knobs = g.LegendZones.eliteKnobs(id, id, tier, shiny);
-      return g.Game.maxHp({ id, level: MAX_LEVEL, rank: tier, elite: tier, foe: true, shiny,
-        hpMult: slotMultiplier * knobs.hp });
-    });
-  };
-
-  const legendRaids = legendRaidIds.map((foeId) => {
-    const z = g.LegendZones.get(foeId);
-    const mDex = g.Game.DEX[foeId];
-    const bDex = g.Game.DEX[z.base];
-    const zLabel = ZONE_LABELS[z.zone] || { zh: tZh(z.zone), en: tEn(z.zone) };
-    const burstMove = moveMap.get(z.burst);
-    const icon = RAID_ICONS[foeId] || { zh: '', en: '' };
-    return {
-      officialTips: idsByBoss[foeId].map(id => pokemonById[id]),
-      foeId,
-      baseId: z.base,
-      nameZh: monNameZh(foeId),
-      nameEn: monNameEn(foeId),
-      baseNameZh: monNameZh(z.base),
-      baseNameEn: monNameEn(z.base),
-      stoneZh: icon.zh,
-      stoneEn: icon.en,
-      types: mDex.types,
-      baseTypes: bDex.types,
-      typeChanged: JSON.stringify(mDex.types) !== JSON.stringify(bDex.types),
-      zoneZh: zLabel.zh,
-      zoneEn: zLabel.en,
-      weather: z.weather || null,
-      weatherZh: z.weather ? WEATHER_ZH[z.weather] || z.weather : '无指定天气',
-      weatherEn: z.weather ? WEATHER_EN[z.weather] || z.weather : 'Any weather',
-      weatherDamage: { ...g.WEATHER.damageOf(z) },
-      burstKey: z.burst,
-      burstZh: burstMove?.nameZh || z.burst,
-      burstEn: burstMove?.nameEn || z.burst,
-      gemMain: mDex.types[0],
-      gemSub: mDex.types[1] || mDex.types[0],
-      hpMult: z.hp,
-      power: z.power,
-      hps: {
-        1: calcLegendHp(foeId, 1, false),
-        2: calcLegendHp(foeId, 2, false),
-        3: calcLegendHp(foeId, 3, false),
-        4: calcLegendHp(foeId, 4, false),
-        5: calcLegendHp(foeId, 5, false),
-        chroma: calcLegendHp(foeId, 5, true)
-      }
-    };
-  });
+  const legendRaids = buildTuesdayRaids(g, { idsByBoss, pokemonById, monNameZh, monNameEn, moveMap, tZh, tEn });
 
   // --- 3. All 50 Mega / Primal Forms (Stats, Types, Moves diff) ---
-  const legendSet = new Set(legendRaidIds);
+  const legendSet = new Set(legendRaids.map(raid => raid.foeId));
   const gemByMega = new Map(g.MEGA_GEMS.map((x) => [x.mega, x.key]));
   const statKeys = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
 
@@ -815,24 +867,7 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
     ...[...supremeTypeSet].filter((tp) => !SUPREME_TYPE_ORDER.includes(tp))
   ];
 
-  const lootItems = g.CONFIG.UNDERGROUND.LOOT.ITEMS || [];
-  const geode4Item = lootItems.find((it) => it.id === 'geode4');
-  const calcGeode4Band = (bandIdx, label) => {
-    const w = geode4Item?.w?.[bandIdx] || 0;
-    const wallTot = lootItems.reduce((sum, it) => sum + (it.w?.[bandIdx] || 0), 0);
-    const guardTot = lootItems.filter((it) => it.guard).reduce((sum, it) => sum + (it.w?.[bandIdx] || 0), 0);
-    return {
-      band: label,
-      weight: w,
-      wallPct: wallTot > 0 ? Number(((w / wallTot) * 100).toFixed(3)) : 0,
-      guardPct: guardTot > 0 ? Number(((w / guardTot) * 100).toFixed(3)) : 0
-    };
-  };
-  const geode4Bands = [
-    { band: '1–149F', weight: 0, wallPct: 0, guardPct: 0 },
-    calcGeode4Band(5, '150–199F'),
-    calcGeode4Band(6, '200–1000F')
-  ];
+  const geode4Bands = buildSupremeGeodeBands(g.CONFIG.UNDERGROUND);
 
   // --- 5. Multi-Stone Farming Overlap Routes (computed from engine zone pools + DROPS + SPOTS + Chapter Raids) ---
   const MULTI_TIMES = ['day', 'night'];
@@ -1215,6 +1250,7 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
       geodeStoneRate: g.CONFIG.UNDERGROUND.MEGA_STONES.RATE,
       geodeStoneKeys: g.CONFIG.UNDERGROUND.MEGA_STONES.KEYS,
       audiniteEggs: g.Mega.NURSE_EGGS,
+      ...dayCareProgress(official.build, g.CONFIG.PENSION),
       chapterWindowThreshold: g.CONFIG.MEGA_CHAPTER.EVENT,
       // Event path only. Natural rain/snow and individual Rowap effects can add hours.
       chapterWindowEffectivePct: Number((100 * g.CONFIG.MEGA_CHAPTER.EVENT / (1 + g.CONFIG.MEGA_CHAPTER.EVENT)).toFixed(2)),
@@ -1227,10 +1263,14 @@ export async function buildMegaGuide({ write = true, pokemon, types } = {}) {
       migrationZh: `旧档保留已有计数。若首领没有分色记录，普通石沿用该首领的历史总胜场，异色石取总胜场的 ${fmtPct(g.CONFIG.MEGA_CHAPTER.SHINY)}，向下取整。若定点石没有未出现次数，两色都没拿到才沿用该石的历史判定次数，缺记录按 0 次算。已有任一色（含使用中）则从 0 开始。待拾取的石头保留原色。`,
       migrationEn: `Old saves keep existing counters. If a boss has no color counters, normal starts at all past wins against that boss and shiny at ${fmtPct(g.CONFIG.MEGA_CHAPTER.SHINY)} of those wins, rounded down. A missing spot counter starts at the stone's past check count (or zero if absent) only if neither color is owned. Owning either color, including one in use, starts it at zero. Pending pickups keep their color.`,
       normalCapture,
-      normalCaptureZh: normalCapture.stage === 7
+      normalCaptureZh: normalCapture.pity
+        ? '普通形态捕获战使用精英 I 的战斗参数。每胜投 1 球，基础捕获率 1%。失败须重打捕获战，成功后开放正式精英 I。同一首领的普通与异色分开累计，跨周保留。连续失败 250 球后，从第 251 球起每球增加 0.1 个百分点，最高 100%。'
+        : normalCapture.stage === 7
         ? `普通形态有独立捕获战，使用精英 I 的战斗参数。每次获胜可投 ${normalCapture.ballsPerWin} 球，捕获率为 ${fmtPct(normalCapture.rate)}。捕获失败须重打独立捕获战，成功捕获后才开放精英 I。`
         : `每次战胜精英 I 可投 ${normalCapture.ballsPerWin} 球，捕获率为 ${fmtPct(normalCapture.rate)}。失败只记胜场，须再胜精英 I 才能重试。成功捕获才获得普通形态并解锁精英 II，不发超级石。`,
-      normalCaptureEn: normalCapture.stage === 7
+      normalCaptureEn: normalCapture.pity
+        ? 'Win the separate normal-form capture battle (Elite I battle stats) for 1 throw at a base rate of 1%. Retry the capture battle after a miss. A successful catch unlocks Elite I. Each boss tracks regular and Shiny throws separately across weeks. Starting with throw 251, each throw adds 0.1 percentage points, up to 100%.'
+        : normalCapture.stage === 7
         ? `The separate capture battle for the normal form uses Elite I stats. Each win gives ${normalCapture.ballsPerWin} throw at a ${fmtPct(normalCapture.rate)} catch rate. After a miss, win the capture battle again. Only a successful catch unlocks Elite I.`
         : `Each Elite I win gives ${normalCapture.ballsPerWin} throw at a ${fmtPct(normalCapture.rate)} catch rate. A miss counts as a win, but you must beat Elite I again to retry. Only a successful catch awards the normal form and unlocks Elite II. No Mega Stone is awarded.`,
       coinPusher, stonePolicy, partyRules,

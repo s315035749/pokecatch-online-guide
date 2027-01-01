@@ -1,9 +1,10 @@
+import {sealDevice} from './ugSeedDevice.mjs';
 import {packTrip,encodeTrip} from './ugSeedPack.mjs';
-import {expandBoxSave,seedForBox,parisDay,dayMaterial,seedRules,seedSources} from './ugSeedExport.mjs';
+import {expandBoxSave,seedForBox,parisDay,dayMaterial,seedRules,seedSources,deviceSource} from './ugSeedExport.mjs';
 
 // Only record the reason a current seed could not be attached. No player
 // input, external scripts, raw exception text or game state in the message.
-function downloadBox(select,version,unpack,project,dateKey,material,rules,sources,packTrip,encodeTrip){
+function downloadBox(select,version,unpack,project,dateKey,material,rules,sources,packTrip,encodeTrip,seal,publicCode){
   function failed(message){
     if(!globalThis.document?.body)return;
     const note=document.createElement('p');
@@ -34,6 +35,13 @@ function downloadBox(select,version,unpack,project,dateKey,material,rules,source
         box.undergroundSeedIssue='VERSION';
         return;
       }
+      if(publicCode){
+        const now=Date.now();
+        const header=project(save,box,dateKey(now),visible,{...rules,...source},()=>null);
+        delete header.rows;
+        return seal(save.trainer,box,header,publicCode,now)
+          .then(value=>{box.undergroundDevice=value;},()=>{box.undergroundSeedIssue='PAIR';});
+      }
       const seed=project(save,box,dateKey(Date.now()),visible,{...rules,...source},material);
       box.undergroundSeed=seed;
       if(!seed.shown.length)box.undergroundSeedIssue='SCREEN';
@@ -55,19 +63,25 @@ function downloadBox(select,version,unpack,project,dateKey,material,rules,source
     const save=unpack(JSON.parse(raw));
     const box=select(save);
     box.bookmarkVersion=version;
-    attach(save,box);
+    const task=attach(save,box);
+    if(task)return task.then(()=>download(box)).catch(failure);
+    download(box);
+  }catch{failure();}
+  function download(box){
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([JSON.stringify(box)],{type:'application/json'}));
     a.download='pokecatch-box.json';
     a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),30000);
-  }catch{
+  }
+  function failure(){
     failed('导出 Box 失败，请检查存档、存储和下载权限 / Check your save, storage and download permissions');
   }
 }
 
-export function createBookmark(pickBox,version){
-  const args=[pickBox,version,expandBoxSave,seedForBox,parisDay,dayMaterial,seedRules,seedSources,packTrip,encodeTrip]
+export function createBookmark(pickBox,version,publicCode){
+  const args=[pickBox,version,expandBoxSave,seedForBox,parisDay,publicCode?null:dayMaterial,seedRules,publicCode?[deviceSource]:seedSources,
+    publicCode?null:packTrip,publicCode?null:encodeTrip,publicCode?sealDevice:null,publicCode||null]
     .map(x=>typeof x==='function'?x.toString():JSON.stringify(x));
   const script='void ('+downloadBox.toString()+')('+args.join(',')+')';
   return 'javascript:'+encodeURIComponent(script.split(/\r?\n/).map(line=>line.trim()).filter(line=>!line.startsWith('//')).join('\n'));

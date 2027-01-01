@@ -1,4 +1,5 @@
 import { partyIssue } from './boxTeam/party.mjs';
+import { isArceus } from './worldBossRules.mjs';
 import { teamSimulationKey } from './teamSimulation.mjs';
 import { validMember, tastePenalty, modeLimit } from './winModes.mjs';
 import rules from '../../data/box-rules.json' with { type: 'json' };
@@ -12,6 +13,7 @@ export const shieldSample = (expected, index) => ({
 });
 
 export function guideShield(bossId, members, expected) {
+  if(members.some(m=>isArceus(m.id)))return null;
   const { targetDmg, seed, runs } = shieldSample(expected);
   return { mode:'worldboss', target:bossId, night:false, autoSwitch:true, boost:1, targetDmg, seed, runs,
     team:members.map(m=>({...m, shinyBonus:10, taste:'', ban:[]})) };
@@ -21,14 +23,14 @@ export function guideShield(bossId, members, expected) {
 // original evaluation windows for fresh runs under the installed rules.
 const captureSeeds = { starter2:232600000, starter:232100000, small:232101000 };
 export function guideCapture(bossId, card) {
-  if (!Object.hasOwn(captureSeeds,card.key)) return null;
+  if (!Object.hasOwn(captureSeeds,card.key)||card.team.some(m=>isArceus(m.id))) return null;
   return { mode:'worldCatch', target:bossId, night:false, autoSwitch:true, team:card.team,
     seed:captureSeeds[card.key], runs:card.n };
 }
 
 const stat = key => Object.hasOwn(tastePenalty,key);
 function selectedMember(m, shield) {
-  if (!validMember(m) || m.source === 'loan' || m.eliteGuest || !Number.isFinite(m.shinyBonus) ||
+  if (!validMember(m) || isArceus(m.id) || m.source === 'loan' || m.eliteGuest || !Number.isFinite(m.shinyBonus) ||
       !Array.isArray(m.ban) || m.ban.some(k=>typeof k!=='string' || !Object.hasOwn(db.moves,k))) return null;
   const { id, level, rank, shiny, shinyBonus, taste, penalty, tastePct, penaltyPct, up, h, ban } = m;
   if (shield) return { id, level, rank, shiny, shinyBonus:10, taste:'', ban:[] };

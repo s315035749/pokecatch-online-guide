@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
+import {createRequire,registerHooks} from 'node:module';
 import {parse,compileScript} from 'vue/compiler-sfc';
 import {createSSRApp,ref} from 'vue';
 import {renderToString} from 'vue/server-renderer';
 import {transformSync} from 'esbuild';
-import {defaultMember,modes,winModel} from '../docs/.vitepress/theme/utils/winModes.mjs';
-import {teamSimulation} from '../docs/.vitepress/theme/utils/teamSimulation.mjs';
+import {simulatorImport} from './simulator-snapshot.mjs';
 
 const file=new URL('../docs/.vitepress/theme/components/WinRateView.vue',import.meta.url);
 const require=createRequire(file);
@@ -15,6 +14,17 @@ const {descriptor}=parse(readFileSync(file,'utf8'),{filename:file.pathname});
 const script=compileScript(descriptor,{id:'WinRateView'});
 const compile=new Function('module','require','Worker',transformSync(script.content,{format:'cjs',
   target:'node22',define:{'import.meta.url':JSON.stringify(file.href)}}).code+';return module.exports.default');
+// Use the same table resolution as the editor and its Worker in Vite.
+const pinned={};
+const hook=registerHooks({resolve(name,ctx,next){return next(simulatorImport(name,ctx.parentURL)??name,ctx)}});
+try {
+  for(const {source} of Object.values(script.imports)){
+    const target=simulatorImport(source,file.href);
+    if(target&&!pinned[source])pinned[source]=target.endsWith('.json')?require(target):await import(new URL(target,file));
+  }
+} finally {hook.deregister();}
+const {defaultMember,modes,winModel}=pinned['../utils/winModes.mjs'];
+const {teamSimulation}=pinned['../utils/teamSimulation.mjs'];
 const points={atk:8.244602,spa:8};
 const member=id=>({...defaultMember(id),ban:[]});
 function underground(){
@@ -39,7 +49,7 @@ async function editor(request,en=false){
     '../utils/useBox':{useBox:()=>({box:ref(null),members:ref([]),error:ref('')})},
     './SimModes.vue':{default:()=>null,choices:modes.map(m=>[m,m,m]),__esModule:true}
   };
-  const component=compile({exports:{}},key=>imports[key]??(key.endsWith('.vue')?()=>null:require(key)),Capture);
+  const component=compile({exports:{}},key=>imports[key]??pinned[key]??(key.endsWith('.vue')?()=>null:require(key)),Capture);
   await renderToString(createSSRApp({setup(props,ctx){
     vm=component.setup(props,ctx);
     vm.incoming.value=teamSimulation({version:1,request});

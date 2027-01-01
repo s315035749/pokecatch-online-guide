@@ -1,13 +1,15 @@
+// Replay the original fixed-rage fixtures with their published tables.
+import './fixtures/battle-0342.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {boxMembers,parseBox,pickBox} from '../docs/.vitepress/theme/utils/box.mjs';
-import {towerRoster,towerOrder,towerMinimum,statsOf} from '../docs/.vitepress/theme/utils/winStats.mjs';
-import {defaultMember,modeLimit} from '../docs/.vitepress/theme/utils/winModes.mjs';
-import {towerFloor,randomStream} from '../docs/.vitepress/theme/utils/winFloors.mjs';
-import {prepare,simulate} from '../docs/.vitepress/theme/utils/winRate.mjs';
-import {unit,fight} from '../docs/.vitepress/theme/utils/winCombat.mjs';
-import rules from '../docs/.vitepress/data/box-rules.json' with {type:'json'};
-import db from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
+const {boxMembers,parseBox,pickBox}=await import('../docs/.vitepress/theme/utils/box.mjs');
+const {towerRoster,towerOrder,towerMinimum,statsOf}=await import('../docs/.vitepress/theme/utils/winStats.mjs');
+const {defaultMember,modeLimit}=await import('../docs/.vitepress/theme/utils/winModes.mjs');
+const {towerFloor,randomStream}=await import('../docs/.vitepress/theme/utils/winFloors.mjs');
+const {prepare,simulate}=await import('../docs/.vitepress/theme/utils/winRate.mjs');
+const {unit,fight}=await import('../docs/.vitepress/theme/utils/winCombat.mjs');
+const {default:rules}=await import('../docs/.vitepress/data/box-rules.json',{with:{type:'json'}});
+const {default:db}=await import('../docs/.vitepress/data/win-rules.json',{with:{type:'json'}});
 
 const read=input=>parseBox(JSON.stringify(input));
 const ids=[248,94,212,47,442,130,445,149];

@@ -2,6 +2,7 @@ import {adaptive} from './undergroundPublicAdaptive.mjs'
 import {nomination} from './undergroundPublicJoint.mjs'
 import {reserveNominations} from './undergroundPublicReserve.mjs'
 import {reviewOpening} from './undergroundPublicRank.mjs'
+import {ownedLocks,publicProfile} from './undergroundPublicProfile.mjs'
 import {nextScreens,screenKey,themeKeys} from './undergroundBranches.mjs'
 import {evaluate,evaluateGoal} from './undergroundGoals.mjs'
 
@@ -21,8 +22,9 @@ function label(screen){
   return keyed.get(screen)
 }
 export function prepare(data){
+  publicProfile(data)
   const ids=new Map(),reserves=new Map()
-  const owned=t=>t.ids.flatMap((c,j)=>j===t.guest?[]:[data.members[c].uid])
+  const owned=t=>ownedLocks(data,t)
   // The generator supplies mutually disjoint reserve trios usable in every
   // cave. Reserve one such trio per outstanding dispatch, not a fixed lineup.
   const reservesByTheme=themeKeys.map(key=>data.columns.filter(t=>t.theme===key&&t.reserve&&t.guest===null))

@@ -4,6 +4,7 @@ import CandyFactoryTypes from './CandyFactoryTypes.vue';
 import { useLocale } from '../utils/i18n';
 import { useBoxClock } from '../utils/boxTeam/simulation.mjs';
 import { availability } from '../utils/boxTeam/request.mjs';
+import { candyMoveControl } from '../utils/candyBoxControl.mjs';
 
 const props = defineProps({ box: { type: Object, required: true }, selection: Object });
 const emit = defineEmits(['change', 'selection']);
@@ -13,7 +14,8 @@ const { date, night } = useBoxClock();
 const saved = props.selection;
 const theme = ref(saved?.selectedOn && saved.selectedOn !== date.value ? '' : saved?.theme ?? '');
 watch(date, () => { theme.value = ''; });
-const context = { simulation: true, snapshot: 'new-day', factoryRunning: false };
+const context = { simulation: true, snapshot: 'new-day', factoryRunning: false,
+  candyOriginal: candyMoveControl(props.box) };
 const eligible = computed(() => props.box.mons.filter(m => !availability(m, 'candy', null, context)).length);
 watch([theme, date, night, eligible], () => {
   emit('selection', { theme: theme.value, selectedOn: date.value });

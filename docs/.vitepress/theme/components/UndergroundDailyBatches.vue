@@ -15,6 +15,9 @@ import UndergroundTraining from './UndergroundTraining.vue';
 import TeamSimulationLink from './TeamSimulationLink.vue';
 import UndergroundTripStats from './UndergroundTripStats.vue';
 import UndergroundPublicDay from './UndergroundPublicDay.vue';
+import UndergroundPublicSource from './UndergroundPublicSource.vue';
+import { publicProfile } from '../utils/undergroundPublicProfile.mjs';
+import { publicDistribution } from '../utils/undergroundPublicDepth.mjs';
 import UndergroundTypes from './UndergroundTypes.vue';
 import UndergroundPublicGoals from './UndergroundPublicGoals.vue';
 import UndergroundPublicYield from './UndergroundPublicYield.vue';
@@ -28,6 +31,7 @@ import { branchView, initialBranch, dispatchKey } from '../utils/undergroundBran
 import { durationPlan, routeEstimate, routeKey, validDurationLog } from '../utils/undergroundPublicVisit.mjs';
 
 const props=defineProps(['active']);
+const source=publicProfile(data);
 const { t, tf, pokeName } = useLocale();
 const { trUgTheme } = useDomainI18n();
 const cave = key => trUgTheme(caveNames[key]);
@@ -141,7 +145,7 @@ watch([primary,openingQuery,()=>props.active],([row,query,active],[previous,last
 });
 const waves = computed(()=>branch.value ? branch.value.waves.map(row=>row.trips)
   : day.value.waves.map((_,i)=>plan.value.trips.slice(2*i,2*i+2)));
-const activeTeams = computed(()=>(branch.value?.trips??waves.value[tab.value]).map(trip=>{
+const activeTeams = computed(()=>(branch.value?.trips??waves.value[tab.value]).map((trip,j)=>{
   const request=tripRequest(data.members,trip);
   const cards=request.team.map((member,i)=>{
     const taste=tasteText(member,stat);
@@ -152,7 +156,8 @@ const activeTeams = computed(()=>(branch.value?.trips??waves.value[tab.value]).m
     return {id:member.id,shiny:member.shiny,name:pokeName(member.id),subText,
       badgeText:i===trip.guest?t('借入','Guest', 'レンタル'):''};
   });
-  return {trip,request,cards};
+  const key=branch.value?trip.sourceKey:day.value.trips[tab.value*2+j];
+  return {trip,request,cards,distribution:publicDistribution(data,ranges,key,trip)};
 }));
 const current = computed(()=>progress.value?.wave??0);
 const sent = computed(()=>progress.value?.sent!=null || !!progress.value?.visits?.[current.value]);
@@ -319,6 +324,7 @@ onUnmounted(()=>{
 
 <template>
   <section class="ud-routing" :aria-label="t('地下通道日常派队', 'Underground daily dispatch', '地下通路の1日分の派遣')">
+    <UndergroundPublicSource v-if="source.battle==='0.6.35'" :source="source" />
     <p v-if="unsaved" role="alert">{{ t('本机无法保存进度，请自行记下波次。','Progress cannot be saved here. Note your wave before leaving.', 'この端末に進捗を保存できません。何陣目まで進んだかメモしてください。') }}</p>
     <div v-if="issue==='other'" class="notice" role="alert">
       {{ t('其他标签页已更改派遣记录，请刷新后继续。','Dispatches changed in another tab. Reload to continue.', '別のタブで派遣記録が更新されました。ページを再読み込みしてください。') }}
@@ -478,15 +484,16 @@ onUnmounted(()=>{
           <p v-else class="ud-warning">{{ t('等本波全部结束，收齐后再派下一波。','Collect the entire wave before the next dispatch.', '全チームの探索が終わり、すべて回収してから次の陣を派遣してください。') }}</p>
         </template>
         <div class="ud-team-grid">
-          <article v-for="({trip,request,cards},j) in activeTeams" :key="trip.theme" class="ud-team">
+          <article v-for="({trip,request,cards,distribution},j) in activeTeams" :key="trip.theme" class="ud-team">
             <h4>
               <span><template v-if="branch">{{ tf('坑 {n}','Bay {n}',{n:trip.slot+1}, '枠{n}') }} · </template>{{ cave(trip.theme) }}</span>
               <span class="ud-types"><UndergroundTypes :types="caveTypes[trip.theme]" /></span>
               <small>{{ tf('第 {n} 队','Team {n}',{n:(branch?branch.all.length-branch.trips.length:tab*2)+j+1}, '第{n}チーム') }}</small>
             </h4>
-            <UndergroundTripStats :start="trip.fromFloor" :floor="trip.floor" :terminal="trip.terminal"
-              :distribution="trip.distribution ?? (ranges.revision===data.revision ? ranges.byTrip[branch?trip.sourceKey:day.trips[tab*2+j]] : undefined)"
+            <UndergroundTripStats v-if="distribution || !source.conditional" :start="trip.fromFloor" :floor="trip.floor"
+              :distribution="distribution"
               :minutes="trip.minutes" :value="trip.eq" />
+            <p v-else role="status">{{ t('缺少本版楼层分布。','No floor distribution for this revision.', 'この版の到達階分布はありません。') }}</p>
             <div v-if="mask!==31" class="ud-target-trip"><UndergroundPublicYield compact :goal="goal" :loot="trip" /></div>
             <div class="ud-members" :aria-label="t('编队顺序','Team slots', '編成順')">
               <UndergroundTraining v-for="(card,i) in cards" :key="i" :slot-no="i+1" :member="request.team[i]"
@@ -530,7 +537,7 @@ onUnmounted(()=>{
         <details>
           <summary>{{t('估算依据','Estimate details', '見積もりの条件')}}</summary>
           <p>{{t('每波用时按最慢一队计算。','Each wave takes as long as its slowest team.', '各陣の所要時間には、最も遅いチームの時間を使います。')}}</p>
-          <small><template v-if="day.runs">{{ tf('每队 {n} 场','{n} runs per team',{n:number(day.runs)}, '1チームあたり{n}戦') }} · </template>{{ tf('{n} 组耗时样本','{n} timing samples',{n:day.timeSamples}, '所要時間のサンプル{n}組') }} · v{{ data.version }}</small>
+          <small><template v-if="day.runs">{{ tf('每队 {n} 场','{n} runs per team',{n:number(day.runs)}, '1チームあたり{n}戦') }} · </template>{{ tf('{n} 组耗时样本','{n} timing samples',{n:day.timeSamples}, '所要時間のサンプル{n}組') }}<template v-if="source.clock"> · {{ tf('借员计时 v{v}','Guest timing v{v}',{v:source.clock}, 'レンタルの所要時間 v{v}') }}</template></small>
         </details>
         <details v-if="classic" ref="overview">
           <summary>{{ t('查看今天的全部波次','See all waves for today', '今日の全派遣を見る') }}</summary>

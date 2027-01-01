@@ -33,11 +33,13 @@ function completeMember(m, id) {
 export const historicalGuide = data => data.method === 'historical-5F-projection';
 
 // The importer and entry tests pin the whole export by SHA-256. Only its unchanged
-// rows have been checked for a new estimate on this particular older model.
+// rows have been checked for an editable estimate on these exact models.
 const reviewedExport = JSON.stringify(finalGuide);
 const reviewedRows = new WeakMap();
-const reviewedModel = targets.version === '0.6.342' && targets.build === '89eb0ac82c' &&
-  targets.sha256 === '9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b';
+const factory401 = targets.version === '0.6.401' && targets.build === 'facbf5cb7b' &&
+  targets.sha256 === '95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336';
+const reviewedModel = factory401 || (targets.version === '0.6.342' && targets.build === '89eb0ac82c' &&
+  targets.sha256 === '9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b');
 
 // Keep the full type picker for partial deliveries. Never fill a missing result
 // with a different build's team, a reward inferred from mean floors, or zeros.

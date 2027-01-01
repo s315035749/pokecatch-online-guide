@@ -66,6 +66,11 @@ export function teamSimulation(payload){
     Array.isArray(team)&&team.length>0&&team.length<=modeLimit(mode)&&!q.box&&!q.mons);
   const request={mode,target,night,autoSwitch,runs,seed,team:team.map(m=>{
     const selected=combatant(m);
+    // validMember already checks the form, integral count and R5 lower bound.
+    if(mode==='bloc'&&m.arceusR5!==undefined){
+      requireValid(m.source!=='loan'&&!m.eliteGuest);
+      selected.arceusR5=m.arceusR5;
+    }
     // Underground keeps the borrower's battle settings and only the slot's role.
     // partyIssue checks the original keys, loan count and team conflicts below.
     if(mode==='underground'&&m.source==='loan'){

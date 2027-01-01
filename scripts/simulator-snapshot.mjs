@@ -1,5 +1,4 @@
-// Keep unrelated recommendation workers on the snapshots used to select their teams.
-// Share the source code, but only bind the simulator and Elite Box to the new tables.
+// The simulator and Elite Box use pinned tables so independent guide updates cannot change their results.
 const views = new Set([
   'WinRateView.vue','EliteBoxSettings.vue','EliteBoxResult.vue','EliteBattleReport.vue',
   'SimSearch.vue','SimMoves.vue','BlocReport.vue','ClimbReport.vue','RouteReport.vue'

@@ -2,6 +2,7 @@ import {battlePlan} from './winModes.mjs';
 import {unit,prepareGroups,fight} from './winCombat.mjs';
 import {randomStream} from './winFloors.mjs';
 import {partyIssue} from './boxTeam/party.mjs';
+import {isArceus} from './worldBossRules.mjs';
 import rules from '../../data/win-rules.json' with {type:'json'};
 import targets from '../../data/win-targets.json' with {type:'json'};
 
@@ -15,7 +16,7 @@ export const budgets={
 // The world picker uses Game.beingOf, allowing ordinary + shiny where
 // permitted. The standalone simulator's identical-ID check is stricter.
 export function captureModel({bossId,autoSwitch},team){
-  if(!team.length||team.length>rules.size||partyIssue('worldCatch',team))throw RangeError('INVALID_PARTY');
+  if(!team.length||team.length>rules.size||team.some(m=>isArceus(m.id))||partyIssue('worldCatch',team))throw RangeError('INVALID_PARTY');
   const model=battlePlan({mode:'worldCatch',target:bossId,team,autoSwitch,night:false});
   model.allies=team.map(m=>unit(m,0,1));
   return Object.assign(model,prepareGroups(model));

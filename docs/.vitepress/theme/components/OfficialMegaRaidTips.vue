@@ -1,20 +1,19 @@
 <script setup lang="ts">
-import { guideJa } from '../utils/ja-guide.locale.mjs';
 import { useLocale } from '../utils/i18n';
 import { openQuickDex } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
 
 defineProps<{ members: { id: number; nameZh: string; nameEn: string }[] }>();
-const { t } = useLocale();
+const { t, pokeName } = useLocale();
 </script>
 
 <template>
   <div v-if="members.length" class="official-tips">
-    <div class="pc-meta">{{ t('官方推荐的是可选宝可梦，本站实测阵容另行排名。', 'These official picks are individual Pokémon. Our tested teams are ranked separately.', '公式のおすすめは編成候補です。当サイトで検証した編成は別途ランキングに掲載しています。') }}</div>
+    <div class="pc-meta">{{ t('按游戏顺序列出选角参考。实测队伍另见配队页。', 'Individual picks in game order. See the teams page for tested lineups.', 'ゲーム内の順に候補を表示しています。検証済みの編成は編成ページで確認できます。') }}</div>
     <div class="tip-grid">
       <button v-for="{ id, nameZh, nameEn } in members" :key="id" type="button" @click="openQuickDex(id)">
         <img :src="pokemonSpriteUrl(id)" alt="" width="44" height="44" loading="lazy" />
-        <span>{{ t(nameZh, nameEn, guideJa(nameZh)) }}</span>
+        <span>{{ t(nameZh, nameEn, pokeName(id)) }}</span>
       </button>
     </div>
   </div>

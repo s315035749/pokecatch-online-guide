@@ -10,7 +10,7 @@ import { buildFriendSafari } from './build-friend-safari.mjs';
 import { enrichPokedex, plateName } from './pokedex-acquisition.mjs';
 import { buildCasinoMilestones } from './casino-milestones.mjs';
 import { checkTradeSource, tradeInfoFor, validateTradeEngine, marketSnapshot } from './reference-special.mjs';
-import { buildDexRules, dexLearnset, validateBasculin } from './pokedex-rules.mjs';
+import { buildDexRules, dexDayCare, dexLearnset, dexPowerNotes, validateBasculin } from './pokedex-rules.mjs';
 import { referenceFeatures, verifyReferenceBuild } from './reference-build.mjs';
 import { buildTradeMarket } from './build-trade-market.mjs';
 
@@ -74,6 +74,7 @@ const referenceApp = fs.readFileSync(path.join(SITE_ROOT, '..', 'cache', 'app.js
 const manifest = getCacheManifest();
 if (!manifest?.build || !manifest.appUrl) throw new Error('Incomplete reference manifest');
 const dexReference = verifyReferenceBuild(referenceApp, manifest);
+const modernForms = ['facbf5cb7b', '8d943327fc'].includes(dexReference.build);
 const eng = await createEngine({ autoUpdate: false });
 const g = eng.g;
 g.Game.load();
@@ -250,6 +251,17 @@ for (const p of pokedexRaw) {
     formZh = formEn = unownLabels.get(p.id);
     fullName = `${baseNameZh.replace(/（A）$/, '')}（${formZh}）`;
     fullNameEn = `Unown (${formEn})`;
+  }
+  if (modernForms) {
+    // These localized form names otherwise describe a status and a colour.
+    if (p.id === 49307 || p.id === 49312) {
+      formZh = typeMap[p.types[0]].zh;
+      fullName = `${baseNameZh}（${formZh}）`;
+    }
+    // Keep distinct entries for #25 and #90025. Some localized form names
+    // already contain the species name (Kyurem and Hoopa).
+    if (p.id === 90025) fullName = '皮卡丘（特别个体）';
+    if ([64601, 64602, 72001].includes(p.id)) fullName = g.Game.DEX[p.id].name;
   }
   fullNameEn = cleanFormNameEn(fullNameEn).replace(/^Kyurem \((Black Kyurem|White Kyurem)\)$/, '$1');
   if (p.nameZh && fullNameEn) zhToEnDict[cleanFormName(fullName)] = fullNameEn;
@@ -954,10 +966,10 @@ function buildMegaInfo() {
       capture.rate !== g.CONFIG.ELITE.CHROMA.CATCH || (separate ? capture.unlocksTier !== 1 : !retry)) {
     throw new Error('Unexpected Legendary Mega Raid capture rules');
   }
-  const captureZh = separate
+  const captureZh = capture.pity ? megaGuide.mechanics.normalCaptureZh : separate
     ? `先打普通形态捕获战（使用精英 ${tier} 的战斗参数）。胜利后投 1 球，捕获率为 ${rate}%。失败须重打捕获战，成功后才开放正式精英 I。`
     : `击败精英 ${tier} 后投 1 球，普通形态捕获率为 ${rate}%。捕获失败须重新击败精英 ${retry}。`;
-  const captureEn = separate
+  const captureEn = capture.pity ? megaGuide.mechanics.normalCaptureEn : separate
     ? `Win the separate normal-form capture battle (Elite ${tier} battle stats) for one throw with a ${rate}% catch rate. Retry the capture battle after a miss. Only a successful catch unlocks Elite I.`
     : `Defeat Elite ${tier} for one throw with a ${rate}% chance to catch the normal form. If it escapes, defeat Elite ${retry} again.`;
   for (const id of g.Mega.legendMegas()) {
@@ -1641,6 +1653,7 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
 
   // 招式字典
   const MOVE_EN_FALLBACK = {
+    'become-god': 'Become God',
     'judgment': 'Judgment',
     'techno-blast': 'Techno Blast',
     '制裁光砾': 'Judgment',
@@ -1657,8 +1670,10 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
   }
   const slimTerms = {};
   for (const [zh, en] of Object.entries(zhToEnDict)) {
+    if (zh === en && (zh === 'RATE' || zh === 'VALUE')) continue;
     if (zh.length <= 32 && !/[。！？\n]/.test(zh)) slimTerms[zh] = en;
   }
+  if (modernForms) Object.assign(slimTerms, { '代币': 'Coins', '碎片': 'Shard' });
   writeJson('en-dict.json', {
     moves: moveZhToEn,
     terms: slimTerms
@@ -2183,7 +2198,8 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
       .replace(/^酋雷姆[（(](暗黑酋雷姆|焰白酋雷姆)[）)]$/, '$1');
 
     const nameEn = pokemonIndex[p.id]?.nameEn || p.nameEn || nameZh;
-    if (g.FORMS.isMega(p.id) || p.id === 17201 || unownLabels.has(p.id)) nameZh = pokeNameById(p.id);
+    if (g.FORMS.isMega(p.id) || p.id === 17201 || unownLabels.has(p.id) ||
+        (p.id === 72001 && modernForms)) nameZh = pokeNameById(p.id);
     const megaInfo = megaInfoById.get(p.id);
     const formSources = formNotes.get(p.id);
     const enMonEntry = i18nEnData.pokemon?.[p.num];
@@ -2583,6 +2599,8 @@ for (const [srcRel, dstName, transform] of referenceOnly ? [] : refTransforms) {
   }
   writeJson('pokedex-full.json', {
     total: fullList.length, list: fullList, habitatQuests,
+    ...(dexReference.build === '8d943327fc' && { dayCare: dexDayCare(g) }),
+    ...(modernForms && { powerNotes: dexPowerNotes(g, moveMap) }),
     ...(dexRules.rules && { dexRules: dexRules.rules })
   });
 

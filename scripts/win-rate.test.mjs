@@ -16,8 +16,11 @@ test('All available opponents have finite stats and selectable attacks for every
 });
 test('Observed starting HP does not change with party size',()=>{
   for(const sample of [duo,single,trio]) assert.deepEqual(prepare(sample).foes.map(m=>m.max),[159,161]);
-  assert.equal(prepare(normal).foes[0].max,19163);
-  assert.equal(prepare(elite).foes[0].max,24975);
+  // The two normal reference parties and the elite I party have different
+  // sizes and ranks. Use their own source's observed boss HP.
+  const [normalHp,eliteHp]=refs.version==='0.6.401'?[16688,11924]:[19163,24975];
+  for(const sample of [normal,party])assert.equal(prepare(sample).foes[0].max,normalHp);
+  assert.equal(prepare(elite).foes[0].max,eliteHp);
 });
 test('Repeating the seed reproduces the result; team changes matter',()=>{
   const seen=[];

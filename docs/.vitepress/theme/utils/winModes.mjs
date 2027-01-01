@@ -26,8 +26,11 @@ export function challengeStage(boss, stage) {
 }
 // Hotfixes can keep the same version and build while changing the battle tables.
 export function compatibleTables(targets,combat,reference,party){
-  const current=targets.version==='0.6.401';
-  if(current&&(targets.build!=='facbf5cb7b'||targets.sha256!=='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'||
+  const release=targets.version==='0.6.41';
+  if(release&&(targets.build!=='8d943327fc'||targets.sha256!=='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'||
+    combat?.battle?.jointSwitch!==true))return false;
+  if(targets.version==='0.6.401'&&(targets.build!=='facbf5cb7b'||targets.sha256!=='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'))return false;
+  if((release||targets.version==='0.6.401')&&(
     !combat?.powerHp||combat.rageTeam!==true||combat.battle?.activeRage!==true))return false;
   const tables=combat?.powerHp?[combat,reference,party]:[combat,reference];
   return tables.every(table=>table?.version===targets.version&&table.build===targets.build&&table.sha256===targets.sha256);
@@ -35,7 +38,7 @@ export function compatibleTables(targets,combat,reference,party){
 export const sameBuild=compatibleTables(data,rules,ref,box);
 // The approach depends on the return chapter, time and field. A region's
 // first chapter cannot stand in for the player's actual pre-boss fights.
-export const bossOnly=data.version==='0.6.401';
+export const bossOnly=['0.6.401','0.6.41'].includes(data.version);
 export const winModel=sameBuild?['win/1',data.version,data.build,data.sha256,rules.battle?.activeRage?'active':'fixed'].join(':'):null;
 export const gyms=data.gyms.filter(g=>sameBuild && ref.hp[g.id]?.length===g.team.length);
 export const available={
@@ -107,8 +110,8 @@ export function battlePlan(q,variant=0){
   const forme=q.mode==='elite'?q.forme:undefined;
   if(forme!==undefined)check(target===386&&deoxys.has(forme));
   check(modes.includes(mode));
-  // Drive forms have their own zones but inherit the base Genesect shiny
-  // multipliers (chromaOf). Do not add them to the standalone selector.
+  // Older Box snapshots inherited Genesect's multipliers. Newer snapshots
+  // contain each drive's actual pair, also available in the manual picker.
   const drive=q.mode==='elite'&&mode==='chroma'&&isGenesectDrive(target);
   const row=available[drive?'zone':mode].find(x=>x.id===target);
   check(row&&(q.dex==null||q.dex===0));
@@ -124,7 +127,7 @@ export function battlePlan(q,variant=0){
     const wild=['chapterRaid','roam'].includes(mode);
     const zone=!wild&&!['event','raid'].includes(mode);
     let {hp,power}=row;
-    if(drive)({hp,power}=available.chroma.find(x=>x.id===649).chroma);
+    if(drive&&!row.chroma&&data.version!=='0.6.41')({hp,power}=available.chroma.find(x=>x.id===649).chroma);
     else if(tier)({hp,power}=mode==='chroma'?row.chroma:row.tiers[tier-1]);
     if(forme!==undefined){
       const form=row.forms?.[forme];

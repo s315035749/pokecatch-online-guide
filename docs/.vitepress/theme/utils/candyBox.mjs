@@ -6,6 +6,7 @@ import {summarize,budgets} from './boxTeam/statistics.mjs';
 import {simulateBatch} from './winRate.mjs';
 import {profileRows,proposals,variants,openingSlots} from './candyBoxSearch.mjs';
 import {assess,compareIncome,resources} from './candyBoxRewards.mjs';
+import {compareImportedMoves} from './candyBoxControl.mjs';
 
 export const candyBudgets={
   quick:{orders:24,swaps:6,pilot:4,finalists:2,edits:3},
@@ -74,7 +75,10 @@ function setup(input){
   if(!limit)return {status:'not-found',reason:'BUDGET_EXHAUSTED',checked:0,pool};
   const swaps=scope.stock.autoSwitch?0:limits.swaps;
   const count=input.maxCandidates??(limits.orders+swaps);
-  return {status:'ready',req,scope,members,limits,pool,missing,limit:Math.min(limit,limits.orders),
+  // The original bans do not affect proposals or the per-block cache keys.
+  const {candyOriginal,...searchContext}=req.context;
+  req.context=searchContext;
+  return {status:'ready',req,scope,members,limits,pool,missing,candyOriginal,limit:Math.min(limit,limits.orders),
     swaps:Math.max(0,Math.min(count-limits.orders,swaps))};
 }
 
@@ -225,6 +229,17 @@ export function createCandyBoxSolver({workerFactory,events=globalThis.window}={}
       return {...result,team,opening:openingSlots(team,condition)};
     });
     results.sort((a,b)=>compareIncome(a.rank,b.rank,metric));
+    // Only the fixed winner needs the imported control. Do not rank with it.
+    if(state.candyOriginal){
+      const check=await compareImportedMoves(scheduler,req,scope,results[0],state.candyOriginal,progress);
+      if(active!==job)return cancelled;
+      if(check?.status==='invalid-original')results[0].invalidOriginal=true;
+      else if(check){
+        if(check.status!=='complete')return check;
+        results[0].original=check.original;
+        work.controlComputed=check.computed;
+      }
+    }
     const best=finalists[0].pilot[metric];
     const reserves=rows.filter(r=>r.pilot.multiTieRuns&&best-r.pilot[metric]<=Math.max(1,best/limits.pilot))
       .sort((a,b)=>compareIncome(a.pilot,b.pilot,metric)).map(r=>r.plan);

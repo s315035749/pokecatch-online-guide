@@ -250,7 +250,10 @@ const questions = computed(() => [
         </tbody>
       </table>
     </div>
-    <p>{{ tf('原始盖欧卡在独立普通捕获和精英Ⅰ的基础血量倍率为 {hp}，基础伤害系数为 {power}。降低队员阶级不会改变这两个数值。独立普通捕获每次投球的成功率为 {chance}。', 'In both Normal Capture and Elite I, Primal Kyogre has a base HP multiplier of {hp} and a base damage coefficient of {power}. Lowering team ranks does not change either value. Each throw in Normal Capture has a {chance} chance of success.', { ...rules.primalKyogre, chance: fixed(rules.normalCaptureChance * 100, 0) + '%' }, 'ゲンシカイオーガは通常捕獲戦とエリートⅠで基礎HP倍率が{hp}、基本ダメージ係数が{power}です。味方のランクを下げても変わりません。通常捕獲戦でボール1個あたりの捕獲率は{chance}です。') }}</p>
+    <p>{{ tf('原始盖欧卡在独立普通捕获和精英Ⅰ的基础血量倍率为 {hp}，基础伤害系数为 {power}。降低队员阶级不会改变这两个数值。普通捕获初始成功率为 {chance}，从第 251 球起每球增加 0.1 个百分点，最高 100%。普通和异色分开累计。',
+      'In Normal Capture and Elite I, Primal Kyogre has a base HP multiplier of {hp} and a damage coefficient of {power}. Lower team ranks do not change either value. Normal Capture starts at {chance}. From throw 251, each throw adds 0.1 percentage points, up to 100%. Normal and Shiny counts are separate.',
+      { ...rules.primalKyogre, chance: fixed(rules.normalCaptureChance * 100, 0) + '%' },
+      'ゲンシカイオーガは通常捕獲戦とエリートⅠで基礎HP倍率が{hp}、基本ダメージ係数が{power}です。味方のランクを下げても変わりません。通常の捕獲率は{chance}から始まり、251球目から1球ごとに0.1ポイントずつ上がります。上限は100%で、通常と色違いは別々に数えます。') }}</p>
     <details class="ba-detail">
       <summary>{{ t('查看实际生效阶级和属性倍率公式', 'Show effective rank and stat formulas', '実効ランクと能力倍率の計算式を見る') }}</summary>
       <p>{{ tf('超过目标阶级时，实际生效阶级 = 目标阶级 + (自身阶级 − 目标阶级) × {over}。', 'Above the target tier, effective rank = target tier + (rank − target tier) × {over}.', { over }, 'ランクが目標を超える場合、実効ランク = 目標ランク + (自身のランク − 目標ランク) × {over}。') }}</p>

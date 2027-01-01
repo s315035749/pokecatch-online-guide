@@ -25,6 +25,8 @@ import type { Acquisition, DexNote, ItemSource } from '../utils/pokedexSearch';
 
 type EvoLink = { id: number; nameZh: string; nameEn?: string; cond: string; condEn?: string; itemSource?: ItemSource };
 type MoveBrief = { lv: number; nameZh: string; nameEn?: string; type: string; typeZh: string; typeEn?: string; power: number };
+type PowerNote = { label?: string; zh: string; en: string; ja: string };
+const powerNotes = (pokedexFull as { powerNotes?: Record<string, PowerNote> }).powerNotes ?? {};
 type LegendInfo = {
   shinyUnlock?: DexNote;
   place: string;
@@ -145,6 +147,54 @@ const isMounted = ref(false);
 const selectedMon = computed<DexEntry | null>(() => {
   if (quickDexId.value === null) return null;
   return byIdMap.get(quickDexId.value) || null;
+});
+
+type DayCare = {
+  roles: Record<number, string>; hold: Record<string, number>; forest: string[];
+  wish: number; shinyEgg: number[];
+};
+const dayCare = (pokedexFull as { dayCare?: DayCare }).dayCare;
+const dayCareNote = computed(() => {
+  const id = selectedMon.value?.id;
+  if (!id || !dayCare) return;
+  if (id === dayCare.wish) return {
+    title: t('每日心愿', 'Daily wish', '毎日のお願い'),
+    text: t('持有基拉祈后，每天点一次飞过屏幕的基拉祈即可许愿，无需放进培育屋。按巴黎日期重置。奖品和概率见游戏内资料页。',
+      'Once you own Jirachi, tap it as it flies across the screen to make one wish per Paris day. No Day Care slot is needed. See its in-game profile for rewards and odds.',
+      'ジラーチを持っていれば、画面を飛ぶジラーチをタップして毎日1回お願いできます。育て屋に預ける必要はありません。パリの日付でリセットされます。報酬と確率はゲーム内の詳細画面で確認できます。')
+  };
+  const role = dayCare.roles[id];
+  if (!role) return;
+  const effect: Record<string, string> = {
+    eggs: tf('普通色百变怪放专属位即可生蛋，不占辅助位。异色百变怪在辅助位也能生蛋，且提高异色蛋概率（无阶至 V 阶依次为 {rates}）。',
+      'Regular Ditto enables eggs in its own slot without using a support slot. Shiny Ditto in a support slot also enables eggs and boosts Shiny egg odds (unranked to V: {rates}).',
+      { rates: dayCare.shinyEgg.map(n => '×' + n).join(' / ') },
+      '通常のメタモンは専用枠でタマゴを作れます。色違いのメタモンはサポート枠でもタマゴを作れ、色違いの確率が上がります（ランクなし～Vの順に{rates}）。'),
+    hatch: t('缩短孵化时间，有机会一次产下两颗蛋。', 'Shortens hatch time and gives a chance of two eggs at once.', 'ふか時間が短くなり、タマゴが一度に2個見つかることがあります。'),
+    level: t('提高孵出时的等级。', 'Raises the level of newly hatched Pokémon.', '生まれたポケモンのレベルが上がります。'),
+    juice: t('增强树果效果。', 'Makes Berries more effective.', 'きのみの効果を高めます。'),
+    find: t('寻找树果。', 'Finds Berries.', 'きのみを探します。'),
+    seek: t('寻找特定树果。', 'Finds a specific Berry.', '特定のきのみを探します。'),
+    xp: t('提升所有寄放成员的经验。', 'Boosts XP for all deposited Pokémon.', '預けた全員の経験値が増えます。'),
+    typexp: t('提升指定属性寄放成员的经验。', 'Boosts XP for deposited Pokémon of certain types.', '預けた特定タイプのポケモンの経験値が増えます。'),
+    money: t('带回金币。', 'Brings back money.', 'お金を持ち帰ります。'),
+    sweet: t('带回神奇糖果。', 'Brings back Rare Candies.', 'ふしぎなアメを持ち帰ります。'),
+    candy: t('带回经验糖果。', 'Brings back Exp. Candies.', 'けいけんアメを持ち帰ります。'),
+    geode: t('带回晶洞。', 'Brings back Geodes.', 'ジオードを持ち帰ります。'),
+    copy: t('使可搭配的另一只辅助效果翻倍。', 'Doubles a compatible partner’s effect.', '相性のよいもう一匹のサポート効果を2倍にします。'),
+    away: t('延长离线获得经验的时间。', 'Extends offline XP time.', 'オフラインで経験値を得られる時間が延びます。'),
+    spare: t('自动喂食背包中的树果。', 'Feeds Berries from your Bag.', 'バッグのきのみを自動で与えます。'),
+    lift: t('使可搭配的另一只辅助效果提高一阶，最高 VI 阶。', 'Boosts a compatible partner’s effect by one rank, up to VI.', '相性のよいもう一匹のサポート効果を1ランク上げます（最大VI）。'),
+    polish: t('搭配晶洞辅助，使带回的晶洞提升一档，最高稀有。', 'Pair with a Geode finder to upgrade its Geodes by one tier, up to Rare.', 'ジオードを探す仲間と組むと、持ち帰るジオードのレア度が1段階上がります（最大レア）。')
+  };
+  const badge = dayCare.forest.includes(role) && t('需要森林徽章。', 'Requires the Forest Badge.', 'フォレストバッジが必要です。');
+  const hours = dayCare.hold[role];
+  const stay = hours
+    ? tf('放入辅助位后至少停留 {n} 小时。', 'Minimum stay in a support slot: {n} hours.', { n: hours }, 'サポート枠に入れると{n}時間は引き取れません。')
+    : ['find', 'seek', 'sweet', 'candy', 'geode'].includes(role)
+      ? t('可随时取回，寻找进度会重置。', 'Withdraw anytime. Searches restart from scratch.', 'いつでも引き取れます。探索の進み具合はリセットされます。')
+      : t('可随时取回。', 'Withdraw anytime.', 'いつでも引き取れます。');
+  return { title: t('培育屋辅助', 'Day Care support', '育て屋のサポート'), text: [badge, effect[role], stay].filter(Boolean).join(isEn.value ? ' ' : '') };
 });
 
 function habitatRegion(habitat: string): HabitatRegion {
@@ -430,6 +480,7 @@ onUnmounted(() => {
                 <div class="qd-dex-line">
                   <span v-if="!isEn">{{ selectedMon.nameEn }}</span>
                   <span v-if="monGenus(selectedMon)">{{ monGenus(selectedMon) }}</span>
+                  <span v-if="selectedMon.height" class="qd-size">{{ tf('身高 {h}m · 体重 {w}kg', 'Height {h}m · Weight {w}kg', { h: selectedMon.height, w: selectedMon.weight }, '高さ {h}m・重さ {w}kg') }}</span>
                 </div>
                 <strong v-if="selectedMon.id === 17201">{{ t('单存档限 1 只 · 不可交易', 'One per save · Untradeable', 'セーブごとに1匹限定・交換不可') }}</strong>
                 <dl class="qd-figures">
@@ -481,6 +532,9 @@ onUnmounted(() => {
             </div>
             <div v-if="monFormNote(selectedMon) && !selectedMon.megaInfo?.raid" class="qd-form-note">
               <strong>{{ t('特殊形态说明', 'Form notes', '特殊な姿の説明') }}</strong> {{ monFormNote(selectedMon) }}
+            </div>
+            <div v-if="dayCareNote" class="qd-form-note qd-day-care">
+              <strong>{{ dayCareNote.title }}</strong> {{ dayCareNote.text }}
             </div>
 
             <div class="qd-overview-grid" :class="{ 'qd-stats-only': !evolutions.length }">
@@ -672,7 +726,8 @@ onUnmounted(() => {
                 <span>Lv.{{ m.lv }}</span>
                 <strong>{{ monName(m) }}</strong>
                 <span>{{ typeName(m.type, m.typeZh) }}</span>
-                <span>{{ tf('威力 {n}', 'Power {n}', { n: m.power }, '威力 {n}') }}</span>
+                <span class="qd-power">{{ tf('威力 {n}', 'Power {n}', { n: powerNotes[m.nameZh]?.label ?? m.power }, '威力 {n}') }}</span>
+                <span v-if="powerNotes[m.nameZh]" class="qd-power-rule pc-meta">{{ t(powerNotes[m.nameZh].zh, powerNotes[m.nameZh].en, powerNotes[m.nameZh].ja) }}</span>
               </div>
             </details>
 
@@ -689,9 +744,6 @@ onUnmounted(() => {
               <summary>{{ t('图鉴简介', 'Pokédex entry', '図鑑の説明') }}</summary>
               <p class="qd-flavor">
                 {{ monFlavor(selectedMon) }}
-                <span v-if="selectedMon.height" class="pc-meta">
-                  {{ tf('（身高 {h}m · 体重 {w}kg）', ' (Height {h}m · Weight {w}kg)', { h: selectedMon.height, w: selectedMon.weight }, '（高さ {h}m・重さ {w}kg）') }}
-                </span>
               </p>
             </details>
           </div>
@@ -965,7 +1017,9 @@ onUnmounted(() => {
   padding-block: 5px;
   font-size: 13px;
 }
-.qd-move :last-child { text-align: end; }
+.qd-move strong { overflow-wrap: anywhere; }
+.qd-power { text-align: end; }
+.qd-power-rule { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .qd-taste-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; }
 
 .qd-card-block {

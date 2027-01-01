@@ -1,4 +1,6 @@
 // Offline rules shared by the Pokédex and the Mega guide. No generated guide input.
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { createWildDirectory } from './pokedex-habitats.mjs';
 import { extractCoinPusher } from './casino-pusher.mjs';
@@ -21,10 +23,10 @@ export function stoneColor(policy, normal, shiny, roll) {
   return !shiny && roll < policy.shinyFirst ? 'shiny' : 'normal';
 }
 
-export function readMegaApp() {
-  const manifest = JSON.parse(readFileSync(new URL('../../cache/manifest.json', import.meta.url), 'utf8'));
+export function readMegaApp(cacheDir = fileURLToPath(new URL('../../cache/', import.meta.url))) {
+  const manifest = JSON.parse(readFileSync(join(cacheDir, 'manifest.json'), 'utf8'));
   if (!manifest.build) throw new Error('Missing Mega reference build in cache manifest');
-  const src = readFileSync(new URL('../../cache/app.js', import.meta.url), 'utf8');
+  const src = readFileSync(join(cacheDir, 'app.js'), 'utf8');
   verifyReferenceBuild(src, manifest);
   return src;
 }
@@ -67,10 +69,21 @@ function verifyCaptureRoll(src, throwBall) {
   const { override, threshold } = captureMatch(body,
     /\.stats\.throws\+\+;const ([\w$]+)=(?<override>[\w$]+)\?\.prob\?\?[^,]+,(?<threshold>[\w$]+)=Math\.pow\(\1,\.25\);/g, 'shake probability').groups;
   const { check } = captureMatch(body,
-    /let ([\w$]+)=0;[^;]{1,100};for\(;\1<4&&[\w$]+\(\)<(?<check>[\w$]+);\)\1\+\+;const ([\w$]+)=\1===4,[\w$]+=\{type:"capture",ball:[\w$]+,shakes:Math\.min\(3,\1\),success:\3$/g, 'shake result').groups;
+    /let ([\w$]+)=0;(?:[^;]{1,100}|const [\w$]+=[^;]{1,130}"bosscatch"\):[\w$]+);for\(;\1<4&&[\w$]+\(\)<(?<check>[\w$]+);\)\1\+\+;const ([\w$]+)=\1===4,[\w$]+=\{type:"capture",ball:[\w$]+,shakes:Math\.min\(3,\1\),success:\3$/g, 'shake result').groups;
   if (roll !== throwBall || options !== override || threshold !== check || body.split('.stats.throws++').length !== 2) {
     throw new Error('Mega Elite capture changed: verify throw count and shake probability');
   }
+}
+
+function capturePity(src, { FROM, STEP }, throwBall) {
+  if (FROM !== 250 || STEP !== .001) throw new Error('Mega Elite capture: unexpected pity settings');
+  // Both Tuesday colors use MegaRaid.odds. Non-Mega shiny encounters keep the constant rate.
+  const [, shinyThrow] = captureMatch(src,
+    /([\w$]+)\([^;]{1,70},!0,\{prob:[\w$]+\.LegendZones\.get\(([\w$]+)\.zone\)\?\.mega\?[\w$]+\.MegaRaid\.odds\(\2\.zone,!0\):[\w$]+\.ELITE\.CHROMA\.CATCH,ball:"ultra-ball"\}\);return [\w$]+\?\.type==="capture"/g, 'shiny throw');
+  if (shinyThrow !== throwBall) throw new Error('Mega Elite capture: different throw helpers');
+  captureMatch(src,
+    /([\w$]+)=\([\w$]+\?\s*([\w$]+)\?\.cx:\2\?\.mc\)\?\.tries\|\|0;return Math\.min\(1,[\w$]+\.CONFIG\.ELITE\.CHROMA\.CATCH\+\(([\w$]+)\?Math\.max\(0,\1-\3\.FROM\+1\)\*\3\.STEP:0\)\)/g, 'per-color throw probability');
+  return { firstBoostThrow: FROM + 1, increment: STEP, separateColors: true };
 }
 
 function extractSeparateCapture(src, config) {
@@ -85,18 +98,22 @@ function extractSeparateCapture(src, config) {
   captureMatch(src, /const ([\w$]+)=([\w$]+)===7;if\(\1&&\(\2=1\),.{1,450}?,elite:\2,.{1,60}?\.\.\.\1\?\{mcap:!0\}/g, 'mcap stage');
   captureMatch(src, /return!!([\w$]+)\?\.mc\?\.caught\|\|\1\?\.got\?\.\[1\]==="capture"\},[^;]{1,80}\.eliteNext\([\w$]+\)\|\|\([^;]{1,40}\?6:0\):7,/g, 'capture progression');
 
-  // The shiny battle uses the same probability and throw helper. Follow only mcap.
+  // The two counters are independent even though the base chance is shared.
   const [, zone, settle] = captureMatch(src, /if\(([\w$]+)\.zone\?\.mcap\)\{(.{1,450}?)\}if\(/g, 'mcap result');
-  const [, result, throwBall, record] = captureMatch(settle,
-    /^const ([\w$]+)=([\w$]+)\([\w$]+,!0,\{prob:[\w$]+\.ELITE\.CHROMA\.CATCH,ball:"ultra-ball"\}\);return \1\?\.type==="capture"&&([\w$]+)\([\w$]+\.zone,\1\),/g, 'mcap throw');
+  const pity = config.MEGA_RAID.PITY;
+  const mcap = captureMatch(settle, pity ?
+    /^const ([\w$]+)=([\w$]+)\([\w$]+,!0,\{prob:[\w$]+\.MegaRaid\.odds\((?<target>[\w$]+)\.zone\),ball:"ultra-ball"\}\);return \1\?\.type==="capture"&&(?<record>[\w$]+)\(\k<target>\.zone,\1\),/g :
+    /^const ([\w$]+)=([\w$]+)\([\w$]+,!0,\{prob:[\w$]+\.ELITE\.CHROMA\.CATCH,ball:"ultra-ball"\}\);return \1\?\.type==="capture"&&(?<record>[\w$]+)\([\w$]+\.zone,\1\),/g, 'mcap throw');
+  const [, result, throwBall] = mcap;
   verifyCaptureRoll(src, throwBall);
   const [, save] = captureMatch(src,
     /function ([\w$]+)\([\w$]+,([\w$]+)\)\{const [^;]{1,80}\.mc\|\|=\{\};if\(([\w$]+)\.tries=\(\3\.tries\|\|0\)\+1,!\2\.success\)return;Object\.assign\(\3,\{caught:/g, 'capture counter');
-  if (record !== save || !settle.includes(`${result}?.success&&(${zone}.zone.won=!0)`) ||
+  if (mcap.groups.record !== save || !settle.includes(`${result}?.success&&(${zone}.zone.won=!0)`) ||
       !settle.includes('.stats.wins++') || !settle.includes('type:"victory"') || settle.includes('eliteWin')) {
     throw new Error('Mega Elite capture changed: verify throws and independent capture progression');
   }
-  return { stage: 7, battleTier: 1, ballsPerWin: 1, rate, unlocksTier };
+  return { stage: 7, battleTier: 1, ballsPerWin: 1, rate, unlocksTier,
+    ...(pity ? { pity: capturePity(src, pity, throwBall) } : {}) };
 }
 
 export function extractNormalCapture(src, config) {
@@ -224,6 +241,20 @@ export function buildMegaRules(g, { appSrc, types } = {}) {
   if (g.CONFIG.VERSION !== reference.version) throw new Error('Unexpected Mega engine version');
   if (g.BUILD !== reference.build) throw new Error('Unexpected Mega engine build');
   const normalCapture = parseNormalCapture(appSrc, g.CONFIG, reference);
+  if (normalCapture.pity) {
+    for (const id of g.MegaRaid.BOSSES) {
+      for (const [mc, cx] of [[0, 249], [249, 248], [250, 1238], [251, 1239], [1240, 0]]) {
+        g.Game.sandbox({ elite: { [id]: { mc: { tries: mc }, cx: { tries: cx } } } }, () => {
+          for (const [shiny, tries] of [[false, mc], [true, cx]]) {
+            const { firstBoostThrow, increment } = normalCapture.pity;
+            const nextThrow = tries + 1;
+            const expected = Math.min(1, normalCapture.rate + Math.max(0, nextThrow - firstBoostThrow + 1) * increment);
+            if (g.MegaRaid.odds(id, shiny) !== expected) throw new Error(`Mega capture odds mismatch for #${id}`);
+          }
+        });
+      }
+    }
+  }
   // The spot, chapter, wild and geode formulas must agree with the engine API.
   const current = typeof g.Mega.spotChance === 'function';
   const offset = chapterOffset(appSrc, g.CONFIG.MEGA_CHAPTER, current);

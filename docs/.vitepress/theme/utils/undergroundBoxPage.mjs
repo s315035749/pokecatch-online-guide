@@ -3,6 +3,8 @@ import {undergroundDepth,undergroundStarts} from './box.mjs';
 import {tripLimit,requestContext,capacity} from './boxTeam/request.mjs';
 import {loanIssue} from './boxTeam/loans.mjs';
 import {dispatchMembers} from './undergroundBoxLoans.mjs';
+import {ownerExclusions} from './undergroundBoxCandidates.mjs';
+import {arceus} from './ugSeedRules.mjs';
 
 export const starts=targets.underground.starts;
 const known=new Set(targets.underground.themes.map(row=>row.key));
@@ -26,9 +28,11 @@ export function conditions(form,box){
   const mismatch=!!box.underground&&slots!==box.underground.extra+1;
   const ready=slots&&levels.length&&link&&(form.simulation||form.unlocked)&&!duplicate&&!mismatch&&visible.every(v=>known.has(v));
   const context={...(form.simulation?{simulation:true}:{unlocked:form.unlocked}),snapshot:'new-day',returnedBeforeStart:form.returned,
-    undergroundPlan:'refresh-branches',undergroundPacking:slots===4&&!resume?'prefix-regroup-3':'owner-exchange-2',
+    undergroundPlan:'refresh-branches',undergroundPacking:slots<4?'owner-spread-1':resume?'owner-exchange-2':'prefix-regroup-3',
     ...(!imported&&link?{linkTo:link==='sinnoh'?'sinnoh':null}:{}),
     ...(form.released?{factoryRunning:false}:{}),...(resume?{undergroundResume:resume}:{})};
+  // Previous four-bay reports could spend two forms of the same colour.
+  if(slots===4&&box.mons?.filter(arceus).length>1)context.undergroundPacking+='/rest-colour';
   // Like the solver's hypothetical guest, assume the Leagues are cleared.
   // A known link can still put every copy on the wrong side of Sinnoh.
   const destination=box.linkTo===undefined?context.linkTo:box.linkTo;
@@ -45,13 +49,13 @@ export function dispatchPreview(stock,{target,context,night,loans}){
   if(scope.status==='invalid')return {issue:'invalid'};
   if(scope.missing.includes('linkTo'))return {issue:'link'};
   if(scope.missing.includes('inCandy'))return {issue:'factory'};
-  const excluded={};
-  for(const {key,reason} of scope.eligibility){
-    if(!stock.byKey.has(key))continue;
+  const byKey=ownerExclusions(scope,new Set()),excluded={};
+  for(const {key} of stock.members){
+    const reason=byKey.get(key);
     if(reason)excluded[reason]=(excluded[reason]??0)+1;
   }
   const total=stock.members.length;
-  const pool=scope.status==='ready'?capacity(scope):null;
+  const pool=scope.status==='ready'?capacity({...scope,byKey}):null;
   const available=pool?.available??(total-Object.values(excluded).reduce((a,b)=>a+b,0));
   const hasLoan=scope.loans?.some(m=>!scope.byKey.get(m.key));
   const issue=available<(hasLoan?2:3)?'members':!pool?'settings':pool.possible?null:'groups';

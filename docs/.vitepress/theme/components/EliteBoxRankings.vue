@@ -7,7 +7,7 @@ import { data as shinyFiles } from '../utils/shinySprites.data';
 import PokedexSprite from './PokedexSprite.vue';
 import { battleRate } from './EliteBattleReport.vue';
 
-const props=defineProps({plans:Array,box:Object,modelValue:Number});
+const props=defineProps({plans:Array,box:Object,modelValue:Number,goal:String});
 const emit=defineEmits(['update:modelValue']);
 const {t,pokeName}=useLocale();
 const shiny=new Set(shinyFiles);
@@ -19,7 +19,13 @@ function duration(seconds){
   if(seconds<3600)return (seconds/60).toFixed(1)+t(' 分',' min', '分');
   return (seconds/3600).toFixed(1)+t(' 小时',' h', '時間');
 }
-const teams=computed(()=>rankTeams(props.plans,sort.value).map(({index,seconds})=>{
+// A goal-aware search has already ranked the independent results. Older
+// reports can still use the two display-only sorts, without reselecting.
+const goal=computed(()=>props.goal??props.plans[0]?.goal);
+const timed=computed(()=>goal.value?goal.value!=='rate':sort.value==='time');
+const teams=computed(()=>(goal.value
+  ?props.plans.map((p,index)=>({index,seconds:p.seconds}))
+  :rankTeams(props.plans,sort.value)).map(({index,seconds})=>{
   const p=props.plans[index];
   const members=p.order.map(key=>{
     const guest=key===p.loan?.key;
@@ -35,14 +41,15 @@ const teams=computed(()=>rankTeams(props.plans,sort.value).map(({index,seconds})
 <template>
   <section class="eb-rankings" v-if="plans.length>1">
     <div class="eb-title"><strong>{{ t('推荐队伍','Teams', 'おすすめチーム') }} · {{ teams.length }}</strong>
-      <div class="eb-sort" role="group" :aria-label="t('队伍排序','Sort teams', '並び順')">
+      <strong v-if="goal">{{ goal==='capture'?t('捕获用时 ↑','Time to catch ↑','捕獲時間 ↑'):goal==='time'?t('获胜用时 ↑','Time to win ↑','勝利時間 ↑'):t('胜率 ↓','Win rate ↓','勝率 ↓') }}</strong>
+      <div v-else class="eb-sort" role="group" :aria-label="t('队伍排序','Sort teams', '並び順')">
         <button type="button" data-team-sort="rate" :aria-pressed="sort==='rate'" @click="sort='rate'"
           :aria-label="t('胜率从高到低','Win rate, highest first', '勝率が高い順')">{{ t('胜率 ↓','Win rate ↓', '勝率 ↓') }}</button>
         <button type="button" data-team-sort="time" :aria-pressed="sort==='time'" @click="sort='time'"
           :aria-label="t('期望用时从短到长','Time to win, shortest first', '予想時間が短い順')">{{ t('期望用时 ↑','Time to win ↑', '予想時間 ↑') }}</button>
       </div>
     </div>
-    <p class="eb-clock">{{ t('按 4× 估算打赢一次的战斗用时，含失败重试，不计捕获、等待和页面计算。',
+    <p v-if="!goal" class="eb-clock">{{ t('按 4× 估算打赢一次的战斗用时，含失败重试，不计捕获、等待和页面计算。',
       'Expected battle time per win at 4× includes failed attempts. It excludes catching, waiting and page calculations.', '4倍速で1勝するまでのバトル時間の目安です。負けた後の再挑戦を含み、捕獲・待機・ページの計算時間は除きます。') }}
       <template v-if="teams.some(team=>team.seconds==null)">{{ t('— 表示零胜或缺少战斗步数。','— means no wins or missing battle steps.', '勝利がない場合やバトルのステップ数が不明な場合は「—」と表示します。') }}</template>
     </p>
@@ -58,8 +65,9 @@ const teams=computed(()=>rankTeams(props.plans,sort.value).map(({index,seconds})
           </span>
         </span>
         <span class="scores">
-          <strong>{{ sort==='time'?duration(team.seconds):team.rate }}</strong>
-          <small>{{ sort==='time'?team.rate:duration(team.seconds) }}</small>
+          <strong>{{ timed?duration(team.seconds):team.rate }}</strong>
+          <small v-if="timed||!goal">{{ timed?team.rate:duration(team.seconds) }}</small>
+          <small v-else>{{ team.members.length }} {{ t('只','members','匹') }}</small>
         </span>
       </button>
     </div>

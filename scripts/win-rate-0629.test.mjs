@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {fileURLToPath} from 'node:url';
+import {join} from 'node:path';
+import {battlePaths} from './win-battle-source.mjs';
 import test from 'node:test';
 import {verifyReferenceBuild} from './reference-build.mjs';
 import {pinBattleClock} from './win-battle-rules.mjs';
 import {fight} from '../docs/.vitepress/theme/utils/winCombat.mjs';
 import {candyFloor,floorDates,factoryRewards,randomStream,towerFloor} from '../docs/.vitepress/theme/utils/winFloors.mjs';
-import {defaultMember} from '../docs/.vitepress/theme/utils/winModes.mjs';
+import {defaultMember,sameBuild} from '../docs/.vitepress/theme/utils/winModes.mjs';
 import {prepare,simulate} from '../docs/.vitepress/theme/utils/winRate.mjs';
 import db from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
 import targets from '../docs/.vitepress/data/win-targets.json' with {type:'json'};
@@ -19,6 +20,7 @@ const party=(rank=0,bonus=null)=>[248,94,212,47,442,130].map(id=>({
 const config=(mode,target,extra={})=>({mode,target,team:party(),night:false,date:day,seed:630000,runs:100,...extra});
 
 const snapshots={
+  '0.6.401':{build:'facbf5cb7b',sha256:'95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'},
   '0.6.32':{build:'d26d21e3d6',sha256:'a209244c0ee7265284ae49e44d7bfd1a301a923fc2432ec23890ff89291ccbf5'},
   '0.6.33':{build:'85caf67db8',sha256:'b88fc5fa8a885616082db9fe458ee8b8216ec60a9ee9bbd3775764d9929c3dad'},
   '0.6.342':{build:'89eb0ac82c',sha256:'9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b'},
@@ -26,15 +28,22 @@ const snapshots={
   '0.6.332':{build:'e2057e16bb',sha256:'c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734'}
 };
 const snapshot=snapshots[db.version];
+const current401=db.version==='0.6.401';
+const updated=['0.6.33','0.6.332','0.6.341','0.6.342','0.6.401'].includes(db.version);
 test('Build, inherited moves, multi-hit power and opponent data match the pinned snapshot',()=>{
   assert.ok(snapshot,'Missing combat regression baseline for '+db.version);
   assert.equal(db.sha256,snapshot.sha256);
   for(const data of [targets,db,refs]){
     assert.equal(data.version,db.version);
     assert.equal(data.build,snapshot.build);
-    if(['0.6.332','0.6.341','0.6.342'].includes(db.version))assert.equal(data.sha256,snapshot.sha256);
+    if(current401||['0.6.332','0.6.341','0.6.342'].includes(db.version))assert.equal(data.sha256,snapshot.sha256);
   }
-  const updated=['0.6.33','0.6.332','0.6.341','0.6.342'].includes(db.version);
+  if(current401){
+    assert.ok(sameBuild);
+    assert.equal(db.battle.activeRage,true);
+    assert.deepEqual(refs.hp[37],[212,247,242,219,259,435]);
+    assert.equal(targets.gyms.find(g=>g.id===37).power,1.05);
+  }
   assert.deepEqual([73031,73081].map(id=>db.stats[id].base.atk),updated?[147,140]:[105,100]);
   assert.equal(db.moves['oblivion-wing'].power,updated?150:80);
   if(updated){
@@ -49,7 +58,7 @@ test('Build, inherited moves, multi-hit power and opponent data match the pinned
   assert.deepEqual(db.immunity.paralysis.toSorted((a,b)=>a-b),Object.keys(db.stats).map(Number).filter(id=>db.stats[id].types.includes('electric')));
   assert.deepEqual([targets.tower.above,targets.raid.size,targets.raid.lent,targets.raid.legends],[10,2,4,1]);
   const pidgeot=targets.chapterRaids.find(row=>row.id===70181);
-  assert.deepEqual([pidgeot.hp,pidgeot.power],[7.4,.896]);
+  assert.deepEqual([pidgeot.hp,pidgeot.power],current401?[5.9,.731]:[7.4,.896]);
   assert.ok(db.stats[248].learn.some(([level,key])=>level===59&&key==='rock-blast'));
   assert.ok(Math.abs(db.moves['rock-blast'].power-77.5)<1e-10);
   assert.equal(targets.raid.bosses.length,667);
@@ -94,7 +103,12 @@ test('Normal, roaming, Mega, shiny captures including the first win have distinc
   assert.equal(rate('mega',71501),0.01);
   assert.equal(rate('chroma',150,{firstClear:true}),0.01);
   assert.equal(rate('chroma',150),0.01);
-  assert.equal(prepare(config('chroma',150)).foes[0].max,40851);
+  const chroma=prepare(config('chroma',150));
+  assert.equal(chroma.foes[0].max,current401?12851:40851);
+  if(current401){
+    assert.equal(chroma.groups[0].team[0].shinyBonus,15);
+    assert.equal(chroma.foes[0].stats.hp,744);
+  }
   const world=prepare(config('worldCatch',493));
   assert.equal(world.burst,'judgment');
   assert.equal(world.groups[0].team[0].hpPower,3.9);
@@ -111,7 +125,7 @@ test('The tower keeps Sunday in UTC when the factory has already reached Monday 
 
 test('Tower follows the UTC week and candy uses daily teams, reward floors and camps',()=>{
   const tower=towerFloor(50,day);
-  assert.deepEqual(tower.team.map(m=>m.id),[474,143,103]);
+  assert.deepEqual(tower.team.map(m=>m.id),current401?[474,242,103]:[474,143,103]);
   assert.deepEqual(towerFloor(50,'2026-12-14'),tower);
   assert.notDeepEqual(towerFloor(50,'2026-12-21'),tower);
   assert.deepEqual(candyFloor(59,day,'fire').map(m=>m.id),[655,631,609,59,323,555]);
@@ -179,15 +193,24 @@ test('Pokéblock runs distinguish team knockouts from surviving the timer and va
   assert.equal(simulate(config('worldboss',493,{boost:1,targetDmg:50000})).bloc,undefined);
 });
 
-const app=new URL('../../cache/app.js',import.meta.url);
+const {cacheDir}=battlePaths();
+const app=join(cacheDir,'app.js');
 test('Local engine replay matches wins and every party member’s damage meter on five boss encounters',{
   skip:!existsSync(app)&&'requires the local game cache'
 },async t=>{
-  const identity=verifyReferenceBuild(readFileSync(app),targets);
+  const bytes=readFileSync(app);
+  // These damage meters refer to the public tables. A simulator-only upgrade
+  // leaves them pinned to the previous release. Still reject unknown inputs.
+  if(current401&&verifyReferenceBuild(bytes).version==='0.6.41'){
+    const {default:sim}=await import('../docs/.vitepress/data/simulator/win-rules.json',{with:{type:'json'}});
+    verifyReferenceBuild(bytes,sim);
+    return t.skip('Public damage meters require the 0.6.401 cache. The installed engine matches the 0.6.41 simulator.');
+  }
+  const identity=verifyReferenceBuild(bytes,targets);
   assert.equal(db.sha256,snapshot.sha256);
   assert.equal(identity.sha256,db.sha256);
   const {createEngine,setChapterRaidTrialProfile}=await import('../../sim/core/engine.mjs');
-  const engine=await createEngine({autoUpdate:false,cacheDir:fileURLToPath(new URL('.',app))});
+  const engine=await createEngine({autoUpdate:false,cacheDir,indexStoryForSimulation:false});
   const {g}=engine;
   await t.test('a backwards reference date pins the weekly opponent even with a steady clock',()=>{
     pinBattleClock(g,'2026-12-27T12:00:00+08:00');
@@ -212,7 +235,7 @@ test('Local engine replay matches wins and every party member’s damage meter o
       assert.deepEqual(model.groups[0].monsters[0].moves.map(x=>x.key),keys);
     }
   });
-  if(['0.6.33','0.6.332','0.6.341','0.6.342'].includes(db.version)){
+  if(updated){
     const tower=[248,94,212,47,442,130,445,149].map(id=>defaultMember(id));
     const cases=[
       ['underground','flooded',23007,1,400,[12,26,25].map(id=>defaultMember(id,70))],

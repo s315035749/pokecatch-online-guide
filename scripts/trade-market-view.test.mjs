@@ -19,7 +19,7 @@ const bundle = await build({
     builder.onResolve({ filter: /^vitepress$/ }, () => ({ path: 'page', namespace: 'mock' }));
     builder.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({ contents: `
       import { inject } from 'vue';
-      export const useData = () => ({ lang: { value: inject('lang') } });
+      export const useData = () => ({ lang: { value: inject('lang') }, site: { value: { base: '/test/' } } });
       export const withBase = path => '/test' + path;
     ` }));
     builder.onLoad({ filter: /TradeMarket\w+\.vue$/ }, async ({ path }) => {
@@ -49,12 +49,15 @@ async function render({ lang = 'zh-CN', now = null, pair = {}, picker } = {}) {
   return (await renderToString(app)).replace(/<!--.*?-->/g, '');
 }
 
-test('中英文静态首屏无过时倒计时，收集工具链接保留语言和站点前缀', async () => {
+test('三语静态首屏无过时倒计时，收集工具链接保留语言和站点前缀', async () => {
   assert.equal(TRADE_MARKET_BUILD, {
-    '0.6.342': '89eb0ac82c', '0.6.35': '4683d5b759', '0.6.351': 'ab134b0fa7'
+    '0.6.342': '89eb0ac82c', '0.6.35': '4683d5b759', '0.6.351': 'ab134b0fa7', '0.6.401': 'facbf5cb7b', '0.6.41': '8d943327fc'
   }[TRADE_MARKET_VERSION]);
   const zh = await render();
   const en = await render({ lang: 'en-US' });
+  const ja = await render({ lang: 'ja-JP' });
+  assert.match(ja, /href="\/test\/ja\/guide\/shiny-trade"/);
+  assert.ok(ja.includes(`マーケットのルール ${TRADE_MARKET_VERSION} · ${TRADE_MARKET_BUILD}`));
   assert.ok(zh.includes(`市场规则预览 ${TRADE_MARKET_VERSION} · ${TRADE_MARKET_BUILD}`));
   assert.ok(en.includes(`Market rules preview ${TRADE_MARKET_VERSION} · ${TRADE_MARKET_BUILD}`));
   assert.match(zh, /6%、13%、80%.*0\.9%、0\.9%、12%.*整单成交率/);

@@ -1,11 +1,13 @@
+// Replay the original fixed-rage fixtures with their published tables.
+import './fixtures/battle-0342.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaultMember} from '../docs/.vitepress/theme/utils/winModes.mjs';
-import {fight} from '../docs/.vitepress/theme/utils/winCombat.mjs';
-import {factoryRewards,randomStream} from '../docs/.vitepress/theme/utils/winFloors.mjs';
-import {prepare,simulate} from '../docs/.vitepress/theme/utils/winRate.mjs';
-import {towerBP,climbReport} from '../docs/.vitepress/theme/utils/winClimbReport.mjs';
-import data from '../docs/.vitepress/data/win-targets.json' with {type:'json'};
+const {defaultMember}=await import('../docs/.vitepress/theme/utils/winModes.mjs');
+const {fight}=await import('../docs/.vitepress/theme/utils/winCombat.mjs');
+const {factoryRewards,randomStream}=await import('../docs/.vitepress/theme/utils/winFloors.mjs');
+const {prepare,simulate}=await import('../docs/.vitepress/theme/utils/winRate.mjs');
+const {towerBP,climbReport}=await import('../docs/.vitepress/theme/utils/winClimbReport.mjs');
+const {default:data}=await import('../docs/.vitepress/data/win-targets.json',{with:{type:'json'}});
 
 const solo={...defaultMember(64602),rank:5};
 const floodedTeam=[[598,4,8],[64601,1,0],[103,5,12]].map(([id,rank,shinyBonus])=>({

@@ -2,6 +2,8 @@ import { worldKey, worldRequest } from './worldBossBox.mjs';
 import { budgets, captureVerificationSeed } from './worldBossCapture.mjs';
 import { inventory } from './boxTeam/request.mjs';
 import { partyIssue } from './boxTeam/party.mjs';
+import { worldEligible } from './worldBossRules.mjs';
+import { raidPower,shieldPower } from './worldBossShield.mjs';
 
 // Build a single WinRate worker request from the matched World Box report.
 // There is no Elite card proof here. Shield forecasts have no verification
@@ -17,7 +19,8 @@ export function worldReplay(input, savedKey, report, sample = {}) {
   if (shield) {
     const { index, targetDmg, seed, runs } = sample;
     const day = report.teams.flatMap(t=>t.order);
-    if (report.teams.length > 3 || new Set(day).size !== day.length) return null;
+    if (report.teams.length > 3 || new Set(day).size !== day.length ||
+        day.some(key=>!stock.byKey.has(key)||!worldEligible(stock.byKey.get(key),'shield'))) return null;
     if (!Number.isInteger(index) || index < 0 || index >= report.teams.length ||
         !Number.isInteger(targetDmg) || targetDmg < 1 || targetDmg > 1e9 ||
         !Number.isInteger(seed) || seed < 0 || seed > 2147483647 || ![100,1000,10000].includes(runs)) return null;
@@ -30,7 +33,7 @@ export function worldReplay(input, savedKey, report, sample = {}) {
   }
   const selected = order.map(key => stock.byKey.get(key));
   if (!selected.length || selected.length > 6 || selected.some(m => !m ||
-      (!shield && m.away !== (stock.linkTo === 'sinnoh'))) || partyIssue(mode,selected)) return null;
+      !worldEligible(m,q.phase,stock.linkTo)||(shield&&raidPower(m)!==shieldPower(m))) || partyIssue(mode,selected)) return null;
   // The standalone simulator rejects two colours of one ID. Never swap a member to fit.
   if (new Set(selected.map(m => m.id)).size !== selected.length) return null;
   const team = selected.map(({ id, level, rank, shiny, shinyBonus, up, h }) => ({

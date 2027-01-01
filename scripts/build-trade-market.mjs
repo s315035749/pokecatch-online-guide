@@ -11,6 +11,7 @@ const fields = [
 export function buildTradeMarket(g, sha256) {
   const version = g?.CONFIG?.VERSION, build = g?.BUILD;
   if (!g?.CONFIG?.WORLD_TRADE?.ON) throw new Error('Unsupported trade market rules');
+  if (['facbf5cb7b', '8d943327fc'].includes(build) && sha256 === undefined) throw new Error(version + ' market requires the verified app SHA-256');
   const source = { version, build, sha256: marketSource(version, build, sha256).sha256 };
   const world = g?.CONFIG?.WORLD_TRADE;
   if (!referenceFeatures(source).tradeMarket || !world.SHINY_ONLINE ||
@@ -18,7 +19,7 @@ export function buildTradeMarket(g, sha256) {
       !['moodLevel', 'mood', 'speed', 'score', 'monScore', 'delayMin'].every(k => typeof g.WorldTrade?.[k] === 'function')) {
     throw new Error('Unsupported trade market rules');
   }
-  const mystery = ['2211e63b0a', '89eb0ac82c', '4683d5b759', 'ab134b0fa7'].includes(build);
+  const mystery = ['2211e63b0a', '89eb0ac82c', '4683d5b759', 'ab134b0fa7', 'facbf5cb7b', '8d943327fc'].includes(build);
   const decaying = mystery || ['3590dc75ba', 'e2057e16bb'].includes(build);
   const separateScores = decaying || build === '85caf67db8';
   const keys = separateScores ? [...fields, 'SHINY_NEW', 'SHINY_DAILY', 'SHINY_DEMAND', 'SHINY_LAST', 'SHINY_OFFERS']

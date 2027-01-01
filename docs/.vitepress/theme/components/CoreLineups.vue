@@ -97,7 +97,7 @@ async function show(kind,id=0){
       </section>
     </div>
     <section class="plate catches">
-      <div class="cap"><strong>{{t('22 个异色目标','22 Shiny targets', '捕獲する色違い22匹')}}</strong><span>{{t('单场击败率','Win rate per battle', '1戦ごとの勝率')}}</span></div>
+      <div class="cap"><strong>{{t('22 个异色目标','22 Shiny targets', '捕獲する色違い22匹')}}</strong><span data-elite-history>{{t('历史击败率 · 非 0.6.41','Past win rates · before 0.6.41', '旧版の勝率・0.6.41 より前')}}</span></div>
       <div class="cards boss-grid">
         <button v-for="row in targets" :key="row.id" class="tile boss" :class="{assisted:team(row)?.ids.some(k=>helpers.includes(k))}" @click="show('target',row.id)">
           <img :src="img(row.id)" alt="">{{name(row.id)}}
@@ -148,11 +148,11 @@ async function show(kind,id=0){
           <strong>{{pct(squad)}}</strong>
           <div>{{t('击败','Wins', '勝利')}} {{num(squad.wins)}} / {{num(squad.n)}} · {{t('战败','Losses', '敗北')}} {{squad.losses}}
             <br>{{t('投球','Throws', '投球')}} {{num(squad.balls)}} · {{t('实际捕获','Caught', '捕獲成功')}} {{squad.stored}}</div>
-          <small>v{{squad.version}} · {{squad.night?t('夜间','Night', '夜'):t('白天','Day', '昼')}} · {{weather(squad.weather)}}</small>
+          <small>{{t('历史成绩','Historical results','過去の成績')}} v{{squad.version}} · {{squad.night?t('夜间','Night', '夜'):t('白天','Day', '昼')}} · {{weather(squad.weather)}}</small>
         </div>
         <p v-if="squad.n===128" class="notice">{{t('小样本，待补测至 1,000 场。','Small sample. A 1,000-trial check is pending.', '試行回数が少ないため、今後1,000戦まで追加予定です。')}}</p>
         <p v-if="!squad.stored">{{t('本批未捕获。路线的成功收据来自另一批。','No catches in this sample. The route catch came from a separate run.', '今回は捕獲できませんでした。ルートでの捕獲成功は別の試行で確認しています。')}}</p>
-        <p v-if="target.control">{{t('+6% 只有全自有对照，击败 ','At +6% the owned-only control won ', '+6%では自分のポケモンだけで比較し、勝利数は')}}
+        <p v-if="target.control" data-elite-control>{{t('+6% 仅有历史全自有对照，击败 ','At +6% the historical owned-only control won ', '+6%は過去の自前チームのみで、勝利数は')}}
           {{num(target.control.wins)}} / {{num(target.control.n)}}{{t('，暂无一借推荐。','. No verified loan team at this tier.', 'でした。この段階のレンタル編成は未確認です。')}}</p>
         <p>{{t('自有异色登记','Shiny Dex entries', '自分の色違い図鑑登録数')}} {{dex(tier)}} · {{squad.regions.map(regionCost).join(' / ')}}<br>
           {{t('好友卡','Loan card', 'フレンドカード')}} {{dex(tier)}} · {{t('按站位排列，Lv.100，进阶 5，口味喂满','In slot order, Lv.100, rank 5, max tastes', '配置順・Lv.100・ランク5・味は最大')}}</p>

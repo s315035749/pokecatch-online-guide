@@ -60,7 +60,17 @@ async function toggleEditor() {
 const gainOrder = [3, 2, 1];
 const preferredGain = ref(null);
 const selected = ref(0);
-const picks = computed(() => known.value ? rank(region.value.key, tier.value, known.value) : []);
+// Reserve explicit requests for ranking only. Counts and bonus thresholds
+// continue to use the registered Dex, even while an offer is outstanding.
+const pending = computed(() => registeredSpecies(fromBox.value ? box.value?.pendingShiny ?? [] : []));
+const pendingNames = computed(() => [...pending.value].map(name).join(t('、', ', ', '、')));
+const imported = computed(() => box.value.mons.length + (box.value.heldSupports?.length ?? 0));
+const picks = computed(() => {
+  if (!known.value) return [];
+  if (!pending.value.size) return rank(region.value.key, tier.value, known.value);
+  return rank(region.value.key, tier.value, new Set([...known.value, ...pending.value]))
+    .filter(option => !pending.value.has(baseId(option.id)));
+});
 const groups = computed(() => gainOrder.map(gain => ({
   gain, rows: picks.value.filter(option => option.gain === gain)
 })));
@@ -109,6 +119,7 @@ function stepCredit(route, step) {
   if (route.added.includes(baseId(step.id))) return area.value + ' +1';
   const home = byId.get(step.id).region;
   if (home !== region.value.key) return regionName(home);
+  if (pending.value.has(baseId(step.id)) && !known.value.has(baseId(step.id))) return t('待交换', 'Pending', '交換待ち');
   return known.value.has(baseId(step.id)) ? t('已登记', 'Registered', '登録済み') : t('不计入', 'Not counted', '対象外');
 }
 // Match both “Unown (B)” and “Unown B”, then mark the species only once.
@@ -196,8 +207,14 @@ onBeforeUnmount(() => {
 
     <div v-if="fromBox" class="source-note" role="status">
       <template v-if="known">
-        <strong>{{ t(`已导入 ${box.mons.length} 只`, `${box.mons.length} Pokémon imported`, box.mons.length + '匹を読み込み済み') }}</strong>
+        <strong>{{ t(`已导入 ${imported} 只`, `${imported} Pokémon imported`, imported + '匹を読み込み済み') }}</strong>
         <BoxBookmarkVersion :box="box" />
+        <p v-if="pendingNames" class="pending-trades">
+          <strong>{{ t('待换异色', 'Pending Shiny requests', '交換待ちの色違い') }}</strong> · {{ pendingNames }}
+          <br>{{ t('暂不重复推荐，成交前不增加登记数。',
+            'These requests are skipped and give no new Dex credit until the trades complete.',
+            '候補の重複を避け、成立前の分は登録数に加えません。') }}
+        </p>
         {{ t(`六区异色登记 ${known.size} 种（只读），含曾持有的异色。游戏有新进度时请`, `Shiny Dex · ${known.size} species (read-only), including past registrations. After in-game changes,`, '6地方の色違い図鑑に' + known.size + '種登録済み（閲覧のみ）。過去に入手した色違いも含みます。ゲームが進んだら再度読み込んでください。') }}
         <a :href="boxPath">{{ t('重新导入 Box', 'reimport My Box', 'マイボックスを再読み込み') }} →</a>
       </template>
@@ -363,6 +380,7 @@ onBeforeUnmount(() => {
 .route { display: flex; justify-content: center; align-items: flex-start; padding: 14px 10px 22px; }
 .mon { display: grid; justify-items: center; flex: 0 1 138px; min-width: 0; overflow-wrap: anywhere; font-weight: 700; font-size: 16px; }
 .mon img { image-rendering: pixelated; width: 96px; height: auto; aspect-ratio: 1; background: radial-gradient(ellipse 42% 6% at 50% 81%,var(--tint) 95%,transparent); }
+.pending-trades { margin: 6px 0; overflow-wrap: anywhere; }
 .mon:hover, .next strong, .progress b { color: var(--accent); }
 .mon small { color: var(--pc-muted); font-weight: 500; font-size: 13px; }
 .via { margin-top: 26px; flex: 0 2 130px; text-align: center; color: var(--accent); font-size: 13px; font-weight: 650; line-height: 1.3; }

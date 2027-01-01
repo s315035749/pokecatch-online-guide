@@ -5,6 +5,7 @@ import TrainingCard from './TrainingCard.vue';
 import CandyFactoryPayout from './CandyFactoryPayout.vue';
 import CandyRewardLabel, { candyKinds } from './CandyRewardLabel.vue';
 import BoxSwitchState from './BoxSwitchState.vue';
+import { candyModelVersion } from '../utils/candySimulation.mjs';
 
 const props = defineProps({ report: { type: Object, required: true } });
 const { t, tf, typeName, pokeName } = useLocale();
@@ -23,6 +24,7 @@ const party = computed(() => plan.value.team.map(mon => ({
   restore: plan.value.changes.find(change => change.key === mon.key)?.restore
 })));
 const needsRestore = computed(() => party.value.some(({ restore }) => restore?.length));
+const fewerRare = computed(() => plan.value.original?.rare > receipt.value.rare);
 const floors = computed(() => {
   const { claims, highest, n } = receipt.value;
   const milestones = claims.filter(row => row.rare || row.floor === 5);
@@ -37,8 +39,14 @@ const floors = computed(() => {
   <section class="candy-report" data-candy="result" aria-live="polite"
     :aria-label="t('本次搜索推荐', 'Recommended in this search', '今回のおすすめチーム')">
     <CandyFactoryPayout :candy="receipt" :floors="receipt.mean" :runs="receipt.n">
+      <span>{{ tf('模型 v{v}', 'Model v{v}', { v: candyModelVersion }, 'モデル v{v}') }}</span>
       <span class="target">{{ typeName(report.target.type) }} · {{ report.target.date }}</span>
     </CandyFactoryPayout>
+    <p v-if="candyModelVersion === '0.6.342'" class="restore-note warning">
+      {{ t('此模型未计入 v0.6.401 的能力和招式变化。',
+        'This model predates the stat and move changes in v0.6.401.',
+        'このモデルには v0.6.401 の能力・わざの変更が反映されていません。') }}
+    </p>
     <div v-if="!receipt.rare" class="missing">
       {{ receipt.xl
         ? t('本次没有拿到神奇糖果。首次领取需通过第 10 层。', 'No Rare Candy in these runs. Clear floor 10 for the first payout.',
@@ -56,12 +64,41 @@ const floors = computed(() => {
         :member="mon" :name="pokeName(mon.id)" :slot-no="i + 1" :restore="restore" />
     </div>
 
-    <p v-if="needsRestore" class="restore-note">
+    <p v-if="needsRestore && !fewerRare" class="restore-note">
       {{ t('请按标记恢复招式以使用本方案。恢复效果未逐招验证。',
         'Re-enable the marked moves for this setup. Restores were not tested individually.',
         'この編成では、指定のわざを有効に戻してください。戻した効果はわざごとに検証していません。') }}
     </p>
-    <details v-if="plan.changes.length">
+    <p v-if="plan.invalidOriginal" class="restore-note warning">
+      {{ t('无法对比导入设置。请检查每只宝可梦是否保留了可用的攻击招式。',
+        'Imported settings could not be compared. Check that each Pokémon has a damaging move enabled.',
+        '読み込み時の設定と比較できません。各ポケモンに使える攻撃わざがあるか確認してください。') }}
+    </p>
+    <p v-if="fewerRare" class="restore-note warning">
+      {{ t('本次模拟中，同队沿用导入设置获得的神奇糖果更多。若优先神奇糖果，可保留原设置。',
+        'In these runs, this team earned more Rare Candy with the imported moves. Keep those settings if Rare Candy is your priority.',
+        '今回は同じチームで読込時の設定のほうがふしぎなアメを多く獲得しました。ふしぎなアメを優先するなら、元の設定のままにしてください。') }}
+    </p>
+    <details v-if="plan.original" :open="fewerRare">
+      <summary>{{ t('同队每趟收益 · 对比导入设置', 'Same team per run vs. imported moves', '同じチームでの1回分の報酬比較') }}</summary>
+      <table class="pc-table comparison">
+        <thead><tr>
+          <th scope="col">{{ t('招式设置', 'Moves', 'わざ設定') }}</th>
+          <th v-for="key in candyKinds" :key="key" scope="col"><CandyRewardLabel :kind="key" /></th>
+        </tr></thead>
+        <tbody>
+          <tr><th scope="row">{{ t('导入时', 'Imported', '読込時') }}</th>
+            <td v-for="key in candyKinds" :key="key">{{ amount(plan.original[key]) }}</td></tr>
+          <tr v-if="plan.gain > 0"><th scope="row">{{ t('招式全开', 'All moves enabled', '全わざ有効時') }}</th>
+            <td v-for="key in candyKinds" :key="key">{{ amount(plan.baseline[key]) }}</td></tr>
+          <tr><th scope="row">{{ plan.gain > 0 ? t('本方案', 'This setup', 'この編成') : t('本方案（全开）', 'This setup (all enabled)', 'この編成（全わざ有効時）') }}</th>
+            <td v-for="key in candyKinds" :key="key">{{ amount(receipt[key]) }}</td></tr>
+          <tr class="difference"><th scope="row">{{ t('较导入时', 'Change', '読込時との差') }}</th>
+            <td v-for="key in candyKinds" :key="key" :class="{ warning: receipt[key] < plan.original[key] }">{{ signed(receipt[key] - plan.original[key]) }}</td></tr>
+        </tbody>
+      </table>
+    </details>
+    <details v-else-if="plan.changes.length">
       <summary>{{ t('每趟收益对比', 'Rewards per run by move setting', 'わざの設定別の報酬比較（1回あたり）') }}</summary>
       <table class="pc-table comparison">
         <thead><tr>
@@ -124,7 +161,8 @@ const floors = computed(() => {
 }
 .candy-report .pc-table th:first-child { text-align: left; }
 .candy-report .pc-table td { white-space: nowrap; }
-.comparison td:last-child { font-weight: 650; }
+.comparison tr[data-change] td:last-child, .comparison .difference td { font-weight: 650; }
+.candy-report .warning { color: var(--pc-warn); }
 .candy-report .restore-note { margin: 0 0 12px; font-size: 13px; line-height: 1.55; }
 .reach { display: grid; gap: 6px; margin-bottom: 12px; }
 .reach > div { display: grid; grid-template-columns: 3.5em 1fr 10em 5em; gap: 10px; align-items: center; text-align: right; }

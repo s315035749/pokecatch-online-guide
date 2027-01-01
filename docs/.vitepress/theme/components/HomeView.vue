@@ -25,6 +25,9 @@ const signs = {
     <DailyShinyRaidBanner>
       <nav class="home-links" :aria-label="t('常用攻略', 'Quick links', 'よく使う攻略情報')">
         <!-- Native hash links move keyboard focus to the section as well as scrolling. -->
+        <a class="vp-raw" href="#legend-raid-title">
+          {{ t('周二团战', 'Tuesday raids', '火曜レイド') }}<span class="vpi-arrow-down" aria-hidden="true" />
+        </a>
         <a class="vp-raw" href="#trade-market-title">
           {{ market?.jumpLabel || t('交易市场', 'Trade market', '取引市場') }}<span class="vpi-arrow-down" aria-hidden="true" />
         </a>

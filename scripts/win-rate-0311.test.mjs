@@ -1,9 +1,11 @@
+// Replay the original fixed-rage fixtures with their published tables.
+import './fixtures/battle-0342.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaultMember,modeLimit} from '../docs/.vitepress/theme/utils/winModes.mjs';
-import {prepare,simulate} from '../docs/.vitepress/theme/utils/winRate.mjs';
-import {fight} from '../docs/.vitepress/theme/utils/winCombat.mjs';
-import {randomStream} from '../docs/.vitepress/theme/utils/winFloors.mjs';
+const {defaultMember,modeLimit}=await import('../docs/.vitepress/theme/utils/winModes.mjs');
+const {prepare,simulate}=await import('../docs/.vitepress/theme/utils/winRate.mjs');
+const {fight}=await import('../docs/.vitepress/theme/utils/winCombat.mjs');
+const {randomStream}=await import('../docs/.vitepress/theme/utils/winFloors.mjs');
 
 // 0.6.311 Chrome Adventure.step / meter, day, clear, automatic switch.
 // Seed 311400 loses members after rage events 21, 35 and 44 of 49.

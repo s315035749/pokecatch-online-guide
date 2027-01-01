@@ -7,7 +7,7 @@ import {profile,candidates} from './blocBoxCandidates.mjs';
 import {blocCalendar,lootTable,rewards,byReward,confirmEdit,improved} from './blocBoxRewards.mjs';
 
 export {blocCalendar};
-export const strategy=version+'/bloc-3';
+export const strategy=version+'/bloc-4-forms';
 export const searchBudget={
   quick:{orders:36,promote:0,runoff:0,samples:10,finalists:2},
   standard:{orders:108,promote:18,runoff:8,samples:100,finalists:3},
@@ -200,7 +200,8 @@ export function createBlocSolver({workerFactory,events=globalThis.window}={}){
     if(snapshot!==key){snapshot=key;cache.clear();}
     // Freeze the validated input across async steps, without retaining a raw save.
     input.box={format:'pc-box-1',mons:stock.members,autoSwitch:stock.autoSwitch,
-      shinyDex:[...input.box.shinyDex]};
+      // The finalist scheduler parses this snapshot again. Keep held helpers outside the roster.
+      ...stock.heldSupports&&{heldSupports:stock.heldSupports},shinyDex:[...stock.shinyDex]};
     input.target=scope.target;
     input.context=context.simulation===true?{simulation:true}:{unlocked:true};
     const t0=performance.now(),profiles=[];

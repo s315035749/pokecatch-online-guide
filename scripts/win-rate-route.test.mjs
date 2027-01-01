@@ -1,9 +1,11 @@
+// Replay the original fixed-rage fixtures with their published tables.
+import './fixtures/battle-0342.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {prepare,simulate} from '../docs/.vitepress/theme/utils/winRate.mjs';
-import {defaultMember} from '../docs/.vitepress/theme/utils/winModes.mjs';
-import {fight} from '../docs/.vitepress/theme/utils/winCombat.mjs';
-import {randomStream} from '../docs/.vitepress/theme/utils/winFloors.mjs';
+const {prepare,simulate}=await import('../docs/.vitepress/theme/utils/winRate.mjs');
+const {defaultMember}=await import('../docs/.vitepress/theme/utils/winModes.mjs');
+const {fight}=await import('../docs/.vitepress/theme/utils/winCombat.mjs');
+const {randomStream}=await import('../docs/.vitepress/theme/utils/winFloors.mjs');
 
 const chapter={mode:'chapter',target:1,team:[7,1,4].map(id=>defaultMember(id,17)),night:false,seed:2026,runs:1000};
 const league={...chapter,mode:'league',target:'kanto',tier:1,

@@ -7,6 +7,7 @@ import {towerJob} from '../docs/.vitepress/theme/utils/towerPriorityJob.js';
 import {algorithm,cacheId,cacheKey,cachedResult,saveResult,settings,towerWeek} from '../docs/.vitepress/theme/utils/towerPrioritySession.mjs';
 import {candidates,solveTower,towerExecutor,train} from '../docs/.vitepress/theme/utils/towerPriority.mjs';
 import {createTowerTrials} from '../docs/.vitepress/theme/utils/towerPriorityTrials.mjs';
+import {towerMembers} from '../docs/.vitepress/theme/utils/towerPriorityRules.mjs';
 import {runTowerPool} from '../docs/.vitepress/theme/utils/towerPriorityPool.mjs';
 import {towerRoster,towerOrder} from '../docs/.vitepress/theme/utils/winStats.mjs';
 
@@ -148,10 +149,11 @@ test('lane catch-up rebuilds reserves, level bands, forms and bans while keeping
     reuse,build:m=>m,climb(){climbs++;return ()=>null;},
     battle(model){
       assert.deepEqual(model.condition.team,expected);
-      assert.deepEqual(model.allies,expected);
+      const owned=towerMembers(expected);
+      assert.deepEqual(model.allies,owned);
       assert.equal(model.condition.date,input.date);assert.equal(model.tower.autoSwitch,false);
-      const rebuilt=towerRoster(expected,1);
-      for(const row of rebuilt.eligible)if(row.forms)row.forms=row.forms.map(id=>({...expected[row.index],id}));
+      const rebuilt=towerRoster(owned,1);
+      for(const row of rebuilt.eligible)if(row.forms)row.forms=row.forms.map(id=>({...owned[row.index],id}));
       for(const floor of [1,2,28])assert.deepEqual([...towerOrder(model.tower,floor)],[...towerOrder(rebuilt,floor)]);
       return {stage:1};
     }
@@ -176,7 +178,7 @@ function browser(t){
   return {events,store,q};
 }
 
-test('old single cache survives both sequence modes, each checks its own key and completed steps',async t=>{
+test('a current single cache survives both sequence modes, each checks its own key and completed steps',async t=>{
   const {store}=browser(t),team=teamOf(12),requests=[undefined,5,10].map(n=>query(team,n));
   const keys=await Promise.all(requests.map(r=>cacheId(r,7)));
   assert.equal(new Set(keys).size,3);

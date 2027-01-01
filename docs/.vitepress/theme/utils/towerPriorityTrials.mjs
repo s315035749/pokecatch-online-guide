@@ -4,6 +4,7 @@ import {towerRoster} from './winStats.mjs';
 import {unit,climbGroups,fight} from './winCombat.mjs';
 import {randomStream} from './winFloors.mjs';
 import {train} from './towerPriorityPlan.mjs';
+import {isTowerArceus,towerMembers,trainingFloors} from './towerPriorityRules.mjs';
 
 // As in winRate.towerTrials, one fixed weekly climb per worker. Only immutable
 // units are reusable: fight creates fresh HP/status and rotates the full roster.
@@ -16,12 +17,14 @@ export function createTowerTrials({team,date,autoSwitch},onTrial,
   // One weekly climb and immutable units per executor, never one model per step.
   const upgrades=reuse.upgrades??=new Map(),plates=reuse.plates??=new WeakMap();
   const units=reuse.units??=new WeakMap();
+  const forms=reuse.forms??=new WeakMap();
   function original(m){
     if(!units.has(m))units.set(m,make(m));
     return units.get(m);
   }
-  function modelFor(members,allies){
-    const model=battlePlan({...input,team:members});
+  function modelFor(list,members,allies){
+    const model=battlePlan({...input,team:list});
+    model.floors=trainingFloors(model.floors);
     model.allies=allies;
     model.tower={...towerRoster(members,1),autoSwitch:autoSwitch!==false};
     for(const row of model.tower.eligible){
@@ -34,21 +37,21 @@ export function createTowerTrials({team,date,autoSwitch},onTrial,
     }
     return model;
   }
-  let base,groups;
+  let base,current,groups;
   return (seed,n,slot=-1,partial)=>{
     if(!base){
-      base=modelFor(team,team.map(original));
+      current=towerMembers(team,forms);
+      base=modelFor(team,current,current.map(original));
       groups=reuse.groups??=climb(base);
     }
     let model=base;
     if(slot!==-1){
-      if(!upgrades.has(slot)){
-        const member=train(team[slot]);
-        upgrades.set(slot,{member,ally:make(member)});
-      }
-      // Keep one changed unit per visited slot, never a full model per option.
-      const {member,ally}=upgrades.get(slot);
-      model=modelFor(team.with(slot,member),base.allies.with(slot,ally));
+      if(!upgrades.has(slot))upgrades.set(slot,train(team[slot]));
+      const member=upgrades.get(slot),list=team.with(slot,member);
+      // Only a plate edit can change the stats of other physical members.
+      const platesChanged=isTowerArceus(member);
+      const members=platesChanged?towerMembers(list,forms):current===team?list:current.with(slot,member);
+      model=modelFor(list,members,platesChanged?members.map(original):base.allies.with(slot,original(member)));
     }
     if(!model.tower.eligible.length)return null;
     const floors=[];

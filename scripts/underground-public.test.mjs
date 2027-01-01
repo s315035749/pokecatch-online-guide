@@ -6,8 +6,10 @@ import {clock,restore,timing,tripRequest,visibleAt,goalFromMask,maskFor,publicDa
 import {teamSimulation} from '../docs/.vitepress/theme/utils/teamSimulation.mjs';
 import {themeKeys,nextScreens,screenKey} from '../docs/.vitepress/theme/utils/undergroundBranches.mjs';
 import {partyIssue} from '../docs/.vitepress/theme/utils/boxTeam/party.mjs';
-import {lootModel} from '../docs/.vitepress/theme/utils/undergroundBoxLoot.mjs';
-import {tripCandy} from '../docs/.vitepress/theme/utils/undergroundGoals.mjs';
+import {createHash} from 'node:crypto';
+import legacy from './fixtures/battle-0342/win-targets.json' with {type:'json'};
+import {checkedLoot} from '../docs/.vitepress/theme/utils/undergroundLootTables.mjs';
+import {publicProfile} from '../docs/.vitepress/theme/utils/undergroundPublicProfile.mjs';
 import {reviewStoneChoice} from '../docs/.vitepress/theme/utils/undergroundPublicPolicy.mjs';
 
 const close=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' != '+b);
@@ -73,8 +75,41 @@ test('current columns and the old six-cave lineup archive cannot be confused',()
   }
 });
 
+// Price each band independently. The seven-band projection matches the
+// signed F40/F44 loot input. The current Box model has a different pool.
+function columnOracle(data){
+  const {conditional}=publicProfile(data);
+  const loot=conditional?checkedLoot():legacy.underground.loot;
+  if(!conditional)assert.equal(createHash('sha256').update(JSON.stringify(loot)).digest('hex'),
+    '8ef8ca9be1802e9fd16e50ed332c16c17607828cc5be9c4019352dd10fe62c02');
+  const rates=loot.bands.flatMap((first,i)=>[false,true].map(guard=>{
+    const w=Object.fromEntries(loot.items.filter(x=>!guard||x.guard).map(x=>[x.id,(guard&&x.g?x.g:x.w)[i]]));
+    const per=(guard?loot.guardRolls:loot.wallRolls)/sum(Object.values(w));
+    const vector=[guard?loot.guardShards[i]:w.shards*loot.shards[i]*per,
+      ...[0,1,2,3,4].map(t=>w['geode'+t]*per),w['rare-candy']*per];
+    return {first,last:(loot.bands[i+1]??1001)-1,guard,vector};
+  }));
+  return (start,hist)=>{
+    const v=Array(7).fill(0);
+    assert.equal(sum(hist.counts),data.held);
+    for(const {first,last,guard,vector} of rates){
+      const lo=Math.max(start,first);
+      const count=hist.counts.reduce((s,n,i)=>{
+        const hi=Math.min(last,hist.min+i);
+        if(hi<lo)return s;
+        return s+n*(guard?Math.floor(hi/10)-Math.floor((lo-1)/10):hi-lo+1);
+      },0);
+      const scale=count*loot.base*(loot.startBonus[start]??1)/data.held;
+      vector.forEach((unit,i)=>v[i]+=scale*unit);
+    }
+    const geodes=v.slice(1,6);
+    return {shards:v[0],geodes,geodeEq:sum(geodes.map((x,i)=>x*data.weights.growth[i])),candy:v[6]};
+  };
+}
+
 test('every battle column has a legal replay team and independently priced terminal histogram',()=>{
-  const model=lootModel();
+  assert.equal(data.revision,ranges.revision);
+  const model=columnOracle(data);
   for(const [k,t] of data.columns.entries()){
     const q=tripRequest(data.members,t),row=tripOf(data,k);
     assert.equal(partyIssue('underground',q.team),null);
@@ -94,14 +129,13 @@ test('every battle column has a legal replay team and independently priced termi
       assert(!('uid' in m) && !('owner' in m));
     }
     const hist=ranges.byTrip[k];
-    const counts=Object.fromEntries(hist.counts.map((n,j)=>[hist.min+j,n]));
-    const stats={counts,n:data.held},raw=model(t.fromFloor,stats);
+    const raw=model(t.fromFloor,hist);
     close(row.shards,raw.shards*(t.guest===null?1:1.15));
     row.geodes.forEach((v,i)=>close(v,raw.geodes[i]));
     // Each expected count is packed to eight decimals before valuation.
     assert(Math.abs(row.geodeEq-raw.geodeEq)<=sum(data.weights.growth)*5.01e-9);
     close(row.eq,row.shards+row.geodeEq);
-    close(row.candy,tripCandy({...stats,start:t.fromFloor,loan:t.guest===null?null:{points:80}}).candy);
+    close(row.candy,raw.candy*(t.guest===null?1:1.15));
     assert(data.panels[t.panel].every(series=>series.length===32&&series.every(v=>Number.isInteger(v)&&v>0)));
   }
 });

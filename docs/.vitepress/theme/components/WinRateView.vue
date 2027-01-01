@@ -216,7 +216,9 @@ const hint=computed(()=>({
   mega:t('普通捕捉按精英 1 阶估算，击败后捕捉率 1%。','Normal capture uses Elite I. Catch chance on a win: 1%.','通常捕獲はエリートⅠ相当で計算します。勝利後の捕獲率は1%です。'),
   chapterRaid:t('只计算单次遭遇的击败率，未计入出现率和进化石掉落。','Single encounter only. Spawn and drop rates are excluded.','1回の遭遇で倒せる確率を計算します。出現率と進化の石のドロップ率は含みません。'),
   league:t('每战前回复全队，连续赢下所有场次才算通关。','Your team heals before each battle. Win all battles to clear.','毎戦前に全員が回復します。全試合に連勝するとクリアです。'),
-  chapter:t('按原版引擎生成的 12 条路线抽样，保留训练家队伍和回复点。全程固定等级，不捕捉入队。','Samples 12 engine-generated routes with trainer parties and healing stops. No leveling or recruiting.','ゲームのエンジンで生成した12ルートから抽選し、トレーナーの手持ちと回復地点を再現します。レベルは固定で、捕獲による加入はありません。'),
+  chapter:rules.chapterArchive
+    ?t('每章抽取 12 条路线之一，1 条来自 0.6.41，11 条沿用 0.6.401。按 0.6.41 规则战斗，不升级、不收编。','Each chapter draws from one 0.6.41 route and 11 archived 0.6.401 routes. Battles use 0.6.41 rules, with no leveling or recruiting.','各章で0.6.41の1ルートと0.6.401の11ルートから抽選します。戦闘は0.6.41の仕様で、レベルアップや仲間の追加はありません。')
+    :t('按原版引擎生成的 12 条路线抽样，保留训练家队伍和回复点。全程固定等级，不捕捉入队。','Samples 12 engine-generated routes with trainer parties and healing stops. No leveling or recruiting.','ゲームのエンジンで生成した12ルートから抽選し、トレーナーの手持ちと回復地点を再現します。レベルは固定で、捕獲による加入はありません。'),
   bloc:t('连战至全员倒下或 150 秒结束。原版同日同队的结果固定，这里用不同种子估计波动。','Runs end at a team knockout or 150 seconds. The game fixes the result for a given day and team. Here each trial uses a different seed.','全滅するか150秒経過するまで連戦します。ゲームでは同じ日・同じチームなら結果は固定ですが、ここではシードを変えてばらつきを推定します。'),
   worldboss:t('按队伍攻击力计算 20–80 秒的个人输出。护盾战中异色固定加成 10%，不受图鉴、口味影响。','Personal damage over 20–80 seconds based on party power. The shield uses a fixed 10% shiny bonus and ignores dex and taste.','チームの攻撃力から20～80秒間の個人ダメージを計算します。シールド戦の色違いボーナスは10%固定で、図鑑と味は影響しません。'),
   worldCatch:t('按起始之间的阿尔宙斯计算光环和反击，胜后捕捉率 1%。','Uses the Hall of Origin encounter, including aura and counters. Catch chance on a win is 1%.','はじまりのまのアルセウスのオーラと反撃を反映します。勝利後の捕獲率は1%です。'),
@@ -230,7 +232,7 @@ const climbHint=computed(()=>forecast.value
     ?t('从已解锁的起始层连续挑战，直到战败或通过第 1,000 层。','Choose an unlocked start and continue until defeat or floor 1,000 is cleared.','解放済みの開始階から、敗北するか1,000階をクリアするまで連戦します。')
     :t('连续挑战到战败，模拟最多计算到第 1,000 层。','Run until defeat. The simulator stops at floor 1,000.','敗北するまで連戦します。計算は最大1,000階までです。')
   :t('区间试算假设从起始层满血出战，包含首尾两层，不计此前战斗的消耗。','Range tests include both endpoints and assume full HP at the start, ignoring damage from earlier floors.','区間指定では開始階でHP満タンとし、開始階と終了階の両方を含めます。それ以前の消耗は考慮しません。'));
-const compatible=sameBuild&&(!(bossOnly||meta.gameVersion==='0.6.401')||
+const compatible=sameBuild&&(!(bossOnly||['0.6.401','0.6.41'].includes(meta.gameVersion))||
   (meta.gameVersion===targets.version&&meta.build===targets.build));
 const mismatch=t('模拟数据版本不一致，请刷新页面。','Simulation data versions differ. Reload the page.','シミュレーションデータのバージョンが一致しません。ページを再読み込みしてください。');
 const directZone=computed(()=>bossOnly&&battleMode.value==='zone');
@@ -344,6 +346,7 @@ function selectTarget(id){
 }
 function changeMode(next){
   if(next===mode.value)return;
+  if(mode.value==='bloc')for(const m of team.value)delete m.arceusR5;
   // A loan belongs to the imported mode. Restore uses the untouched incoming team.
   for(const m of team.value)if(m.source==='loan'){
     delete m.source;
@@ -364,6 +367,7 @@ function add(id) {
   if (team.value.some(m=>m.id===id)) return;
   if (editing.value>=0) {
     const next={...team.value[editing.value],id,ban:[]};
+    delete next.arceusR5;
     if(mode.value==='underground'&&next.source==='loan')delete next.source;
     if(!canBeShiny(id)){next.shiny=false;next.shinyBonus=0;}
     team.value[editing.value]=next;
@@ -514,6 +518,7 @@ const count=n=>Math.round(n).toLocaleString('en-US');
               <SimSearch v-if="enemies.length<6" v-model="enemyQuery" opponent @choose="id=>{enemies.push(member(id));enemyQuery=''}"/>
             </div>
             <small v-if="isFloor" class="hint">{{ climbHint }}</small>
+            <small v-else-if="isGenesectDrive(match.id)&&stageFor(match,6)" class="hint">{{ t('异色卡带需先取得异色盖诺赛克特及对应普通卡带形态。卡带没有精英 I–V。','Shiny drives require shiny Genesect and the matching regular drive form. Drives have no Elite I–V.','色違いのカセット装着フォルムには、色違いのゲノセクトと同じカセットを装着した通常色のフォルムが必要です。エリートⅠ～Ⅴはありません。') }}</small>
             <small v-else-if="battleMode==='zone'&&!stageFor(match,1)&&!stageFor(match,6)" class="hint">{{ t('本模拟器的卡带形态只开放普通捕捉。','This simulator offers normal capture only for drive forms.','このシミュレーターではカセット装着時のフォルムは通常捕獲のみ選べます。') }}</small>
             <small v-else-if="mode==='worldboss'" id="shield-bonus" class="hint">{{ t('异色加成固定为 10%，不计口味。','Shiny bonus fixed at 10%. Tastes are ignored.','色違いボーナスは10%固定で、味は反映されません。') }}</small>
             <small v-else-if="unovaNight" class="hint">{{ t('本页夜战仍按白天阵容计算，N 的末位对手为莱希拉姆。','This simulator uses the daytime roster at night. N ends with Reshiram.','このページでは夜も昼の編成を使い、Nの最後のポケモンはレシラムです。') }}</small>

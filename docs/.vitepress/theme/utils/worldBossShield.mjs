@@ -1,13 +1,20 @@
 import db from '../../data/win-rules.json' with {type:'json'};
 import targets from '../../data/win-targets.json' with {type:'json'};
-import {beingOf,teamApart} from './boxTeam/party.mjs';
+import {beingOf,teamApart,partyIssue} from './boxTeam/party.mjs';
+import {isArceus,raidTypes,typeFactor,worldEligible} from './worldBossRules.mjs';
 
 const c=targets.world;
+// Published 0.6.332 team comparisons still use the archived stat table.
 export function shieldPower(m){
-  const {atk,spa}=db.stats[m.id].base;
+  return power(m,db.stats[m.id].base);
+}
+function power(m,{atk,spa}){
   const mult=(m.shiny?1+db.shinyFoe:1)*db.rank**m.rank;
   return Math.floor((Math.floor(2*Math.max(atk,spa)*m.level/100)+5)*mult);
 }
+// Differences from the installed combat table, verified across all 910 IDs.
+const corrected={184:{atk:90,spa:60},289:{atk:100,spa:60},308:{atk:100,spa:60},660:{atk:95,spa:50}};
+export const raidPower=m=>power(m,corrected[m.id]??db.stats[m.id].base);
 const seconds=p=>Math.min(c.max,Math.max(c.min,c.seconds*(p/c.base)**c.exp));
 
 // The spread draw is shared but each slot rounds separately. The primitive
@@ -27,9 +34,9 @@ function score(rows,boost,power){
 // any weaker slot in a compatible team, replacing its own being first.
 // Each being therefore needs at most three copies. Keep separate lists for
 // the fused variants since they do not block the same teammates.
-function candidates(members){
+function candidates(members,powerOf){
   const counts=new Map();
-  return members.map(m=>({m,being:beingOf(m),power:shieldPower(m),
+  return members.filter(m=>worldEligible(m,'shield')).map(m=>({m,being:beingOf(m),power:powerOf(m),
     apart:[643,644,64601,64602].includes(m.id)})).sort((a,b)=>b.power-a.power).filter(r=>{
     const key=r.apart?'pair:'+r.m.id+':'+r.being:r.being;
     const n=counts.get(key)??0;
@@ -38,8 +45,9 @@ function candidates(members){
   });
 }
 
-export function shieldDay(members,boost=1){
-  const rows=candidates(members),n=Math.min(3,rows.length),size=c.size;
+export function shieldDay(members,boost=1,powerOf=shieldPower){
+  const rows=candidates(members,powerOf),n=Math.min(3,rows.length),size=c.size;
+  if(!n)return {teams:[],expected:0,visited:0};
   const teams=Array.from({length:n},()=>[]),sums=teams.map(()=>0);
   const prefix=[0],last=new Map();
   rows.forEach((r,i)=>{prefix.push(prefix[i]+r.power);last.set(r.being,i)});
@@ -105,4 +113,33 @@ export function shieldDay(members,boost=1){
   visit(0,n*size,0,n);
   answer.sort((a,b)=>b.expected-a.expected);
   return {teams:answer,expected:answer.reduce((s,t)=>s+t.expected,0),visited};
+}
+
+// One known bar only. Type bonuses apply per slot, never to duration.
+export function shieldHit(team,{type,boost=1}={}){
+  if(type!==undefined&&!raidTypes.includes(type))throw RangeError('UNKNOWN_BAR');
+  if(!team.length||team.length>6||team.some(m=>isArceus(m.id))||partyIssue('worldboss',team))throw RangeError('INVALID_PARTY');
+  const duration=seconds(team.reduce((sum,m)=>sum+raidPower(m),0));
+  const slots=team.map(m=>{
+    const mul=type?typeFactor(m.id,type):boost;
+    return {m,mul,expected:meanHit(raidPower(m)*duration*c.dps*mul)};
+  });
+  return {slots,seconds:duration,expected:slots.reduce((sum,r)=>sum+r.expected,0)};
+}
+
+// Mirrors WorldBoss.autoTeam on available owned members. No lookahead.
+export function nextAttack(members,history,{type,boost=1}={}){
+  if(history.length>=3)return null;
+  const used=new Set(history.flat());
+  const candidates=members.filter(m=>m.source==='box'&&worldEligible(m,'shield')&&!used.has(m.key));
+  const weight=m=>raidPower(m)*(type?typeFactor(m.id,type):1);
+  const team=[],seen=new Set();
+  for(const m of candidates.sort((a,b)=>weight(b)-weight(a))){
+    const kind=beingOf(m);
+    if(seen.has(kind)||team.some(other=>teamApart(m,other)))continue;
+    team.push(m);
+    seen.add(kind);
+    if(team.length===6)break;
+  }
+  return team.length?shieldHit(team,{type,boost}):null;
 }

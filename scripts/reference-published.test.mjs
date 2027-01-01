@@ -23,6 +23,8 @@ const snapshots = new Map([
   ['0.6.341/2211e63b0a', { total: 910, skyEvery: 50, extendedPity: true }],
   ['0.6.342/89eb0ac82c', { total: 910, skyEvery: 50, extendedPity: true, holidayMoves: 14 }],
   ['0.6.351/ab134b0fa7', { total: 910, skyEvery: 50, extendedPity: true, holidayMoves: 14 }],
+  ['0.6.401/facbf5cb7b', { total: 910, skyEvery: 50, extendedPity: true, holidayMoves: 14 }],
+  ['0.6.41/8d943327fc', { total: 910, skyEvery: 50, extendedPity: true, holidayMoves: 14 }],
   ['0.6.332/e2057e16bb', { total: 910, skyEvery: 50, extendedPity: true }],
   ['0.6.331/3590dc75ba', { total: 910, skyEvery: 50, extendedPity: true }],
   ['0.6.33/85caf67db8', { total: 910, skyEvery: 50, extendedPity: true }],
@@ -123,7 +125,7 @@ test('Published Pokédex has all acquisition notes and links in both directions'
     }
   }
   assert.equal(edges, 94);
-  assert.equal(shiny, 9);
+  assert.equal(shiny, ['0.6.401/facbf5cb7b', '0.6.41/8d943327fc'].includes(build) ? 27 : 9);
   const zygarde = dex.get(718);
   for (const note of [zygarde.legendInfo.cond, zygarde.legendInfo.condEn]) {
     assert.match(note, /5%/);

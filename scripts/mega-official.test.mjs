@@ -6,13 +6,14 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { extractMegaOfficial } from './mega-official.mjs';
 
-// Point both engine and cache at one isolated checkout. An explicitly selected
-// checkout must run the tests, even if its inputs are missing (fail, don't skip).
+// Select an isolated checkout or point its engine at a separate read-only cache.
+// Explicit inputs must run the tests even if files are missing (fail, don't skip).
 const root = process.env.MEGA_OFFICIAL_ROOT;
 const file = path => root ? pathToFileURL(resolve(root, path)) : new URL(`../../${path}`, import.meta.url);
 const engine = file('sim/core/engine.mjs');
-const bundle = file('cache/app.js');
-const offline = { skip: !root && (!existsSync(engine) || !existsSync(bundle)) };
+const cacheDir = process.env.MEGA_TEST_CACHE;
+const bundle = cacheDir ? resolve(cacheDir, 'app.js') : file('cache/app.js');
+const offline = { skip: !root && !cacheDir && (!existsSync(engine) || !existsSync(bundle)) };
 
 // Snapshots of JSON.stringify(idsByBoss) from independent offline engine runs.
 // Numeric object keys canonicalize the bosses, but list positions are significant.
@@ -35,6 +36,8 @@ const expected = {
   '2211e63b0a': ['0.6.341', 12, revisedHash],
   '89eb0ac82c': ['0.6.342', 12, revisedHash],
   ab134b0fa7: ['0.6.351', 12, revisedHash],
+  facbf5cb7b: ['0.6.401', 12, '31e3785cc8d28924f6384c90535a201f99cb3f112e2313f9a1507553966915d8'],
+  '8d943327fc': ['0.6.41', 12, '31e3785cc8d28924f6384c90535a201f99cb3f112e2313f9a1507553966915d8'],
   d26d21e3d6: ['0.6.32', 12, expandedHash]
 };
 
@@ -42,7 +45,7 @@ let fixture;
 async function load() {
   if (!fixture) {
     const { createEngine } = await import(engine.href);
-    const { g, manifest } = await createEngine({ autoUpdate: false });
+    const { g, manifest } = await createEngine({ autoUpdate: false, cacheDir });
     fixture = { g, options: { manifest, appSrc: readFileSync(bundle, 'utf8') } };
   }
   return fixture;
@@ -82,7 +85,12 @@ test('all eight ordered lists match the engine and the build snapshot', offline,
   assert.equal(result.labelEn, 'Suggested Pokémon');
   assert.match(result.descriptionZh, /精英/);
   assert.match(result.descriptionEn, /Elite/);
-  assert.equal(pokemonById[282].nameEn, 'Gardevoir');
+  if (['facbf5cb7b', '8d943327fc'].includes(result.build)) {
+    assert.equal(pokemonById[55501].nameEn, 'Darmanitan (Zen Mode)');
+    assert.equal(pokemonById[72001].nameEn, 'Hoopa Unbound');
+    assert.equal(pokemonById[67102].nameEn, 'Florges (Orange Flower)');
+    assert.equal(pokemonById[49316].nameEn, 'Arceus (Steel)');
+  } else assert.equal(pokemonById[282].nameEn, 'Gardevoir');
   assert.deepEqual(pokemonById[72821], { id: 72821, nameZh: '超级沙奈朵', nameEn: 'Mega Gardevoir' });
   assert.deepEqual(JSON.parse(JSON.stringify(result)), result);
   idsByBoss[71501].pop();

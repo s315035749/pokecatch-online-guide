@@ -6,7 +6,9 @@ import {isGenesectDrive} from './challengeForms.mjs';
 // Both the rule digest and the target table must refer to the audited release.
 export function auditedBuild({version,build,sha256},table){
   if(table.version!==version||table.build!==build)return false;
-  return (build==='facbf5cb7b'&&version==='0.6.401'&&table.sha256===sha256&&
+  return (build==='8d943327fc'&&version==='0.6.41'&&table.sha256===sha256&&
+      sha256==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9')||
+    (build==='facbf5cb7b'&&version==='0.6.401'&&table.sha256===sha256&&
       sha256==='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336')||
     (build==='4e68b45bee'&&version==='0.6.40'&&table.sha256===sha256&&
       sha256==='279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b')||
@@ -28,7 +30,7 @@ export function auditedBuild({version,build,sha256},table){
 }
 const supported=auditedBuild(rules,targets);
 
-const hasMegaPity=['0.6.40','0.6.401'].includes(rules.version);
+const hasMegaPity=['0.6.40','0.6.401','0.6.41'].includes(rules.version);
 const hasLegendPity=hasMegaPity||['0.6.33','0.6.332','0.6.341','0.6.342'].includes(rules.version);
 
 // The three stores are disjoint. In particular a shiny Mega does not inherit

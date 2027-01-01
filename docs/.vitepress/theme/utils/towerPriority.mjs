@@ -2,6 +2,7 @@ import {towerRoster} from './winStats.mjs';
 import {towerUnique} from './specialForms.mjs';
 import {towerPlan,train} from './towerPriorityPlan.mjs';
 import {createTowerTrials} from './towerPriorityTrials.mjs';
+import {isTowerArceus,towerMembers} from './towerPriorityRules.mjs';
 export {train,paired,inspectRanks,topTen} from './towerPriorityPlan.mjs';
 
 const identity=m=>JSON.stringify([m.id,m.shiny,m.shinyBonus,m.level,m.rank,m.h,
@@ -16,25 +17,27 @@ export function candidates(team){
     if(!codes.has(k))codes.set(k,codes.size);
     return codes.get(k);
   }
-  const original=team.map(code);
-  function key(list,slot,replacement){
-    const {eligible,reserves}=towerRoster(list,1);
+  const original=team.map(code),forms=new WeakMap();
+  const current=towerMembers(team,forms),roster=towerRoster(current,1);
+  function key(members,{eligible,reserves},slot,replacement){
     const id=r=>r.index===slot?replacement:original[r.index];
-    return JSON.stringify([eligible.map(id),reserves.map(id),eligible.find(r=>r.forms)?.forms]);
+    const owner=eligible.find(r=>r.family===493);
+    return JSON.stringify([eligible.map(id),reserves.map(id),owner?.forms,owner&&members[owner.index].arceusR5]);
   }
-  const baseline=key(team),byRoster=new Map(),skip={away:[],unique:[],maxed:[],unchanged:[]};
+  const baseline=key(current,roster),byRoster=new Map(),skip={away:[],unique:[],maxed:[],unchanged:[]};
   team.forEach((m,slot)=>{
     if(m.away)return skip.away.push(slot);
     if(towerUnique(m.id))return skip.unique.push(slot);
     const after=train(m),result=code(after);
     if(original[slot]===result)return skip.maxed.push(slot);
-    const k=key(team.with(slot,after),slot,result);
+    const members=isTowerArceus(m)?towerMembers(team.with(slot,after),forms):current.with(slot,after);
+    const k=key(members,towerRoster(members,1),slot,result);
     if(k===baseline)return skip.unchanged.push(slot);
     const option={slot,result};
     if(byRoster.has(k))byRoster.get(k).options.push(option);
     else byRoster.set(k,{slot,after,options:[option]});
   });
-  return {groups:[...byRoster.values()],skip};
+  return {entered:roster.eligible.length>0,groups:[...byRoster.values()],skip};
 }
 
 // Keep the full Box and combat objects inside each worker. Only the first
@@ -54,9 +57,8 @@ export function towerExecutor(input,makeTrials=createTowerTrials,onTrial){
       run=makeTrials({...input,team},onTrial,{reuse});
     }
     if(phase==='roster'){
-      const {groups,skip}=candidates(team);
-      return {entered:towerRoster(team,1).eligible.length>0,skip,
-        groups:groups.map(({slot,options})=>({slot,options}))};
+      const {entered,groups,skip}=candidates(team);
+      return {entered,skip,groups:groups.map(({slot,options})=>({slot,options}))};
     }
     return run(seed,n,slot,partial);
   };

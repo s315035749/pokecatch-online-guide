@@ -3,12 +3,15 @@ import { computed } from 'vue';
 import { useLocale } from '../utils/i18n';
 import { blocStageText } from '../utils/ja-candy.mjs';
 import { blocSteps, flavors, lootTable } from '../utils/blocBoxRewards.mjs';
+import targets from '../../data/win-targets.json';
+import rules from '../../data/win-rules.json';
+import { beingOf } from '../utils/boxTeam/party.mjs';
 import BlocBossPayout from './BlocBossPayout.vue';
 import TrainingCard from './TrainingCard.vue';
 
 type Member = {
   id: number; key: string; level: number; rank: number; shiny: boolean; shinyBonus: number;
-  up: Record<string, number>; h: string; ban: string[];
+  up: Record<string, number>; h: string; ban: string[]; source?: string; arceusR5?: number;
 };
 type Change = { key: string; restore: string[] };
 type Yield = { blocks: number; rainbow: number; colors: Record<string, number> };
@@ -20,10 +23,31 @@ type Report = {
   };
 };
 
-const props = defineProps<{ report: Report }>();
+type Owned = Pick<Member, 'id' | 'rank' | 'shiny' | 'source'>;
+type Stock = { mons: Owned[]; heldSupports?: Owned[] };
+const props = defineProps<{ report: Report; box?: Stock }>();
 const { t, tf, pokeName } = useLocale();
 const plan = computed(() => props.report.recommended);
+const daycare = computed(() => plan.value.team.some(m => m.source === 'daycare'));
+const arceus = computed(() => plan.value.team.find(m => beingOf(m) === 493));
+// The game picker also skips a PC Arceus when the same color is underground.
+const waitingForForm = computed(() => {
+  const member = arceus.value;
+  return member && member.source !== 'under' && props.box?.mons.some(m =>
+    m.source === 'under' && m.shiny === member.shiny && beingOf(m) === 493);
+});
+// Form ownership belongs to the whole Box. Count each R5 form only once across colors.
+const missingFormBonus = computed(() => {
+  const member = arceus.value;
+  if (!member || !props.box) return false;
+  const owned = props.box.mons.concat(props.box.heldSupports ?? []);
+  const count = new Set(owned.filter(m => beingOf(m) === 493 && m.rank === 5).map(m => m.id)).size;
+  const used = 'arceus' in rules ? member.arceusR5 ?? Number(member.rank === 5) : 0;
+  return count > used;
+});
 const stats = computed(() => plan.value.selected);
+const rewardChange = computed(() => stats.value.blocks !== plan.value.baseline.blocks ||
+  stats.value.rainbow !== plan.value.baseline.rainbow);
 const flavorNames = computed<Record<string, string>>(() => ({
   atk: t('辣', 'Spicy', 'からい'), def: t('酸', 'Sour', 'すっぱい'), spa: t('涩', 'Dry', 'しぶい'),
   spd: t('苦', 'Bitter', 'にがい'), spe: t('甜', 'Sweet', 'あまい'), all: t('周末全色', 'Weekend mix', '週末・全色')
@@ -47,6 +71,12 @@ const thresholds = computed(() => {
 
 <template>
   <section class="bloc-result" :aria-label="t('本次搜索推荐', 'Recommended in this search', '今回のおすすめチーム')">
+    <p class="method">{{ tf('本站按游戏 {v} 规则试算。', 'Guide simulation using game {v} rules.', { v: targets.version }, 'ゲーム {v} のルールで試算しています。') }}</p>
+    <p v-if="missingFormBonus" class="warning">
+      {{ t('本次试算未计全阿尔宙斯的 R5 形态加成，伤害和达档概率可能偏低。',
+        'Some R5 Arceus form bonuses are missing. Damage and stage chances may be underestimated.',
+        'アルセウスのR5フォルムボーナスが一部反映されず、ダメージや到達率が低く見積もられる場合があります。') }}
+    </p>
     <BlocBossPayout :label="pokeName(report.target.id) + ' · ' + label(report.target.flavor)"
       :runs="stats.n" :regular="stats.blocks" :rainbow="stats.rainbow">
       <div class="flavors">
@@ -72,9 +102,19 @@ const thresholds = computed(() => {
           '番号順に並べてください。並び順によって報酬が変わる場合があります。')
         : t('未满十人也可挑战，请按编号组队。', 'A party under ten can enter. Follow the numbers shown.', '10匹未満でも挑戦できます。番号順に並べてください。') }}</span>
     </div>
-    <p v-if="plan.changes.length" class="edits">
-      {{ tf('按下方标注调整招式后，每趟普通 {b}，虹色 {r}。上方已计入。',
-        'Use the move settings below. Changes per run are included above · Regular {b} · Rainbow {r}',
+    <p v-if="daycare" class="warning">
+      {{ t('培育屋辅助若仍锁定，需等解锁后才能取回。',
+        'If a Day Care helper is locked, wait for the lock to expire before collecting it.',
+        '育て屋のサポート役が固定中の場合は、解除後に引き取ってください。') }}
+    </p>
+    <p v-if="waitingForForm" class="warning">
+      {{ t('同色的阿尔宙斯正在地下通道，收队后再选择这个形态。',
+        'Wait for the same-color Arceus to return from the Underground before choosing this form.',
+        '同じ色のアルセウスが地下通路にいます。帰還後にこのフォルムを選んでください。') }}
+    </p>
+    <p v-if="plan.changes.length && rewardChange" class="edits">
+      {{ tf('按下方设置，与同队招式全开相比，每趟普通 {b}，虹色 {r}。上方已计入。',
+        'Compared with the same team with all moves enabled, the settings below change regular blocks by {b} and rainbow blocks by {r} per run. Included above.',
         { b: delta(stats.blocks - plan.baseline.blocks), r: delta(stats.rainbow - plan.baseline.rainbow) },
         '下のとおりにわざを設定すると、全わざ有効時と比べて1回あたり通常ポロックは{b}、にじいろポロックは{r}です。上の獲得数に反映済みです。') }}
     </p>

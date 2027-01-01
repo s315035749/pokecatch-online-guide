@@ -114,10 +114,10 @@ export function createEliteSolver({workerFactory,events=globalThis.window}={}){
     const roster=input.context?.eliteRoster;
     const requested=input.context?.eliteGoal;
     const goal=requested??'rate';
-    // The four data files alone cannot upgrade a pre-active-rage Worker.
-    if(requested&&rules.version==='0.6.401'){
+    // Both audited snapshots use the living front line, including for short teams.
+    if(requested){
       const gain=Reflect.get(combat,'rageGain');
-      if(!rules.battle?.activeRage||typeof gain!=='function'||gain(rules,6,2)!==3)
+      if(!rules.battle?.activeRage||!rules.battle.jointSwitch||typeof gain!=='function'||gain(rules,6,2)!==3)
         return {status:'invalid',reason:'RULE_MISMATCH'};
     }
     if(requested!==undefined&&(!roster||!eliteGoals.includes(requested)))return {status:'invalid',reason:'INVALID_CONTEXT'};

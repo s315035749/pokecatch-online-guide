@@ -6,6 +6,7 @@ import {settings,cacheId,cacheKey,cachedResult,towerWeek} from '../docs/.vitepre
 import {solveTower,towerExecutor,train} from '../docs/.vitepress/theme/utils/towerPriority.mjs';
 import {runTowerPool,poolLimit} from '../docs/.vitepress/theme/utils/towerPriorityPool.mjs';
 import {createTowerTrials} from '../docs/.vitepress/theme/utils/towerPriorityTrials.mjs';
+import {towerMembers} from '../docs/.vitepress/theme/utils/towerPriorityRules.mjs';
 import {towerJob} from '../docs/.vitepress/theme/utils/towerPriorityJob.js';
 import {unit} from '../docs/.vitepress/theme/utils/winCombat.mjs';
 import {towerRoster} from '../docs/.vitepress/theme/utils/winStats.mjs';
@@ -145,10 +146,10 @@ test('only changed units are built, including plate owners, while the full roste
       climb(){climbs++;return i=>i;},
       battle(model,rand,i){
         const members=slot===-1?team:team.with(slot,train(team[slot]));
-        const roster=towerRoster(members,1);
-        for(const row of roster.eligible)if(row.forms)row.forms=row.forms.map(id=>full({...members[row.index],id}));
+        const owned=towerMembers(members),roster=towerRoster(owned,1);
+        for(const row of roster.eligible)if(row.forms)row.forms=row.forms.map(id=>full({...owned[row.index],id}));
         assert.deepEqual(model.tower,{...roster,autoSwitch});
-        assert.deepEqual(model.allies,members.map(full));
+        assert.deepEqual(model.allies,owned.map(full));
         assert.deepEqual(model.condition.team,members);
         assert.equal(rand(),randomStream(120500001+i)());
         return {stage:i};
@@ -156,7 +157,7 @@ test('only changed units are built, including plate owners, while the full roste
     });
     for(slot of [-1,0,1,2,3,4,5,0,1,2,3,4,5,-1])assert.deepEqual(run(120500001,2,slot),[0,1]);
     assert.equal(climbs,1);
-    assert.equal(builds,6+6+3*2); // original, six upgrades, three distinct owners' plates
+    assert.equal(builds,6+6+2+3*2); // also refresh the other Arceus when the R5 count rises
     assert.deepEqual(team,copy);
   }
 });

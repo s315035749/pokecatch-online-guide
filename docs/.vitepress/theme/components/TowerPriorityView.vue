@@ -48,7 +48,7 @@ const rows = computed(() => (report.value?.[sequential.value ? 'steps' : unlock.
   if (main && p.up[main] !== m.up[main]) {
     changes.push(m.h ? t('喂满口味', 'Max flavor', '味を最大まで強化') : t('开味并喂满', 'Unlock and max flavor', '味を解放して最大まで強化'));
   }
-  if (m.source === 'under') changes.push(t('地下收队', 'Recall trip', '地下から帰還'));
+  if (m.source === 'under') changes.push(t('收队后培养', 'Recall to train', '帰還後に育成'));
   if (m.source === 'daycare') changes.push(t('寄养取回', 'Collect from Day Care', '預け先から引き取る'));
   const runs = p.runs ?? report.value.runs;
   return { ...p, m, changes, runs, digits:runs > 100 ? 3 : 2, gain:p.delta === null ? null : p.delta / runs };
@@ -186,9 +186,11 @@ onBeforeUnmount(() => {
     <details>
       <summary>{{ t('怎么算？','How it works', '計算方法') }}</summary>
       <ul>
-        <li>{{ t('每周一 00:00 UTC 换对手。从第 1 层满血连打到失败或第 1,000 层，保留残血、替补、禁招与自动换人设置。首战失败记 0 层。','Opponents change on Monday at 00:00 UTC. Start at full HP on F1 and carry HP between floors until defeat or F1,000. Losing on F1 counts as zero. Reserves, move bans and auto-switch follow My Box.', '毎週月曜の00:00（UTC）に対戦相手が変わります。1階でHP満タンから始め、敗北するか1,000階まで連戦。残りHP、控え、使用禁止の技、自動交代の設定を引き継ぎます。初戦で負けた場合は0階です。') }}</li>
+        <li>{{ t('每周一 00:00 UTC 换对手。模拟从第 1 层满血开始，最多计算 1,000 层，保留残血、替补、禁招与自动换人设置。首战失败记 0 层。','Opponents change on Monday at 00:00 UTC. Each simulation starts at full HP on F1 and covers up to 1,000 floors. HP carries over. Reserves, move bans and auto-switch follow My Box. Losing on F1 counts as zero.', '毎週月曜の00:00（UTC）に対戦相手が変わります。シミュレーションは1階でHP満タンから始め、最大1,000階まで計算します。残りHP、控え、使用禁止の技、自動交代の設定を引き継ぎます。初戦で負けた場合は0階です。') }}</li>
         <li>{{ t('每次只改一只到 Lv.100、R5，保留形态、颜色与图鉴加成。单项口味沿原方向喂满，混喂保留现值。未开时假设已取得图鉴推荐的喜恶。','One at a time to Lv.100 and R5. Form, color and Dex bonuses stay fixed. A single flavor is maxed, mixed boosts stay as imported. Unopened tastes assume the recommended Dex pairing.', '1回に1匹だけをLv.100・R5に育て、フォルム、色、図鑑ボーナスは維持します。味が1種類ならそのまま最大まで強化し、混ぜている場合は現状を維持します。未解放なら図鑑で推奨する味の好みを想定します。') }}</li>
-        <li>{{ t('按导出顺序先收地下再取寄养。同分时取回顺序可能改变出场顺序。排除异地和塔禁用个体，进度改变后请重新导入。','Recall expeditions before Day Care, in export order. Changing this can break ties differently. Away and Tower-banned Pokémon are excluded. Reimport after changes.', '書き出し順に地下の派遣を回収し、次に預けたポケモンを引き取ります。同点のときは引き取る順番で出場順が変わる場合があります。遠征中や出場禁止のポケモンは除きます。進行状況が変わったら再度読み込んでください。') }}</li>
+        <li>{{ t('从第 201、211、221 层起，对手队首分别有 1、2、3 只异色，能力各提高 15%。','Starting on F201, F211 and F221, the first 1, 2 and 3 opponents respectively are Shiny. Each gets a 15% stat boost.', '201階からは相手の先頭1匹、211階からは先頭2匹、221階からは3匹全員が色違いになり、それぞれ能力が15%上がります。') }}</li>
+        <li>{{ t('按导出顺序计入地下自有成员和取回的寄养成员，排除异地和塔禁用个体。同分时顺序会影响出场。进度改变后请重新导入。','Owned Pokémon on trips and those collected from Day Care count in export order. Away and Tower-banned Pokémon are excluded. Order breaks ties. Reimport after changes.', '地下に派遣中の自分のポケモンと預け先から引き取ったポケモンを、書き出し順に含めます。別の地方にいるポケモンと出場禁止のポケモンは除きます。同点なら順番で決まります。変更後は再度読み込んでください。') }}</li>
+        <li>{{ t('阿尔宙斯在地下派遣中也能参战。每种 R5 形态使所有阿尔宙斯的能力提高 1%，集齐 18 种提高 20%。同形态的普通和异色只算一种。','Arceus can enter the Tower while on an expedition. Each distinct R5 form boosts all your Arceus by 1%, or 20% for all 18. Shiny and regular copies of the same form count once.', 'アルセウスは地下に派遣中でも出場できます。R5のフォルムが1種類増えるごとに、すべてのアルセウスの能力が1%上がり、全18種類で20%上がります。同じフォルムの通常色と色違いは1種類と数えます。') }}</li>
         <li>{{ t('每次按整盒重排，同对手、同种子比较。榜首、前十边界或提升接近随机波动时，用新种子复测，隐藏方向反转或仍不明确的提升。','Rebuild the full roster against the same opponents and seeds. Close leads, cutoffs or gains trigger a fresh paired test. Reversals and unclear gains are hidden.', '毎回ボックス全体から出場メンバーを選び直し、同じ相手と乱数シードで比較します。首位や10位付近が僅差の場合や、増加幅が誤差に近い場合は別のシードで再計算し、逆転した結果や効果が不明な候補は省きます。') }}</li>
         <li v-if="sequential">{{ t('每步按当前模拟库存选择，整条路线不保证全局最优。原盒未入场时，先选练满后平均通过层数最高的入场方案。','Each step selects from the current simulated Box. The full sequence may not be optimal. If F1 is locked, the first step unlocks entry with the highest tested average.', '各手順でその時点の編成から選ぶため、全体で最適な順番とは限りません。最初に挑戦できない場合は、育成後に参加できる候補のうち平均クリア階数が最も高い1匹から選びます。') }}</li>
       </ul>

@@ -1,10 +1,12 @@
+// Replay the original fixed-rage fixtures with their published tables.
+import './fixtures/battle-0342.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {turnQueue} from '../docs/.vitepress/theme/utils/winCombat.mjs';
-import {randomStream} from '../docs/.vitepress/theme/utils/winFloors.mjs';
-import {defaultMember} from '../docs/.vitepress/theme/utils/winModes.mjs';
-import {simulateBatch} from '../docs/.vitepress/theme/utils/winRate.mjs';
-import db from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
+const {turnQueue}=await import('../docs/.vitepress/theme/utils/winCombat.mjs');
+const {randomStream}=await import('../docs/.vitepress/theme/utils/winFloors.mjs');
+const {defaultMember}=await import('../docs/.vitepress/theme/utils/winModes.mjs');
+const {simulateBatch}=await import('../docs/.vitepress/theme/utils/winRate.mjs');
+const {default:db}=await import('../docs/.vitepress/data/win-rules.json',{with:{type:'json'}});
 
 const actor=(spe,status='')=>({mon:{stats:{spe}},status});
 function check(team,slots,roll,order,draws){

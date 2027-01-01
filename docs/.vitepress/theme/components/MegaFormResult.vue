@@ -102,7 +102,8 @@ function milestone(source: Route['source']) {
     </template>
     <div v-else-if="raid" class="source">
       <b>{{ t('周二传说团体战', 'Tuesday Legendary Raid', '火曜の伝説レイド') }} · {{ t(raid.zoneZh, raid.zoneEn, guideJa(raid.zoneZh)) }}</b>
-      <span>{{ tf('持有{base}，在该首领开放的周二挑战（巴黎时间）。', 'Own {base} and challenge this boss on its Tuesday (Paris time).', { base: t(raid.baseNameZh, raid.baseNameEn, guideJa(raid.baseNameZh)) }, '{base}を所持し、このボスが登場する火曜日（パリ時間）に挑戦します。') }}</span>
+      <span>{{ tf('通关卡洛斯联盟并持有{base}，在该组开放的周二（巴黎时间）选择这只首领。', 'Clear the Kalos League and own {base}. Choose this boss when its group opens on Tuesday (Paris time).', { base: t(raid.baseNameZh, raid.baseNameEn, guideJa(raid.baseNameZh)) }, 'カロスリーグを制覇し、{base}を所持して、このグループが登場する火曜日（パリ時間）にボスを選びます。') }}</span>
+      <a :href="withBase(localePath('/#legend-raid-title'))">{{ t('查看首页活动日历', 'Check the home calendar', 'ホームの開催予定を見る') }} →</a>
       <span v-if="shiny">{{ t('先捕获普通形态并通关精英 V，再挑战异色捕获战。', 'Catch the normal form and clear Elite V to unlock the shiny battle.', '通常色を捕まえてエリートVをクリアすると色違い捕獲戦に挑めます。') }}</span>
       <button type="button" @click="$emit('boss')">{{ t('首领与配队', 'Boss & teams', 'ボスとチーム編成') }} →</button>
     </div>

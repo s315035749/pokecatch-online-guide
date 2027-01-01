@@ -5,6 +5,7 @@ import {createServer} from 'vite';
 import vue from '@vitejs/plugin-vue';
 import {createSSRApp,h,ref} from 'vue';
 import {renderToString} from 'vue/server-renderer';
+import {deviceVersion} from '../docs/.vitepress/theme/utils/ugSeedDevice.mjs';
 import {pickBox,bookmarkVersion} from '../docs/.vitepress/theme/utils/box.mjs';
 
 test('personal team panels distinguish missing, unreadable and imported collections',async t=>{
@@ -31,7 +32,7 @@ test('personal team panels distinguish missing, unreadable and imported collecti
   const render=(component,props,lang,inventory=null,error='')=>renderToString(
     createSSRApp({render:()=>h(component,props)})
       .component('FeatureVersion',()=>null)
-      .provide('page',{lang:ref(lang)})
+      .provide('page',{lang:ref(lang),site:ref({base:'/'})})
       .provide('collection',{box:ref(inventory),revision:ref(1),error:ref(error)})
   );
   for(const lang of ['zh-CN','en-US']){
@@ -49,7 +50,10 @@ test('personal team panels distinguish missing, unreadable and imported collecti
     const props={source:'box',mode:'bloc'};
     const ready=await render(Panel,props,lang,box);
     assert.match(ready,/已导入 3 只|3 Pokémon imported/);
-    assert.equal(ready.split('v'+bookmarkVersion).length,3);
+    assert.equal(ready.split('v'+bookmarkVersion).length,2);
+    assert.equal(ready.split('v'+deviceVersion).length,2);
+    const paired=await render(Panel,props,lang,{...box,bookmarkVersion:deviceVersion});
+    assert.equal(paired.split('v'+deviceVersion).length,3);
     assert.doesNotMatch(ready,/class="arena|read-failed|尚未导入 Box|No Box imported/);
     const boss=await render(Panel,{...props,previewTarget:{id:143}},lang,box);
     assert.match(boss,/pad rival/);

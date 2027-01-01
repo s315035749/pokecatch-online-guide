@@ -9,11 +9,12 @@ const props=defineProps({
 });
 const {t,tf}=useLocale();
 const wave=computed(()=>summarize(props.rows));
+const previous=computed(()=>combine(props.history));
 const current=computed(()=>combine([...props.history,wave.value]));
 const final=computed(()=>props.sent+current.value.count===10);
 const totals=computed(()=>props.pricing?[]:dailyTotals(current.value,final.value,props.range));
-const cumulative=ref(false);
-watch(()=>props.rows,()=>{cumulative.value=false;});
+const detail=ref('wave');
+watch([()=>props.rows,()=>props.history],()=>{detail.value='wave';});
 
 const status=computed(()=>{
   if(props.pricing)return t('正在重算本波','Updating this wave', '今回の編成を再計算中');
@@ -31,9 +32,13 @@ const cards=computed(()=>{
     id:'day', name:props.sent?t('导入后资源预估','Since import', '読み込み後の報酬見込み'):t('全天资源预估','Daily forecast', '1日の報酬見込み'), samples:totals.value
   });
   if(wave.value.count || !final.value){
-    const showTotal=cumulative.value || !wave.value.count;
-    list.push({id:showTotal?'total':'wave',name:showTotal?accumulated:t('本波预计','Wave estimate', '今回の見込み'),
-      samples:[showTotal?current.value:wave.value]});
+    const id=wave.value.count?detail.value:'total';
+    const [name,summary]={
+      wave:[t('本波预计','Wave estimate', '今回の見込み'),wave.value],
+      total:[accumulated,current.value],
+      history:[t('此前已派合计','Earlier teams total', 'これまでの派遣合計'),previous.value]
+    }[id];
+    list.push({id,name,samples:[summary]});
   }
   return list;
 });
@@ -54,15 +59,20 @@ const oneDigit=n=>n.toFixed(1);
 
 <template>
   <div class="summary" data-ug="seed-summary">
-    <section v-for="card in cards" :key="card.id" class="summary-card" :data-summary="card.id" :aria-label="card.name">
+    <section v-for="card in cards" :key="card.id==='day'?'day':'detail'" class="summary-card" :data-summary="card.id" :aria-label="card.name">
       <header>
         <strong>{{ card.name }}</strong>
-        <small v-if="card.id==='day'" role="status"
+        <small v-if="card.id==='day'"
           :title="range?.finished && !final?t('按完整刷新样本逐项取最低和最高，实际结果可能超出范围。','Each range covers the completed refresh samples. Actual results may fall outside it.', '最後まで進んだ更新例の最小値と最大値を項目別に示します。実際の結果が範囲外になることもあります。'):undefined">
-          {{ status }}
+          <span role="status">{{ status }}</span>
+          <button v-if="previous.count && wave.count && card.samples.length" type="button"
+            :aria-pressed="detail==='history'" @click="detail=detail==='history'?'wave':'history'">
+            {{ tf('含此前已派 {n} 队','Includes {n} sent earlier',{n:previous.count}, '前回までの{n}チームを含む') }}
+          </button>
         </small>
-        <button v-else-if="history.length && rows.length && !final" type="button" @click="cumulative=!cumulative">
-          {{ cumulative?t('看本波','Show wave', '今回を見る'):t('看累计','Show total', '累計を見る') }}
+        <button v-else-if="previous.count && wave.count && (!final || detail==='history')" type="button"
+          @click="detail=detail==='wave'?'total':'wave'">
+          {{ detail!=='wave'?t('看本波','Show wave', '今回を見る'):t('看累计','Show total', '累計を見る') }}
         </button>
         <div v-if="card.samples.length" class="metrics">
           <span>{{ t('均层','Avg. floor', '平均到達階') }} <b>F{{ span(card.samples,floor,oneDigit) }}</b></span>
@@ -89,9 +99,13 @@ const oneDigit=n=>n.toFixed(1);
 [data-summary="day"] {background:var(--tint);}
 header,.metrics {display:flex;align-items:center;flex-wrap:wrap;gap:5px 14px;}
 header {margin-bottom:10px;}
+small {display:flex;align-items:center;flex-wrap:wrap;gap:3px 12px;}
 strong {color:var(--accent);font-size:16px;font-weight:750;}
 small,.metrics,button {font-size:13px;color:var(--vp-c-text-2);}
 button {color:var(--accent);text-decoration:underline;text-underline-offset:3px;min-height:26px;}
+button[aria-pressed="true"] {font-weight:700;text-decoration-thickness:2px;}
+button:focus-visible {outline:2px solid currentColor;outline-offset:2px;}
+@media (pointer:coarse) {button {min-height:40px;}}
 .metrics {margin-inline-start:auto;}
 .metrics b {color:var(--vp-c-text-1);font-size:14px;font-weight:650;}
 .rewards {display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) repeat(2,minmax(0,1.55fr));}

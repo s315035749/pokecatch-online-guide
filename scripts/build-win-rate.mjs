@@ -1,63 +1,41 @@
 // Run after syncing data. Only numeric battle data and localized labels go to Pages.
-import { readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { combatRules,zoneRules,scheduleRules,pinBattleClock,boxRules } from './win-battle-rules.mjs';
-import { createEngine } from '../../sim/core/engine.mjs';
-import { battleSource } from './win-battle-source.mjs';
-const read = file => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
-const raw = name => read(`../../data/raw/${name}.json`);
-const write = (name, data) => writeFileSync(new URL(`../docs/.vitepress/data/${name}.json`, import.meta.url), JSON.stringify(data) + '\n');
-const extracted = raw('config');
-const dex = raw('pokedex');
-const index = read('../docs/.vitepress/data/pokemon-index.json');
-const meta = read('../docs/.vitepress/data/meta.json');
-if (extracted.VERSION !== meta.gameVersion || read('../../data/meta.json').build !== meta.build || dex.some(p => !index[p.id])) throw Error('Sync site data first');
-const cacheDir=fileURLToPath(new URL('../../cache/',import.meta.url));
+import {readFileSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {combatRules,pinBattleClock,boxRules} from './win-battle-rules.mjs';
+import {createEngine} from '../../sim/core/engine.mjs';
+import {battlePaths,battleSource,validatedConfig,chapterArchive} from './win-battle-source.mjs';
+import {storyTables,scheduledTables,routesPerChapter} from './win-battle-tables.mjs';
+
+const {cacheDir,dataDir,siteDir,outDir}=battlePaths();
+const read=(dir,name)=>JSON.parse(readFileSync(join(dir,name+'.json'),'utf8'));
+const raw=name=>read(join(dataDir,'raw'),name);
+const write=(name,data)=>writeFileSync(join(outDir,name+'.json'),JSON.stringify(data)+'\n');
 const identity=battleSource(cacheDir);
+const archive=process.env.WIN_CHAPTER_ARCHIVE
+  ?chapterArchive(identity,JSON.parse(readFileSync(process.env.WIN_CHAPTER_ARCHIVE,'utf8'))):null;
 const engine=await createEngine({cacheDir,autoUpdate:false,indexStoryForSimulation:false});
 const {g}=engine;
-const c=identity.version==='0.6.40'?g.CONFIG:extracted;
-if(g.CONFIG.VERSION!==identity.version)throw Error('Battle configuration version mismatch');
-if(identity.version!==meta.gameVersion || identity.build!==meta.build)throw Error('Win rate engine and site data differ');
-if(c.POWER_HP){
-  const keys=['POWER_HP','POWER_IF','SIGNATURE_POWER','TOWER','ELITE','UNDERGROUND'];
-  if(keys.some(k=>JSON.stringify(extracted[k])!==JSON.stringify(c[k]))||
-     dex.length!==Object.keys(g.Game.DEX).length||dex.some(p=>!g.Game.DEX[p.id]))
-    throw Error('Re-extract the verified battle bundle before generation');
-}
+const dex=raw('pokedex');
+const c=validatedConfig(g,identity,engine.manifest,{
+  extracted:raw('config'),dex,index:read(siteDir,'pokemon-index'),
+  rawMeta:read(dataDir,'meta'),meta:read(siteDir,'meta')
+});
 const time=pinBattleClock(g);
 g.Game.load();
-const zh = raw('i18n_zh_hans').dict;
-const en = read('../docs/.vitepress/data/en-dict.json');
-const combat=combatRules(g);
-const {stats}=combat;
-const gyms = raw('story').CHAPTERS.flatMap((chapter, i) => {
-  const gym = chapter.steps.at(-1);
-  if (gym.kind !== 'gym' || !gym.team?.length) return [];
-  const name = zh[gym.leader] || gym.leader;
-  const english = en.terms[name] || gym.sprite || gym.leader;
-  return [{ id:i+1, name, english, double:!!gym.double, team:gym.team.map(([id, lv]) => [id,lv]), power:gym.power ?? 1 }];
-});
-for (const {team} of gyms) for (const [id,lv] of team) if (!stats[id] || !Number.isInteger(lv)) throw Error(`Invalid gym entry: ${id}`);
-const story = raw('story');
-const regions = story.REGIONS.filter(r=>r.key && r.dex).map(r=>({key:r.key,dex:r.dex}));
-const events = raw('events_and_raids').eventLegends.map(({id,power,aura})=>({id,power,weather:aura?.weather,level:c.EVENT.LEVEL}));
-const leagues=regions.map(({key})=>({region:key,chapters:g.STORY.chaptersOf(key)
-  .filter(i=>g.STORY.CHAPTERS[i].league&&gyms.some(x=>x.id===i+1)).map(i=>i+1)}));
-
-const chapterRaids=g.MegaChapters.RAIDS.map(r=>({
-  id:r.mega,region:r.reg,chapter:g.STORY.CHAPTERS.findIndex(ch=>ch.name===r.chapter)+1,
-  level:g.MegaChapters.zone(g.MegaChapters.zoneId(r.key)).level,weather:r.when,
-  ...g.MegaChapters.knobs(r.key),shinyOnly:!!r.shiny
-})).sort((a,b)=>a.chapter-b.chapter);
+const zh=raw('i18n_zh_hans').dict,en=read(siteDir,'en-dict');
+const combat=combatRules(g,identity);
+const story=raw('story');
+const tables=storyTables(g,c,combat.stats,story,raw('events_and_raids').eventLegends,zh,en);
+const {gyms,regions}=tables;
 // Sample actual generated nodes with all preceding badges. Only the encounter
 // sequence and opponent numbers leave the offline engine.
 const chapters=[],chapterRoutes={};
+let nodeCalls=0;
 for(const [i,ch] of story.CHAPTERS.entries()){
   const id=i+1,name=zh[ch.name]||ch.name, routes=[];
   const env={time,weather:'clear',daytime:'day',allowXp:false,maxSteps:1};
   await engine.runOnce({mode:'chapter',target:id,team:[{id:7,level:100}],env},2026+i,false);
-  for(let sample=0;sample<12;sample++){
+  for(let sample=0;sample<(archive?1:routesPerChapter);sample++){
     engine.setSeed(605000+i*100+sample);
     const adv=g.Adventure.state, route=[];
     adv.chapter=i;adv.battle=null;adv.pending=null;
@@ -68,6 +46,7 @@ for(const [i,ch] of story.CHAPTERS.entries()){
       if(node.type==='heal'){heal=true;continue;}
       if(!['wild','trainer','static','gym'].includes(node.type))continue;
       adv.node=index;adv.battle=null;adv.pending=null;
+      nodeCalls++;
       g.Adventure.step();
       const battle=adv.battle;
       if(!battle)continue;
@@ -84,6 +63,13 @@ for(const [i,ch] of story.CHAPTERS.entries()){
     if(!route.length)throw Error('No encounters in chapter '+id);
     routes.push(route);
   }
+  if(archive){
+    // Fresh control at the identical seed in every chapter. Refuse stale
+    // samples on drift, including weather, healing stops and enemy HP.
+    if(JSON.stringify(routes[0])!==JSON.stringify(archive.routes[id][0]))
+      throw Error('Chapter control differs from archive: '+id);
+    routes.push(...archive.routes[id].slice(archive.source.firstIndex));
+  }
   const gym=gyms.find(g=>g.id===id);
   if(gym){
     const last=routes[0].at(-1);
@@ -98,44 +84,10 @@ for(const [i,ch] of story.CHAPTERS.entries()){
   chapterRoutes[id]=routes;
 }
 // Resolve rotating forms after the chapter replay has set the reference clock.
-const {zones,extraZones,shinyTargets}=zoneRules(g,stats);
-const {CANDY_RUN:ca,BLOC_BOSS:b,RAID:r}=c;
-const {tower,world,candyPools,types,underground}=scheduleRules(g,stats);
-const raidBosses=regions.flatMap(({key})=>g.Raids.pool(key).map(id=>{
-  const node=g.Raids.buildRun({id,reg:key,date:'2026-12-20'}).at(-1);
-  return {id,region:key,weather:node.weather,damage:node.weatherDamage,hp:node.hpPower,power:node.power};
-}));
-// After the level cap, retain the engine's inputs for exponential growth.
-// Rounding very large powers on the build machine can differ from the browser.
-const scheduledLimit=1000;
-const payout={initial:[],rareAfterCap:{},over:ca.OVER_PAY,
-  baseXp:ca.K2*g.Game.xpForNext(99,{}),bigXp:g.Game.expCandyXp('exp-candy-big')};
-for(let floor=ca.STEP;floor<=scheduledLimit;floor+=ca.STEP){
-  const {sb,candy:[id,n]}=g.CandyRun.stepOf(floor);
-  if(!['exp-candy-xl','exp-candy-big'].includes(id))throw Error('Unknown factory reward '+id);
-  if(floor<=ca.CURVE.at(-1)[0])payout.initial.push([floor,sb,id==='exp-candy-xl'?n:0,id==='exp-candy-big'?n:0]);
-  else if(sb)payout.rareAfterCap[floor]=sb;
-}
-const blocSteps=steps=>steps.map(({lv,r=0,g=0,rb=0,hp=1})=>({lv,r,g,rb,hp}));
-const blocMoves=Object.fromEntries([...new Set(Object.values(b.MOVES).flat())].map(key=>{
-  const name=g.MOVES[key].name;
-  if(!en.moves[name])throw Error('Missing Pokéblock move translation: '+key);
-  return [key,[name,en.moves[name]]];
-}));
-const modes={scheduledLimit,shinyTargets,chapterRaids,regions,extraZones,events,leagues,chapters,types,normalCatch:c.LEGENDARY_CAPTURE_RATE/255,
-  catchRate:c.ELITE.CHROMA.CATCH,roamCatch:c.ROAMING.CATCH,
-  dexMax:c.SHINY_DEX.MAX*100,dexSteps:c.SHINY_DEX.STEPS,tasteCap:c.TASTES.CAP*100,
-  tower,
-  candy:{payout,pools:candyPools,reward:ca.STEP,size:ca.SIZE,curve:ca.CURVE,rankFrom:ca.RANK_FROM,every:ca.RANK_EVERY,over:ca.OVER_AFTER,camp:ca.CAMP},
-  underground,
-  bloc:{bst:b.BST,spread:b.SPREAD,spreadX:b.SPREAD_X,moves:b.MOVES,moveNames:blocMoves,bossScale:b.BOSS_K,teamScale:b.TEAM_K,size:b.TEAM,bosses:b.BOSSES,
-    steps:blocSteps(b.STEPS),weekend:blocSteps(b.MULTI.STEPS),hp:b.HP_K,hit:b.HIT_S,seconds:b.RIPOSTE_S,boss:b.BOSS_S,special:b.SPECIAL_S,bonus:b.SPECIAL_X,like:b.LIKE},
-  world,
-  raid:{bosses:raidBosses,aura:r.AURA,size:r.MINE,lent:r.LENT,legends:r.LEGENDS,level:r.LEVEL,allies:r.ALLIES,catch:r.CATCH,pity:r.PITY,bots:r.BOTS,exclude:[...r.NO_BOSS,...r.NO_SPECIAL],boss:r.BOSS}
-};
+const {zones,...modes}=scheduledTables(g,c,combat.stats,tables,chapters,en);
 write('box-rules',boxRules(g,identity,regions));
 write('win-targets', { ...identity, zones, gyms, ...modes });
 write('win-rules', {
-  ...identity,...combat,chapterRoutes
+  ...identity,...combat,chapterRoutes,...(archive&&{chapterArchive:archive.source})
 });
-console.log({zones:zones.length, gyms:gyms.length, species:dex.length, version:c.VERSION, first:gyms[0]});
+console.log({zones:zones.length, gyms:gyms.length, species:dex.length, version:c.VERSION, first:gyms[0],initializations:chapters.length,routes:chapters.length*routesPerChapter,nodeCalls});

@@ -17,10 +17,12 @@ async function reference() {
   const { version } = verifyReferenceBuild(appSrc, manifest);
   assert.equal(version, g.CONFIG.VERSION);
   const save = g.Game.load();
-  return { Game: g.Game, STORY: g.STORY, save, updated: version !== '0.6.245' };
+  const shinyMultiplier = ['0.6.401', '0.6.41'].includes(version) ? 5 : 10;
+  assert.equal(g.CONFIG.PENSION.SHINY_CANDY_MULT, shinyMultiplier);
+  return { Game: g.Game, STORY: g.STORY, save, shinyMultiplier, updated: version !== '0.6.245' };
 }
 
-function dayCare({ Game, STORY }, depositId, shiny) {
+function dayCare({ Game, STORY, shinyMultiplier }, depositId, shiny) {
   const state = Game.freshState();
   return Game.sandbox(state, () => {
     state.adv = { unlocked: STORY.CHAPTERS.length - 1, badges: [] };
@@ -40,7 +42,7 @@ function dayCare({ Game, STORY }, depositId, shiny) {
     assert.deepEqual([seed, partner, deposit].map(m => Game.candyXp(m)), [630, 16824, 22308]);
     const [event] = Game.pensionTick().filter(row => row.type === 'candy');
     assert.equal(event.id, depositId);
-    assert.equal(event.n, shiny ? 10 : 1);
+    assert.equal(event.n, shiny ? shinyMultiplier : 1);
     assert.deepEqual(excluded.map(m => [m.level, m.xp]), [[100, 0], [12, 0], [10, 0]]);
     const fed = Object.fromEntries(event.fed.map(row => [row.uid, row.amount]));
     // A shiny contribution can level up a recipient, so its XP bar need not equal the award.
@@ -59,7 +61,8 @@ test('Day Care shares XP by deposit side, family and level cap in both direction
   if (ref.updated) {
     assert.deepEqual(base, { family: 1, fed: { seed: 210, partner: 5608, deposit: 7436 } });
     assert.deepEqual(mega, base);
-    assert.deepEqual(shiny, { family: 1, fed: { seed: 2100, partner: 56080, deposit: 74360 } });
+    const m = ref.shinyMultiplier;
+    assert.deepEqual(shiny, { family: 1, fed: { seed: 210*m, partner: 5608*m, deposit: 7436*m } });
   } else {
     assert.deepEqual(base, { family: 1, fed: { seed: 315, deposit: 11154 } });
     assert.deepEqual(mega, { family: 70031, fed: { deposit: 22308 } });

@@ -42,10 +42,14 @@ const v401 = {
   version:'0.6.401',build:'facbf5cb7b',
   sha256:'95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'
 };
+const v41 = {
+  version:'0.6.41',build:'8d943327fc',
+  sha256:'b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'
+};
 test('verified market releases since 0.6.33 have distinct source identities', () => {
-  for (const ref of [v33, v331, v332, v341, v342, v35, v351, v40, v401]) {
+  for (const ref of [v33, v331, v332, v341, v342, v35, v351, v40, v401, v41]) {
     assert.deepEqual(referenceFeatures(ref), referenceFeatures(v32));
-    for (const other of [v32, v32b, v33, v331, v332, v341, v342, v35, v351, v40, v401]) {
+    for (const other of [v32, v32b, v33, v331, v332, v341, v342, v35, v351, v40, v401, v41]) {
       if (ref === other) continue;
       for (const key of ['version', 'build', 'sha256']) {
         assert.throws(() => referenceFeatures({ ...ref, [key]: other[key] }), /Unknown reference build/);
@@ -111,7 +115,7 @@ test('offline bundle must match the engine, manifest and full digest', { skip: !
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const expected = { version: g.CONFIG.VERSION, build: manifest.build, sha256 };
   assert.equal(g.BUILD, manifest.build);
-  const candidates = [v26a, v26b, v27, target, v292, v31, v311, v313, v313b, v32, v32b, v33, v331, v332, v332b, v341, v342, v35, v351, v40].filter(entry => entry.build === manifest.build);
+  const candidates = [v26a, v26b, v27, target, v292, v31, v311, v313, v313b, v32, v32b, v33, v331, v332, v332b, v341, v342, v35, v351, v40, v401, v41].filter(entry => entry.build === manifest.build);
   const known = candidates.find(entry => entry.sha256 === sha256);
   if (candidates.length) assert.deepEqual(expected, known);
   const verified = verifyReferenceBuild(bytes, { ...manifest, version: g.CONFIG.VERSION });

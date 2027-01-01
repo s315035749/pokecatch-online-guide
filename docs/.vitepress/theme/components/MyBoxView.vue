@@ -1,10 +1,13 @@
 <script setup>
 import BoxBookmarkVersion from './BoxBookmarkVersion.vue';
-import {computed,nextTick,onMounted,ref,shallowRef,watch} from 'vue';
+import {computed,nextTick,onBeforeUnmount,onMounted,ref,shallowRef,watch} from 'vue';
 import {withBase} from 'vitepress';
 import {useLocale} from '../utils/i18n';
 import {sideForSimulation} from '../utils/boxTeam/simulation.mjs';
-import {bookmark,bookmarkVersion,parseBox,boxMembers,undergroundDepth,undergroundStarts} from '../utils/box.mjs';
+import {bookmark as legacyBookmark,bookmarkVersion as legacyVersion,boxKey,pickBox,parseBox,boxMembers,undergroundDepth,undergroundStarts} from '../utils/box.mjs';
+import {createBookmark} from '../utils/ugSeedExportPanel.mjs';
+import {installDevice} from '../utils/ugSeedDays.mjs';
+import {deviceVersion} from '../utils/ugSeedDevice.mjs';
 import {useBox} from '../utils/useBox';
 import {boxMessage,simMembers} from '../utils/ja-sim.mjs';
 import {towerRoster} from '../utils/winStats.mjs';
@@ -12,12 +15,37 @@ import TrainingCard from './TrainingCard.vue';
 
 const locale=useLocale();
 const {t,tf,pokeName,regionName,localePath}=locale;
-const {box,members,error:storageError,save}=useBox();
+const {box,members,error:storageError,save,revision}=useBox();
 const error=computed(()=>boxMessage(storageError.value,locale.isJa?.value));
 const raw=ref(''),preview=shallowRef(null),notice=ref(''),file=ref(null),summary=ref(null);
 const query=ref(''),filter=ref('all'),limit=ref(48);
 const mobile=ref(false),copyState=ref(''),manualCopy=ref(null),address=ref(null);
+const bookmark=ref(''),paired=ref(false);
+const bookmarkVersion=computed(()=>paired.value?deviceVersion:legacyVersion);
+let previewRevision=0,installation=0;
+function forgetBookmark(){
+  installation++;
+  bookmark.value='';
+  copyState.value='';
+  paired.value=false;
+}
+async function prepareBookmark(){
+  forgetBookmark();
+  const attempt=installation;
+  let code;
+  try{code=await installDevice();}
+  catch{ /* Private browsing or restricted storage: keep the finite bookmark. */ }
+  if(attempt!==installation)return;
+  paired.value=!!code;
+  bookmark.value=code?createBookmark(pickBox,deviceVersion,code):legacyBookmark;
+}
+function onReset(event){
+  if(event.key===null||event.key===boxKey&&event.newValue===null)prepareBookmark();
+}
+onBeforeUnmount(()=>window.removeEventListener('storage',onReset));
 onMounted(()=>{
+  window.addEventListener('storage',onReset);
+  prepareBookmark();
   mobile.value=window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
 });
 function selectAddress(){
@@ -26,19 +54,22 @@ function selectAddress(){
   address.value.scrollTop=0;
 }
 async function copyBookmark(){
+  const attempt=installation;
   copyState.value='copying';
   try{
-    await navigator.clipboard.writeText(bookmark);
-    copyState.value='copied';
+    await navigator.clipboard.writeText(bookmark.value);
+    if(attempt===installation)copyState.value='copied';
   }catch{
+    if(attempt!==installation)return;
     // Clipboard access may be unavailable or denied. Offer the same URL as the desktop link.
     copyState.value='manual';
     manualCopy.value.open=true;
     selectAddress();
   }
 }
-const displayed=computed(()=>preview.value?boxMembers(preview.value):members.value);
-const tower=computed(()=>towerRoster(displayed.value,1));
+const saved=computed(()=>box.value?.heldSupports?boxMembers(box.value,{collection:true}):members.value);
+const displayed=computed(()=>preview.value?boxMembers(preview.value,{collection:true}):saved.value);
+const tower=computed(()=>towerRoster(preview.value?boxMembers(preview.value):members.value,1));
 const qualified=computed(()=>new Set(tower.value.eligible.map(row=>row.index)));
 const shiny=computed(()=>displayed.value.filter(m=>m.shiny).length);
 const count=n=>n.toLocaleString('en-US');
@@ -47,12 +78,13 @@ const undergroundLink=computed(()=>withBase(localePath('/guide/underground')));
 // Preview the exact snapshot that would be saved. parseBox normalizes an
 // unknown destination to absence, while null explicitly means no link.
 const snapshot=computed(()=>preview.value??box.value);
+const heldNames=computed(()=>snapshot.value?.heldSupports?.map(m=>pokeName(m.id)+(m.shiny?' ★':'')).join(t('、',', ','、')));
 const side=computed(()=>sideForSimulation(snapshot.value,'sinnoh'));
 const inTransit=computed(()=>snapshot.value.mons.filter(m=>m.source==='under').length);
 const highestStart=computed(()=>undergroundStarts(snapshot.value.underground).at(-1));
 const list=computed(()=>{
   const matches=query.value.trim()?new Set(simMembers(query.value,locale).map(m=>m.id)):null;
-  return members.value.map((m,i)=>({m,i})).filter(({m,i})=>
+  return saved.value.map((m,i)=>({m,i})).filter(({m,i})=>
     (!matches||matches.has(m.id))&&(filter.value==='all'||(filter.value==='shiny'?m.shiny:
       filter.value==='tower'?qualified.value.has(i):filter.value===m.source)));
 });
@@ -62,6 +94,7 @@ function showSummary(){
   nextTick(()=>summary.value?.focus());
 }
 async function inspect(input){
+  previewRevision=box.value?revision.value:0;
   notice.value='';preview.value=null;raw.value='';
   try{
     preview.value=parseBox(typeof input==='string'?input:await input.text());
@@ -74,15 +107,22 @@ const saving=ref(false);
 async function accept(){
   if(saving.value)return;
   saving.value=true;
-  if(await save(preview.value)){preview.value=null;query.value='';filter.value='all';}
+  if(await save(preview.value,previewRevision)){preview.value=null;query.value='';filter.value='all';}
   else notice.value=error.value;
   saving.value=false;
   showSummary();
 }
 async function clear(){
   if(saving.value)return;
-  if(!confirm(t('清除此浏览器中的 Box 和配队方案？游戏存档不受影响。','Clear My Box and team plans in this browser? Your game save is unaffected.','このブラウザのボックスと編成プランを削除しますか？ゲームのセーブデータには影響しません。')))return;
-  if(await save(null)){preview.value=null;notice.value=t('已清除本机 Box。','Local Box cleared.','この端末のボックスを削除しました。');}
+  if(!confirm(t('清除此浏览器中的 Box、配队方案和跨日配对？之后需重新安装书签。游戏存档不受影响。','Clear My Box, plans and pairing? Reinstall the bookmark afterwards. Your game save is unaffected.','このブラウザのボックス・編成プラン・ペアリングを削除しますか？ブックマークを再設定してください。ゲームのセーブデータには影響しません。')))return;
+  saving.value=true;
+  // Retire the old link before the first storage write. Clearing the ordinary
+  // Box is synchronous, but rotating the IndexedDB key is not.
+  forgetBookmark();
+  const cleared=await save(null);
+  await prepareBookmark();
+  saving.value=false;
+  if(cleared){preview.value=null;notice.value=t('已清除本机 Box。','Local Box cleared.','この端末のボックスを削除しました。');}
 }
 function backup(){
   const a=document.createElement('a');
@@ -112,9 +152,15 @@ function backup(){
       </div>
       <a v-if="box&&!preview" :href="towerLink" class="cta">{{ t('模拟对战塔','Simulate Tower','バトルタワーを試す') }} →</a>
       <button v-else-if="!preview" class="cta" @click="file.click()">{{ error?t('重新导入','Import again','再インポート'):t('导入 JSON 文件','Import JSON file','JSONファイルを選ぶ') }}</button>
-      <span v-else-if="box">{{ tf('确认后将替换本机的 {n} 只。','Confirm to replace the {n} Pokémon saved here.',{n:count(members.length)}, '確定すると、この端末の{n}匹を入れ替えます。') }}</span>
+      <span v-else-if="box">{{ tf('确认后将替换本机的 {n} 只。','Confirm to replace the {n} Pokémon saved here.',{n:count(saved.length)}, '確定すると、この端末の{n}匹を入れ替えます。') }}</span>
     </div>
-    <BoxBookmarkVersion v-if="snapshot" :box="snapshot" />
+    <BoxBookmarkVersion :latest="bookmarkVersion" v-if="snapshot" :box="snapshot" />
+    <p v-if="heldNames" class="support-note">
+      <strong>{{ t('培育屋辅助位暂不配队','Day Care helpers excluded from teams','育て屋のサポート枠は編成対象外') }}</strong> · {{ heldNames }}
+      <br>{{ t('导出时仍锁定或无法确认。游戏 0.6.41 的蛋类辅助、比克提尼和蒂安希需满 4 小时。旧档请用最新书签重新导出。',
+        'Locked or unverified at export. In 0.6.41, egg helpers, Victini and Diancie stay for 4 hours. For older files, export again with the latest bookmark.',
+        '書き出し時に引き取り不可、または未確認です。0.6.41 ではタマゴ関連のサポートとビクティニ、ディアンシーは4時間必要です。古いデータは最新のブックマークで書き出し直してください。') }}
+    </p>
     <p v-if="snapshot && (notice||(!preview&&error))" role="status" class="feedback">{{ notice||error }}</p>
     <p class="privacy">{{ t('精简 Box 和配队方案只保存在此浏览器，不上传存档。每个玩法保留最近 3 组方案，条件相同时可在重开网页后恢复。重新导入或清空 Box 会移除旧方案。','Your reduced Box and team plans stay in this browser. Each mode keeps the last 3 plans for matching settings, even after reopening. Importing again or clearing My Box removes old plans.','簡易版のボックスと編成プランはこのブラウザにのみ保存し、セーブデータはアップロードしません。各モードで直近3件を保存し、ページを開き直しても条件が同じなら復元できます。再インポートやボックスの削除で以前のプランは消えます。') }}</p>
     <input ref="file" type="file" accept=".json,application/json" hidden @change="event=>{if(event.target.files.length)inspect(event.target.files[0]);event.target.value=''}"/>
@@ -161,18 +207,19 @@ function backup(){
       <summary>{{ t('从游戏导出 Box 或更新书签','Export from the game or update your bookmark','ゲームからの書き出しとブックマークの更新') }}<span v-if="!snapshot"> · v{{ bookmarkVersion }}</span></summary>
       <p class="seed-export"><strong>{{ t('种子模式请在游戏「地下通道 → 探险」页使用书签','For Seed mode, use the bookmark on the Underground exploration screen','シードモードではゲームの「地下通路 → 探検」画面でブックマークを実行') }}</strong>
         {{ t('收回全部队伍，等四个空闲洞窟显示后再导出。普通 Box 可在其他游戏页面导出。','Collect all teams and wait until all four idle caves appear. Regular Box exports work on other game screens too.','全チームを回収し、空き枠の洞窟が4つ表示されてから書き出してください。通常のボックスは他のゲーム画面でも書き出せます。') }}</p>
+      <p v-if="paired">{{ t('本书签仅与当前浏览器配对。导出当天导入一次，以后点「生成推荐」核对昨日成功出发数和今日四坑。换档、队伍或石板变化请重导。清除 Box 或换浏览器后请重新安装。','This bookmark is paired with this browser. Import on the export day. Later, check yesterday’s successful departures and today’s four bays when generating teams. Import again after a save, team or plate change. Reinstall after clearing My Box or changing browsers.','このブラウザ専用です。書き出した日に取り込み、次回から編成時に昨日の派遣成功回数と今日の4枠を確認します。セーブ・手持ち・プレートの変更時は再取込、ボックス削除やブラウザ変更時は再設定してください。') }}</p>
       <div class="device" role="group" :aria-label="t('选择导出设备','Choose export device','書き出す端末を選択')">
         <button type="button" :aria-pressed="!mobile" @click="mobile=false">{{ t('电脑','Desktop','パソコン') }}</button>
         <button type="button" :aria-pressed="mobile" @click="mobile=true">{{ t('安卓手机','Android','Androidスマホ') }}</button>
       </div>
       <ol v-show="!mobile" class="desktop">
         <li>{{ t('在电脑上把这个按钮拖到书签栏。已有旧书签的请先删除，书签不会自动更新。','On desktop, drag this button to your bookmarks bar. Delete any old copy first. Bookmarks do not update automatically.','パソコンでこのボタンをブックマークバーにドラッグします。自動更新されないため、古いブックマークは先に削除してください。') }}
-          <a class="bookmark" draggable="true" :href="bookmark" @click.prevent="notice=t('请拖到书签栏，在游戏页点击该书签。','Drag to the bookmarks bar and click it on the game page.','ブックマークバーにドラッグし、ゲーム画面でそのブックマークをクリックしてください。')">{{ t('导出我的 Box','Export My Box','マイボックスを書き出す') }}</a></li>
+          <a v-if="bookmark" class="bookmark" draggable="true" :href="bookmark" @click.prevent="notice=t('请拖到书签栏，在游戏页点击该书签。','Drag to the bookmarks bar and click it on the game page.','ブックマークバーにドラッグし、ゲーム画面でそのブックマークをクリックしてください。')">{{ t('导出我的 Box','Export My Box','マイボックスを書き出す') }}</a></li>
         <li>{{ t('打开有存档的 pokecatch-online.app 游戏页，点击书签，自动下载 pokecatch-box.json。','Open your game at pokecatch-online.app. Click the bookmark to download pokecatch-box.json.','セーブデータのある pokecatch-online.app を開き、ブックマークをクリックすると pokecatch-box.json がダウンロードされます。') }}</li>
-        <li>{{ t('回本页导入文件，核对数量后确认。手机也可以导入同一文件。','Import the file here, check the count, then confirm. The same file works on mobile.','このページに戻ってファイルを取り込み、ポケモンの数を確認して確定します。同じファイルをスマホでも使えます。') }}</li>
+        <li>{{ t('回本页导入文件，核对数量后确认。其他浏览器可导入普通库存，跨日配对不随文件迁移。','Import the file here, check the count, then confirm. Other browsers can import the collection, but not its pairing.','このページに戻ってファイルを取り込み、ポケモンの数を確認して確定します。他のブラウザでは通常のボックスのみ取り込めます。') }}</li>
       </ol>
       <div v-show="mobile" class="phone">
-        <button type="button" class="copy-address" :disabled="copyState==='copying'" @click="copyBookmark">{{ t('复制完整书签地址','Copy full bookmark URL','ブックマークのURLをすべてコピー') }}</button>
+        <button type="button" class="copy-address" :disabled="!bookmark||copyState==='copying'" @click="copyBookmark">{{ t('复制完整书签地址','Copy full bookmark URL','ブックマークのURLをすべてコピー') }}</button>
         <div role="status">
           <span v-if="copyState==='copied'">{{ t('已复制。请粘贴到书签的网址栏。','Copied. Paste it into the bookmark’s URL field.','コピーしました。ブックマークのURL欄に貼り付けてください。') }}</span>
           <span v-else-if="copyState==='manual'">{{ t('无法自动复制。请全选下方地址并复制。','Couldn’t copy automatically. Select and copy the full URL below.','自動でコピーできませんでした。下のURLをすべて選択してコピーしてください。') }}</span>
@@ -193,7 +240,10 @@ function backup(){
         <p>{{ t('iOS 尚未验证。也可以用电脑导出，再将文件传到手机导入。','iOS is untested. You can also export on a computer and transfer the file to your phone.','iOSでの動作は未確認です。パソコンで書き出したファイルをスマホに転送して取り込むこともできます。') }}</p>
       </div>
 
-      <small>{{ t('只读书签提取自有宝可梦、派遣与寄养、普通与异色图鉴显示状态、异色登记、自动换人、地区连接、精英通关和奖励、地下进度和有限趟数的出发数据、工厂占用。文件请勿分享。本站备份不含出发数据，不能恢复游戏存档。','The read-only bookmark exports owned Pokémon, assignments, Day Care, normal and Shiny Pokédex display states, Shiny Dex entries, auto-switch, region link, Elite clears and rewards, Underground progress and a limited number of trip inputs, and Factory occupancy. Keep this file private. Site backups exclude trip inputs and cannot restore a game save.','読み取り専用のブックマークで、所持ポケモン、派遣・預け入れ、通常色と色違いの図鑑表示、色違いの登録状況、自動交代、地方の連携、エリートのクリア状況と報酬、地下通路の進行状況と一定回数分の出発データ、工場への参加状況を書き出します。ファイルは共有しないでください。当サイトのバックアップには出発データが含まれず、ゲームのセーブデータも復元できません。') }}</small>
+      <p>{{ t('旧书签无法区分辅助位和普通寄放，也不含待换目标。用到这些功能时，请替换书签并重新导出。',
+        'Older bookmarks omit pending requests and cannot identify Day Care helpers. Replace the bookmark and export again if you use these features.',
+        '旧ブックマークではサポート枠と通常の預け入れを区別できず、交換待ちの情報もありません。利用する場合はブックマークを更新し、再度書き出してください。') }}</p>
+      <small>{{ t('只读书签提取自有宝可梦、派遣与寄养、辅助位取回状态、待换异色目标、普通与异色图鉴显示状态、异色登记、自动换人、地区连接、精英通关和奖励、地下进度及本机加密的跨日材料或有限趟数的出发数据、工厂占用。文件请勿分享。本站备份不含出发数据，不能恢复游戏存档。','The read-only bookmark exports owned Pokémon, assignments, Day Care and helper availability, pending Shiny requests, normal and Shiny Pokédex display states, Shiny Dex entries, auto-switch, region link, Elite clears and rewards, Underground progress and encrypted inputs for this browser or a limited trip reserve, and Factory occupancy. Keep this file private. Site backups exclude trip inputs and cannot restore a game save.','読み取り専用のブックマークで、所持ポケモン、派遣・預け入れ、サポート枠の引き取り可否、交換待ちの色違い、通常色と色違いの図鑑表示、色違いの登録状況、自動交代、地方の連携、エリートのクリア状況と報酬、地下通路の進行状況と端末用の暗号化データまたは回数限定の派遣データ、工場への参加状況を書き出します。ファイルは共有しないでください。当サイトのバックアップには出発データが含まれず、ゲームのセーブデータも復元できません。') }}</small>
 
     </details>
     <details v-if="!preview">
@@ -210,12 +260,15 @@ function backup(){
           <option value="tower">{{ t('对战塔首层可上阵','Tower floor 1 eligible','バトルタワー1階に参加可能') }}</option><option value="under">{{ t('地下通道','Underground','地下通路') }}</option>
           <option value="daycare">{{ t('培育屋','Day Care','育て屋') }}</option>
         </select>
-        <b role="status">{{ count(list.length) }} / {{ count(members.length) }}</b>
+        <b role="status">{{ count(list.length) }} / {{ count(saved.length) }}</b>
       </div>
       <p v-if="!list.length">{{ t('没有匹配的宝可梦，试试其他名称或筛选条件。','No matches. Try a different name or filter.','該当するポケモンがいません。別の名前や条件をお試しください。') }}</p>
       <div class="collection" role="list" :aria-label="t('我的收藏','My collection','手持ちのポケモン')">
         <TrainingCard v-for="{m,i} in list.slice(0,limit)" :key="i" :member="m" :name="pokeName(m.id)" compact role="listitem">
-          <small v-if="m.source!=='box'" class="location">{{ m.source==='under'?t('地下通道','Underground','地下通路'):t('培育屋','Day Care','育て屋') }}</small>
+          <small v-if="m.lay" class="location">{{ t('产蛋位 · 可取回','Egg slot · Collect first','産卵枠・引き取り可') }}</small>
+          <small v-else-if="m.support" class="location">{{ m.support==='ready'?t('辅助位 · 可取回','Helper · Collect first','サポート・引き取り可'):
+            m.support==='locked'?t('辅助位 · 锁定中','Helper · Locked','サポート・ロック中'):t('辅助位 · 待确认','Helper · Unverified','サポート・未確認') }}</small>
+          <small v-else-if="m.source!=='box'" class="location">{{ m.source==='under'?t('地下通道','Underground','地下通路'):t('培育屋','Day Care','育て屋') }}</small>
         </TrainingCard>
       </div>
       <button v-if="list.length>limit" class="more" @click="limit+=48">{{ t('显示更多','Show more','もっと見る') }}</button>
@@ -224,6 +277,7 @@ function backup(){
 </template>
 
 <style scoped>
+.support-note{padding:10px 14px;border-left:3px solid var(--accent);background:var(--soft);overflow-wrap:anywhere}
 .instructions p{overflow-wrap:anywhere}
 .box-tool {--line:var(--pc-border);--soft:color-mix(in srgb,#1f91c6 7%,var(--pc-surface));margin:20px auto;font-size:15px;line-height:1.6}
 .box-tool p {line-height:1.65;margin:12px 0}

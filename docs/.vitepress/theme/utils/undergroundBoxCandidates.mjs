@@ -1,5 +1,6 @@
 import {rules as db} from './ugBoxModel.mjs';
 import {unit} from './ugBoxCombat.mjs';
+import {arceus} from './ugSeedRules.mjs';
 import {available} from './winModes.mjs';
 import {beingOf,moveOptions,partyIssue} from './boxTeam/party.mjs';
 
@@ -28,6 +29,22 @@ export function rateLoan(m,caves){
   return {m,scores,mean:sum(Object.values(scores))/caves.length};
 }
 const rate=m=>rateLoan(m,available.underground);
+
+// Physical UIDs remain distinct. Only Arceus has one departure per colour,
+// including other forms of a member already sent or still underground.
+export function ownerExclusions(scope,used){
+  const excluded=new Map(scope.byKey);
+  for(const key of used)if(scope.stock.byKey.has(key))excluded.set(key,'REUSED_TODAY');
+  for(const forms of Map.groupBy(scope.stock.members.filter(arceus),m=>m.shiny).values()){
+    if(forms.length<2)continue;
+    const resting=forms.some(m=>used.has(m.key)||excluded.get(m.key)==='UNDERGROUND_BUSY');
+    const free=forms.filter(m=>!excluded.get(m.key));
+    const pick=resting?null:free.map(rate).sort((a,b)=>b.mean-a.mean)[0]?.m;
+    for(const m of free)if(m!==pick)excluded.set(m.key,resting?'REUSED_TODAY':'ALTERNATE_FORM');
+  }
+  return excluded;
+}
+
 function fill(sorted,taken,first){
   const party=first?[first]:[];
   for(const m of sorted){
@@ -466,6 +483,14 @@ export function ownedSlate(members,limit,guests=[]){
     ratings:new Map([...ranked,...offers].map(r=>[r.m,r]))};
 }
 
+// Frequency-first packing protects scarce partners, but duplicates can also
+// consume every seat while a stronger owner is still idle.
+function displaced(owners,parties){
+  const taken=new Set(parties.flat());
+  const spare=owners.find(r=>!taken.has(r.m));
+  return !!spare&&owners.some(r=>taken.has(r.m)&&r.mean<spare.mean);
+}
+
 export function branchPacks(members,limit,opening,starts,quality,templates,offers=[],expand=false,variant){
   const ranked=members.map(rate).sort((a,b)=>b.mean-a.mean);
   const owners=ranked.filter(t=>t.m.source!=='loan'),guests=ranked.filter(t=>t.m.source==='loan');
@@ -530,7 +555,8 @@ export function branchPacks(members,limit,opening,starts,quality,templates,offer
     }
   }
   let spread;
-  if(expand&&owners.length>6&&limit>1&&owners.length>repaired.length*3){
+  const trySpread=expand==='displaced'?displaced(owners,repaired):expand&&owners.length>6&&limit>1;
+  if(trySpread&&owners.length>repaired.length*3){
     const extra=spreadOwners(owners,templates?guests:[],limit);
     // Compare complete partitions only. Equal training in two seats never
     // removes an individual or changes the UID constraints within a slate.

@@ -179,7 +179,7 @@ test('任务前后、联盟计数和群战单位不混用', () => {
   for (const id of [636,637]) assert.match(get(id).questSteps.zh, /通关合众联盟后.*首次.*大晴天/);
   assert.match(get(442).questSteps.zh, /16 种.*20%.*108.*夜晚/);
   assert.match(get(490).acquisition.zh, /20 颗.*不计.*70%/);
-  const fixedEggColors = ['0.6.342', '0.6.35', '0.6.351'].includes(reference.version);
+  const fixedEggColors = ['0.6.342', '0.6.35', '0.6.351', '0.6.401', '0.6.41'].includes(reference.version);
   if (reference.build === '2211e63b0a' || fixedEggColors) {
     const routes = g.STORY.CHAPTERS.flatMap((chapter, i) => chapter.steps.flatMap(s => {
       const first = s.loot?.['egg:490'];
@@ -230,7 +230,7 @@ test('四周异色顺序和 4 个卡带的双重前置不替换普通门槛', ()
     assert.doesNotMatch(legend(id).shinyUnlock.zh, /船票/);
   }
   assert.equal(legend(649).shinyUnlock.requiredStage, 5);
-  if (['9e78ef7b17', 'd26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb', '2211e63b0a', '89eb0ac82c', '4683d5b759', 'ab134b0fa7'].includes(reference.build)) {
+  if (['9e78ef7b17', 'd26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb', '2211e63b0a', '89eb0ac82c', '4683d5b759', 'ab134b0fa7', 'facbf5cb7b', '8d943327fc'].includes(reference.build)) {
     assert.equal(g.CONFIG.ELITE.CHROMA.CATCH, 0.01);
     for (const id of [...forms, 649]) {
       assert.match(legend(id).shinyUnlock.zh, /从第一次胜利起，每胜投 1 球，捕获率 1%/);
@@ -246,7 +246,11 @@ test('四周异色顺序和 4 个卡带的双重前置不替换普通门槛', ()
     assert.match(legend(id).cond, /精英/);
     assert.doesNotMatch(get(id).formNote, /装备/);
   }
-  assert.equal(list.filter(e => e.legendInfo?.shinyUnlock).length, 9);
+  const unlocks = list.filter(e => e.legendInfo?.shinyUnlock);
+  const weekly = unlocks.filter(e => e.legendInfo.shinyUnlock.kind === 'worldBoss');
+  assert.equal(unlocks.length - weekly.length, 9);
+  assert.deepEqual(new Set(weekly.map(e => e.id)),
+    new Set(['facbf5cb7b', '8d943327fc'].includes(reference.build) ? g.FORMS.formsOf(493) : []));
 });
 
 test('晴天形态三条来源、13 处自然大晴天和 18 种世界花纹', () => {
@@ -271,7 +275,7 @@ test('名称家族、编号精确、特殊个体和文字命中互不串联', ()
     assert.deepEqual([...search(q, () => true).ids], [id]);
   }
   assert.deepEqual([...search('皮卡丘（特别个体）', () => false).ids], [90025]);
-  if (['d26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb', '2211e63b0a', '89eb0ac82c'].includes(reference.build)) {
+  if (['d26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb', '2211e63b0a', '89eb0ac82c', 'ab134b0fa7', 'facbf5cb7b', '8d943327fc'].includes(reference.build)) {
     for (const q of ['圣诞皮卡丘', 'Holiday Pikachu', '#90125']) assert.deepEqual([...search(q, () => false).ids], [90125]);
   }
   for (const id of [90025,90125,90225,17201]) assert.ok(!search('皮卡丘', () => false).ids.has(id));

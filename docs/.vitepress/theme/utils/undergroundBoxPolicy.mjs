@@ -146,7 +146,10 @@ export async function solveBranches(env){
     });
     const allTopics=active.length||dispatched.length?[]:opening;
     const offers=hypothesis?[...scope.loanByKey.values()].filter(m=>!scope.byKey.get(m.key)):[];
-    const packs=branchPacks(usable,count,allTopics,scope.target.starts,quality,!!hypothesis,offers,!!input.dynamic,extra);
+    // One to three bays use the fixed refresh policy. Still compare a
+    // strength slate without enabling four-bay dynamic replanning.
+    const expand=scope.target.slots<4?'displaced':!!input.dynamic;
+    const packs=branchPacks(usable,count,allTopics,scope.target.starts,quality,!!hypothesis,offers,expand,extra);
     if(extra&&!packs.length)return null;
     // Larger groups use all twelve themes. A one-wave group would depend
     // on the unknown next screen, so defer that request to collection.

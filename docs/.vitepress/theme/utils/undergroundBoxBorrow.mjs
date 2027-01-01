@@ -1,6 +1,6 @@
 import {assumedFriends,sourceDemand} from './undergroundBoxLoans.mjs';
 import {requestContext} from './boxTeam/request.mjs';
-import {shortlistLoans} from './undergroundBoxCandidates.mjs';
+import {ownerExclusions,shortlistLoans} from './undergroundBoxCandidates.mjs';
 import {loanPool} from './undergroundLoanPool.mjs';
 
 export const tierBonus=Object.freeze([0,.03,.06,.10,.15]);
@@ -21,7 +21,8 @@ export function withGuests(scope,initial,context,templates,quality){
   const all=requestContext({mode:'underground',context,night:scope.night,target,
     loans:templates.map(offer)},scope.stock);
   if(all.status!=='ready')return all;
-  const owners=all.stock.members.filter(m=>!all.byKey.get(m.key)&&!initial.used.has(m.key));
+  const excluded=ownerExclusions(all,initial.used);
+  const owners=all.stock.members.filter(m=>!excluded.get(m.key));
   const guests=(all.loans??[]).filter(m=>!all.byKey.get(m.key));
   const topics=owners.length<5&&initial.bays.every(b=>b.job==null&&!b.conditional)
     ?initial.bays.map(b=>b.theme):scope.target.themes;

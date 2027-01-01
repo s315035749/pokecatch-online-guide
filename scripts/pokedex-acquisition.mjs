@@ -248,15 +248,46 @@ function legends(g, byId, steps) {
     entry.legendInfo.itemSource = { id: key, ...source };
   }
   const base = byId.get(493);
+  const trio = typeof g.WorldBoss?.three === 'function';
+  const wb = g.CONFIG.WORLDBOSS;
+  if (trio && (!g.LegendZones.get(493)?.wb || wb.UNLOCK !== 'sinnoh' || wb.CAPTURE_H !== 24 ||
+      wb.CATCH !== .01 || g.CONFIG.ELITE.CHROMA.CATCH !== .01 || g.FORMS.formsOf(493).length !== 18 ||
+      g.CONFIG.ELITE.TIERS.map(t => g.LegendZones.eliteReward(t, 493)).join() !== 'gem,gem,gem,gem,')) {
+    throw new Error('Review Arceus World Boss access, rewards and capture');
+  }
   const intro = pair('通关神奥联盟，参加阿尔宙斯世界首领活动。全服击破护盾后，在捕获期捕获本体。',
     'Clear the Sinnoh League and join the Arceus World Boss event. Once the server breaks the shield, catch base Arceus during the capture phase.');
   condition(base, intro);
+  if (trio) {
+    // The Elite field is a numeric power multiplier, not the current stage.
+    base.legendInfo = { ...base.legendInfo, elite: '-', eliteEn: '-',
+      env: '首盾击破后可捕获 24 小时。第二盾及时击破后延长 24 小时。',
+      envEn: 'Catch for 24 hours after the first shield breaks. Break the second in time for 24 more hours.' };
+  }
   const loot = g.CONFIG.UNDERGROUND.LOOT;
   const floor = firstFloor(loot, loot.ITEMS.find(row => row.kind === 'plate'));
   for (const id of new Set([493, ...g.FORMS.formsOf(493)])) {
     const entry = byId.get(id);
     const type = g.FORMS.plateOf(id);
     const plate = type ? plateName(g, type) : pair('对应属性的石板', 'matching Plate');
+    if (trio) {
+      const location = pair(
+        `世界首领开放后，若阿尔宙斯已登场或图鉴已有记录，可在地下通道第 ${floor} 层及以上挖墙或击败守卫，有机会获得${plate.zh}。仅在普通色本体的资料卡选择「给予石板」，会消耗石板并永久改变形态。普通色每种形态限持有一只，异色不能用石板。`,
+        `Once the World Boss is unlocked, Arceus must have appeared or be in your Pokédex. Dig into walls or defeat guards in the Underground on floor ${floor} or higher for a chance to find the ${plate.en}. Choosing Give Plate on non-Shiny base Arceus consumes the Plate and permanently changes its form. You can own only one of each form in its non-Shiny color. Shiny Arceus cannot use Plates.`);
+      entry.guideLinks = [worldBoss, underground, secrets('col-arceus')];
+      entry.catchPct = wb.CATCH * 100;
+      entry.legendInfo = { ...base.legendInfo,
+        cond: type ? `普通色石板形态不能直接捕获。${intro.zh}` : intro.zh,
+        condEn: type ? `Non-Shiny Plate forms cannot be caught directly. ${intro.en}` : intro.en,
+        shinyUnlock: { kind: 'worldBoss', baseId: 493, formId: id, requiredStage: 5,
+          zh: '解锁地下通道，当届已捕获本体或持有全 18 种普通色形态，第二盾击破后挑战精英 I–V。每届重打，前四阶各选一颗至尊宝石。过 V 后可捕获异色，每球 1%，每届限一只，属性从当周三种中选定。',
+          en: 'Unlock the Underground and catch Arceus this event or own all 18 non-Shiny forms. After the second shield falls, clear Elite I–V again each event. Pick one Supreme Gem per tier I–IV. After V, catch one Shiny per event at 1% per ball and choose one of the three weekly types.' } };
+      if (type) {
+        entry.formNote = location.zh;
+        entry.formNoteEn = location.en;
+      } else entry.acquisition = location;
+      continue;
+    }
     const note = pair(
       `世界首领开放后，若阿尔宙斯已登场或图鉴已有记录，可在地下通道第 ${floor} 层及以上挖墙或击败守卫，有机会获得${plate.zh}。在阿尔宙斯本体的资料卡选择「给予石板」，会消耗石板并永久改变形态。每种形态限持有一只。`,
       `Once the World Boss is unlocked, Arceus must have appeared or be in your Pokédex. Dig into walls or defeat guards in the Underground on floor ${floor} or higher for a chance to find the ${plate.en}. Choosing Give Plate on base Arceus’s summary consumes the Plate and permanently changes Arceus’s form. You can own only one of each form.`
@@ -331,6 +362,14 @@ function quests(g, byId, steps) {
 }
 
 function sharedNotes(g, byId, steps) {
+  if (['facbf5cb7b', '8d943327fc'].includes(g.BUILD)) {
+    for (const id of [52101, 66801]) {
+      const entry = byId.get(id);
+      if (!entry.formNote.includes('均有 50% 概率获得。')) continue;
+      entry.formNote = entry.formNote.replace('均有 50% 概率获得。', '初判均为 50%。进化时若抽中的形态受持有上限限制，会改选可用形态，以预览为准。');
+      entry.formNoteEn = entry.formNoteEn.replace('50% chance', '50% initial chance') + ' If the rolled form is at its ownership limit, evolution picks an available form. Check the preview.';
+    }
+  }
   const zones = g.LegendZones.ZONES;
   // Only archived, pre-0.6.291 sources need a separate Shiny capture battle.
   const separateShinyBattle = ['293b5bb7e4', 'c3fc96bd86', '289ea66b06', 'b1a1792659', '725f2cd2bb', '921f27e475'].includes(g.BUILD);
@@ -419,6 +458,10 @@ function sharedNotes(g, byId, steps) {
     if (wantedPatterns.includes(id)) {
       entry.formNote += '满足交换条件后，可在“想要的物种”中选择此花纹。';
       entry.formNoteEn += ' Once eligible, you can select this pattern in Wanted species.';
+    }
+    if (['facbf5cb7b', '8d943327fc'].includes(g.BUILD)) {
+      entry.formNote += '进化时若初选花纹受持有上限限制，会改选当前池内可用的花纹，以预览为准。';
+      entry.formNoteEn += ' If the rolled pattern is at its ownership limit, evolution picks an available pattern from the current pool. Check the preview.';
     }
   }
 }

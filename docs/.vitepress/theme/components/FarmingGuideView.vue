@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { withBase } from 'vitepress';
 import farmingData from '../../data/farming-0.6.29.json';
+import care from '../../data/farming-day-care.json';
 import { farmingTab, syncFarmingTabFromUrl } from '../utils/pageContext';
 import { useLocale } from '../utils/i18n';
 import { useDomainI18n } from '../utils/domainI18n';
@@ -8,7 +10,7 @@ import { routeJapanese } from '../utils/ja-route.mjs';
 import { farmLabelColumn, farmingAxis, placeFarmLabels } from '../utils/farmingScatter';
 import { pokemonSpriteUrl } from '../utils/sprite';
 import PokemonSlot from './PokemonSlot.vue';
-const { t, tf, isEn, pokeName } = useLocale();
+const { t, tf, isEn, pokeName, localePath } = useLocale();
 const { jaRouteTerm } = routeJapanese(useDomainI18n().trTerm);
 const activeTab = farmingTab;
 const urlSynced = ref(false);
@@ -90,6 +92,43 @@ const compact = (v: number, digits = 1) => {
   return num(v,2);
 };
 const slots = (r: Route) => r.trainees.length ? tf('{a}带{b}','{a} + {b} trainees',{a:r.ids.length,b:r.trainees.length}, '主力{a}匹＋育成{b}匹') : t('六人队','Full team', '6匹編成');
+const supportRank = ref(0);
+const targetBerry = ref<keyof typeof care.seekMinutes>('belue-berry');
+const berryNames = computed(() => ({
+  'berry-oran':t('橙橙果','Oran','オレン'), 'berry-pecha':t('桃桃果','Pecha','モモン'),
+  'berry-sitrus':t('文柚果','Sitrus','オボン'), 'belue-berry':t('靛莓果','Belue','ベリブ'),
+  'cheri-berry':t('樱子果','Cheri','クラボ'), 'pinap-berry':t('凰梨果','Pinap','パイル'),
+  'golden-razz-berry':t('金色蔓莓果','Golden Razz','きんのズリ'), 'bluk-berry':t('墨莓果','Bluk','ブリー'),
+  'nanab-berry':t('蕉香果','Nanab','ナナ'), 'enigma-berry':t('谜芝果','Enigma','ナゾ'),
+  'lansat-berry':t('兰萨果','Lansat','サン'), 'rowap-berry':t('雾莲果','Rowap','レンブ'),
+  'pomeg-berry':t('榴石果','Pomeg','ザロク'), 'starf-berry':t('星桃果','Starf','スター')
+}));
+function duration(minutes:number) {
+  const h = Math.floor(minutes/60), m = minutes%60;
+  return [h && h+t('小时','h','時間'), m && m+t('分','m','分')].filter(Boolean).join(' ');
+}
+const supportRows = computed(() => {
+  const berryKey = targetBerry.value;
+  const bonus = (mult:number) => '+' + Math.round(mult*100) + '%';
+  const row = (label:string, value:(r:number)=>string) => ({
+    label, base:value(supportRank.value), boosted:value(supportRank.value+1)
+  });
+  return [
+    row(mon(531)+' · '+t('全体经验','All XP','全タイプ経験値'), r=>bonus(care.xp[r])),
+    row(t('匹配属性经验','Matching type XP','一致タイプ経験値'),r=>bonus(care.typeXp[r])),
+    row(mon(132)+' ★ · '+t('异色概率','Shiny odds','色違い確率'),r=>'×'+care.shiny[r]),
+    row(mon(113)+' · '+t('孵化 / 双蛋','Hatch / twins','ふか / 双子'),r=>duration(care.hatch[r])+' / '+care.twins[r]+'%'),
+    row(mon(241)+' · '+t('出生上限','Hatch level cap','ふか時の上限'),r=>'Lv.'+care.level[r]),
+    row(mon(357)+' · '+t('加速果效果','Berry time saved','きのみの短縮効果'),r=>bonus(care.juice[r])),
+    row(mon(52)+' · '+t('金币','Gold','コイン'),r=>num(care.gold[r])+' /h'),
+    row(mon(108)+' · '+t('神奇糖果','Rare Candy','ふしぎなアメ'),r=>duration(care.rareHours[r]*60)),
+    row(mon(684)+' · '+t('经验糖果','Exp. Candy','けいけんアメ'),r=>compact(care.candyXP[r])+' XP / '+duration(care.candyMinutes[r])),
+    row(mon(50)+' · '+t('晶洞','Geode','ジオード'),r=>duration(care.geodeHours[r]*60)),
+    row(mon(263)+' · '+t('随机树果','Random berry','ランダムなきのみ'),r=>duration(care.findMinutes[r])),
+    row(care.seekers[berryKey].map(mon).join(' / ')+' · '+berryNames.value[berryKey],r=>duration(care.seekMinutes[berryKey][r]))
+  ];
+});
+
 const dayName = (r: Route) => r.daytime === 'night' ? t('夜','Night', '夜') : t('昼','Day', '昼');
 const locationLabel = (r: Route) => [area(r.region),loc(r.label)].join(' ');
 const mapName = (r: Route) => {
@@ -420,6 +459,11 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
     </div>
     <div ref="chart" class="chart">
       <template v-if="selected && stats">
+        <p class="version-note">
+          {{ tf('时薪与排名来自 {version}，{current} 未复测。','Hourly rates and rankings are from {version}, untested in {current}.',{version:source.version,current:care.version}, '時給・順位は {version} の実測値です。{current} では未検証です。') }}
+          <template v-if="exp"> {{ t('不含培育屋经验。重复捕获经验已调整，联盟训练家经验加成仅在首通前生效。','Day Care XP is separate. Duplicate catch XP changed. League trainer XP bonuses now end at the first clear.', '育て屋の経験値は含みません。重複捕獲時の経験値が変わり、リーグのトレーナー戦の経験値ボーナスは初制覇までです。') }}</template>
+          <template v-else-if="gold"> {{ t('不含首胜奖励和培育屋收入。','Excludes first-win bonuses and Day Care earnings.', '初勝利報酬と育て屋の収入は含みません。') }}</template>
+        </p>
         <section ref="selection" class="pc-panel selection" tabindex="-1" aria-live="polite"
           :aria-label="t('当前挂机方案','Selected farming route', '選択中の周回プラン')">
           <div class="choice">
@@ -496,11 +540,6 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
             <div class="lineup"><PokemonSlot v-for="id in soul.caught" :key="id" :id="id" :name="mon(id)" variant="avatar" size="sm" /></div>
           </details>
         </section>
-        <p class="version-note">
-          {{ tf('实测版本 {version}','Measured in {version}',{version:source.version}, '実測バージョン {version}') }}
-          <template v-if="exp"> · {{ t('0.6.292 已调整重复捕获经验，实际升级速度可能变化。','Duplicate XP changed in 0.6.292. Leveling speed may vary.', '0.6.292で重複捕獲時の経験値が調整されたため、実際の育成速度は変わる場合があります。') }}</template>
-          <template v-else-if="gold"> · {{ t('按重复挂机统计，不含一次性首胜奖励。','Repeat income excludes first-win bonuses.', '繰り返し周回で集計。初勝利の一度きりの報酬は含みません。') }}</template>
-        </p>
         <template v-if="showBoth">
           <div class="yield-map">
           <div class="scale-tools">
@@ -562,7 +601,7 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
             <template v-if="view!=='money'"> · {{ resource }} {{ extent(yMetric(selected)) }}</template>
             <template v-if="view!=='resource'"> · {{ money }} {{ extent(xMetric(selected)) }}</template>
           </p>
-          <p v-if="exp">{{ t('单只经验取带练位平均实收，全队经验合计六只实收。0.6.292 中，已进阶成员不能靠高等级重复捕获直接追平。低等级重复捕获的家族经验可能减少，孵化不受此限制。','XP per trainee averages the trainee slots. Party XP sums all six. In 0.6.292, ranked Pokémon no longer match the level of higher-level duplicates. Low-level duplicates can award less family XP. Daycare hatches are exempt.', '1匹あたりは育成枠の実獲得経験値の平均、チームは6匹の合計です。0.6.292ではランク強化済みのポケモンは、高レベルの同種を捕まえても同じレベルまで一気に上がりません。低レベルの重複捕獲では同系統への経験値が減る場合があります。孵化は対象外です。') }}</p>
+          <p v-if="exp">{{ t('单只经验取带练位平均实收，全队经验合计六只实收。自 0.6.292 起，R1 以上不能靠高等级重复捕获直接追平，低等级重复捕获的家族经验可能减少。','XP per trainee averages the trainee slots. Party XP sums all six. Since 0.6.292, Pokémon at R1 or above cannot jump to the level of a higher duplicate catch. Low-level catches may give less family XP.', '個別経験値は育成枠の実収入の平均、合計経験値は6匹の合計です。0.6.292以降、R1以上は同種の高レベル個体を捕まえてもそのレベルまで一気に上がらず、低レベル個体の重複捕獲では系統の経験値が減る場合があります。') }}</p>
           <p v-if="exp && view!=='money'">{{ t('带练位经验 /h','Trainee XP /h', '育成枠の経験値/時') }} · {{ selected.trainees.map((id,i)=>`${mon(id)} ${num(stats.slotXp[i])}`).join(' · ') }}</p>
           <p v-if="drops">{{ t('期望按有效次数乘掉率计算，实掉按背包净增统计。','Expected drops use eligible events × probability. Observed drops are net bag gains.', '期待値は有効な抽選回数×ドロップ率、実測はバッグの純増分です。') }}</p>
           <p v-if="ghosts">{{ tf('每小时有效判定 {n} 次，每次掉率 {p}%。','{n} eligible rolls per hour, {p}% chance each.',{n:num(stats.rolls??0,1),p:soul.rate*100}, '毎時{n}回抽選、1回のドロップ率は{p}%。') }}</p>
@@ -572,6 +611,37 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
           <p v-if="stats.winRate!=null">{{ tf('战斗胜率 {p}%，仅计已结束战斗。','Battle win rate is {p}% across finished battles.',{p:num(stats.winRate*100,2)}, '勝率{p}%。終了した戦闘のみ集計。') }} <template v-if="stats.skips">{{ tf('共跳过首领 {n} 次。','Boss skips: {n}.',{n:stats.skips}, 'ボスを合計{n}回スキップ。') }}</template></p>
           <p>{{ tf('每小时击败 {n} 只。','{n} KOs per hour.',{n:num(stats.ko)}, '毎時{n}匹撃破。') }} <template v-if="stats.battleMs!=null">{{ tf('战斗占用约 {min} 分钟/小时。','About {min} min/h spent in battle.',{min:num(stats.battleMs/60000,1)}, '1時間のうち戦闘は約{min}分。') }}</template></p>
           <p class="meta">{{ t('挂机模拟版本','Farming engine', '周回シミュレーションのバージョン') }} {{ source.version }} · Build {{ source.build }}</p>
+        </details>
+        <details v-if="exp" class="pc-details farm-daycare">
+          <summary>{{ t('培育屋怎么搭配经验辅助','Choosing Day Care supports for XP', '育て屋で経験値サポートを選ぶ') }} · {{ care.version }}</summary>
+          <ul>
+            <li>{{ t('每只寄放宝可梦每 5 分钟产生 1 份家族经验，异色产生 5 份。同侧、同家族且未到等级上限的成员平分份数，各按自身等级换算经验。背包不会增加糖果。','Every 5 minutes each guest generates 1 share of family XP, or 5 if shiny. Family members on the same side below their level cap split the shares. Each converts them to XP at its own level. No candies enter the bag.', '預けたポケモンは5分ごとに通常色なら1個分、色違いなら5個分のアメ相当の経験値を生みます。同じ側でレベル上限に達していない同系統のポケモンで等分し、各自のレベルで経験値に換算します。バッグにアメは入りません。') }}</li>
+            <li>{{ tf('R5 {audino}给所有寄放者加 50%。R5 属性辅助匹配任一属性加 80%，例如{fairy}可帮一般、妖精或龙属性。加成相加，两项都生效时，异色寄放每轮 11.5 份，配两只 R5 {audino}则是 10 份。','R5 {audino} gives every guest +50%. An R5 type support gives +80% for any match. For example, {fairy} covers Normal, Fairy and Dragon. The bonuses add. A shiny guest matching both gets 11.5 shares per cycle, or 10 with two R5 {audino}.',{audino:mon(531),fairy:mon(36)}, 'R5の{audino}は全タイプに＋50%。R5のタイプ別サポートは1タイプでも合えば＋80%です。例えば{fairy}はノーマル・フェアリー・ドラゴンが対象。加算されるので、色違いで両方が有効なら毎回11.5個分、R5の{audino}2匹なら10個分です。') }}</li>
+            <li>{{ t('寄放、蛋、辅助各从 1 位开始。培育屋升到 2、5、7 级各加 1 个寄放位，3、6、8 级各加 1 个蛋位，4 级开第 2 个辅助位。旧购位置保留。','Start with one guest, egg and support slot each. Gain a guest slot at Day Care levels 2, 5 and 7, an egg slot at 3, 6 and 8, and a second support slot at 4. Purchased slots stay open.', '預け枠、タマゴ枠、サポート枠は最初に各1枠。育て屋Lv.2・5・7で預け枠、Lv.3・6・8でタマゴ枠が1枠ずつ増え、Lv.4でサポートが2枠になります。購入済みの枠は残ります。') }}</li>
+            <li>{{ tf('寄放经验离线最多结算 8 小时，再加离开前已存的时长。{celebi}辅助 12 小时可存满额外 8 小时。冒险挂机仍限 8 小时。','Offline Day Care XP covers 8 h plus time stored before leaving. With {celebi} in a support slot, 12 h fills the extra 8 h. Offline adventure rewards still stop at 8 h.',{celebi:mon(251)}, '預けたポケモンのオフライン経験値は8時間と、離れる前に蓄えた時間の分までです。{celebi}をサポートにすると12時間で追加の8時間分が貯まります。冒険は最長8時間のままです。') }}</li>
+          </ul>
+        </details>
+        <details v-if="!ghosts" class="pc-details farm-supports">
+          <summary>{{ t('培育屋辅助收益与取回限制','Day Care rewards and withdrawal limits','育て屋のサポート効果と引き取り制限') }} · {{ care.version }}</summary>
+          <p>{{ tf('找道具或攒金币时可以随时换人。取回后，这只辅助未完成的进度会清零。异色{ditto}辅助、缩短孵化、提升出生等级的辅助，以及{victini}和{diancie}要留满 4 小时。','Item and money helpers can leave anytime. Removing a helper resets its unfinished work. Shiny {ditto} as a support, hatch and level supports, {victini} and {diancie} must stay 4 h.',{ditto:mon(132),victini:mon(494),diancie:mon(719)}, '道具やコインを集めるサポートはいつでも交代できますが、引き取るとその1匹の途中経過は失われます。色違いの{ditto}のサポート、ふか時間・レベルのサポート、{victini}、{diancie}は4時間交代できません。') }}</p>
+          <p>{{ tf('辅助位不单独产经验，不能放超级进化宝可梦。第二个辅助位放{victini}可让表中效果提升一阶，R5 也能提升。','Supports generate no XP of their own. Mega Evolutions cannot support. Use the second support slot for {victini} to raise the listed effects by one rank, even at R5.',{victini:mon(494)}, 'サポート枠では自分で経験値を生みません。メガシンカしたポケモンは選べません。もう1枠を{victini}にすると、表の効果はR5でも1段階上がります。') }}</p>
+          <div class="filter-row">
+            <label>{{ t('辅助等阶','Support rank','サポートランク') }}
+              <select v-model="supportRank"><option v-for="r in 6" :key="r" :value="r-1">R{{ r-1 }}</option></select>
+            </label>
+            <label>{{ t('定向树果','Target berry','指定のきのみ') }}
+              <select v-model="targetBerry"><option v-for="(name,key) in berryNames" :key="key" :value="key">{{ name }}</option></select>
+            </label>
+          </div>
+          <table class="pc-table care-rates">
+            <thead><tr><th scope="col">{{ t('示例与效果','Example and effect','例と効果') }}</th><th scope="col">R{{ supportRank }}</th><th scope="col">+ {{ mon(494) }}</th></tr></thead>
+            <tbody><tr v-for="row in supportRows" :key="row.label"><th scope="row">{{ row.label }}</th><td>{{ row.base }}</td><td>{{ row.boosted }}</td></tr></tbody>
+          </table>
+          <p>{{ t('道具按每件所需时间列出。金币每 15 分钟到账。出生等级受地区上限限制。晶洞需要神奥森林徽章，雾莲果需开启游走，榴石果需解锁卡洛斯。','Item times are per item. Gold pays every 15 min. Regional caps apply at hatch. Geodes require Sinnoh’s Forest Badge, Rowap needs roaming, and Pomeg needs Kalos.', '道具は1個あたりの時間、コインは15分ごとの入金です。ふか時は地方の上限が適用されます。ジオードにはシンオウのフォレストバッジ、レンブには徘徊、ザロクにはカロスの解放が必要です。') }}</p>
+          <p>{{ tf('{tropius}每 20 分钟存 1 次树果强化，最多 48 次。手动喂加速果时使用，若普通效果已够产蛋就不消耗次数。','{tropius} stores one berry boost every 20 min, up to 48. Feed a time-saving berry manually to use one. If the berry alone completes the laying cycle, no boost is spent.',{tropius:mon(357)}, '{tropius}は20分ごとにきのみ強化を1回分、最大48回分まで蓄えます。時間短縮のきのみを手動で与えると使いますが、通常の効果でタマゴが見つかるなら消費しません。') }}</p>
+          <p>{{ tf('{wish}不再占辅助位。','{wish} no longer uses a support slot.',{wish:mon(385)}, '{wish}はサポート枠を使わなくなりました。') }}
+            <a :href="withBase(localePath('/reference/secrets#jirachi-wish'))">{{ t('查看每日心愿','Daily wish guide','毎日の願いを見る') }}</a>
+          </p>
         </details>
         <details v-if="(gold || exp) && mode!=='fast'" class="pc-details region-pay">
           <summary>{{ t('各地区固定队伍的金币与带练经验','Gold and XP with fixed regional teams', '地方別の固定編成とコイン・育成経験値') }}</summary>
@@ -616,18 +686,30 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
           <p>{{ t('在线每步 1,120 毫秒，每组最多 15 分钟。耗时、到账金币和单只经验取首通成功样本的平均值。到账金币含首胜奖励，不计入挂机时薪。','Online at 1,120 ms per step, up to 15 minutes per run. Time, wallet gold and XP per trainee are averages of successful first clears. Gold includes one-time rewards and is excluded from hourly rankings.', 'オンラインで1ステップ1,120ミリ秒、各組最長15分。所要時間、コイン、1匹あたりの経験値は初制覇に成功した試行の平均です。コインは初勝利報酬込みで、周回時給には含めません。') }}</p>
           <p v-for="r in first" :key="r.id">{{ area(r.region) }} · {{ tier(r) }} · Lv.{{ r.level }} · {{ r.ids.map(mon).join(t('、',', ', '、')) }} · {{ r.runs ? num(100*r.success/r.runs,2)+'%' : '—' }} ({{ r.success }}/{{ r.runs }})<template v-if="r.ms != null && r.xp != null"> · {{ num(r.ms/60000,1) }} min<template v-if="r.gold != null"> · {{ tf('到账 {gold} 金币','{gold} wallet gold',{gold:num(r.gold)}, '{gold}コイン獲得') }}</template> · {{ num(r.xp) }} XP</template></p>
         </details>
-        <details v-if="activeTab === 'belue'" class="pc-details">
-          <summary>{{ t('靛莓果的用途和其他来源','Using Belue Berries and other sources', 'ベリブのみの使い道とほかの入手方法') }}</summary>
+        <details v-if="berry" class="pc-details farm-belue">
+          <summary>{{ t('靛莓果的来源与用法','Finding and using Belue Berries', 'ベリブのみの入手方法と使い方') }} · {{ care.version }}</summary>
           <p>{{ tf('城镇事件最短刷新间隔 {s} 秒。昼夜和天气影响通关速度，掉率随道具池变化。','Town events have a {s} s cooldown. Time and weather can affect speed. Odds depend on the item pool.',{s:rules.townCooldown}, '町のイベントは最短{s}秒間隔です。昼夜と天候でクリア速度が変わり、ドロップ率は道具の抽選候補によって変わります。') }}</p>
-          <p v-if="preOdds && endOdds">{{ tf('关都联盟前单次掉率约 {a}%，全区通关后约 {b}%。','Kanto: {a}% before the League and {b}% after clearing all regions.',{a:num(preOdds*100,2),b:num(endOdds*100,2)}, '1回のドロップ率はカントーリーグ制覇前が約{a}%、全地方クリア後が約{b}%。') }}</p>
-          <p>{{ t('培育屋每颗蛋消耗 1 颗，异色概率翻倍，最多预存 4 颗。解锁合众且对战塔纪录达到 75 层后，商店每颗 250 BP。弹珠台第 4 档也可获得，权重 2.5。','The Day Care uses one berry per egg to double shiny odds. Store up to four. After unlocking Unova and reaching Battle Tower floor 75, pay 250 BP per berry. Pinball also offers it in tier 4 at weight 2.5.', '育て屋でタマゴ1個につき1個消費し、色違い確率が2倍になります。最大4個まで預けられます。イッシュ解放後、バトルタワーの最高記録が75階に達するとショップで1個250 BP。ピンボールの第4段階でも入手できます（抽選の重み2.5）。') }}</p>
+          <p v-if="preOdds && endOdds">{{ tf('旧版 {version} 关都样本中，联盟前单次约 {a}%，全区通关后约 {b}%。','In the {version} Kanto samples, the chance per event was about {a}% before the League and {b}% after clearing all regions.',{version:source.version,a:num(preOdds*100,2),b:num(endOdds*100,2)}, '{version} のカントーのサンプルでは、イベント1回あたりリーグ制覇前が約{a}%、全地方制覇後が約{b}%でした。') }}</p>
+          <p>{{ tf('对战塔通关第 75 层后，可在塔商店用 250 BP 换 1 颗。也可用 1 个辅助位放{oddish}，R5 每累计 8 小时带回 1 颗。弹珠台的随机道具池也有，权重 2.5。','Clear Battle Tower floor 75 to buy berries at the tower shop for 250 BP each. R5 {oddish} takes one support slot and brings back one every 8 h of credited time. Pinball’s random item pool also includes it at weight 2.5.',{oddish:mon(43)}, 'バトルタワーの最高記録が75階に達すると1個250 BPで買えます。R5の{oddish}をサポートにすると、計上時間8時間ごとに1個持ち帰ります。ピンボールの道具抽選でも入手できます（重み2.5）。') }}</p>
+          <p>{{ tf('有{ditto}负责产蛋时可以喂靛莓果，最多存 4 颗。产蛋时每枚用 1 颗，双蛋若只剩 1 颗，仅第一枚生效。已产的蛋不变。辅助位放 R5 谢米会自动消耗背包里的靛莓果。','Feed up to 4 berries while {ditto} is enabling egg production. Each new egg uses one when laid. Twins use one each if available. Eggs already laid are unaffected. R5 Shaymin as a support can automatically feed berries from your bag.',{ditto:mon(132)}, '{ditto}がタマゴを作れる状態でベリブのみを最大4個まで与えます。タマゴが見つかるときに1個ずつ消費し、双子も別々に判定します。既にあるタマゴには効きません。サポートにR5のシェイミを置くと、バッグのベリブのみを自動で与えます。') }}</p>
+          <p>{{ tf('按客户端规则，新培育蛋的异色基础概率为 1/512，选中异色亲代时为 1/16。用果再乘 2，异色{ditto}占用辅助位时另乘 1.05（R0）至 1.25（R5）。固定颜色的蛋除外，联网判色以服务端为准。','The client gives newly bred eggs 1/512 shiny odds, or 1/16 if the chosen parent is shiny. A berry doubles the odds. Shiny {ditto} in a support slot adds a multiplier from 1.05× (R0) to 1.25× (R5). Fixed-color eggs are excluded. When playing online, the server can determine the result.',{ditto:mon(132)}, '端末上の計算では、新しく見つかるタマゴの色違い確率は通常1/512、選ばれた親が色違いなら1/16。ベリブのみで2倍になり、色違いの{ditto}をサポートにするとさらに1.05倍（R0）～1.25倍（R5）になります。色が固定のタマゴは対象外です。オンラインではサーバーの判定が優先されます。') }}</p>
+        </details>
+        <details v-if="exp || berry" class="pc-details farm-eggs">
+          <summary>{{ t('产蛋、孵化与重复蛋经验','Laying, hatching and duplicate XP', 'タマゴの発見・ふかと重複時の経験値') }} · {{ care.version }}</summary>
+          <ul>
+            <li>{{ tf('寄放可产蛋的亲代，把{ditto}放进专属位，不占用辅助位。想提高异色率，就把异色{ditto}放在辅助位，留满 4 小时。它也能单独让亲代产蛋，放在专属位则没有异色加成。','Deposit an eligible parent and put {ditto} in its own slot without using a support slot. For higher shiny odds, assign shiny {ditto} as a support for at least 4 h. It also enables laying on its own. The dedicated slot gives no shiny bonus.',{ditto:mon(132)}, '親を預け、{ditto}を専用枠に入れればサポート枠を使いません。色違い確率を上げるには、色違いの{ditto}をサポートにして4時間以上置きます。専用枠が空でもタマゴが見つかります。専用枠に置くだけでは色違い確率は上がりません。') }}</li>
+            <li>{{ t('全屋共用 4 小时产蛋进度，离线按实际时长推进，满位最多存一轮。没有百变怪负责产蛋时暂停计时，已有进度保留。','All guests share a 4 h laying cycle. It advances by actual time away and banks at most one cycle when full. Without an active Ditto, progress pauses and is kept.', '育て屋全体で4時間に1回。オフラインも実時間で進み、満杯なら1回分まで貯まります。担当のメタモンがいなくなると進み具合を保ったまま止まります。') }}</li>
+            <li>{{ tf('产下后通常再等 4 小时 30 分。辅助位放 R5 {chansey}，新蛋缩短到 3 小时 30 分，双蛋概率 20%（刺刺耳皮丘除外）。','Hatching normally takes another 4 h 30 min. Put R5 {chansey} in a support slot for 3 h 30 min and a 20% chance of twins on new eggs (no twins for Spiky-eared Pichu).',{chansey:mon(113)}, '見つかってからふかまで通常4時間30分。サポートをR5の{chansey}にすると、新しいタマゴは3時間30分になり、20%で双子になります（ギザみみピチューは双子になりません）。') }}</li>
+            <li>{{ tf('想提高出生等级，可让 R5 {milk}担任辅助。新蛋从默认 Lv.5 提到最高 Lv.60，受地区上限限制。','For higher hatch levels, use R5 {milk} as a support. New eggs hatch at up to Lv.60 instead of Lv.5, subject to the regional cap.',{milk:mon(241)}, 'ふか時のレベルを上げたい場合は、サポートをR5の{milk}にします。新しいタマゴは通常のLv.5から地方の上限内で最高Lv.60になります。') }}</li>
+            <li>{{ t('孵化时判为重复，通常给家族分 30 份经验，不按捕获等级差缩减。若新生等级更高，且同种同色中等级最高的 R0 未达上限，则只让它追级。全家族封顶时没有经验。','If a hatch counts as a duplicate, the family normally splits 30 XP shares without the catch level penalty. If the hatchling outlevels the highest-level R0 of the same species and color and that R0 is uncapped, only that R0 levels up instead. A fully capped family gets no XP.', 'ふか時に重複と判定されると、通常は同系統でアメ30個分の経験値を分けます。捕獲時のレベル差による減額はありません。同種・同色のR0で最高レベルの個体が上限未満で、生まれた個体より低レベルなら、その1匹だけが追いつきます。全員が上限なら経験値は入りません。') }}</li>
+          </ul>
         </details>
         <details class="pc-details">
           <summary>{{ t('队伍、时段和离线结算','Teams, timing and offline rewards', '編成・時間帯とオフライン計算') }}</summary>
           <ul>
             <li>{{ tf('主力非异色，无伙伴或树果增益。满口味为 {n} 点，烈空坐和固拉多加物攻、减特攻，其余相反。','Non-shiny carries with no buddy or berry boosts. Max taste: {n}. Rayquaza and Groudon boost Atk at the cost of Sp. Atk. Others do the reverse.',{n:rules.taste}, '主力は通常色で、相棒やきのみの効果はありません。味の好みは最大{n}ポイント。レックウザとグラードンは攻撃を上げ特攻を下げ、ほかは逆です。') }}</li>
             <li>{{ tf('昼 {day}，夜 {night}，均按游戏当地时间。在线两档是固定步长模拟，实际速度受设备、页面和动画影响。','Day {day}, night {night}, in local game time. Online estimates use fixed step times. Actual speed depends on device, screen and animations.',{day,night}, '昼は{day}、夜は{night}。ゲーム内の現地時刻です。オンライン2条件は固定間隔の試算で、実際の速度は端末やページ、演出によって変わります。') }}</li>
-            <li>{{ tf('离线最多 {h} 小时，每步 {ms} 毫秒，每次捕捉事件多用 {s} 秒。经验和道具倍率均为 1。单次升级数不限，仍受地区和 Lv.100 上限约束。离线不会主动挑战首领。','Offline: up to {h} h, {ms} ms per step plus {s} s per capture event. XP and items both use 1×. No separate level-gain limit; regional caps and Lv.100 still apply. Offline play skips boss challenges.',{h:rules.offlineHours,ms:rules.stepMs.offline,s:rules.captureMs/1000}, 'オフラインは最長{h}時間、1ステップ{ms}ミリ秒で捕獲イベントごとに{s}秒追加。経験値と道具の倍率はともに1倍です。一度に上がるレベル数に制限はありませんが、地方ごとの上限とLv.100の制限は残ります。') }}</li>
+            <li>{{ tf('冒险离线最多 {h} 小时，每步 {ms} 毫秒，每次捕捉事件多用 {s} 秒。经验和道具倍率均为 1。单次升级数不限，仍受地区和 Lv.100 上限约束。离线不会主动挑战首领。','Offline adventure lasts up to {h} h, {ms} ms per step plus {s} s per capture event. XP and items both use 1×. No separate level-gain limit; regional caps and Lv.100 still apply. Offline play skips boss challenges.',{h:rules.offlineHours,ms:rules.stepMs.offline,s:rules.captureMs/1000}, '冒険のオフライン報酬は最長{h}時間、1ステップ{ms}ミリ秒で捕獲イベントごとに{s}秒追加。経験値と道具の倍率はともに1倍です。一度に上がるレベル数に制限はありませんが、地方ごとの上限とLv.100の制限は残ります。') }}</li>
             <li>{{ tf('全区通关按卡洛斯进度。落后 1、2、3 个及以上地区的金币系数依次为 {rates}。朋友狩猎场取 {n} 种属性的等权均值。','Endgame uses Kalos progress. Gold multipliers for one, two or three or more regions behind: {rates}. Friend Safari averages all {n} types equally.',{rates:rules.behindMoney.join(' / '),n:rules.safariTypes.length}, '全地方クリアはカロス基準です。1、2、3地方以上遅れている場合のコイン倍率は順に{rates}。フレンドサファリは{n}タイプを均等に平均しています。') }}</li>
           </ul>
         </details>
@@ -784,6 +866,12 @@ const day=`${clockLabel(rules.phases[1])}–${clockLabel(rules.phases[2])}`;
 .farm-wrap .selection .pc-details { margin-top:8px; }
 .farm-wrap .selection .pc-details summary { padding:8px 0 0; color:var(--mark); }
 .farm-wrap .pc-details p { margin:6px 0; line-height:1.6; }
+.farm-wrap .farm-supports .filter-row { margin:12px 0; }
+.farm-wrap .care-rates { table-layout:fixed; font-size:13px; line-height:1.4; }
+.farm-wrap .care-rates :is(th,td) { padding:6px; text-align:right; white-space:normal; overflow-wrap:anywhere; }
+.farm-wrap .care-rates th:first-child { width:42%; text-align:left; }
+.farm-wrap .care-rates tbody th { font-weight:400; background:transparent; }
+.farm-wrap .care-rates td:last-child { color:var(--mark); }
 .farm-wrap .condition,.farm-wrap .tradeoff { font-size:14px; color:var(--muted); margin:6px 0 10px; line-height:1.5; }
 .team-grid { display:grid; grid-template-columns:minmax(165px,2fr) repeat(2,minmax(75px,1fr)) minmax(115px,1.35fr) minmax(76px,1fr); margin:10px 0 8px; }
 .team-grid.money { grid-template-columns:2fr 1.4fr 1fr; }

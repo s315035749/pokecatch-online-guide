@@ -13,7 +13,9 @@ import {dexRequirements,stageId} from '../docs/.vitepress/theme/utils/eliteCore.
 import {auditedBuild} from '../docs/.vitepress/theme/utils/captureClock.mjs';
 import {readStage} from '../docs/.vitepress/theme/utils/eliteFull.mjs';
 
-const eq=assert.deepEqual, release=eliteSource.release, mega=eliteSource.groups.flat();
+// Keep the historical clock and mixed-source fixtures pinned after stage migrations.
+const release={version:'0.6.401',build:'facbf5cb7b',sha256:'95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'};
+const eq=assert.deepEqual, mega=eliteSource.groups.flat();
 const json=name=>JSON.parse(readFileSync(new URL('../docs/.vitepress/data/'+name+'.json',import.meta.url)));
 const menu=[];
 for(const [mode,entries,extra] of [['boss',guide.catalog.bosses,['0','chroma']],['mega-raid',guide.catalog.raids,['capture','chroma']],['league',guide.catalog.leagues,[]]]){

@@ -22,7 +22,7 @@ assert.equal(version, g.CONFIG.VERSION);
 const modern = !['293b5bb7e4', 'c3fc96bd86'].includes(build);
 const hasPixiePlate = version !== '0.6.245';
 const hasHolidayPikachu = ['d26d21e3d6', '85caf67db8', '3590dc75ba', 'e2057e16bb',
-  '2211e63b0a', '89eb0ac82c', 'ab134b0fa7'].includes(build);
+  '2211e63b0a', '89eb0ac82c', 'ab134b0fa7', 'facbf5cb7b', '8d943327fc'].includes(build);
 
 if (tradeMarket) test('共享市场候选与本次生成的图鉴、原版评分和形态一致', async () => {
   const { buildTradeMarket } = await import('./build-trade-market.mjs');
@@ -135,7 +135,8 @@ test('Legendary Mega raids use the build-specific capture stage and rewards', ()
   const separate = separateNormalCapture;
   const rule = mega.mechanics.normalCapture;
   assert.deepEqual(rule, separate
-    ? { stage: 7, battleTier: 1, ballsPerWin: 1, rate: 0.01, unlocksTier: 1 }
+    ? { stage: 7, battleTier: 1, ballsPerWin: 1, rate: 0.01, unlocksTier: 1,
+        ...(['facbf5cb7b', '8d943327fc'].includes(build) && { pity: { firstBoostThrow: 251, increment: .001, separateColors: true } }) }
     : { tier: 1, ballsPerWin: 1, rate: 0.01, retryTier: 1 });
   assert.deepEqual(mega.mechanics.legendRewards, { ...g.CONFIG.MEGA_RAID.REWARDS });
   assert.deepEqual(Object.values(mega.mechanics.legendRewards), [separate ? 'gem' : 'capture', 'gem', 'frame', 'gem', 'gem']);
@@ -333,7 +334,7 @@ test('quest steps, shiny unlocks and sunny Honey Tree sources reach the publishe
     for (const id of q.relatedIds) assert.ok(dex.get(id).encounterWindows.some(w => w.questKey === q.questKey));
   }
   for (const id of [442, 610, 611, 612, 636, 637]) assert.ok(dex.get(id).questSteps.zh && dex.get(id).questSteps.en);
-  assert.equal(list.filter(p => p.legendInfo?.shinyUnlock).length, 9);
+  assert.equal(list.filter(p => p.legendInfo?.shinyUnlock).length, ['facbf5cb7b', '8d943327fc'].includes(build) ? 27 : 9);
   for (const id of [64901, 64902, 64903, 64904]) assert.deepEqual(dex.get(id).legendInfo.shinyUnlock.requiresCaught, [649, id]);
   assert.deepEqual([honey.pools.base.length, honey.pools.sun.length, honey.days.length], [7, 8, 1826]);
   const sunny = honey.locations.filter(l => l.allowedWeather.day.includes('sun'));

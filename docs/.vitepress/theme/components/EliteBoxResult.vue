@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useLocale } from '../utils/i18n';
+import { eliteSource } from '../utils/eliteBoxStages.mjs';
 import TrainingRow from './TrainingRow.vue';
 import EliteBattleReport from './EliteBattleReport.vue';
 import BoxSwitchState from './BoxSwitchState.vue';
@@ -46,6 +47,7 @@ const lineup=computed(()=>{
     </header>
     <small v-if="report.model" data-elite-result-source :title="report.model.build">
       {{ t('模型估算','Model estimate','モデル推定') }} {{ report.model.version }}
+      <template v-if="report.model.version!==eliteSource.release.version"> · {{ t('旧版模型','Legacy model','旧版モデル') }}</template>
       <template v-if="report.model.bossOnly"> · {{ t('仅首领战，带队模拟也不含前四战','Boss only. Transfer also excludes all four wild battles.','ボス戦のみ。シミュレーターにも道中の4戦は含まれません。') }}</template>
     </small>
     <p v-if="report.goal && report.goal!=='rate'" class="eb-time" data-elite-duration>

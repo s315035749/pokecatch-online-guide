@@ -10,7 +10,7 @@ import {openRequest,recommendationReport} from '../docs/.vitepress/theme/utils/b
 import {moveOptions} from '../docs/.vitepress/theme/utils/boxTeam/party.mjs';
 import {simulateBatch} from '../docs/.vitepress/theme/utils/winRate.mjs';
 import {summarize} from '../docs/.vitepress/theme/utils/boxTeam/statistics.mjs';
-import {candyGuide} from '../docs/.vitepress/theme/utils/candySimulation.mjs';
+import {candyGuide,candyModelVersion} from '../docs/.vitepress/theme/utils/candySimulation.mjs';
 import {fixture,historical} from './candy-guide-fixture.mjs';
 import db from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
 import guide from '../docs/.vitepress/data/candy-guide-f43.json' with {type:'json'};
@@ -53,6 +53,7 @@ test('only the theme needs input, including for a new run after an active one',a
     const html=await render(Settings,{box,onChange});
     assert.equal(change.target,null);
     assert.equal(change.context.simulation,true);
+    assert.deepEqual(change.context.candyOriginal,{3:['leaf-storm']});
     assert.match(html,/通关卡洛斯联盟后的对手池/);
     assert.match(html,/data-candy="type"/);
     assert.doesNotMatch(html,/data-candy="(entry|time|date|assume)"|<input|<select|aria-pressed="true"/);
@@ -101,7 +102,8 @@ test('public factory cards include both flavor effects, displayed team order and
       : (en?'Daily average over two runs':'每日两趟平均实收')));
     assert(html.includes(en?'Auto-switch on':'自动替换开'));
     assert.match(html,/team-sim-link/);
-    assert(html.includes('v0.6.342') && html.includes('v0.6.35'));
+    assert(html.includes('v'+candyModelVersion) && html.includes('v0.6.35'));
+    assert(html.includes(en?'All 18 teams await retesting':'18 队均待复测'));
     assert(html.includes(en?'a separate run':'另算单趟'));
     assert(html.includes('202,500') && html.includes('810,000'));
     const cards=html.split('class="cf-lineup"')[1].split('role="listitem"').slice(1);
@@ -220,6 +222,29 @@ test('factory move comparison separates restores from the all-moves baseline in 
         ['big','4','4','0']
       ]:[]);
     }
+  }
+});
+
+test('imported comparison shows a loss, the all-open arm and unavailable controls in three locales',async()=>{
+  await (await server.ssrLoadModule('/docs/.vitepress/theme/utils/i18n.ts')).loadJapanese();
+  const request=example();
+  const team=[{...openRequest(request).box.mons[3],key:'11:3'}];
+  const selected={n:100,rare:10,xl:27.125,big:0,mean:21,highest:24,claims:[]};
+  for(const [lang,label,warning,invalid] of [['zh-CN','较导入时','神奇糖果更多','无法对比'],
+    ['en-US','Change','earned more Rare Candy','could not be compared'],['ja-JP','読込時との差','多く獲得','比較できません']]){
+    const plan={team,order:['11:3'],baseline:selected,selected,delta:{},gain:0,
+      original:{n:100,rare:11.5,xl:29,big:0}};
+    const report=recommendationReport(request,{target:request.target,autoSwitch:true,finalists:[plan],recommendation:plan});
+    const html=await render(Report,{report},lang);
+    assert(html.includes(label)&&html.includes(warning));
+    assert.match(html,/<details open>/);
+    assert.match(html,/>-1[.]5<.*?>-1[.]88</);
+    assert(html.includes('v'+candyModelVersion));
+    assert.equal(html.includes('v0.6.401')&&candyModelVersion!=='0.6.401',candyModelVersion==='0.6.342');
+    delete plan.original;
+    plan.invalidOriginal=true;
+    const missing=await render(Report,{report},lang);
+    assert(missing.includes(invalid)&&!missing.includes(warning));
   }
 });
 

@@ -31,7 +31,14 @@ function nameOf(g, id, lang) {
   check(Number.isSafeInteger(base) && dex[base]?.id === base, `invalid base for #${id}`);
   const name = text(g.I18N_DATA?.[lang]?.pokemon?.[base]?.[0], lang, `#${base}`);
   if (base === id) return name;
-  // Only ordinary Mega forms occur among the suggestions in these builds.
+  if (!g.FORMS.isMega(id)) {
+    const form = g.FORMS.LIST.find(f => f.id === id);
+    check(form?.base === base && [form.slug, dex[base].key].includes(dex[id].key) && form.form && form.form === dex[id].form,
+      `unsupported form #${id}`);
+    const label = text(g.I18N[lang][form.form], lang, form.form);
+    if (label.includes(name)) return label;
+    return `${name} (${label})`;
+  }
   check(g.FORMS.isMega(id) && dex[id].key === `${dex[base].key}-mega`, `unsupported form #${id}`);
   const template = text(g.I18N?.[lang]?.['Méga-{name}'], lang, 'Méga-{name}');
   check(template.split('{name}').length === 2, `invalid ${lang} Mega name template`);

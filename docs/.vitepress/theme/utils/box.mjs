@@ -1,6 +1,8 @@
+import {attachDevice} from './ugSeedDevice.mjs';
 import {attachReserve} from './ugSeedDays.mjs';
 import {createBookmark} from './ugSeedExportPanel.mjs';
 import {expandBoxSave,restoreSeed,parisDay} from './ugSeedExport.mjs';
+import {beingOf} from './boxTeam/party.mjs';
 import {canBeShiny} from './specialForms.mjs';
 import dex from '../../data/pokemon-index.json' with {type:'json'};
 import rules from '../../data/box-rules.json' with {type:'json'};
@@ -9,7 +11,7 @@ import db from '../../data/win-rules.json' with {type:'json'};
 
 export const boxKey='pokecatch-guide:box:v1';
 // Independent of the game build, site release and pc-box-1 storage format.
-export const bookmarkVersion='1.2.1';
+export const bookmarkVersion='1.2.2';
 
 // Also runs inside the user's game tab as a bookmark. Keep it self-contained.
 // A game save never leaves that tab when using the bookmark.
@@ -17,7 +19,7 @@ export function pickBox(s){
   const mons=[],factoryIndices=[],indices=new Map();
   const run=s.candy?.run;
   const stats=['atk','spa','def','spd','spe'];
-  function add(m,source){
+  function add(m,source,support,lay){
     // Loan copies in an expedition never become owned when it returns.
     if(m.lent)return;
     if(source==='box'&&m.uid!=null)indices.set(m.uid,mons.length);
@@ -26,12 +28,55 @@ export function pickBox(s){
     const up={};
     for(const k of stats)if(m.taste?.up?.[k])up[k]=Number(m.taste.up[k]);
     mons.push({id:Number(m.id),level:Number(m.level),rank:Number(m.rank??0),shiny:!!m.shiny,
-      source,away:reg===s.link?.to,up,h:stats.includes(m.taste?.h)?m.taste.h:'',
+      source,...support&&{support},...lay&&{lay:true},away:reg===s.link?.to,up,h:stats.includes(m.taste?.h)?m.taste.h:'',
       ban:(m.ban??[]).filter(k=>/^[a-z0-9-]+$/.test(k)&&typeof k==='string')});
   }
   for(const m of s.mons)add(m,'box');
   for(const slot of s.under?.slots??[])for(const m of slot.mons??[])add(m,'under');
-  for(const item of s.pension?.mons??[])add(item.mon,'daycare');
+  // Unmarked backups have no game build. A bookmark version alone cannot
+  // identify the running game or shorten a legacy helper's hold.
+  const origin='https://pokecatch-online.app';
+  const scripts=globalThis.window?.BUILD==='8d943327fc'&&globalThis.location?.origin===origin
+    ?Array.from(document.scripts).filter(s=>s.src.startsWith(origin+'/bundle/app.')):[];
+  const updated=scripts.length===1&&scripts[0].src===origin+'/bundle/app.b24eef4629.js';
+  // Use only time witnessed by the save. A backup opened later cannot unlock a member.
+  const tick=s.lastTick??s.pension?.tick;
+  function pickup(item){
+    if(!item.at)return 'ready'; // Migrated Ditto has no timer.
+    const id=item.mon.id;
+    if(updated){
+      // Game.supportLeft uses the effect's hours, ignoring any legacy hold.
+      const timed=[132,113,440,242,241,115,517,765,494].includes(id)||
+        id===719&&s.adv?.badges?.includes('Forêt');
+      if(!timed)return 'ready';
+      if(!Number.isFinite(tick)||!Number.isFinite(item.at))return 'unknown';
+      return tick>=item.at+4*3600000?'ready':'locked';
+    }
+    const wish=id===385,wished=s.pension.prep?.wishAt;
+    if(wish&&!wished)return 'ready';
+    const hold=item.hold||6*3600000;
+    if(!Number.isFinite(tick)||!Number.isFinite(item.at)||!Number.isFinite(hold))return 'unknown';
+    if(wish&&tick>=wished+24*3600000)return 'ready';
+    return tick>=item.at+hold?'ready':'locked';
+  }
+  const deposits=s.pension?.mons??[];
+  const seen=new Set();
+  for(const item of deposits){
+    const {mon:m,sup,lay}=item;
+    // A returned individual takes precedence over a stale deposit. A shiny
+    // Ditto acting as a helper and a separate egg layer can share a species.
+    if(m.lent)continue;
+    if((sup||lay)&&m.uid!=null){
+      if(indices.has(m.uid)||seen.has(m.uid))continue;
+      // supportLeft looks up the non-laying record by UID even during overlap.
+      if(lay&&deposits.some(d=>d.sup&&!d.lay&&!d.mon.lent&&d.mon.uid===m.uid))continue;
+      seen.add(m.uid);
+    }
+    add(m,'daycare',sup&&!lay?pickup(item):undefined,lay);
+  }
+  // Only definite Shiny requests. Never export an offer, a wish list or a mystery outcome.
+  const pendingShiny=[...new Set([s.tradeOut,...s.worldOuts??[]]
+    .filter(o=>o?.mon?.shiny&&Number.isInteger(o.want)&&o.want>0).map(o=>o.want))];
   const shinyDex=Object.keys(s.dex??{}).filter(id=>s.dex[id]?.shiny).map(Number);
   // Game.inDex also counts pending trades. They affect the picture only, never the roster.
   let dexDisplay;
@@ -97,7 +142,7 @@ export function pickBox(s){
         forms:[386,38601,38602,38603].every(id=>!!s.dex?.[id])};
     }
   }
-  return {format:'pc-box-1',ownedOnly:true,mons,shinyDex,...dexDisplay&&{dexDisplay},...eliteProgress&&{eliteProgress},autoSwitch:s.autoSwitch!==false,
+  return {format:'pc-box-1',ownedOnly:true,mons,shinyDex,...pendingShiny.length&&{pendingShiny},...dexDisplay&&{dexDisplay},...eliteProgress&&{eliteProgress},autoSwitch:s.autoSwitch!==false,
     linkTo:s.link?.to??null,...underground&&{underground},...run&&{factoryIndices}};
 }
 
@@ -108,28 +153,45 @@ const stat=k=>['atk','spa','def','spd','spe'].includes(k);
 const int=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max;
 export function parseBox(text){
   const input=expandBoxSave(JSON.parse(text));
-  check(input && Array.isArray(input.mons) && (input.mons.length||input.under?.slots?.length||input.pension?.mons?.length));
+  check(input && Array.isArray(input.mons) && (input.mons.length||input.heldSupports?.length||input.under?.slots?.length||input.pension?.mons?.length));
   if(input.format===undefined){
     // Project raw saves only. A truncated export would lose its source and away flags.
     check(!('shinyDex' in input||'dexDisplay' in input||'eliteProgress' in input)&&input.mons.every(m=>m&&typeof m==='object'&&!('source' in m||'away' in m)));
   }
   const box=input.format===undefined?pickBox(input):input;
-  check(box.format==='pc-box-1'&&typeof box.autoSwitch==='boolean'&&box.mons.length);
+  check(box.format==='pc-box-1'&&typeof box.autoSwitch==='boolean');
   const dexIds=ids=>{
     check(Array.isArray(ids)&&ids.every(Number.isInteger));
     return [...new Set(ids.filter(id=>Object.hasOwn(db.stats,id)))];
   };
   const shinyDex=dexIds(box.shinyDex);
-  const mons=box.mons.map(({id,level,rank,shiny,source,away,up,h,ban})=>{
+  const member=({id,level,rank,shiny,source,away,up,h,ban,support,lay})=>{
     check(Number.isInteger(id)&&Object.hasOwn(db.stats,id)&&int(level,100)&&level>0&&int(rank,db.maxRank)&&
       typeof shiny==='boolean'&&(!shiny||canBeShiny(id))&&typeof away==='boolean'&&['box','under','daycare'].includes(source)&&
       (h===''||stat(h))&&up&&typeof up==='object'&&!Array.isArray(up)&&
       Object.keys(up).length<=rules.taste.raised&&
       Object.entries(up).every(([k,v])=>stat(k)&&k!==h&&Number.isFinite(v)&&v>0&&v<=rules.taste.max)&&
       Array.isArray(ban)&&ban.every(k=>typeof k==='string'&&Object.hasOwn(db.moves,k)));
-    return {id,level,rank,shiny,source,away,up,h,ban:[...new Set(ban)]};
-  });
+    if(lay!==undefined)check(lay===true&&source==='daycare'&&id===132&&support===undefined);
+    if(support!==undefined){
+      check(source==='daycare'&&['ready','locked','unknown'].includes(support));
+      // A pre-migration save cannot establish the returned Mega's current location.
+      if(beingOf({id})==='mega')support='unknown';
+    }
+    return {id,level,rank,shiny,source,away,up,h,ban:[...new Set(ban)],...support&&{support},...lay&&{lay}};
+  };
+  const mons=box.mons.map(member);
+  check(mons.filter(m=>m.lay).length<=1);
+  const held=m=>m.support==='locked'||m.support==='unknown';
   const result={format:box.format,autoSwitch:box.autoSwitch,shinyDex,mons};
+  if(box.pendingShiny!==undefined)result.pendingShiny=dexIds(box.pendingShiny);
+  if(box.heldSupports!==undefined){
+    check(Array.isArray(box.heldSupports)&&box.heldSupports.length<=2);
+    result.heldSupports=box.heldSupports.map(member);
+    check(result.heldSupports.every(held));
+  }
+  check(mons.length||result.heldSupports?.length);
+  check(mons.filter(m=>m.support).length+(result.heldSupports?.length??0)<=2);
   // Preserve the original source through storage and site backups. Legacy
   // exports carry no version. Never infer one from the available game fields.
   if(input.format===undefined||box.boxSource==='save')result.boxSource='save';
@@ -196,8 +258,30 @@ export function parseBox(text){
       result.underground.assignments={road:owned(a.road),raid:owned(a.raid),drafts:a.drafts.map(owned)};
     }
   }
-  restoreSeed(box,result);
-  attachReserve(box,result);
+  const paired=Object.hasOwn(box,'undergroundDevice');
+  if(!paired)restoreSeed(box,result);
+  let remap;
+  // Validate offsets against the file first. Keep locked helpers in the
+  // collection, outside every planner's roster, including simulated pickups.
+  // The bookmark appends Day Care last, after all PC-only assignments.
+  if(mons.some(held)){
+    check(!result.heldSupports);
+    const offsets=new Map();
+    result.heldSupports=mons.filter(held);
+    result.mons=mons.filter((m,i)=>{
+      if(held(m))return false;
+      offsets.set(i,offsets.size);
+      return true;
+    });
+    remap=ids=>ids.filter(i=>offsets.has(i)).map(i=>offsets.get(i));
+    if(result.factoryIndices)result.factoryIndices=remap(result.factoryIndices);
+    const a=result.underground?.assignments;
+    if(a)result.underground.assignments={road:remap(a.road),raid:remap(a.raid),drafts:a.drafts.map(remap)};
+    const seed=result.undergroundSeed;
+    if(seed)result.undergroundSeed={...seed,used:remap(seed.used)};
+  }
+  if(paired)attachDevice(box,result,remap);
+  else attachReserve(box,result);
   return result;
 }
 
@@ -209,7 +293,7 @@ export function undergroundStarts(progress){
   return targets.underground.starts.filter(f=>f===1||f<=depth);
 }
 
-export function boxMembers(box){
+export function boxMembers(box,{collection=false}={}){
   // Game.shinyGot counts every Unown letter once for #201. Other alternate
   // forms use FORMS.LIST, not the display number shared by event costumes.
   const got=new Set(box.shinyDex.flatMap(id=>[id,dex[id]?.num===201?201:rules.forms[id]]));
@@ -218,7 +302,8 @@ export function boxMembers(box){
     const n=pool.filter(id=>got.has(id)).length;
     bonuses[region]=Math.floor(n*targets.dexSteps/pool.length)*(targets.dexMax/targets.dexSteps);
   }
-  return box.mons.map(m=>({...m,taste:'',shinyBonus:m.shiny?bonuses[rules.regions[m.id]]:0}));
+  const members=collection&&box.heldSupports?[...box.mons,...box.heldSupports]:box.mons;
+  return members.map(m=>({...m,taste:'',shinyBonus:m.shiny?bonuses[rules.regions[m.id]]:0}));
 }
 
 export function readBox(){

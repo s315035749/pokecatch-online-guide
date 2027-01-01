@@ -38,13 +38,30 @@ type WindowInfo = ReturnType<typeof raidWindow>;
 type Announcement = { week?: unknown; boss?: unknown };
 type DayFile = { v?: unknown; day?: unknown; mega?: Announcement; megaNext?: Announcement };
 
+// MegaRaid.POSTERS partitions the directory. Only an announcement selects a group.
+export const raidPosters: readonly (readonly number[])[] = [
+  [71501, 71502], [77191], [73801, 73811], [73821, 73831, 73841]
+];
+
+export function raidGroup<T extends { foeId: number }>(id: number | null, raids: readonly T[]): T[] {
+  const poster = id === null ? undefined : raidPosters.find(ids => ids.includes(id));
+  if (!poster) return [];
+  const group: T[] = [];
+  for (const foeId of poster) {
+    const boss = raids.find(raid => raid.foeId === foeId);
+    if (!boss) return [];
+    group.push(boss);
+  }
+  return group;
+}
+
 export function officialBoss(file: DayFile | null, period: WindowInfo, raids: readonly { foeId: number }[]) {
   if (file?.v !== 1 || file.day !== period.day) return null;
   const entry = period.active ? file.mega : file.megaNext;
   if (entry?.week !== period.week) return null;
   const raw = entry.boss;
   const id = typeof raw === 'string' && /^[1-9]\d*$/.test(raw) ? Number(raw) : raw;
-  return typeof id === 'number' && Number.isSafeInteger(id) && raids.some(r => r.foeId === id) ? id : null;
+  return typeof id === 'number' && raidGroup(id, raids).length ? id : null;
 }
 
 // Keep only the validated ID. A response for another Paris day must never win a race.

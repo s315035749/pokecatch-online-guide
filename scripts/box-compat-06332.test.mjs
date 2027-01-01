@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import db from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
-import targets from '../docs/.vitepress/data/win-targets.json' with {type:'json'};
+import {targets, rules as undergroundRules} from '../docs/.vitepress/theme/utils/ugBoxModel.mjs';
 import {parseBox,pickBox} from '../docs/.vitepress/theme/utils/box.mjs';
 import {moveOptions} from '../docs/.vitepress/theme/utils/boxTeam/party.mjs';
 import {inspectTeam,version} from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
@@ -80,7 +80,8 @@ test('Underground accepts verified 0.6.33 and 0.6.332 pairs only, with matching 
     assert(!supportsLoot({...data,underground:{...underground,guard:9}},game));
     assert(!supportsLoot({...data,underground:{...underground,starts:[1,25,50,75,100,125]}},game));
   }
-  assert(supportsLoot(targets,db));
+  assert(supportsLoot(targets,undergroundRules));
+  assert(!supportsLoot(targets,{...undergroundRules,sha256:'invalid'}));
   assert.ok(version.includes(db.sha256));
   assert.ok(lootModel()(1,{counts:{210:1},n:1}).shards>0);
 });

@@ -9,8 +9,16 @@ export function pinBattleClock(g,time='2026-12-20T12:00:00+08:00'){
   return time;
 }
 
+// RAGE_TEAM also exists on builds that scale by the initial roster.
+export function usesActiveRage(identity){
+  if(identity?.version==='0.6.41')return identity.build==='8d943327fc'&&
+    identity.sha256==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9';
+  return identity?.version==='0.6.401'&&identity.build==='facbf5cb7b'&&
+    identity.sha256==='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336';
+}
+
 // Extract numbers from the same verified engine as the encounter tables.
-export function combatRules(g){
+export function combatRules(g,identity){
   const c=g.CONFIG,dex=Object.values(g.Game.DEX);
   const stats = Object.fromEntries(dex.map(p => [p.id, {
     base:p.stats,types:p.types,learn:g.Game.DEX[p.id].learnAll.map(([level,key])=>[level,key])
@@ -31,7 +39,8 @@ export function combatRules(g){
     // 0.6.32 and 0.6.33 use the host sort. Keep old generated files
     // readable as historical snapshots with their legacy approximations.
     battle:{scopedNight:typeof g.WEATHER.nightHere==='function',
-      jointSwitch:['0.6.33','0.6.332','0.6.341','0.6.342','0.6.40','0.6.401'].includes(c.VERSION),trainerChance:c.COINS.trainerChance},
+      ...(usesActiveRage(identity)?{activeRage:true}:{}),
+      jointSwitch:['0.6.33','0.6.332','0.6.341','0.6.342','0.6.40','0.6.401','0.6.41'].includes(c.VERSION),trainerChance:c.COINS.trainerChance},
     signature:c.SIGNATURE_POWER,
     // The mean is for the game's auto-team heuristic only, never a live hit.
     ...(c.POWER_HP?{
@@ -83,9 +92,13 @@ export function zoneRules(g,stats){
     if(!node.chromaOf){
       z.tiers=c.ELITE.TIERS.map(n=>g.LegendZones.eliteKnobs(z.id,z.eliteId,n,0));
       z.chroma=g.LegendZones.eliteKnobs(z.id,z.eliteId,5,2);
+    }else if(c.VERSION==='0.6.41'){
+      // A drive uses the parent's stage unlock, but can override its shiny power.
+      // There is no corresponding Elite I–V series for these zones.
+      z.chroma=legends.eliteKnobs(z.id,z.id,5,2);
     }
   }
-  const shinyTargets=allZones.filter(z=>z.tiers).map(z=>z.id);
+  const shinyTargets=allZones.filter(z=>z.chroma).map(z=>z.id);
   return {zones,extraZones,shinyTargets};
 }
 

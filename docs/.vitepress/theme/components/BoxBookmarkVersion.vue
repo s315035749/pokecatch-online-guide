@@ -1,14 +1,14 @@
 <script setup>
 import { computed } from 'vue';
-import { bookmarkVersion } from '../utils/box.mjs';
+import { deviceVersion } from '../utils/ugSeedDevice.mjs';
 import { useLocale } from '../utils/i18n';
 
-const props = defineProps({ box: { type: Object, required: true } });
+const props = defineProps({ latest: { type: String, default: deviceVersion }, box: { type: Object, required: true } });
 const { t } = useLocale();
 const saved = computed(() => props.box.boxSource === 'save');
 const version = computed(() => props.box.bookmarkVersion);
 const older = computed(() => version.value &&
-  version.value.localeCompare(bookmarkVersion, 'en', { numeric: true }) < 0);
+  version.value.localeCompare(props.latest, 'en', { numeric: true }) < 0);
 </script>
 
 <template>
@@ -17,7 +17,7 @@ const older = computed(() => version.value &&
     <span v-else>{{ t('Box 来源书签版本', 'Box bookmark','使用したブックマーク') }}
       <b :class="{ older }">{{ version ? 'v' + version : t('未知', 'Unknown','不明') }}</b>
     </span>
-    <span>{{ t('最新书签版本', 'Latest bookmark','最新のブックマーク') }} <b>v{{ bookmarkVersion }}</b></span>
+    <span>{{ t('最新书签版本', 'Latest bookmark','最新のブックマーク') }} <b>v{{ latest }}</b></span>
   </div>
 </template>
 

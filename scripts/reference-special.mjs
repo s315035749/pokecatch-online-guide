@@ -142,7 +142,16 @@ const trade0351 = {
   sha256: 'a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4',
   shinyMystery: mystery35
 };
-const markets = [trade029, trade0292, trade031, trade0311, trade0313, trade032, trade033, trade0331, trade0332, trade0341, trade0342, trade035, trade0351];
+// 0.6.401 has its own verified snapshot, independent of the live market file.
+const trade0401 = {
+  ...trade0351, sourceVersion: '0.6.401', build: 'facbf5cb7b',
+  sha256: '95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'
+};
+const trade041 = {
+  ...trade0401, sourceVersion: '0.6.41', build: '8d943327fc',
+  sha256: 'b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'
+};
+const markets = [trade029, trade0292, trade031, trade0311, trade0313, trade032, trade033, trade0331, trade0332, trade0341, trade0342, trade035, trade0351, trade0401, trade041];
 // A build alone selects the published snapshot. The first .332 had a distinct SHINY_NEW.
 const trade0332Before = { ...trade0332, sha256: '6c8ff59690b3d37b59ad5ceb15d233ccaf3992e8e46c1346df2325d122954367' };
 const alternateMarkets = new Map([
@@ -159,7 +168,30 @@ for (const rule of [trade0342, trade035, trade0351]) {
     rules: { ...market341.rules, SHINY_MYST: rule.shinyMystery }
   });
 }
-if (![trade0342, trade035, trade0351].some(rule => rule.build === publishedMarket.build &&
+// The engine applies BASE_STATS before WorldTrade.score reads Game.DEX.
+// Compare the regenerated table to this independent reference in full. Only
+// four regular prices and two rarity tiers changed. Shiny prices are separate.
+const regular401 = new Map([
+  [184, 0.7115826906440617], [289, 4.178569794048356],
+  [308, 0.782147812117377], [660, 0.7680020089204495]
+]);
+const verified351 = snapshots.get(trade0351.build);
+snapshots.set(trade0401.build, {
+  version: trade0401.sourceVersion, build: trade0401.build, sha256: trade0401.sha256,
+  rules: verified351.rules,
+  species: verified351.species.map(([id, tier, score, base]) => [
+    id, id === 287 || id === 288 ? 1 : tier, regular401.get(id) ?? score, base
+  ]),
+  lastRegion: verified351.lastRegion, lastRegionSince: verified351.lastRegionSince,
+  lastRegionIds: verified351.lastRegionIds, shinyScores: verified351.shinyScores,
+  noShiny: verified351.noShiny, quest: verified351.quest, noRequest: verified351.noRequest
+});
+// Rebuilt from the 0.6.41 engine. The 769 species and all rules match .401.
+// Keep the snapshot independent of the live table and compare every field at sync.
+snapshots.set(trade041.build, {
+  ...snapshots.get(trade0401.build), version: trade041.sourceVersion, build: trade041.build, sha256: trade041.sha256
+});
+if (![trade0342, trade035, trade0351, trade0401, trade041].some(rule => rule.build === publishedMarket.build &&
     rule.sourceVersion === publishedMarket.version && rule.sha256 === publishedMarket.sha256)) {
   throw new Error('交易市场：发布快照来源不符。');
 }
@@ -167,8 +199,12 @@ export function marketSource(version, build, sha256) {
   const { worldTrade } = tradeInfoFor(version, build, sha256);
   return worldTrade === trade0332Before ? worldTrade : tradeByBuild.get(worldTrade.build).worldTrade;
 }
-export const marketSnapshot = (build, sha256) =>
-  build === trade0332Before.build && sha256 === trade0332Before.sha256 ? market332Before : snapshots.get(build);
+export function marketSnapshot(build, sha256) {
+  if (build === trade0332Before.build && sha256 === trade0332Before.sha256) return market332Before;
+  const snapshot = snapshots.get(build);
+  if (sha256 !== undefined && snapshot?.sha256 !== sha256 && alternateMarkets.get(sha256)?.build !== build) return undefined;
+  return snapshot;
+}
 
 export function hasGuideFixes({ gameVersion, build }) {
   return [trade027, ...markets].some(r => r.sourceVersion === gameVersion && r.build === build);

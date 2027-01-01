@@ -1,3 +1,4 @@
+import * as eliteStages from '../docs/.vitepress/theme/utils/eliteBoxStages.mjs';
 import {trainingComponents} from './training-components.mjs';
 import * as guideHelpers from '../docs/.vitepress/theme/utils/eliteBoxView.mjs';
 import * as challengeForms from '../docs/.vitepress/theme/utils/challengeForms.mjs';
@@ -40,6 +41,11 @@ const tipsSfc = parse(readFileSync(tipsFile, 'utf8'), { filename: 'OfficialMegaR
 assert.deepEqual(tipsSfc.errors, []);
 const tipsModule = compile(compileScript(tipsSfc.descriptor, {
   id: 'data-v-raid-tips-test', inlineTemplate: true, templateOptions: { ssr: true }
+}).content);
+const eliteSfc=parse(readFileSync(new URL('./EliteMegaRules.vue',file),'utf8'),{filename:'EliteMegaRules.vue'});
+assert.deepEqual(eliteSfc.errors,[]);
+const eliteModule=compile(compileScript(eliteSfc.descriptor,{
+  id:'data-v-elite-mega-test',inlineTemplate:true,templateOptions:{ssr:true}
 }).content);
 const official = JSON.parse(readFileSync(new URL('../../data/mega-guide.json', file), 'utf8'));
 
@@ -101,6 +107,7 @@ function view(ctx) {
     '../../data/elite-core.json': preview,
     '../utils/boxTeam/session': {readSetting:()=>undefined,saveSetting:()=>{}},
     '../utils/eliteBoxView.mjs': guideHelpers,
+    '../utils/eliteBoxStages.mjs': eliteStages,
     '../utils/challengeForms.mjs': challengeForms,
     '../../data/mega-guide.json': official,
     '../../data/meta.json': { types: {} }, '../../data/pokedex-full.json': { list: megaForms },
@@ -124,6 +131,7 @@ function view(ctx) {
     return module.exports;
   }
   modules['./OfficialMegaRaidTips.vue'] = load(tipsModule).default;
+  modules['./EliteMegaRules.vue']=load(eliteModule).default;
   const scope = vue.effectScope();
   ctx.after(() => scope.stop());
   const state = scope.run(() => load(setupModule).default.setup({}, { expose() {} }));
@@ -140,15 +148,16 @@ test('the home banner uses the same bilingual picks when the calendar changes',a
   const template=compileTemplate({id,filename,ssr:true,ssrCssVars:descriptor.cssVars,
     source:descriptor.template.content,compilerOptions:{bindingMetadata:script.bindings}});
   assert.deepEqual(template.errors,[]);
+  const { raidGroup } = await import('../docs/.vitepress/theme/utils/legendaryRaidSchedule.ts');
   let change,english=false;
   const t=(zh,en)=>english?en:zh,identity=x=>x;
   const modules={
     vue:{...vue,onMounted(){},onUnmounted(){}},'vue/server-renderer':renderer,vitepress:{withBase:identity},
     '../../data/mega-guide.json':official,
     '../../data/meta.json':JSON.parse(readFileSync(new URL('../../data/meta.json',file))),
-    '../utils/i18n':{useLocale:()=>({t,tf:t,typeName:identity,localePath:identity})},
+    '../utils/i18n':{useLocale:()=>({t,tf:t,pokeName:String,typeName:identity,localePath:identity})},
     '../utils/legendaryRaidSchedule':{
-      createLegendaryRaidSync(list,update){assert.equal(list,official.legendRaids);change=update;return {};},
+      raidGroup,createLegendaryRaidSync(list,update){assert.equal(list,official.legendRaids);change=update;return {};},
       raidCountdown:()=>({days:0,time:'01:00'})
     },
     '../utils/quickDex':{},'../utils/sprite':{pokemonSpriteUrl:String},'../utils/typeColor':{getTypeTextColor:identity}
@@ -164,13 +173,15 @@ test('the home banner uses the same bilingual picks when the calendar changes',a
   state.now.value=Date.UTC(2027,0,19,12);
   for(const raid of official.legendRaids){
     change(raid.foeId,{week:'2027-01-19',active:true});
-    assert.equal(state.expanded.value,false);
-    state.expanded.value=true;
+    assert.equal(state.expanded.value,null);
+    state.expanded.value=raid.foeId;
     for(english of [false,true]){
       const app=vue.createSSRApp({setup:()=>state,ssrRender});
       app.component('FeatureVersion',{render:()=>null});
       const page=await renderer.renderToString(app);
-      const list=page.slice(page.indexOf('id="legend-official-picks"'));
+      assert.deepEqual([...page.matchAll(/mode=mega-raid&amp;boss=(\d+)/g)].map(m=>+m[1]),
+        raidGroup(raid.foeId,official.legendRaids).map(r=>r.foeId));
+      const list=page.split('id="legend-picks-'+raid.foeId+'"')[1].split('</div></div>')[0];
       assert.deepEqual([...list.matchAll(/<img\b[^>]*\bsrc="(\d+)"/g)].map(m=>+m[1]),raid.officialTips.map(m=>m.id));
       for(const m of raid.officialTips)assert.ok(list.includes('>'+(english?m.nameEn:m.nameZh)+'<'));
     }
@@ -179,7 +190,7 @@ test('the home banner uses the same bilingual picks when the calendar changes',a
 
 test('normal rules expose current form-specific multipliers and the missed-throw boundary in both languages',async ctx=>{
   const {vm,html,location}=view(ctx);
-  for(const [id,hp,power] of [[717,5.62,.439],[718,10.01,.53],[719,10.07,.826],[720,19.94,.542],[72001,20.17,.168]]){
+  for(const [id,hp,power] of [[717,5.542,.443],[718,10.159,.531],[719,9.138,.853],[720,17.439,.619],[72001,12.911,.264]]){
     location.search='?mode=boss&boss='+id+'&diff=0';
     vm.selectChallengeFromUrl();
     await vue.nextTick();

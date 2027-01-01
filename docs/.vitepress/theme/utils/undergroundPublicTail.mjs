@@ -1,9 +1,9 @@
 import {nextScreens,screenKey,themeKeys} from './undergroundBranches.mjs'
+import {ownedLocks as owns} from './undergroundPublicProfile.mjs'
 
 // A separate, opt-in decision at the eighth collection. The other prefixes
 // of the original day stay intact. The patch only contains the observed path
 // and the complete distribution of possible fifth screens after this action.
-const owns=(data,c)=>c.ids.flatMap((id,i)=>i===c.guest?[]:[data.members[id].uid])
 const legal=(before,after,sent)=>Array.isArray(after)&&after.length===4&&after.every((t,i)=>
   sent.includes(before[i])?t===''||themeKeys.includes(t)&&!before.includes(t)&&after.indexOf(t)===i:t===before[i])
 

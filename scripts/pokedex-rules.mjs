@@ -1,7 +1,57 @@
 import { referenceFeatures } from './reference-build.mjs';
 
+// Text for the 0.6.401 mechanics. Keep Game.movePower's numeric projection
+// intact for the existing ordering. Only the displayed power is conditional.
+const effects = {
+  hex: ['对手有异常状态时威力翻倍', 'Double power if the target has a status condition', '相手が状態異常なら威力が2倍'],
+  venoshock: ['对手中毒时威力翻倍', 'Double power against a poisoned target', '相手がどく状態なら威力が2倍'],
+  facade: ['自身灼伤、中毒或麻痹时威力翻倍，忽略灼伤的攻击衰减', 'Double power when burned, poisoned or paralyzed. Ignores the burn Attack penalty', '自分がやけど・どく・まひなら威力が2倍。やけどによる攻撃低下を無視'],
+  brine: ['对手 HP 不超过一半时威力翻倍', 'Double power if the target has half HP or less', '相手のHPが半分以下なら威力が2倍'],
+  'wake-up-slap': ['对手睡眠时威力翻倍，造成伤害后唤醒存活的对手', 'Double power against a sleeping target. Damage wakes a surviving target', '眠っている相手には威力が2倍。ダメージを与えると、倒れなかった相手は目を覚ます'],
+  'smelling-salts': ['对手麻痹时威力翻倍，造成伤害后解除存活对手的麻痹', 'Double power against a paralyzed target. Damage cures a surviving target of paralysis', 'まひした相手には威力が2倍。ダメージを与えると、倒れなかった相手のまひが治る'],
+  'crush-grip': ['对手 HP 越少，威力越低', 'Power falls as the target loses HP', '相手の残りHPが少ないほど弱くなる'],
+  eruption: ['自身 HP 越少，威力越低', 'Less power at lower user HP', '自分の残りHPが少ないほど弱くなる'],
+  flail: ['自身 HP 越少，威力越高', 'Power rises as the user loses HP', '自分の残りHPが少ないほど強くなる']
+};
+effects.reversal = effects.flail;
+effects['water-spout'] = effects.eruption;
+
+export function dexPowerNotes(g, moveMap) {
+  const notes = {};
+  const { POWER_HP, POWER_IF } = g.CONFIG;
+  for (const key of [...Object.keys(POWER_IF), ...Object.keys(POWER_HP)]) {
+    const name = moveMap[key].nameZh;
+    if (!effects[key] || notes[name]) throw new Error('Review variable move power for ' + key);
+    const [zh, en, ja] = effects[key];
+    const rule = POWER_HP[key];
+    const label = rule?.low ? g.Game.powerLabel(key) : rule ? '≤' + g.Game.movePower(key) : undefined;
+    notes[name] = { key, zh, en, ja, label };
+  }
+  return notes;
+}
+
 // Call with the result of verifyReferenceBuild, never a version from the page.
 const families = [421, 521, 666, 668, 669, 670, 671];
+
+// Project eligible forms, not the raw support roster (it includes #765,
+// which has no Dex entry). Badge gates are shown separately from the effect.
+export function dexDayCare(g) {
+  const { PENSION, WISH } = g.CONFIG;
+  const roles = {}, hold = {}, forest = [];
+  const state = g.Game.freshState();
+  state.adv = { badges: ['Forêt'] };
+  g.Game.sandbox(state, () => {
+    for (const { id } of g.POKEDEX) {
+      const key = g.Game.supportKey(id);
+      if (key) roles[id] = key;
+    }
+  });
+  for (const [key, rule] of Object.entries(PENSION.SUPPORTS)) {
+    if (rule.hold) hold[key] = rule.hold;
+    if (rule.badge === 'Forêt') forest.push(key);
+  }
+  return { roles, hold, forest, wish: WISH.mon, shinyEgg: PENSION.SUPPORTS.eggs.v.slice(0, 6) };
+}
 
 export function buildDexRules(g, reference, raw) {
   const { version, build } = reference;

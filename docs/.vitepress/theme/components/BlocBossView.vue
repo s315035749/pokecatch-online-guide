@@ -97,8 +97,8 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
       <template #settings>
         <BlocBoxTarget v-model:boss="selectedBossId" v-model:flavor="flavor" />
       </template>
-      <template #result="{ report }">
-        <BlocBoxResult :report="report" />
+      <template #result="{ report, box }">
+        <BlocBoxResult :report="report" :box="box" />
       </template>
     </BoxTeamPanel>
     <section v-if="currentBoss" v-show="source === 'public'" class="bb-current">
@@ -139,6 +139,8 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
       </div>
       <p v-if="failedKey === bossCopyKey" role="alert">{{ copyError }}</p>
       <p class="bb-build">
+        <strong>{{ tf('游戏 {v} 历史均值', 'Game {v} averages', { v: data.gameVersion }, 'ゲーム {v} での平均') }}</strong>
+        · {{ t('招式全部启用。', 'All moves enabled.', '全わざ有効。') }}
         {{ tierKey === 'r5'
           ? t('全员 Lv.100，口味按下方成员设置。', 'All Lv.100. Match the flavors below.',
             '全員Lv.100です。味の好みは下の各ポケモンに合わせてください。')
@@ -183,7 +185,7 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
           </span>
         </div>
         <p v-for="{ label, stat } in payouts" :key="label">
-          <strong>{{ label }}</strong> · {{ tf('平均 {s} 阶 · 伤害 {d} · 存活 {n} 秒', 'Avg. stage {s} · {d} damage · {n}s survived',
+          <strong>{{ label }}</strong> · {{ tf('平均达成 {s} 档 · 伤害 {d} · 存活 {n} 秒', 'Avg. stage {s} · {d} damage · {n}s survived',
             { s: stat.step, d: stat.dmg.toLocaleString(), n: stat.durSec },
             '平均 {s}段階 · ダメージ {d} · 生存時間 {n}秒') }}
         </p>
@@ -198,8 +200,8 @@ async function copyNames(key: string, label: string, ids: number[], names: strin
         '味方の攻撃間隔はすばやさに左右されません。10匹全員が最後まで生き残ると、1〜3番目は各13回、それ以外は各12回、必殺技を使います。') }}</p>
       <p>{{ t('奖励按达成的档位累加。平日普通方块只有所选口味，周末分给五种口味。每趟合计包含普通和虹色方块。', 'Rewards add up as you clear stages. Regular blocks match one flavor on weekdays and are split across five on weekends. Totals include both regular and rainbow blocks.',
         '報酬は段階が上がるたびに加算されます。通常ポロックは平日なら選択した味のみ、週末なら5つの味に分配されます。1回の合計には通常とにじいろの両方を含みます。') }}</p>
-      <p v-if="source === 'box'">{{ t('配队优先比较虹色，再看普通方块和达档概率。请按游戏内实际首领和口味选择，库存或招式变动后请重新导入。', 'Teams are ranked by rainbow blocks, then regular blocks and stage chances. Match the boss and flavor in game. Import again after changing your roster or moves.',
-        'にじいろポロックの獲得数を優先し、次に通常ポロックと各段階への到達率で比較します。ゲーム内のボスと味を選んでください。手持ちやわざを変更したら、もう一度読み込んでください。') }}</p>
+      <p v-if="source === 'box'">{{ t('本站优先比较虹色，再看普通方块和达档概率。游戏内一键优化按首领选人，队伍可能不同。请核对首领和口味，库存或招式变动后重新导入。', 'The guide ranks teams by rainbow blocks, then regular blocks and stage chances. In-game optimization picks for the boss and may choose a different team. Check the boss and flavor. Import again after roster or move changes.',
+        'にじいろポロックを優先し、次に通常ポロックと各段階への到達率で比較します。ゲーム内の自動編成はボスに合わせて選ぶため、編成が異なる場合があります。ボスと味を確認し、手持ちやわざを変更したら再度読み込んでください。') }}</p>
       <p v-else>{{ t('大众队从地下通道和方块首领的核心池中选人。平日取五种口味的平均值，单一口味的实收可能不同。', 'Public teams use the Underground and Pokéblock Boss core pool. Weekday averages cover all five flavors. Your result for a single flavor may differ.',
         'おすすめチームは、地下通路とポロックボスで主に使うポケモンから選んでいます。平日の数値は5つの味の平均で、個別の味での獲得数とは異なる場合があります。') }}</p>
     </details>

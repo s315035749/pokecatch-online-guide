@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { referenceFeatures, verifyReferenceBuild } from './reference-build.mjs';
+import { extractNormalCapture } from './mega-rules.mjs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { evaluate, fixed, modes, preset, presets, rules } from '../docs/.vitepress/theme/utils/bossAura.ts';
@@ -78,7 +79,11 @@ test('Official build: cross-check Adventure.rankAura, Game.rankOf, Game.teamMons
     if (separateNormalCapture) {
       assert.equal(g.MegaRaid.nextStep(73821), 7);
       assert.match(String(A.startZone), /([\w$]+)=([\w$]+)===7;if\(\1&&\(\2=1\).*?elite:\2,.*?\1\?\{mcap:!0\}/);
-      assert.match(src.toString(), /\.zone\?\.mcap\)\{const [\w$]+=[\w$]+\([\w$]+,!0,\{prob:[\w$]+\.ELITE\.CHROMA\.CATCH,ball:"ultra-ball"\}\)/);
+      const capture = extractNormalCapture(src.toString(), c);
+      assert.equal(capture.rate, rules.normalCaptureChance);
+      if (c.MEGA_RAID.PITY) assert.deepEqual(capture.pity, {
+        firstBoostThrow: 251, increment: .001, separateColors: true
+      });
     } else {
       assert.equal(g.MegaRaid.nextStep(73821), 1);
       assert.doesNotMatch(String(A.startZone), /\bmcap\b/);
@@ -87,8 +92,9 @@ test('Official build: cross-check Adventure.rankAura, Game.rankOf, Game.teamMons
     assert.equal(c.ELITE.CHROMA.CATCH, rules.normalCaptureChance);
     const kyogre = g.LegendZones.eliteKnobs(73821, 73821, 1, false);
     const revisedKyogre = ['85caf67db8', 'e2057e16bb', '2211e63b0a', '89eb0ac82c', 'ab134b0fa7'].includes(reference.build);
-    const expected = revisedKyogre ? rules.primalKyogre : { hp: 4.5, power: .71 };
-    // The map stores 3.9. The Elite calculation retains its unrounded product.
+    const adjusted = ['facbf5cb7b', '8d943327fc'].includes(reference.build);
+    const expected = adjusted ? rules.primalKyogre : revisedKyogre ? { hp: 3.9, power: .64 } : { hp: 4.5, power: .71 };
+    // The Elite calculation retains its unrounded product, independent of the map values.
     assert.ok(Math.abs(kyogre.hp - expected.hp) < 1e-12);
     assert.equal(kyogre.power, expected.power);
     if (revisedKyogre) {
@@ -158,7 +164,7 @@ test('Official build: cross-check Adventure.rankAura, Game.rankOf, Game.teamMons
       assert.equal(party[0].hp, 0);
       assert.ok(A.rankAura(party) > 1);
       const world = g.LegendZones.get(493);
-      assert.deepEqual([world.wb, world.hp, world.power], [true, 3.9, .8]);
+      assert.deepEqual([world.wb, world.hp, world.power], [true, 3.9, adjusted ? .48 : .8]);
       function compare(input) {
         const selected = input.filter(m => m.enabled);
         const value = evaluate(input, 'legend');

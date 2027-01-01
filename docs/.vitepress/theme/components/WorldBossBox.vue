@@ -15,7 +15,7 @@ import BoxBookmarkVersion from './BoxBookmarkVersion.vue';
 import BoxDayCareNotice from './BoxDayCareNotice.vue';
 import PokedexSprite from './PokedexSprite.vue';
 
-const props=defineProps({bossId:{type:Number,default:493},phase:{type:String,default:'shield'}});
+const props=defineProps({bossId:{type:Number,default:493},phase:{type:String,default:'shield'},dailyBoost:Number});
 const {t,localePath}=useLocale();
 const {box,members,revision,error}=useBox();
 const shield=computed(()=>props.phase==='shield');
@@ -26,7 +26,7 @@ const memoryOnly=storageWarning();
 const supported=computed(()=>props.bossId===493&&['shield','capture'].includes(props.phase));
 const request=computed(()=>box.value&&supported.value?worldRequest({
   box:box.value,revision:revision.value,bossId:props.bossId,phase:props.phase,
-  quality:quality.value,boost:boost.value
+  quality:quality.value,boost:props.dailyBoost??boost.value
 }):null);
 const key=computed(()=>request.value&&worldKey(request.value));
 const reportKey=ref(null);
@@ -94,13 +94,15 @@ const lineups=computed(()=>{
       <template v-if="shield">
         <p>{{ t('按今日尚未出战计算，每只最多上场一次。破盾只看等级、进阶、颜色和基础攻击，招式无需调整。',
           'Plans a fresh day. Each Pokémon attacks once. Shield damage uses level, rank, color and base attack. No move changes needed.', '今日は全員未出場として、1匹につき1回まで出場できます。シールド破壊に影響するのはレベル、ランク、色、攻撃の基礎値のみです。技の変更は不要です。') }}</p>
-        <label>{{ t('今日倍率','Daily boost', '今日の倍率') }}
+        <label v-if="!dailyBoost">{{ t('今日倍率','Daily boost', '今日の倍率') }}
           <select v-model="boost" class="pc-select" data-world-boost>
             <option v-for="b in [1,1.5,2]" :key="b" :value="b">×{{ b }}</option>
           </select>
         </label>
+        <strong v-else>{{ t('今日倍率','Daily boost','今日の倍率') }} ×{{ dailyBoost }}</strong>
       </template>
       <template v-else>
+        <strong>{{ t('历史模拟 0.6.342，结果不适用于新版。','Legacy 0.6.342 simulation. Results do not apply to the current game.','旧版 0.6.342 の試算です。現行版には適用できません。') }}</strong>
         <p>{{ t('按当前练度和口味比较候选队。招式全开，优先单场击败率，同分取胜利回合更少的队。自动替换',
           'Tests current training and tastes with all moves enabled. Win rate comes first, then fewer turns per win. Auto-switch', '現在の育成状況と味の好みで候補を比較します。全技を有効にし、1戦での撃破率が高い順、同率なら勝利時のターンが短い順に選びます。自動交代は') }}
           {{ box.autoSwitch?t('已开。','on.', 'オンです。'):t('已关。','off.', 'オフです。') }}</p>
@@ -151,7 +153,7 @@ const lineups=computed(()=>{
             </TrainingRow>
           </div>
           <BoxDayCareNotice :box="box" :order="team.order" />
-          <WorldBossLink v-if="!progress" :request="team.replay" />
+          <WorldBossLink v-if="!progress && team.replay" :request="team.replay" />
         </article>
       </div>
       <small>{{ t('仅用自有成员，出战前请解除临时占用。','Owned Pokémon only. Free any busy members before battle.', '自分のポケモンのみを使用します。出場前に一時的な割り当てを解除してください。') }}</small>

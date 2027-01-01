@@ -28,10 +28,13 @@ export function expandBoxSave(s){
   return s;
 }
 
-// The 0.6.401 export has its own provenance. Its regenerated Underground
-// tables match the signed 0.6.40 model, which keeps its original identity.
+// Ticket provenance is distinct from the pinned 0.6.40 battle model.
+// Both newer bundles retain the same Underground schedules and draw layout.
 const modelSource={game:'0.6.40',build:'4e68b45bee',script:'/bundle/app.279cf4dacc.js'};
+// Long-lived records are tied to this exact game, not every finite input.
+export const deviceSource={game:'0.6.41',build:'8d943327fc',script:'/bundle/app.b24eef4629.js'};
 export const seedSources=[
+  deviceSource,
   {game:'0.6.401',build:'facbf5cb7b',script:'/bundle/app.95b6422fe0.js'},
   modelSource
 ];
@@ -111,14 +114,14 @@ export function seedForBox(s,box,day,readVisible,rules,material){
     rows:Array.from({length:10-sent},(_,i)=>material(s.trainer,n+i))};
 }
 
-export function validatedSeed(seed,box){
-  const need=ok=>{if(!ok)throw new RangeError('INVALID_UNDERGROUND_SEED');};
-  const fields=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&&
-    Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
+const requireSeed=ok=>{if(!ok)throw new RangeError('INVALID_UNDERGROUND_SEED');};
+const fields=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&&
+  Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
+export function validatedHeader(seed,box){
+  const need=requireSeed;
   const list=(a,max,valid)=>Array.isArray(a)&&a.length<=max&&new Set(a).size===a.length&&a.every(valid);
-  const words=v=>Array.isArray(v)&&v.length===4&&v.every(x=>Number.isInteger(x)&&x>=0&&x<=4294967295);
-  need(fields(seed,['version','game','build','script','day','n','sent','shown','used','plates','rows']));
-  const {day,n,sent,shown,used,plates,rows}=seed;
+  need(fields(seed,['version','game','build','script','day','n','sent','shown','used','plates']));
+  const {day,n,sent,shown,used,plates}=seed;
   need(matchesSeedVersion(seed)&&typeof day==='string'&&
     /^\d{4}-\d\d-\d\d$/.test(day)&&Number.isFinite(Date.parse(day))&&new Date(day).toISOString().slice(0,10)===day);
   const access=box.eliteProgress?.access;
@@ -127,6 +130,15 @@ export function validatedSeed(seed,box){
   need(Number.isInteger(sent)&&sent>=0&&sent<10&&Number.isSafeInteger(n)&&n>=sent&&n<=Number.MAX_SAFE_INTEGER-10);
   need(list(shown,4,v=>seedRules.themes.includes(v))&&(shown.length===4||shown.length===0)&&
     list(plates,17,v=>seedRules.plates.includes(v))&&list(used,3*sent,i=>Number.isInteger(i)&&i>=0&&i<box.mons.length));
+}
+
+export function validatedSeed(seed,box){
+  const need=requireSeed;
+  need(seed&&typeof seed==='object'&&Object.hasOwn(seed,'rows'));
+  const {rows,...header}=seed;
+  validatedHeader(header,box);
+  const {sent,n}=header;
+  const words=v=>Array.isArray(v)&&v.length===4&&v.every(x=>Number.isInteger(x)&&x>=0&&x<=4294967295);
   need(Array.isArray(rows)&&rows.length===10-sent);
   for(const [i,row] of rows.entries()){
     need(fields(row,['n','plan','fight','loot53'])&&row.n===n+i&&words(row.plan)&&words(row.fight));
@@ -147,7 +159,7 @@ export function restoreSeed(input,box){
     if(issue===undefined){
       Object.defineProperty(box,'undergroundSeedIssue',{value:'LEGACY',enumerable:false});
     }else{
-      const reasons=['BUSY','LOCKED','POOL','DATE','DONE','COUNTER','VERSION','UNAVAILABLE','EXPIRED','CAPACITY','LEGACY'];
+      const reasons=['DEVICE','PAIR','BUSY','LOCKED','POOL','DATE','DONE','COUNTER','VERSION','UNAVAILABLE','EXPIRED','CAPACITY','LEGACY'];
       box.undergroundSeedIssue=reasons.includes(issue)?issue:'INVALID';
     }
     return;

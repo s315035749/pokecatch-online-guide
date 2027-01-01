@@ -32,7 +32,7 @@ function withProgress({ Game, STORY }, done, run) {
 
 test('Johto indoor Houndour uses actual night and a horde stops at the first stone', offline, async t => {
   const g = await loadGame();
-  if (!['e2057e16bb', '2211e63b0a', '89eb0ac82c', 'ab134b0fa7'].includes(g.BUILD)) {
+  if (!['e2057e16bb', '2211e63b0a', '89eb0ac82c', 'ab134b0fa7', 'facbf5cb7b', '8d943327fc'].includes(g.BUILD)) {
     return t.skip('Requires Johto indoor and horde rules from 0.6.332, 0.6.341, 0.6.342 or 0.6.351');
   }
   const { Game, DAYTIME, Adventure, Mega, STORY } = g;
@@ -309,6 +309,13 @@ test('Legendary raids: defeat, failed throw, successful retry and Elite progress
   Game.load();
   assert.equal(g.MegaRaid.BOSSES.length, 8);
   assert.equal(new Set(MegaRaid.BOSSES).size, 8);
+  // The new client uses an account throw counter, independent of combat RNG.
+  // Keep the actual settlement and supply one miss followed by four shakes.
+  if (g.CONFIG.MEGA_RAID.PITY) {
+    const original = Game.fixedRoll;
+    t.mock.method(Game, 'fixedRoll', (key, index, lane) =>
+      key === 'bosscatch' ? (index === 2 ? 0 : .99) : original(key, index, lane));
+  }
   for (const id of g.MegaRaid.BOSSES) {
     await t.test(`Boss ${id}`, () => withRaid(g, id, (save, zone, ally) => {
       function startCapture() {

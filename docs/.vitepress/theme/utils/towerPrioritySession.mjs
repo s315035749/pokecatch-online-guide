@@ -5,7 +5,7 @@ export const settings={seed:120500001,runs:100,confirm:{seed:120800001,runs:500}
   {phase:'review',seed:120300001,n:32,keep:20}
 ]};
 export const cacheKey='pokecatch-guide:tower-priority';
-export const algorithm=['tower-3',db.version,db.build,db.sha256];
+export const algorithm=['tower-4',db.version,db.build,db.sha256];
 export function towerWeek(now=new Date()){
   const date=new Date(now);
   date.setUTCDate(date.getUTCDate()-(date.getUTCDay()+6)%7);
@@ -17,7 +17,7 @@ export async function cacheId(input,revision,rules=algorithm){
   const hash=await crypto.subtle.digest('SHA-256',bytes);
   return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
 }
-// Single comparisons keep the original input shape, hash and storage key.
+// Modes retain separate storage slots. The algorithm revision invalidates old reports.
 const storageKey=limit=>limit?cacheKey+':steps-'+limit:cacheKey;
 function validSequence(r,{steps:limit,team,settings}){
   if(r.limit!==limit||!Array.isArray(r.steps)||r.steps.length>limit)return false;

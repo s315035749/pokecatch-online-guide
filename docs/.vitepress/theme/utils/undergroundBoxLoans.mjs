@@ -1,6 +1,7 @@
 import {boxMembers} from './box.mjs';
 import {withBans,restores} from './boxTeam/openMoves.mjs';
 import {capacity} from './boxTeam/request.mjs';
+import {ownerExclusions} from './undergroundBoxCandidates.mjs';
 import {loanMembers} from './boxTeam/loans.mjs';
 import {editMoves,partyIssue} from './boxTeam/party.mjs';
 import {friendBonus,withFriendBonus} from './undergroundBoxLoot.mjs';
@@ -110,7 +111,8 @@ export function dispatchPool(scope,initial,day,templates=false){
     if(reason)excluded[reason]=(excluded[reason]??0)+1;
     return !reason;
   });
-  const available=scope.stock.members.filter(m=>!scope.byKey.get(m.key)&&!used.has(m.key)).concat(eligible);
+  const byKey=ownerExclusions(scope,used);
+  const available=scope.stock.members.filter(m=>!byKey.get(m.key)).concat(eligible);
   const borrowing={day,excluded,held:trips.filter(t=>t.loan).length,eligible:eligible.length};
   const remaining=scope.target.maxTrips-trips.length;
   let supply=eligible,credits=eligible.length;
@@ -127,8 +129,7 @@ export function dispatchPool(scope,initial,day,templates=false){
       }
     }
   }
-  const byKey=new Map(scope.byKey);
-  for(const key of used)if(!templates||scope.stock.byKey.has(key))byKey.set(key,'REUSED_TODAY');
+  if(!templates)for(const key of used)byKey.set(key,'REUSED_TODAY');
   const left=capacity({...scope,loans:supply,byKey,target:{...scope.target,maxTrips:remaining}});
   if(limits.size){
     const slots=left.available+Math.min(credits,Math.floor(left.available/2),remaining);

@@ -112,6 +112,11 @@ async function copyTeam() {
     </template>
   </BoxTeamPanel>
   <div v-if="source === 'public'" class="cf-wrap">
+    <div v-if="data.gameVersion === '0.6.35'" class="cf-review">
+      {{ t('楼层和糖果来自 v0.6.35 实测。v0.6.401 调整了能力和招式，18 队均待复测。',
+        'Floors and candy are from v0.6.35. All 18 teams await retesting after the stat and move changes in v0.6.401.',
+        '階数とアメは v0.6.35 の実績です。v0.6.401 で能力とわざが変わり、全18チームが再検証待ちです。') }}
+    </div>
     <CandyFactoryTypes v-model="selected" :results="results" :historical="historicalGuide(data)" />
     <div v-if="!team" role="status" class="cf-pending">
       {{ tf('{type}属性的毕业队还在验证中。', 'The {type} endgame team is pending verification.', { type: typeName(selected) }, '{type}タイプ対策の最終編成は検証中です。') }}
@@ -124,6 +129,10 @@ async function copyTeam() {
       </CandyFactoryPayout>
       <div class="cf-xp">{{ t('每日经验糖合计', 'Exp. Candy per day', 'けいけんアメの総経験値（1日分）') }}
         <strong>{{ fmt.format(team.daily2.xp) }} XP</strong>
+        <span v-if="team.sample.version === '0.6.35' && team.ids.includes(289)" class="cf-review">
+          {{ t('请假王的攻击、特攻和速度已下调。', 'Slaking now has lower Attack, Sp. Atk and Speed.',
+            'ケッキングのこうげき・とくこう・すばやさが下がりました。') }}
+        </span>
         <span v-if="team.historical">{{ t('毕业队历史估算，待新版复核', 'Historical endgame estimate · Recheck pending',
           '過去の最終編成に基づく推定値です。現行版での検証待ちです。') }}</span>
         <span v-else-if="selected === 'dragon'">{{ t('30 天里有 9 天两趟都通过了 90 层。', 'Both runs cleared floor 90 on 9 of 30 days.',
@@ -242,6 +251,8 @@ async function copyTeam() {
 .cf-pending { padding-block: 18px; }
 .cf-xp { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: -8px 0 16px; }
 .cf-xp span { color: var(--vp-c-text-2); font-size: 13px; }
+.cf-wrap .cf-review { color: var(--pc-warn); font-size: 13px; }
+.cf-wrap > .cf-review { margin-bottom: 10px; }
 .cf-xp strong { color: var(--accent); }
 .cf-wrap :is(button, input):focus-visible, .cf-details summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cf-head { justify-content: space-between; gap: 12px; margin-bottom: 10px; }

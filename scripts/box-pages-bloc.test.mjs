@@ -11,6 +11,7 @@ import { requestContext, orderedTeam } from '../docs/.vitepress/theme/utils/boxT
 import { simulateBatch } from '../docs/.vitepress/theme/utils/winRate.mjs';
 import { blocPublicRequest } from '../docs/.vitepress/theme/utils/blocPublicSimulation.mjs';
 import data from '../docs/.vitepress/data/bloc-boss.json' with { type: 'json' };
+import targets from '../docs/.vitepress/data/win-targets.json' with { type: 'json' };
 
 const solver = nodeSolver();
 let server, Target, Result, Public;
@@ -61,6 +62,7 @@ test('public cards separate each shiny Dex bonus from taste, including before se
       const cards = html.split('class="bb-team-10"')[1].split('role="listitem"').slice(1);
       const { team } = blocPublicRequest(boss, tierKey, publicFlavor || 'all');
       assert.equal(html.includes('class="team-sim-link"'), !!publicFlavor);
+      assert.ok(html.includes(data.gameVersion));
       assert.doesNotMatch(html, /class="bb-build"[^>]*>[^<]*(图鉴|Dex)/);
       assert.equal(cards.length, team.length);
       for (const [i, card] of cards.entries()) {
@@ -73,6 +75,37 @@ test('public cards separate each shiny Dex bonus from taste, including before se
         assert.ok(card.includes('+' + m.tastePct + '%') && card.includes('−' + m.penaltyPct + '%'));
       }
     }
+  }
+});
+
+test('distinguish historical averages from current Box rules and pickup conditions in three locales', async () => {
+  const target={id:143,flavor:'all'};
+  const selected=rewards(lootTable(target),{n:2,counts:{7:2}});
+  const team=[113,106,493].map((id,i)=>({id,key:'1:'+i,level:100,rank:0,shiny:false,shinyBonus:0,
+    up:{},h:'',ban:[],source:['daycare','under','box'][i]}));
+  const report={target,recommended:{selected,baseline:structuredClone(selected),team,changes:[{key:'1:0',restore:['pound']}]}};
+  const box={mons:[...team,{id:49301,rank:5,shiny:false}]};
+  for(const [lang,pickup,away,form,source] of [
+    ['zh-CN','辅助若仍锁定','同色的阿尔宙斯','R5 形态加成','历史均值'],
+    ['en-US','Day Care helper','same-color Arceus','R5 Arceus form bonuses','averages'],
+    ['ja-JP','サポート役が固定中','同じ色のアルセウス','R5フォルムボーナス','での平均']
+  ]){
+    const guide=await renderToString(createSSRApp(Public).provide('lang',{value:lang})
+      .provide('choices',{selectedBossId:143,tierKey:'r0',publicFlavor:''}));
+    assert.ok(guide.includes(data.gameVersion)&&guide.includes(source));
+    const result=await render(Result,{report,box},lang);
+    for(const text of [targets.version,pickup,form])assert.ok(result.includes(text),text);
+    assert.ok(!result.includes(away));
+    assert.doesNotMatch(result,/class="edits"/);
+    const ready=structuredClone(report);
+    ready.recommended.team.forEach(m=>{m.source='box';});
+    const home=await render(Result,{report:ready,box:{mons:ready.recommended.team}},lang);
+    assert.doesNotMatch(home,/class="warning"/);
+    const parked={id:49301,rank:0,shiny:false,source:'under'};
+    assert.ok((await render(Result,{report:ready,box:{mons:[parked]}},lang)).includes(away));
+    assert.doesNotMatch(await render(Result,{report:ready,box:{mons:[{...parked,shiny:true}]}},lang),/class="warning"/);
+    ready.recommended.selected.rainbow++;
+    assert.match(await render(Result,{report:ready},lang),/class="edits"/);
   }
 });
 

@@ -7,7 +7,10 @@ import { battleEnvironment } from '../utils/winModes.mjs';
 import { sideForSimulation, useBoxClock } from '../utils/boxTeam/simulation.mjs';
 import { rememberFields } from '../utils/boxTeam/session';
 import { cardBonuses, guestAccess, guestVersion, needsReplayChoice } from '../utils/eliteBoxGuest.mjs';
-import { bossOnlyZone } from '../utils/eliteBoxGoal.mjs';
+import { bossOnlyZone, captureAccess } from '../utils/eliteBoxGoal.mjs';
+import { pityCounter, throwBudget } from '../utils/captureClock.mjs';
+import { eliteSource } from '../utils/eliteBoxStages.mjs';
+import targets from '../../data/win-targets.json';
 import model from '../../data/win-rules.json';
 
 const props = defineProps<{
@@ -38,7 +41,20 @@ const link = computed(() => side.value !== undefined ? side.value : choice.value
 const enabled=ref(false),rank=ref(5),bonus=ref<number|string>(20),taste=ref(true);
 rememberFields('elite/guest',{enabled,rank,bonus,taste});
 const teamCount=ref(1);
+const goal=ref('rate');
+// Live capture progress and the current window are not in compact imports.
+const canThrow=ref(false);
+const misses=ref<number|string>(0);
+const blocked=computed(()=>captureAccess(props.target,props.box));
+const counter=computed(()=>goal.value==='capture'&&pityCounter(props.target.encounter,props.target.id));
+const invalidMisses=computed(()=>counter.value&&(!Number.isSafeInteger(misses.value)||Number(misses.value)<0));
+const nextBall=computed(()=>{
+  if(!counter.value||invalidMisses.value)return null;
+  const base=counter.value==='legTries'?targets.normalCatch:targets.catchRate;
+  return Number((100*throwBudget(counter.value,base,Number(misses.value)).nextRate).toFixed(4));
+});
 rememberFields('elite',{teamCount});
+rememberFields('elite/goal/'+[props.target.encounter??'elite',props.target.forme??props.target.id,props.target.tier].join('/'),{goal,misses});
 const attempt=ref(4);
 rememberFields('elite/guest/'+props.target.id,{attempt});
 const askReplay=computed(()=>needsReplayChoice(props.target));
@@ -52,13 +68,14 @@ const messages: Record<string,[string,string,string]>={
 };
 const context = computed(() => ({
   simulation:true, eliteModel:guestVersion, linkTo:link.value, eliteTeamCount:teamCount.value, eliteRoster:borrowing.value?'guest':'own',
-  eliteGoal:'rate',
+  eliteGoal:goal.value,...goal.value==='capture'&&{eliteCanThrow:canThrow.value},
+  ...counter.value&&!invalidMisses.value&&{eliteMisses:misses.value},
   ...best.value!==undefined&&{eliteBest:best.value},
   ...borrowing.value&&{eliteGuest:{rank:rank.value,bonus:bonus.value,taste:taste.value}}
 }));
 const check = computed(() => eliteScope({ ...props, night: phase.value, context: context.value }));
-watch(check, value => emit('change', {
-  ready: value.status === 'ready',
+watch([check,invalidMisses,blocked], ([value]) => emit('change', {
+  ready: value.status === 'ready'&&!invalidMisses.value&&(goal.value!=='capture'||(!blocked.value&&canThrow.value)),
   night: phase.value, context: context.value
 }), {immediate:true});
 </script>
@@ -79,10 +96,33 @@ watch(check, value => emit('change', {
     <div v-else-if="check.reason==='RULE_MISMATCH'" role="status">{{ t('本关资料与战斗模型不匹配，暂停计算。','Encounter data and battle model differ. Calculation unavailable.','ステージ情報とバトルモデルが一致しないため計算できません。') }}</div>
     <div v-else-if="check.status === 'invalid'" role="status">{{ t('请检查目标和 Box 文件。','Check your target and Box file.', '対象とボックスのファイルを確認してください。') }}</div>
     <template v-else-if="check.status==='ready'">
-      <small>{{ t('战斗模型','Battle model','バトルモデル') }} {{ model.version }}<template v-if="model.version!=='0.6.401'"> · {{ t('旧版估算，不适用于 0.6.401','Legacy estimates do not apply to 0.6.401','旧版の推定値は 0.6.401 には適用できません') }}</template></small>
+      <small data-elite-model>{{ t('战斗模型','Battle model','バトルモデル') }} {{ model.version }}<template v-if="model.version!==eliteSource.release.version"> · {{ tf('旧版估算，不适用于 {v}','Legacy estimates do not apply to {v}',{v:eliteSource.release.version},'旧版の推定値は {v} には適用できません') }}</template></small>
+      <div class="goal" role="group" :aria-label="t('配队目标','Search goal','編成の目標')">
+        <button type="button" data-elite-goal="rate" :aria-pressed="goal==='rate'" @click="goal='rate'">{{ t('胜率最高','Highest win rate','勝率優先') }}</button>
+        <button type="button" data-elite-goal="time" :aria-pressed="goal==='time'" @click="goal='time'">{{ t('最快打赢一次','Fastest win','最短で1勝') }}</button>
+        <button type="button" data-elite-goal="capture" :aria-pressed="goal==='capture'" :disabled="!!blocked" @click="goal='capture'">{{ t('最快捕获一次','Fastest catch','最短で捕獲') }}</button>
+      </div>
       <p v-if="bossConditions" data-elite-boss-only>
         {{ tf('仅估算满血首领战（{env}）。不含前四场野战及其消耗，无法估算完整捕获时间。','Boss only at full HP ({env}). The four wild battles and their effects are excluded. Total catch time is unavailable.',{env:bossConditions},'全員HP満タンでボス戦のみを推定します（{env}）。道中の野生戦4回とその消耗を含まないため、捕獲までの総時間は算出できません。') }}
       </p>
+      <p v-if="blocked==='no-throw'">{{ t('该关不投球。','No ball is thrown here.','このステージでは捕獲できません。') }}</p>
+      <p v-else-if="blocked==='caught'">{{ t('已记录捕获，无法估算再次捕获。','Catch recorded. A repeat catch cannot be estimated.','捕獲済みのため、再捕獲時間は算出できません。') }}</p>
+      <p v-else-if="blocked==='roaming'">{{ t('再次遭遇的等待时间未知，无法比较捕获时间。','Time to the next encounter is unknown. Catch time is unavailable.','再遭遇までの待ち時間が不明なため、捕獲時間は比較できません。') }}</p>
+      <template v-else-if="!blocked&&goal==='capture'">
+        <label class="guest-toggle"><input type="checkbox" v-model="canThrow" data-elite-can-throw>
+          {{ t('确认当前可挑战此形态，获胜后可投球','I can challenge this form now and throw a ball on a win','この姿に今挑戦でき、勝利時にボールを投げられる') }}
+        </label>
+        <label v-if="counter">
+          <template v-if="counter==='cx'">{{ t('此异色超级团战已投空次数','Failed throws on this shiny Mega raid','この色違いメガレイドでの捕獲失敗回数') }}</template>
+          <template v-else-if="counter==='mc'">{{ t('此普通超级团战已投空次数','Failed throws on this regular Mega raid','この通常メガレイドでの捕獲失敗回数') }}</template>
+          <template v-else>{{ t('此形态已投空次数（保底）','Failed throws on this form (pity)','この姿での捕獲失敗回数（救済）') }}</template>
+          <input class="pc-select" type="number" min="0" step="1" v-model.number="misses" data-elite-misses>
+        </label>
+        <p v-if="invalidMisses" role="alert">{{ t('请填非负整数。','Enter a non-negative integer.','0以上の整数を入力してください。') }}</p>
+        <small v-else-if="nextBall!=null" data-next-ball>{{ tf('获胜后下一球捕获率 {p}%','Next throw after victory: {p}%',{ p: nextBall }, '勝利後の次の1球の捕獲率 {p}%') }}</small>
+        <p>{{ t('按可捕获、窗口持续开放和普通球估算，含投空与重开，不计等待活动和操作时间。','Assumes an eligible catch, an open window and regular balls. Includes misses and resets, excluding event waits and input time.','捕獲可能な期間中に通常のボールを使う想定です。捕獲失敗と再挑戦を含み、開催待ちや操作時間は除きます。') }}</p>
+      </template>
+      <p v-if="goal==='time'">{{ t('4× 战斗时间，计入败场和重试，不计前路与等待。','4× battle time includes losses and retries, excluding travel and waits.','4倍速で敗北と再挑戦を含むバトル時間です。移動・待機は除きます。') }}</p>
       <label v-if="askReplay">{{ t('精英 V 挑战类型','Elite V attempt', 'エリート V の挑戦種別') }}
         <select v-model="attempt" class="pc-select" data-guest-previous>
           <option :value="4">{{ t('首次挑战 V','First clear attempt', 'V に初挑戦') }}</option>
@@ -148,10 +188,12 @@ watch(check, value => emit('change', {
 .count strong {font-size:13px;color:var(--vp-c-text-1)}
 .count-options {grid-template-columns:repeat(3,1fr);flex:1}
 .count-options button {min-width:38px}
-.roster button {border-radius:7px;min-height:38px;font-size:14px;font-weight:700;color:var(--vp-c-text-2);cursor:pointer}
-.roster button[aria-pressed=true] {background:var(--accent);color:white;box-shadow:0 2px 4px #152e4424}
-.roster button:disabled {opacity:.6;cursor:not-allowed}
-.roster button:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.goal {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:10px;background:var(--tint);max-width:540px;margin:4px 0}
+.goal button {line-height:1.3;padding:5px 3px;overflow-wrap:anywhere;text-wrap:balance}
+:is(.roster,.goal) button {border-radius:7px;min-height:38px;font-size:14px;font-weight:700;color:var(--vp-c-text-2);cursor:pointer}
+:is(.roster,.goal) button[aria-pressed=true] {background:var(--accent);color:white;box-shadow:0 2px 4px #152e4424}
+:is(.roster,.goal) button:disabled {opacity:.6;cursor:not-allowed}
+:is(.roster,.goal) button:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
 .eb-settings .guest-toggle {display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer;color:var(--vp-c-text-1);font-weight:600}
 .guest-toggle input {width:17px;height:17px;flex-shrink:0;accent-color:var(--accent)}
 .eb-settings p {font-size:13px;line-height:1.55;margin:3px 0;overflow-wrap:anywhere}

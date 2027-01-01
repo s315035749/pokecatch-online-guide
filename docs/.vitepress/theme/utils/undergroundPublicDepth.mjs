@@ -1,15 +1,21 @@
 import {floorSeries, reachedFloor, reachedStats} from './undergroundFloorRange.mjs'
 
+export function publicDistribution(data,archive,k,trip=data.columns[k]){
+  const series=data.revision && data.revision===archive?.revision ? archive.byTrip[k] : undefined
+  if(data.repricing)return series
+  return trip.distribution??series??floorSeries(trip.terminal)
+}
+
 // Public reports use the held last-clear distribution, just like a single
 // trip. Transform each bin before averaging: a win at the cap stays there.
 export function depthReader(data,archive){
-  const byTrip=data.revision && data.revision===archive?.revision ? archive.byTrip : undefined
   const entries=[]
   function measure(k){
     const trip=data.columns[k]
-    const series=trip.distribution??byTrip?.[k]??floorSeries(trip.terminal)
+    const series=publicDistribution(data,archive,k)
     const stats=reachedStats(trip.fromFloor,series,trip.toFloor)
     if(stats)return {mean:stats.mean,estimated:false}
+    if(data.repricing)return {mean:null}
     if(Number.isFinite(trip.floor)&&trip.floor>=(trip.fromFloor??1)-1)
       return {mean:reachedFloor(trip.floor,trip.toFloor),estimated:true}
     return {mean:null}

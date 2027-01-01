@@ -51,11 +51,17 @@ test('normal static encounter counts actual throws and sums survival through the
   }
   for(const misses of [-1,.5,NaN])assert.throws(()=>captureClock(q,stats,{misses}),RangeError);
 });
-test('no pity carryover to shiny, raid, roam or world catch',()=>{
+test('no normal-zone pity carryover to shiny, raid, roam or world catch',()=>{
   for(const [encounter,target,catchRate] of [['chroma',720,.01],['chroma',64901,.01],
     ['chroma',71501,.01],['mega',71501,.01],['roam',243,.04],['worldCatch',493,.01]]){
     const t=captureClock({...q,encounter,target},{...stats,catchRate,directDefeats:0},{misses:838});
-    close(t.catchChance,.25*catchRate);
-    close(t.expectedRuns,4/catchRate);
+    if(['0.6.40','0.6.401'].includes(rules.version)&&target===71501){
+      // Independent Mega counter on this form. The normal static cap does not apply.
+      close(t.catchChance,.25*(.01+.589));
+      assert(t.expectedRuns<4/catchRate);
+    }else{
+      close(t.catchChance,.25*catchRate);
+      close(t.expectedRuns,4/catchRate);
+    }
   }
 });
